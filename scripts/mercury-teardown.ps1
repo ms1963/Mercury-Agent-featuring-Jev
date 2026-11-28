@@ -126,9 +126,25 @@ if (Confirm-Action "Delete Mercury backup archives (mercury-*.mbak) in home?") {
 }
 
 Write-Host ""
-Write-Host "Manual follow-ups (not done automatically):"
-Write-Host "  - Remove any user env vars (OPENROUTER_API_KEY, MERCURY_*) you set via"
-Write-Host "    System Properties > Environment Variables."
+Write-Host "== Environment check =="
+# A lingering OPENROUTER_API_KEY env var SHADOWS the key in ~/.mercury/.env on the
+# next install and silently breaks it (401 "Missing Authentication header"). We
+# detect it in the session and in User/Machine scopes and point at where to remove it.
+$envFound = $false
+if ($env:OPENROUTER_API_KEY) {
+  Write-Host "  WARNING: OPENROUTER_API_KEY is set in the current session (run: Remove-Item Env:OPENROUTER_API_KEY)."
+  $envFound = $true
+}
+foreach ($scope in @('User','Machine')) {
+  try {
+    $v = [Environment]::GetEnvironmentVariable('OPENROUTER_API_KEY', $scope)
+    if ($v) {
+      Write-Host "  WARNING: OPENROUTER_API_KEY is set as a $scope environment variable (System Properties > Environment Variables)."
+      $envFound = $true
+    }
+  } catch {}
+}
+if (-not $envFound) { Write-Host "  no lingering OPENROUTER_API_KEY environment variable detected." }
 Write-Host ""
 
 # ---- 5. Verify --------------------------------------------------------------

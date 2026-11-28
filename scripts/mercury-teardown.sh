@@ -163,9 +163,24 @@ if confirm "Delete Mercury backup archives (mercury-*.mbak) in \$HOME?"; then
 fi
 
 echo
-echo "Manual follow-ups (not done automatically):"
-echo "  - Edit your shell rc (~/.zshrc or ~/.bashrc) and remove any lines exporting"
-echo "    OPENROUTER_API_KEY or MERCURY_* , then re-source it."
+echo "== Shell environment check =="
+# A lingering OPENROUTER_API_KEY / MERCURY_* export in the current shell or a shell
+# rc SHADOWS the key in ~/.mercury/.env on the next install and silently breaks it
+# (401 "Missing Authentication header"). We can't edit interactive shells for you,
+# but we detect and point at the exact places to clean up.
+_env_found=0
+if [ -n "${OPENROUTER_API_KEY:-}" ]; then
+  echo "  WARNING: OPENROUTER_API_KEY is set in the CURRENT shell. Run: unset OPENROUTER_API_KEY"
+  _env_found=1
+fi
+for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile"; do
+  [ -f "$rc" ] || continue
+  if grep -Eq '^[[:space:]]*export[[:space:]]+(OPENROUTER_API_KEY|MERCURY_)' "$rc" 2>/dev/null; then
+    echo "  WARNING: $rc exports OPENROUTER_API_KEY or MERCURY_* — remove those lines, then re-source it."
+    _env_found=1
+  fi
+done
+[ "$_env_found" = 0 ] && echo "  no lingering OPENROUTER_API_KEY / MERCURY_* exports detected."
 echo
 
 # ---- 5. Verify --------------------------------------------------------------

@@ -94,6 +94,22 @@ ask_yesno() {
   _a="$(ask "$_prompt (yes/no)" "$_default")"
   case "$_a" in y|Y|yes|YES|Yes) echo yes ;; *) echo no ;; esac
 }
+trim_ws() {
+  # Strip ALL whitespace (leading/trailing/newlines) from $1. API keys never
+  # contain internal spaces, so this is a safe, robust trim that also catches a
+  # stray trailing newline copied in with the key.
+  printf '%s' "$1" | tr -d '[:space:]'
+}
+key_looks_valid() {
+  # Rough OpenRouter key sanity check: 'sk-or-v1-' prefix + plausible length.
+  # This cannot prove a key works (only the API can), but it catches the common
+  # malformed/truncated cases (e.g. a key missing its 'sk-or-' prefix) that
+  # otherwise surface later as a 401 "Missing Authentication header".
+  case "$1" in
+    sk-or-v1-*) [ "${#1}" -ge 40 ] ;;
+    *) return 1 ;;
+  esac
+}
 
 echo "============================================================"
 echo " Mercury Agent — install + configure + deploy ($OS)"
@@ -177,12 +193,51 @@ mkdir -p "$MERCURY_CONFIG_HOME"
 ENV_FILE="$MERCURY_CONFIG_HOME/.env"
 SETUP_BASE_ARG=""
 if [ "$PROVIDER" = openrouter ]; then
-  KEY="${OPENROUTER_API_KEY:-}"
+  KEY=""
+  # An OPENROUTER_API_KEY exported from a shell rc (~/.zshrc, ~/.bashrc) is
+  # inherited here. At runtime such an exported value SHADOWS the key written to
+  # ~/.mercury/.env (the loader never overrides an already-defined variable), so a
+  # malformed inherited key is a common, hard-to-diagnose cause of 401 "Missing
+  # Authentication header" errors even after this installer reports success. We
+  # therefore never silently reuse it: warn, validate, and still prompt.
+  ENV_KEY="$(trim_ws "${OPENROUTER_API_KEY:-}")"
+  if [ -n "$ENV_KEY" ]; then
+    echo "  NOTE: OPENROUTER_API_KEY is set in your current environment (likely exported"
+    echo "        from ~/.zshrc or ~/.bashrc). An exported value SHADOWS the key in"
+    echo "        $ENV_FILE at runtime, so a wrong one causes 401 errors even after setup."
+    if ! key_looks_valid "$ENV_KEY"; then
+      echo "  WARNING: that environment key does NOT look like a valid OpenRouter key"
+      echo "           (expected prefix 'sk-or-v1-' and >= 40 chars). Remove it from your"
+      echo "           shell rc and re-source, or enter the correct key below."
+    fi
+    if [ "$ASSUME_YES" = 1 ]; then
+      # Unattended: accept the inherited key only when it passes the sanity check;
+      # never write a malformed key silently.
+      if key_looks_valid "$ENV_KEY"; then
+        KEY="$ENV_KEY"
+      else
+        echo "ERROR: --yes with a malformed OPENROUTER_API_KEY in the environment; refusing to write it." >&2
+        echo "       Fix the exported key (or unset it) and re-run." >&2
+        exit 1
+      fi
+    fi
+  fi
   if [ -z "$KEY" ] && [ "$ASSUME_YES" != 1 ]; then
-    printf '  OpenRouter API key (input hidden): ' >&2
+    printf '  OpenRouter API key (input hidden; Enter to keep a valid env value): ' >&2
     stty -echo 2>/dev/null || true; read -r KEY || KEY=""; stty echo 2>/dev/null || true; echo >&2
+    KEY="$(trim_ws "$KEY")"
+    # Empty input falls back to the inherited value ONLY if it looks valid.
+    if [ -z "$KEY" ] && [ -n "$ENV_KEY" ] && key_looks_valid "$ENV_KEY"; then
+      KEY="$ENV_KEY"
+      echo "  (using the OPENROUTER_API_KEY from your environment)" >&2
+    fi
   fi
   if [ -n "$KEY" ]; then
+    if ! key_looks_valid "$KEY"; then
+      echo "  WARNING: the provided key does not match the expected OpenRouter format"
+      echo "           ('sk-or-v1-...', >= 40 chars); writing it anyway, but it may be"
+      echo "           rejected with a 401 'Missing Authentication header' error."
+    fi
     touch "$ENV_FILE"; chmod 600 "$ENV_FILE"
     # Replace any existing line, then append (never echo the value).
     grep -v '^OPENROUTER_API_KEY=' "$ENV_FILE" 2>/dev/null > "$ENV_FILE.tmp" || true

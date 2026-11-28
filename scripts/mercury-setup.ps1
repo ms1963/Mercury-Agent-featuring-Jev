@@ -72,6 +72,13 @@ function AskYesNo([string]$Prompt, [string]$Default) {
   $a = Ask "$Prompt (yes/no)" $Default
   if ($a -match '^(y|yes)$') { return 'yes' } else { return 'no' }
 }
+function Test-OpenRouterKey([string]$Key) {
+  # Rough OpenRouter key sanity check: 'sk-or-v1-' prefix + plausible length.
+  # Cannot prove the key works (only the API can), but catches the common
+  # malformed/truncated cases that otherwise surface later as a 401.
+  if ([string]::IsNullOrWhiteSpace($Key)) { return $false }
+  return ($Key -match '^sk-or-v1-' -and $Key.Length -ge 40)
+}
 
 Write-Host "============================================================"
 Write-Host " Mercury Agent - install + configure + deploy (Windows)"
@@ -149,12 +156,45 @@ New-Item -ItemType Directory -Force -Path $ConfigHome | Out-Null
 $EnvFile = Join-Path $ConfigHome '.env'
 $BaseArg = @()
 if ($Provider -eq 'openrouter') {
-  $key = $OpenRouterKey
+  $key = $null
+  # An OPENROUTER_API_KEY in the environment is inherited here and SHADOWS the key
+  # written to ~/.mercury/.env at runtime (the loader never overrides an already-set
+  # variable), so a malformed inherited value is a common, hard-to-diagnose cause of
+  # 401 "Missing Authentication header" errors even after setup succeeds. Never reuse
+  # it silently: warn, validate, and still prompt.
+  $envKey = if ($OpenRouterKey) { $OpenRouterKey.Trim() } else { '' }
+  if ($envKey) {
+    Write-Host "  NOTE: OPENROUTER_API_KEY is set in your current environment. An exported"
+    Write-Host "        value SHADOWS the key in $EnvFile at runtime, so a wrong one causes"
+    Write-Host "        401 errors even after this installer reports success."
+    if (-not (Test-OpenRouterKey $envKey)) {
+      Write-Host "  WARNING: that environment key does NOT look like a valid OpenRouter key"
+      Write-Host "           (expected prefix 'sk-or-v1-' and >= 40 chars)."
+    }
+    if ($Yes) {
+      if (Test-OpenRouterKey $envKey) {
+        $key = $envKey
+      } else {
+        Write-Error "ERROR: -Yes with a malformed OPENROUTER_API_KEY in the environment; refusing to write it. Fix or unset it and re-run."; exit 1
+      }
+    }
+  }
   if (-not $key -and -not $Yes) {
-    $sec = Read-Host "  OpenRouter API key (hidden)" -AsSecureString
+    $sec = Read-Host "  OpenRouter API key (hidden; Enter to keep a valid env value)" -AsSecureString
     $key = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+    if ($key) { $key = $key.Trim() }
+    # Empty input falls back to the inherited value ONLY if it looks valid.
+    if (-not $key -and $envKey -and (Test-OpenRouterKey $envKey)) {
+      $key = $envKey
+      Write-Host "  (using the OPENROUTER_API_KEY from your environment)"
+    }
   }
   if ($key) {
+    if (-not (Test-OpenRouterKey $key)) {
+      Write-Host "  WARNING: the provided key does not match the expected OpenRouter format"
+      Write-Host "           ('sk-or-v1-...', >= 40 chars); writing it anyway, but it may be"
+      Write-Host "           rejected with a 401 'Missing Authentication header' error."
+    }
     $existing = @()
     if (Test-Path $EnvFile) { $existing = Get-Content $EnvFile | Where-Object { $_ -notmatch '^OPENROUTER_API_KEY=' } }
     ($existing + "OPENROUTER_API_KEY=$key") | Set-Content -Path $EnvFile -Encoding ascii

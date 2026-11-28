@@ -129,4 +129,46 @@ describe('cross-platform install/teardown scripts', () => {
       expect(c).toMatch(/sudo systemctl/);
     });
   });
+
+  describe('OpenRouter key hardening (shadow env, format validation, trim)', () => {
+    it('setup .sh warns on a shadowing env key, validates format, and trims whitespace', () => {
+      const c = read(SETUP_SH);
+      // shadow-export detection + warning
+      expect(c).toMatch(/SHADOW/);
+      expect(c).toMatch(/OPENROUTER_API_KEY is set in your current environment/i);
+      // format validation helper + expected prefix
+      expect(c).toMatch(/key_looks_valid/);
+      expect(c).toMatch(/sk-or-v1-/);
+      // whitespace trim
+      expect(c).toMatch(/trim_ws/);
+      expect(c).toMatch(/tr -d '\[:space:\]'/);
+      // unattended runs refuse a malformed inherited key instead of writing it
+      expect(c).toMatch(/refusing to write it/);
+    });
+
+    it('setup .ps1 warns on a shadowing env key, validates format, and trims whitespace', () => {
+      const c = read(SETUP_PS1);
+      expect(c).toMatch(/SHADOW/);
+      expect(c).toMatch(/OPENROUTER_API_KEY is set in your current environment/i);
+      expect(c).toMatch(/Test-OpenRouterKey/);
+      expect(c).toMatch(/\^sk-or-v1-/);
+      expect(c).toMatch(/\.Trim\(\)/);
+      expect(c).toMatch(/refusing to write it/);
+    });
+
+    it('teardown .sh actively detects a lingering OPENROUTER_API_KEY/MERCURY_* export', () => {
+      const c = read(TEARDOWN_SH);
+      expect(c).toMatch(/Shell environment check/i);
+      expect(c).toMatch(/OPENROUTER_API_KEY/);
+      expect(c).toMatch(/\.zshrc/);
+      expect(c).toMatch(/grep -Eq/);
+    });
+
+    it('teardown .ps1 actively detects a lingering OPENROUTER_API_KEY env var', () => {
+      const c = read(TEARDOWN_PS1);
+      expect(c).toMatch(/Environment check/i);
+      expect(c).toMatch(/OPENROUTER_API_KEY/);
+      expect(c).toMatch(/GetEnvironmentVariable/);
+    });
+  });
 });

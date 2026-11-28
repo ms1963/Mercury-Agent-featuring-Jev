@@ -7,6 +7,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Install/teardown scripts: harden OpenRouter API key handling against a shadowing shell export.**
+  `scripts/mercury-setup.sh` and `scripts/mercury-setup.ps1` previously seeded the key straight from the
+  inherited environment (`KEY="${OPENROUTER_API_KEY:-}"` / `$env:OPENROUTER_API_KEY`). Run in a shell
+  that exports a *malformed* `OPENROUTER_API_KEY`, they skipped the hidden prompt, wrote the bad key to
+  `~/.mercury/.env`, and reported success — yet at runtime an exported value **shadows** `~/.mercury/.env`
+  (the loader never overrides an already-defined variable), so `mercury chat` still failed with
+  `401 Missing Authentication header`. The setup scripts now (1) **detect and warn** when
+  `OPENROUTER_API_KEY` is inherited from the environment and no longer silently reuse it — interactive
+  runs still prompt, empty input falls back to the inherited value only if it validates, and unattended
+  `--yes`/`-Yes` **refuses to write** a malformed inherited key and exits non-zero; (2) **validate** the
+  `sk-or-v1-` prefix and a plausible length (≥ 40 chars) and warn before writing a non-conforming key;
+  and (3) **trim surrounding whitespace/newlines** from the key. The teardown scripts
+  (`mercury-teardown.sh` / `.ps1`) now **actively detect** a lingering `OPENROUTER_API_KEY` / `MERCURY_*`
+  export (bash: current shell + `~/.zshrc` / `~/.bashrc` / `~/.bash_profile` / `~/.profile`; PowerShell:
+  session + User/Machine scopes) instead of only printing a passive reminder.
+
+### Added
+
+- Four new cases in `tests/install-scripts.test.ts` (now 14) covering the key hardening: shadow-export
+  warning, `sk-or-v1-` format validation, whitespace trim, unattended refuse-to-write, and the teardown
+  environment detection (offline; scripts are still never executed).
+
 ## [2.2.2] - 2026-11-28
 
 ### Fixed

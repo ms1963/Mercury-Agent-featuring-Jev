@@ -231,12 +231,30 @@ clean machine) without hand-editing unit files.
   Interactive confirmation with `--yes`/`-y` (`-Yes`/`-Force` on PowerShell), optional `--backup`, and a
   closing verification section. Extends the earlier `scripts/mercury-uninstall.sh` with the
   service-removal logic and the Windows equivalent.
-- **Tests.** `tests/install-scripts.test.ts` (offline, fast) asserts all four scripts exist, runs
-  `bash -n` on each `.sh` (exit 0), runs `shellcheck` when available (skips gracefully otherwise), and
-  checks each script's contents for the required capability markers (OpenRouter/Ollama, model prompt,
-  Jev, whisper/piper, systemd/launchd/Scheduled Task, process-stop, `~/.mercury` + service removal). The
-  scripts are **not executed** against any host. Both bash scripts pass `bash -n` and `shellcheck`
-  clean.
+- **OpenRouter API key hardening (new).** The setup scripts previously **seeded the key from the
+  inherited environment** (`KEY="${OPENROUTER_API_KEY:-}"` in bash; `$env:OPENROUTER_API_KEY` in
+  PowerShell): if run in a shell that exports a *malformed* `OPENROUTER_API_KEY`, they silently skipped
+  the hidden prompt, wrote the bad key into `~/.mercury/.env`, and reported success — yet at runtime an
+  **exported value shadows `~/.mercury/.env`** (the loader never overrides an already-defined variable),
+  so chat still failed with `401 Missing Authentication header`. All four scripts now harden this:
+  (1) **shadow-export detection** — an inherited `OPENROUTER_API_KEY` is reported as shadowing, and the
+  installer **still prompts** instead of silently reusing it (interactive); empty input falls back to
+  the inherited value *only if it passes validation*; unattended `--yes`/`-Yes` **refuses to write** a
+  malformed inherited key and exits non-zero. (2) **Format validation** — a `key_looks_valid` /
+  `Test-OpenRouterKey` helper checks the `sk-or-v1-` prefix and a plausible length (≥ 40 chars) and
+  warns on mismatch before writing. (3) **Whitespace trim** — the key is stripped of surrounding
+  whitespace/newlines (`trim_ws` / `.Trim()`) so a stray copied newline can't corrupt `.env`. The
+  **teardown** scripts now *actively detect* a lingering `OPENROUTER_API_KEY` / `MERCURY_*` export (bash:
+  scans the current shell and `~/.zshrc` / `~/.bashrc` / `~/.bash_profile` / `~/.profile`; PowerShell:
+  the session plus User/Machine scopes) and point at the exact place to clean up, replacing the earlier
+  passive "manual follow-up" reminder.
+- **Tests.** `tests/install-scripts.test.ts` (offline, fast; **14 tests**) asserts all four scripts
+  exist, runs `bash -n` on each `.sh` (exit 0), runs `shellcheck` when available (skips gracefully
+  otherwise), checks each script's contents for the required capability markers (OpenRouter/Ollama,
+  model prompt, Jev, whisper/piper, systemd/launchd/Scheduled Task, process-stop, `~/.mercury` + service
+  removal), and covers the key-hardening above (shadow-export warning, `sk-or-v1-` validation,
+  whitespace trim, unattended refuse-to-write, and the teardown env detection). The scripts are **not
+  executed** against any host. Both bash scripts pass `bash -n` and `shellcheck` clean.
 
 ---
 
