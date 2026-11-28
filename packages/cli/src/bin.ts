@@ -29,6 +29,9 @@ Usage: mercury <command> [options]
   route [list|add|remove|clear]      Criteria-based model selection. add <provider> <model> [criteria...]
                             (criteria from profile tags: general/code/reasoning/fast/cheap/vision/local/private;
                             empty or 'default' = catch-all); remove/clear --force   (--json everywhere)
+  budget [list|add|remove|usage]    Per-user / per-model token & cost budgets (daily/monthly caps).
+                            add --user <id|*> --model <glob|*> --period daily|monthly [--max-tokens N]
+                            [--max-cost USD]; remove <id> --force; usage [--user id] [--days N]  (--json)
   tools [list|toolsets|enable|disable <name>]
   skills [list|view|install <src>]
   learn [stats [bucket]|hints <task>|playbooks]   What the agent learned from its runs (routing, hints, playbooks)
@@ -202,6 +205,8 @@ async function main(argv: string[]): Promise<void> {
         return await cmd.fallbackCmd(m, a);
       case 'route':
         return await cmd.routeCmd(m, a);
+      case 'budget':
+        return await cmd.budgetCmd(m, a);
       case 'tools':
         return await cmd.toolsCmd(m, a);
       case 'skills':

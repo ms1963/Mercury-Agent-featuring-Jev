@@ -39,6 +39,7 @@ export const OPERATOR_COMMANDS: CompletionCommand[] = [
   { name: 'serve', desc: 'Start the HTTP API + web UI', subs: [] },
   { name: 'setup', desc: 'First-run wizard', subs: [] },
   { name: 'model', desc: 'Show or set the default model', subs: [] },
+  { name: 'budget', desc: 'Token/cost budgets', subs: ['list', 'add', 'remove', 'usage'] },
   { name: 'tools', desc: 'Manage tools', subs: ['list', 'toolsets', 'enable', 'disable'] },
   { name: 'skills', desc: 'Manage skills', subs: ['list', 'view', 'install'] },
   { name: 'learn', desc: 'What the agent learned', subs: ['stats', 'hints', 'playbooks'] },

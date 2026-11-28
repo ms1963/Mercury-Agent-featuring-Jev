@@ -4,7 +4,7 @@ import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, type BackupArchive, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
+import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
 import type { Mercury } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { flag, type Args } from './args.js';
@@ -2633,6 +2633,106 @@ export async function routeCmd(m: Mercury, a: Args): Promise<void> {
     }
     default:
       out(ROUTE_HELP);
+      process.exitCode = 1;
+  }
+}
+
+export const BUDGET_HELP = `usage: mercury budget <list|add|remove|usage> [...]
+
+Per-user / per-model token & cost budgets (config \`budgets.rules\` + stored rules). A rule caps spend
+for a user (or "*" for everybody) on a model (glob, or "*" for all models) over a period
+(daily | monthly). Before every model call Mercury checks the applicable rules and refuses the call
+when a cap would be exceeded (BudgetExceededError). Admins bypass caps while \`budgets.adminBypass\`
+is true. A rule for the special user "system" bounds Mercury's own auxiliary (background) calls.
+
+Rules come from two places: entries in \`budgets.rules\` in the config file (ids \`config_*\`, read-only
+here — edit the file to change them) and rules added at runtime with this command (ids \`bud_*\`).
+
+Subcommands:
+  list                         Show every budget rule (config + stored) with current period usage (--json)
+  add --user <id|*> --model <glob|*> --period <daily|monthly> [--max-tokens N] [--max-cost USD]
+                               Add a stored budget rule (at least one of --max-tokens / --max-cost)
+  remove <id> --force          Delete a stored rule by id (config_* rules are read-only)
+  usage [--user <id|*>] [--days N]   Recorded ledger usage grouped by day & model (--json)
+
+Examples:
+  mercury budget add --user '*' --model '*' --period daily --max-tokens 2000000
+  mercury budget add --user alice --model 'openai/*' --period monthly --max-cost 50
+  mercury budget add --user system --period daily --max-cost 1    # cap background/auxiliary calls
+  mercury budget list --json
+  mercury budget remove bud_ab12cd34 --force
+  mercury budget usage --user alice --days 7`;
+
+export async function budgetCmd(m: Mercury, a: Args): Promise<void> {
+  const sub = a._[1];
+  if (!sub || a.flags.help) return out(BUDGET_HELP);
+  const json = !!a.flags.json;
+
+  switch (sub) {
+    case 'list': {
+      const rules = m.budgets.rules();
+      const withUsage = rules.map((r) => {
+        const used = m.budgets.usage(r.user, r.model, periodStart(r.period));
+        return { rule: r, tokens: used.inputTokens + used.outputTokens, cost: used.cost, calls: used.calls, readOnly: r.id.startsWith('config_') };
+      });
+      if (json) return out(withUsage.map((w) => ({ ...w.rule, readOnly: w.readOnly, used: { tokens: w.tokens, cost: w.cost, calls: w.calls } })), true);
+      if (!withUsage.length) return out('(no budget rules — add one with `mercury budget add`, or set budgets.rules in the config file)');
+      const lines = withUsage.map((w) => {
+        const r = w.rule;
+        const caps = [
+          r.maxTokens !== undefined ? `tokens ${formatTokens(w.tokens)}/${formatTokens(r.maxTokens)}` : undefined,
+          r.maxCost !== undefined ? `cost ${formatCost(w.cost)}/${formatCost(r.maxCost)}` : undefined,
+        ].filter(Boolean).join('  ');
+        return `${r.id.padEnd(16)} ${r.user.padEnd(12)} ${r.model.padEnd(16)} ${r.period.padEnd(8)} ${caps || '(no cap)'}  [${w.readOnly ? 'config' : 'stored'}]`;
+      });
+      return out(lines.join('\n'));
+    }
+    case 'add': {
+      const user = flag(a, 'user') ?? '*';
+      const model = flag(a, 'model') ?? '*';
+      const period = (flag(a, 'period') ?? 'daily') as 'daily' | 'monthly';
+      if (period !== 'daily' && period !== 'monthly') throw new Error("--period must be 'daily' or 'monthly'");
+      const maxTokensRaw = flag(a, 'max-tokens');
+      const maxCostRaw = flag(a, 'max-cost');
+      const maxTokens = maxTokensRaw !== undefined ? Number(maxTokensRaw) : undefined;
+      const maxCost = maxCostRaw !== undefined ? Number(maxCostRaw) : undefined;
+      if (maxTokens === undefined && maxCost === undefined) throw new Error('provide at least one of --max-tokens <N> or --max-cost <USD>');
+      if (maxTokens !== undefined && (!Number.isFinite(maxTokens) || maxTokens <= 0)) throw new Error('--max-tokens must be a positive number');
+      if (maxCost !== undefined && (!Number.isFinite(maxCost) || maxCost <= 0)) throw new Error('--max-cost must be a positive number');
+      const rule: BudgetRule = { user, model, period, ...(maxTokens !== undefined ? { maxTokens } : {}), ...(maxCost !== undefined ? { maxCost } : {}) };
+      const stored = m.budgets.setBudget(rule);
+      if (json) return out({ added: true, rule: stored }, true);
+      return out(`✓ added budget ${stored.id}: user=${user} model=${model} ${period}${maxTokens !== undefined ? ` maxTokens=${maxTokens}` : ''}${maxCost !== undefined ? ` maxCost=$${maxCost}` : ''}`);
+    }
+    case 'remove':
+    case 'rm': {
+      const id = need(a._[2], 'mercury budget remove <id> --force');
+      if (id.startsWith('config_')) throw new Error(`${id} is a config rule (read-only) — edit budgets.rules in ${m.configFile ?? 'the config file'} to change it`);
+      if (!m.budgets.rules().some((r) => r.id === id)) {
+        process.exitCode = 1;
+        throw new Error(`no stored budget rule with id ${id}`);
+      }
+      if (!a.flags.force) return out(`refusing to delete ${id} without --force`);
+      m.budgets.deleteBudget(id);
+      if (json) return out({ removed: id }, true);
+      return out(`✓ removed budget ${id}`);
+    }
+    case 'usage': {
+      const user = flag(a, 'user') ?? '*';
+      const daysRaw = flag(a, 'days');
+      const days = daysRaw !== undefined ? Number(daysRaw) : 30;
+      if (!Number.isFinite(days) || days <= 0) throw new Error('--days must be a positive number');
+      const rows = m.budgets.report(user, days);
+      if (json) return out(rows, true);
+      if (!rows.length) return out(`(no recorded usage for ${user === '*' ? 'any user' : user} in the last ${days} day(s))`);
+      const header = `${'DAY'.padEnd(12)} ${'MODEL'.padEnd(28)} ${'TOKENS'.padStart(10)} ${'COST'.padStart(10)} ${'CALLS'.padStart(7)}`;
+      const lines = rows.map((r) => `${r.day.padEnd(12)} ${String(r.model).padEnd(28)} ${formatTokens(r.tokens).padStart(10)} ${formatCost(r.cost).padStart(10)} ${String(r.calls).padStart(7)}`);
+      const total = rows.reduce((acc, r) => ({ tokens: acc.tokens + r.tokens, cost: acc.cost + r.cost, calls: acc.calls + r.calls }), { tokens: 0, cost: 0, calls: 0 });
+      lines.push(`${'TOTAL'.padEnd(12)} ${''.padEnd(28)} ${formatTokens(total.tokens).padStart(10)} ${formatCost(total.cost).padStart(10)} ${String(total.calls).padStart(7)}`);
+      return out([header, ...lines].join('\n'));
+    }
+    default:
+      out(BUDGET_HELP);
       process.exitCode = 1;
   }
 }

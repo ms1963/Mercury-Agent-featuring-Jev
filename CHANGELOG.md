@@ -27,6 +27,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **`mercury budget` command — operator surface for the per-user / per-model token & cost budgets.**
+  Previously the budget *rules* could only be declared in `config.yaml` (`budgets.rules`) or set
+  programmatically, even though `BudgetService` already enforced them at request time. The new command
+  exposes them: `budget list` (config rules `config_*` read-only + stored rules `bud_*`, each with
+  current-period consumption vs. its cap; `--json`), `budget add` (`--user`/`--model` scope,
+  `--period daily|monthly`, `--max-tokens`/`--max-cost` caps, with validation of a required cap,
+  positive numbers and a valid period), `budget remove <id>` (alias `rm`, gated behind `--force`,
+  refuses read-only `config_*` ids and errors on unknown ids), and `budget usage` (per-user
+  current-period table with a TOTAL row; `--user`/`--days`; `--json`). Thin CLI over the existing
+  `BudgetService` — no new storage and no second enforcement path. Added to the operator command
+  registry and `mercury help`. A worked `budgets.rules` example was added to `mercury.example.yaml`, with
+  documentation in `docs/GUIDE.md` §4.4 and the `docs/HANDBOOK.md` command-reference table.
+- `tests/budget-cli.test.ts` (12 offline tests) covering help, empty/populated `list`, `add` of
+  token-cap and cost-cap rules with persistence, the validation guards, `remove` with/without `--force`,
+  the config read-only + unknown-id guards, and `usage` empty vs. after a recorded consumption.
 - Four new cases in `tests/install-scripts.test.ts` (now 14) covering the key hardening: shadow-export
   warning, `sk-or-v1-` format validation, whitespace trim, unattended refuse-to-write, and the teardown
   environment detection (offline; scripts are still never executed).

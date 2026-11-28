@@ -1732,6 +1732,7 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `model [provider/model]` | Show or set the default model | — |
 | `fallback` | Automatic provider/model fallback chain (`llm.fallback`), tried in order when a model is unavailable | `list`, `add <provider> <model> [--base-url u]`, `remove <p> <m> --force`, `clear --force` |
 | `route` | Criteria-based model selection (`llm.routing`) — pick a model by request criteria/tags | `list`, `add <provider> <model> [criteria...]`, `remove <p> <m> --force`, `clear --force` |
+| `budget` | Per-user / per-model token & cost budgets (`budgets.rules`) — daily/monthly caps checked before each call | `list`, `add --user <id\|*> --model <glob\|*> --period daily\|monthly [--max-tokens N] [--max-cost USD]`, `remove <id> --force`, `usage [--user id] [--days N]`; `--json` |
 | `selfextend` | Self-extending tools (dynamic tool synthesis) — **DISABLED by default** (`selfExtension`) | `status`, `enable`, `disable`, `list [state]`, `gaps`, `synthesize <cap...>`, `approve <id>`, `deny <id>`; `--json` |
 | `tools` | Inspect/toggle tools | `list`, `toolsets`, `enable <n>`, `disable <n>` |
 | `skills` | Manage skills | `list`, `view <n>`, `install <src>` |

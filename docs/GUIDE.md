@@ -544,17 +544,49 @@ Session JWTs are HS256, signed with the random key in `$MERCURY_HOME/secret.key`
 ## 4.4 Token & cost budgets
 
 Stop runaway loops and cap spend with **budgets** — per `user × model × period` limits on tokens
-and/or cost, checked before (estimate) and after (actual) each LLM call.
+and/or cost, checked before (estimate) and after (actual) each LLM call. When a cap would be
+exceeded the call is refused with a `BudgetExceededError`.
+
+The easiest way to manage them is the **`mercury budget`** command:
 
 ```bash
-# everyone, all models, 500k tokens/day:
+# everyone, all models, 2M tokens/day
+mercury budget add --user '*' --model '*' --period daily --max-tokens 2000000
+# one user, one provider, $50/month
+mercury budget add --user alice --model 'openai/*' --period monthly --max-cost 50
+# cap Mercury's own auxiliary/background calls (the special "system" user)
+mercury budget add --user system --period daily --max-cost 1
+
+mercury budget list                     # every rule (config + stored) with current period usage
+mercury budget list --json
+mercury budget usage --user alice --days 7   # recorded ledger usage, grouped by day & model
+mercury budget remove bud_ab12cd34 --force   # delete a stored rule by id
+```
+
+Each rule: `user` (id or `*` for everyone, or the special `system` user for auxiliary calls),
+`model` (id or glob, or `*`), `period` (`daily`|`monthly`), and at least one of `maxTokens` /
+`maxCost` (USD). Rules added with `mercury budget add` are stored in the database (ids `bud_*`) and
+can be removed again; rules declared in `budgets.rules` in the config file are shown as read-only
+`config_*` entries (edit the file to change them). You can also set the whole list at once:
+
+```bash
 mercury config set budgets.rules '[{"user":"*","model":"*","period":"daily","maxTokens":500000}]'
 ```
 
-Each rule: `user` (id or `*`), `model` (id or `*`), `period` (`daily`|`monthly`), `maxTokens?`,
-`maxCost?`. `budgets.enabled` toggles the whole system; `budgets.adminBypass` (default true) lets
-admins past the limits. Budgets are also manageable via the web **Models/Budgets** panel and the
-`/api/budgets` routes.
+or in `mercury.yaml` (see `mercury.example.yaml` for a fully worked block):
+
+```yaml
+budgets:
+  enabled: true           # toggles the whole system
+  adminBypass: true       # default true — admins are exempt; set false to enforce for everyone
+  rules:
+    - { user: "*", model: "*", period: daily, maxTokens: 2000000 }
+    - { user: alice, model: "openai/*", period: monthly, maxCost: 50 }
+```
+
+Separately, `budgets.perTask` caps a **single run** (`maxTokens` / `maxCost`, `onExceed:
+escalate|halt`) regardless of the per-user rules above. Budgets are also manageable via the web
+**Models/Budgets** panel and the `/api/budgets` routes.
 
 ## 4.5 Tool approvals, path jail & SSRF (operational knobs)
 

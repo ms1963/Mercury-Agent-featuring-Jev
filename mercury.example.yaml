@@ -67,6 +67,31 @@ decision:
 
 budgets:
   enabled: true            # per-user / per-model token & cost caps
+  adminBypass: true        # admins are exempt from the rules below (set false to enforce for everyone)
+  # Recurring per-user / per-model caps. Each rule applies to a user (id or "*" = everyone), a
+  # model (glob, or "*" = all models) and a period (daily | monthly). Before every call Mercury
+  # checks the matching rules and refuses the call when a cap would be exceeded. Manage the same
+  # list at runtime with `mercury budget add|list|remove` (CLI rules get bud_* ids; the entries
+  # below are read-only config rules shown as config_*). See `mercury budget --help`.
+  # rules:
+  #   - user: "*"              # everyone
+  #     model: "*"             # all models
+  #     period: daily
+  #     maxTokens: 2000000     # 2M tokens/day across all users & models
+  #   - user: alice            # one user, one provider
+  #     model: "openai/*"
+  #     period: monthly
+  #     maxCost: 50            # USD/month
+  #   - user: system           # Mercury's own auxiliary/background calls
+  #     model: "*"
+  #     period: daily
+  #     maxCost: 1
+  # Hard PER-TASK caps (a single run), distinct from the recurring rules above.
+  # perTask:
+  #   enabled: true
+  #   maxCost: 2              # USD a single task may spend (undefined = unlimited)
+  #   maxTokens: 500000       # tokens a single task may consume
+  #   onExceed: escalate      # escalate (emit + mark) | halt (just stop)
 
 # ---------------------------------------------------------------------------
 # MCP (Model Context Protocol) servers — OPTIONAL.

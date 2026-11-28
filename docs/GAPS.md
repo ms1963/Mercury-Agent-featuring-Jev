@@ -300,6 +300,44 @@ the shadowing caveat in the message; and that a local `ollama` provider is not b
 
 ---
 
+## 2e. Budget management CLI (`mercury budget`) (new)
+
+**Context.** Mercury already enforced per-user / per-model token & cost budgets at request time
+(`BudgetService` in `packages/core/src/budgets/budgets.ts`: `check`/`record`/`report`, consulted by the
+LLM gateway), but the **rules themselves** could only be declared in `config.yaml` under `budgets.rules`
+or mutated programmatically — there was no operator command to inspect current consumption or add/remove
+a rule without hand-editing config. This closes that operator-surface gap.
+
+**Command.** `mercury budget <list|add|remove|usage>`:
+
+- `list` — shows every active rule, both **config rules** (ids `config_*`, read-only, sourced from
+  `budgets.rules` in the config file) and **stored rules** (ids `bud_*`, added via `add`), each with its
+  scope (user/model/period) and current-period consumption vs. its cap. `--json` for the raw report.
+- `add` — persists a new rule: `--user`/`--model` scope (either may be omitted for a wildcard),
+  `--period daily|monthly`, and at least one cap (`--max-tokens` and/or `--max-cost`). Validates that a
+  cap is present, that numbers are positive, and that the period is one of the two supported values.
+- `remove <id>` (alias `rm`) — deletes a stored rule by id; gated behind `--force`. Refuses a
+  `config_*` id with a message pointing at the config file (those are read-only), and errors on an
+  unknown id.
+- `usage` — per-user current-period consumption table (`--user` to filter, `--days` to widen the
+  window) with a TOTAL row; `--json` for the raw figures.
+
+**Design.** The command is a thin CLI over the existing `BudgetService` (no new storage, no new
+enforcement path — the same rules the gateway already reads). Worked examples added to
+`mercury.example.yaml` (`budgets.rules`), `docs/GUIDE.md` §4.4, and the `docs/HANDBOOK.md` command table.
+Output is plain English (consistent with the other operator commands that do not route through the i18n
+catalog), so no new `cli.*` keys were added and EN↔DE parity is unaffected.
+
+**Tests.** `tests/budget-cli.test.ts` (12 offline tests): help text; empty `list`; `add` of a
+token-cap and a cost-cap rule with persistence via `setBudget`; the validation guards (missing cap,
+non-positive number, bad period); `remove` with and without `--force`; the `config_*` read-only guard
+and the unknown-id error; a config rule surfaced as `readOnly` in `list`; and `usage` empty vs. after a
+recorded consumption.
+
+**Status: on `[Unreleased]`** (post-v2.2.2).
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
