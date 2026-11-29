@@ -9,6 +9,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Fail fast at runtime on a MALFORMED OpenRouter key (the 401 "Missing Authentication header" seen in
+  the Web UI too).** The previous keyless guard (`ensureAuth`) only caught a *missing* key. A key that is
+  *present but wrong-shaped* — most often an OpenRouter value missing its `sk-or-v1-` prefix, exported in a
+  shell rc and **shadowing** the correct key in `~/.mercury/.env` — passed the guard and was sent upstream
+  as a `Bearer` token, bouncing back as a cryptic `401 Missing Authentication header`. Because `mercury
+  serve` (the Web UI) resolves the provider key through the exact same path, the failure appeared
+  identically in the browser, not just in `mercury chat`. `OpenAICompatibleProvider.ensureAuth` now also
+  rejects a malformed key (new exported `isKeyMalformed` / `KEY_FORMAT`, mirroring the `sk-or-v1-` + ≥ 40
+  char rule already used by `scripts/mercury-setup.*`) with an actionable local error that names the
+  prefix, the shadow-export cause, and the fix (remove/fix the export, then restart `mercury serve` or
+  `mercury chat` from a new shell). Covered by 6 new cases in `tests/provider-missing-key.test.ts` (now 17).
 - **Install/teardown scripts: harden OpenRouter API key handling against a shadowing shell export.**
   `scripts/mercury-setup.sh` and `scripts/mercury-setup.ps1` previously seeded the key straight from the
   inherited environment (`KEY="${OPENROUTER_API_KEY:-}"` / `$env:OPENROUTER_API_KEY`). Run in a shell

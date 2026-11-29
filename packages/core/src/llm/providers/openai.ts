@@ -37,6 +37,28 @@ export const KEY_REQUIRED_ENV: Record<string, string> = {
   chatllm: 'CHATLLM_API_KEY',
 };
 
+/**
+ * Known, stable API-key formats for providers whose keys have a documented prefix. Used to catch a
+ * MALFORMED key (one that IS present but has the wrong shape) and fail fast with an actionable local
+ * message, instead of letting it travel upstream as a `Bearer` token and bouncing back as a cryptic
+ * 401 ("Missing Authentication header"). Only OpenRouter has a strict enough public format to
+ * validate safely; other providers are intentionally absent so their keys are never second-guessed.
+ * Mirrors the `key_looks_valid` / `Test-OpenRouterKey` checks in scripts/mercury-setup.{sh,ps1}.
+ */
+export const KEY_FORMAT: Record<string, { prefix: string; minLen: number }> = {
+  openrouter: { prefix: 'sk-or-v1-', minLen: 40 },
+};
+
+/**
+ * True when `key` is present but does not match the known format for `type` (wrong prefix, or too
+ * short). Returns false for providers without an enforced format, so it never blocks a custom key.
+ */
+export function isKeyMalformed(type: string, key: string): boolean {
+  const fmt = KEY_FORMAT[type];
+  if (!fmt) return false;
+  return !key.startsWith(fmt.prefix) || key.length < fmt.minLen;
+}
+
 type WireMessage = Record<string, unknown>;
 
 export class OpenAICompatibleProvider implements LLMProvider {
@@ -59,11 +81,28 @@ export class OpenAICompatibleProvider implements LLMProvider {
    */
   private ensureAuth(): void {
     const envName = KEY_REQUIRED_ENV[this.type];
-    if (envName && !this.opts.apiKey) {
+    const key = this.opts.apiKey;
+    if (envName && !key) {
       throw new MercuryError(
         `No API key for provider "${this.id}". Set ${envName} in ~/.mercury/.env (or llm.providers.${this.id}.apiKey in config.yaml). ` +
           `Note: keys in a ./.env of the current directory, or an exported shell variable of the same name, take precedence and can shadow ~/.mercury/.env.`,
         'missing_api_key',
+        'models',
+        401,
+      );
+    }
+    // A key that IS present but has the wrong shape (e.g. an OpenRouter key missing its "sk-or-v1-"
+    // prefix) would otherwise be sent upstream and bounce back as a cryptic 401 "Missing
+    // Authentication header". This is the SAME key resolution the Web UI (`mercury serve`) uses, so
+    // the failure appears identically in the browser. Fail fast and name the usual cause.
+    if (key && isKeyMalformed(this.type, key)) {
+      const fmt = KEY_FORMAT[this.type]!;
+      throw new MercuryError(
+        `The API key for provider "${this.id}" is malformed: an ${envName ?? this.type} value must start with "${fmt.prefix}" and be at least ${fmt.minLen} characters. ` +
+          `The supplied value has the wrong shape (its length and prefix do not match), so the upstream rejects it with a 401 "Missing Authentication header". ` +
+          `This most often happens when an exported shell variable ${envName ?? this.type} (e.g. in ~/.zshrc or ~/.bashrc) shadows the correct key in ~/.mercury/.env. ` +
+          `Remove or fix that export to the full "${fmt.prefix}..." key, then restart "mercury serve" (Web UI) or "mercury chat" from a NEW shell.`,
+        'malformed_api_key',
         'models',
         401,
       );

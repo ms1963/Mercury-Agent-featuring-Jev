@@ -14,7 +14,7 @@
  *      (naming the env var + the ./.env / shell-var shadowing caveat) instead of a silent 401.
  */
 import { describe, it, expect } from 'vitest';
-import { AnthropicProvider, OpenAICompatibleProvider, resolveProviderApiKey } from '@mercury/core';
+import { AnthropicProvider, OpenAICompatibleProvider, resolveProviderApiKey, isKeyMalformed } from '@mercury/core';
 import type { LLMRequest } from '@mercury/core';
 
 const req: LLMRequest = { model: 'openai/gpt-4o-mini', messages: [{ role: 'user', content: 'hi' }] };
@@ -72,5 +72,44 @@ describe('cloud providers fail fast without an API key (no silent 401)', () => {
     // No ensureAuth throw: the request will instead attempt a (failing) local fetch, which is a
     // network error, NOT a missing_api_key error. We only assert the guard does not fire.
     expect(p.type).toBe('ollama');
+  });
+});
+
+/**
+ * Regression for the SAME 401 reappearing in the Web UI (`mercury serve`): a key that IS present but
+ * MALFORMED (an OpenRouter value missing its "sk-or-v1-" prefix, typically from a stale shell export
+ * shadowing ~/.mercury/.env) was sent upstream and returned the cryptic 401 "Missing Authentication
+ * header". The provider now fails fast locally with an actionable message naming the shadow cause.
+ */
+describe('isKeyMalformed', () => {
+  it('flags an OpenRouter key missing the sk-or-v1- prefix (the shadow-export case)', () => {
+    // 67-char value starting with "v1-" — exactly the malformed shell export that caused the report.
+    expect(isKeyMalformed('openrouter', 'v1-' + 'a'.repeat(64))).toBe(true);
+  });
+
+  it('flags an OpenRouter key that is too short even with the right prefix', () => {
+    expect(isKeyMalformed('openrouter', 'sk-or-v1-short')).toBe(true);
+  });
+
+  it('accepts a well-formed OpenRouter key', () => {
+    expect(isKeyMalformed('openrouter', 'sk-or-v1-' + 'a'.repeat(40))).toBe(false);
+  });
+
+  it('never second-guesses a provider without an enforced format (openai)', () => {
+    expect(isKeyMalformed('openai', 'anything-goes')).toBe(false);
+  });
+});
+
+describe('OpenRouter provider fails fast on a malformed key (no cryptic upstream 401)', () => {
+  it('throws an actionable error naming the sk-or-v1- prefix and the shadow cause', async () => {
+    const p = new OpenAICompatibleProvider({ id: 'openrouter', type: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'v1-' + 'a'.repeat(64) });
+    await expect(p.chat(req)).rejects.toThrow(/malformed/i);
+    await expect(p.chat(req)).rejects.toThrow(/sk-or-v1-/);
+    await expect(p.chat(req)).rejects.toThrow(/shadow/i);
+  });
+
+  it('error mentions the Web UI / mercury serve so the user knows it is the same key path', async () => {
+    const p = new OpenAICompatibleProvider({ id: 'openrouter', type: 'openrouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'v1-' + 'a'.repeat(64) });
+    await expect(p.chat(req)).rejects.toThrow(/mercury serve/);
   });
 });

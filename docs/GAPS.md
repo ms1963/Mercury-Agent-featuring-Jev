@@ -338,6 +338,37 @@ recorded consumption.
 
 ---
 
+## 2f. Fail-fast on a MALFORMED provider API key (Web UI 401 fix) (fix)
+
+**Context.** §2d added a fail-fast guard for a **missing** API key, and §2c hardened the *install
+scripts* against a malformed/shadowing `OPENROUTER_API_KEY`. A third case remained open: a key that IS
+present at runtime but **wrong-shaped** (an OpenRouter value missing its `sk-or-v1-` prefix — e.g. a
+truncated `v1-…` value exported in `~/.zshrc` that **shadows** the correct key in `~/.mercury/.env`). It
+passed the keyless guard, was sent upstream as a `Bearer` token, and returned the cryptic
+
+```
+401 from openrouter.ai: {"error":{"message":"Missing Authentication header","code":401}}
+```
+
+The report that prompted this fix hit it in the **Web UI**: `mercury serve` resolves the provider key
+through the identical path (`resolveProviderApiKey` → `OpenAICompatibleProvider`), so the browser chat
+failed the same way as `mercury chat`. The key is resolved server-side; the browser never sends it.
+
+**Fix.** `OpenAICompatibleProvider.ensureAuth` now also rejects a *malformed* key, via a new exported
+`isKeyMalformed(type, key)` + `KEY_FORMAT` map (currently just `openrouter`: prefix `sk-or-v1-`,
+≥ 40 chars — mirroring the `key_looks_valid` / `Test-OpenRouterKey` checks in
+`scripts/mercury-setup.{sh,ps1}`). Providers without an enforced format are never second-guessed. The
+error names the expected prefix, the shadow-export cause, and the fix (remove/fix the export, then
+restart `mercury serve` / `mercury chat` from a new shell). No key value is ever logged.
+
+**Tests.** 6 new cases in `tests/provider-missing-key.test.ts` (now 17): `isKeyMalformed` for the
+missing-prefix, too-short, well-formed, and no-enforced-format cases; and the provider throwing an
+actionable error that names `sk-or-v1-`, the shadow cause, and `mercury serve`.
+
+**Status: on `[Unreleased]`** (post-v2.2.2).
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
