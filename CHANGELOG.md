@@ -56,6 +56,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Four new cases in `tests/install-scripts.test.ts` (now 14) covering the key hardening: shadow-export
   warning, `sk-or-v1-` format validation, whitespace trim, unattended refuse-to-write, and the teardown
   environment detection (offline; scripts are still never executed).
+- **Confirm-and-queue FIFO session turn queue.** A session now runs exactly one turn at a time: a turn
+  submitted while the session is busy is enqueued FIFO and the caller gets an immediate *queued*
+  acknowledgement with its 1-based position, instead of running concurrently against shared session
+  history (the previous server behaviour) or blocking silently. When the running turn finishes the queue
+  drains the next one, strictly in order, into the **same session** — so a follow-up that adds information
+  to the in-flight request is handled as a continuation (the just-completed answer and tool results are
+  already in context), not an isolated conversation. Queued (not-yet-started) turns can be listed and
+  cancelled. Implemented once as a transport-agnostic `SessionQueue`
+  (`packages/core/src/agent/session-queue.ts`) shared by every front-end via `CommandProcessor`:
+  - **CLI / web chat:** the queued ack is returned from the turn handler, and a new `/queue
+    [list|cancel <id>]` control command (which bypasses the queue so it works while a turn is running)
+    lists and cancels queued turns.
+  - **Web API:** `POST /api/chat` responses carry `queued: { id, position }` when a turn was enqueued
+    (JSON response and the streaming `done` event); `GET /api/queue?sessionId=…` lists queued turns and
+    `POST /api/queue/:id/cancel` cancels one. Non-admin callers are scoped to their own turns.
+  - Covered by `tests/session-queue.test.ts` (9 tests: `SessionQueue` unit behaviour plus
+    `CommandProcessor.handle` integration on a mock-LLM Mercury).
 
 ## [2.2.2] - 2026-11-28
 

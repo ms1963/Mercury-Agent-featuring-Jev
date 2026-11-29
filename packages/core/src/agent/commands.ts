@@ -9,6 +9,7 @@ import type { Reflector } from '../reflection/reflector.js';
 import type { ApprovalService } from '../tools/approvals.js';
 import type { Agent, RunOptions, RunResult } from './agent.js';
 import { formatInsights, formatUsage, insights, sessionUsage } from './insights.js';
+import { SessionQueue } from './session-queue.js';
 
 export interface TurnOutput {
   output: string;
@@ -16,6 +17,8 @@ export interface TurnOutput {
   command?: string;
   run?: RunResult;
   data?: unknown;
+  /** Present when the turn was enqueued behind a busy session instead of run now. */
+  queued?: { id: string; position: number };
 }
 
 type Handler = (args: string, opts: RunOptions & { sessionId: string }) => Promise<TurnOutput | string>;
@@ -30,13 +33,18 @@ interface CommandDef {
 export class CommandProcessor {
   private defs = new Map<string, CommandDef>();
 
+  /** Per-session confirm-and-queue FIFO turn queue (shared with every front-end). */
+  readonly queue: SessionQueue;
+
   constructor(
     private agent: Agent,
     private help: HelpSystem,
     private checkpoints: CheckpointManager,
     private approvals: ApprovalService,
     private reflector?: Reflector,
+    queue?: SessionQueue,
   ) {
+    this.queue = queue ?? new SessionQueue();
     this.registerBuiltins();
   }
 
@@ -53,19 +61,60 @@ export class CommandProcessor {
     return !!name && (this.defs.has(name) || !!this.agent.deps.skills.get(name));
   }
 
-  /** Handle one user turn. Creates a session when none is given. */
+  /**
+   * Handle one user turn. Creates a session when none is given.
+   *
+   * Slash commands (control verbs like /stop, /queue, /help, /new ...) always run
+   * immediately — they must work even while a turn is in flight. Agent turns (plain
+   * input and /<skill> invocations) go through the per-session FIFO queue: if the
+   * session is already running a turn, the new turn is enqueued and an immediate
+   * "queued" acknowledgement with its position is returned; otherwise it runs now and
+   * the queue drains any turns submitted while it was busy, strictly in order.
+   */
   async handle(opts: RunOptions): Promise<TurnOutput> {
     const mem = this.agent.deps.memory.episodic;
     const sessionId = opts.sessionId && mem.getSession(opts.sessionId) ? opts.sessionId : mem.createSession(opts.principal.userId, { id: opts.sessionId, platform: opts.platform, title: opts.input.slice(0, 60) }).id;
     const o = { ...opts, sessionId };
     const m = /^\/([\w-]+)\s*([\s\S]*)$/.exec(opts.input.trim());
     if (m) {
-      const [, name, args] = m as unknown as [string, string, string];
-      const def = this.defs.get(name);
-      if (def) {
+      const [, name] = m as unknown as [string, string];
+      // Registered control commands bypass the queue and run immediately.
+      if (this.defs.has(name)) {
+        const args = (m as unknown as [string, string, string])[2];
+        const def = this.defs.get(name)!;
         const r = await def.handler(args.trim(), o);
         return typeof r === 'string' ? { output: r, sessionId, command: name } : { command: name, ...r };
       }
+    }
+    // Agent turn (plain input or /<skill>): subject to the confirm-and-queue FIFO queue.
+    if (this.queue.isBusy(sessionId)) {
+      // Strip per-request transients so a client disconnecting after the "queued" ack
+      // (which aborts its signal / detaches its onDelta) cannot kill the queued turn;
+      // the drained turn runs to completion and records to the session.
+      const bg: RunOptions & { sessionId: string } = { ...o, signal: undefined, onDelta: undefined };
+      const { id, position } = this.queue.enqueue(sessionId, () => this.runTurn(bg), {
+        userId: opts.principal.userId,
+        preview: opts.input,
+      });
+      return {
+        output: `Busy with the current turn — queued at position ${position}. It will run in order in this session (with the current turn's result in context). Use /queue to list or /queue cancel ${id} to drop it.`,
+        sessionId,
+        queued: { id, position },
+      };
+    }
+    this.queue.tryBegin(sessionId);
+    try {
+      return await this.runTurn(o);
+    } finally {
+      this.queue.finish(sessionId);
+    }
+  }
+
+  /** Run one agent turn (skill invocation or plain input). No queue coordination here. */
+  private async runTurn(o: RunOptions & { sessionId: string }): Promise<TurnOutput> {
+    const m = /^\/([\w-]+)\s*([\s\S]*)$/.exec(o.input.trim());
+    if (m) {
+      const [, name, args] = m as unknown as [string, string, string];
       const skill = this.agent.deps.skills.get(name);
       if (skill) {
         const run = await this.agent.run({
@@ -134,6 +183,18 @@ export class CommandProcessor {
       return `Removed ${n} message(s).`;
     });
     add('stop', '/stop', 'Stop the running turn in this session', async (_args, o) => `Stopped ${a.stop(o.sessionId, o.principal.role === 'admin' ? undefined : o.principal.userId)} run(s).`);
+    add('queue', '/queue [list|cancel <id>]', 'List or cancel turns queued behind a busy session', async (args, o) => {
+      const [sub = 'list', id] = args.split(/\s+/).filter(Boolean);
+      const scope = o.principal.role === 'admin' ? undefined : o.principal.userId;
+      if (sub === 'cancel') {
+        if (!id) return 'usage: /queue cancel <id>';
+        return this.queue.cancel(id, scope) ? `Cancelled queued turn ${id}.` : `No queued turn ${id}.`;
+      }
+      const turns = this.queue.list({ sessionId: o.sessionId, userId: scope });
+      const running = this.queue.isBusy(o.sessionId) ? 'A turn is running in this session.\n' : 'No turn is running in this session.\n';
+      if (!turns.length) return `${running}Queue is empty.`;
+      return running + turns.map((t, i) => `  ${i + 1}. ${t.id}  ${t.enqueuedAt.slice(11, 19)}  ${t.preview.slice(0, 60)}`).join('\n');
+    });
     add('compress', '/compress', 'Summarise older messages to free context', async (_args, o) => {
       const r = await a.compressSession(o.principal, o.sessionId);
       return r.before === r.after ? 'Nothing to compress yet.' : `Compressed ${r.before} → ${r.after} messages.`;

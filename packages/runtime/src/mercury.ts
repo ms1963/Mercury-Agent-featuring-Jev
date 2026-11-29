@@ -22,6 +22,7 @@ import {
   TaintTracker,
   CheckpointManager,
   CommandProcessor,
+  SessionQueue,
   Db,
   DebugController,
   DecisionEngine,
@@ -248,6 +249,7 @@ export class Mercury {
   readonly reflector: Reflector;
   readonly agent: Agent;
   readonly commands: CommandProcessor;
+  readonly queue: SessionQueue;
   readonly help: HelpSystem;
   readonly i18n: I18n;
   readonly spawner: Spawner;
@@ -454,7 +456,8 @@ export class Mercury {
       guardrails: this.guardrails, personalities: this.personalities, patterns: this.patterns, jail: this.jail,
       attachments: this.attachments, services: this.services, reflector: this.reflector,
     });
-    this.commands = new CommandProcessor(this.agent, this.help, this.checkpoints, this.approvals, this.reflector);
+    this.queue = new SessionQueue();
+    this.commands = new CommandProcessor(this.agent, this.help, this.checkpoints, this.approvals, this.reflector, this.queue);
 
     // Deterministic run replay & time-travel debugging: persist per-run trace metadata, inspect
     // reconstructed state at any step, and fork a run from a chosen step with edited inputs —

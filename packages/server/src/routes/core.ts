@@ -135,7 +135,7 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     });
     try {
       const r = await m.commands.handle({ ...opts, signal: controller.signal, onDelta: (text: string) => stream.send('delta', { text }) });
-      stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data });
+      stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued });
     } catch (err) {
       req.log.error({ err }, 'chat stream failed');
       stream.send('error', { error: publicError(err, 'the request failed; see server logs') });
@@ -148,6 +148,21 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const p = auth(req, 'chat');
     // Non-admins can only stop their own runs (the agent filters by user id).
     return { stopped: m.agent.stop((req.params as Body).id as string, p.role === 'admin' ? undefined : p.userId) };
+  });
+  // ---- session turn queue (confirm-and-queue FIFO) ----------------------------
+  // Turns submitted via POST /api/chat while a session is already running a turn are
+  // enqueued (the response carries { queued: { id, position } }); these endpoints list
+  // and cancel the not-yet-started turns. Non-admins are scoped to their own turns.
+  app.get('/api/queue', async (req) => {
+    const p = auth(req, 'chat');
+    const sessionId = (req.query as Body).sessionId as string | undefined;
+    const scope = p.role === 'admin' ? undefined : p.userId;
+    return { queued: m.queue.list({ sessionId, userId: scope }), busy: sessionId ? m.queue.isBusy(sessionId) : undefined };
+  });
+  app.post('/api/queue/:id/cancel', async (req) => {
+    const p = auth(req, 'chat');
+    const scope = p.role === 'admin' ? undefined : p.userId;
+    return { cancelled: m.queue.cancel((req.params as Body).id as string, scope) };
   });
   app.post('/api/runs/:id/feedback', async (req) => {
     const p = auth(req);

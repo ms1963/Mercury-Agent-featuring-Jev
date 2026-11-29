@@ -369,6 +369,53 @@ actionable error that names `sk-or-v1-`, the shadow cause, and `mercury serve`.
 
 ---
 
+## 2g. Confirm-and-queue FIFO session turn queue (new)
+
+**Context.** Mercury had no FIFO queue for turns submitted while a session was already busy
+processing a prior turn. The CLI REPL (`packages/cli/src/repl.ts`) is strictly serial — it awaits each
+turn, so a user cannot submit a follow-up while one is running — and the server (`POST /api/chat` in
+`packages/server/src/routes/core.ts`) started its own concurrent `agent.run` per request with no
+serialization. A second request to the same session therefore ran *concurrently* against shared session
+history instead of after the turn in flight. (The gateway `review_queue` is a human-review triage queue,
+not a turn queue, and is unrelated.)
+
+**Feature.** A per-session confirm-and-queue FIFO turn queue, implemented once as a small,
+transport-agnostic module (`packages/core/src/agent/session-queue.ts`, `SessionQueue`) and shared by
+every front-end via `CommandProcessor`:
+
+- **Busy detection** — a session runs exactly one turn at a time; `CommandProcessor.handle` claims the
+  session slot for the running turn.
+- **Immediate queued acknowledgement** — a turn submitted while the session is busy is enqueued FIFO and
+  the caller gets an immediate ack carrying its 1-based **position**, instead of running concurrently or
+  blocking silently.
+- **Strict in-order drain** — when the running turn finishes, the queue drains the next turn, one at a
+  time, into the **same session**. A follow-up that adds information to the in-flight request is therefore
+  processed with the just-completed turn's answer and tool results already in context (continuation
+  semantics), not as an isolated conversation.
+- **List & cancel** — not-yet-started queued turns can be listed and cancelled (a running turn is stopped
+  via the existing `/stop` path, not cancelled here). Non-admin callers are scoped to their own turns.
+
+**Surfaces.**
+- **CLI / web chat** — the queued ack is returned from `commands.handle` (so the REPL prints it), and a
+  new `/queue [list|cancel <id>]` control command (which bypasses the queue so it works while a turn is
+  running) lists and cancels queued turns.
+- **Web API** — `POST /api/chat` responses carry `queued: { id, position }` when a turn was enqueued
+  (both the JSON response and the streaming `done` event); `GET /api/queue?sessionId=…` lists queued
+  turns and `POST /api/queue/:id/cancel` cancels one.
+
+Client disconnect safety: queued turns are drained with the per-request `signal`/`onDelta` stripped, so a
+client disconnecting right after receiving the queued ack cannot abort the turn before it runs.
+
+**Tests.** `tests/session-queue.test.ts` — unit tests for the `SessionQueue` (FIFO order, position,
+per-session isolation, busy detection, in-order drain, list/user-scoping, cancel with owner scope,
+failure-does-not-wedge), plus integration tests against the real `CommandProcessor.handle` on a mock-LLM
+Mercury (normal turn releases the slot; busy session returns a queued ack with position; the drained turn
+runs into the same session; `/queue` lists and cancels, and bypasses the queue while busy).
+
+**Status: on `[Unreleased]`** (post-v2.2.2).
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
