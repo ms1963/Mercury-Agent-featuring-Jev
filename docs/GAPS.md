@@ -515,6 +515,65 @@ render path, mobile drawer hamburger/backdrop, chat sharing the settings store).
 
 ---
 
+## 2j. Web UI improvements — Phase 2: chat conversation switcher, per-message actions, richer markdown, activity trace (new)
+
+**Context.** The second of the five-phase Web UI plan (`mercury_webui_recommendations.md`) targets the
+chat surface itself. Before this, the chat screen had no way to switch/continue conversations without
+leaving for the Sessions panel; a reply was a read-only `div.body` with no copy/regenerate/edit affordance;
+`markdown()` had no table support; streamed tool/subagent/guardrail events were flattened into tiny
+inline chips that could not be inspected; the model/pattern/personality selects crowded the chat header;
+and a fresh chat opened to a blank pane.
+
+**Feature.**
+
+- **In-place conversation switcher.** A 🗂 button in the chat header opens a popover listing recent
+  conversations (reusing the existing `GET /api/sessions`); each row continues a session in place
+  (restoring its transcript via `GET /api/sessions/:id`), renames (`PATCH`) or deletes (`DELETE`) it —
+  no navigation away from Chat. The active session is highlighted; deleting the open one resets to a
+  fresh empty chat. List normalization (plain-list vs search-hits shapes) is a pure helper.
+- **Per-message actions.** Assistant replies gain a hover action row: **Copy** (copies the raw reply
+  text), **Regenerate** (resends the last user turn) and **Edit & resend** (drops the last user message
+  back into the composer for editing). The last-user-turn lookup is a pure helper.
+- **Copy-code buttons.** `markdown()` output is passed through a pure `wrapCodeBlocks()` post-render pass
+  that injects a copy button into every fenced block; a single delegated click handler copies the block.
+- **Richer, still-safe Markdown.** `markdown()` (moved into a DOM-free `js/markdown.js`, re-exported by
+  `core.js`) now renders GitHub-style pipe tables with alignment, short-row padding and optional outer
+  pipes — every cell HTML-escaped, wrapped in the same `.table-wrap` scroll container as `core.table()`.
+  Headings-as-bold, inline/fenced code, bold, italics, lists and http(s)-only links are preserved and
+  still escape untrusted content (no raw HTML, no `javascript:`/`data:` links). No syntax-highlighting
+  dependency was added.
+- **Activity / thinking trace.** The inline chips are promoted into a collapsible **Activity (N)** strip
+  per reply that lists tool calls (name → args → result, with `tool.result` folded into the matching
+  `tool.call`), subagents and guardrails, and nests a fuller "All events" expander over the raw streamed
+  bus events. Approval cards and debug-pause notices stay inline (interactive). Trace construction is a
+  pure helper.
+- **Decluttered header.** Model/pattern/personality selects move into a ⚙ **Run settings** popover; the
+  current model shows as a compact pill. The selects keep binding to the Phase 1 shared settings store
+  (`js/settings.js`) and now persist changes back to it.
+- **Composer polish.** The textarea auto-grows (capped), attachments render as chips with image
+  thumbnails + human-readable sizes, a live char hint sits by the send controls, and the busy/stop state
+  is clearer.
+- **Empty state.** A fresh chat shows a title, a hint and four localized example prompts; clicking one
+  fills the composer.
+
+**Constraints honoured.** 100% dependency-free (no new npm/CDN); SSE streaming, approvals, attachments,
+voice (mic/read-aloud/auto-send), feedback thumbs, token/cost meta and the stop button all preserved;
+`markdown()` remains XSS-safe. New `chat.*` strings (copy/regenerate/edit, activity/args/result/allEvents,
+runSettings/conversations, chars, emptyTitle/emptySub, example1–4) added to **both** EN + DE catalogs,
+preserving the test-enforced parity (568/568).
+
+**Tests.** `tests/webui-chat.test.ts` (33 tests): pipe-table rendering + alignment + short-row padding +
+cell HTML-escaping; non-table guard; paragraph/link/code safety and preserved behaviour; copy-code
+post-render button injection + label escaping; last-user-turn lookup; activity-trace folding/subagent/
+guardrail/denied/sub-run detection and labels; session-list normalization (both shapes); byte formatting;
+example-prompt keys; and source-level guards for the DOM-bound chat wiring (switcher, per-message actions,
+copy-code delegation, activity strip, run-settings popover + pill, composer auto-grow/char-hint/empty
+state, and preserved SSE/approvals/stop/feedback paths).
+
+**Status: SHIPPED (Unreleased).**
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

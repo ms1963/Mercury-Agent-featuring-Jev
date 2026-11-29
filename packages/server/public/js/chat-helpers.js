@@ -1,0 +1,101 @@
+/**
+ * Pure, DOM-free chat helpers (no imports from core.js, no localStorage/document access) so the
+ * logic behind the Phase 2 chat features is unit-testable under the plain Node test env. All
+ * DOM-bound wiring stays in chat.js and is covered by source-level guards in the tests.
+ */
+import { esc } from './markdown.js';
+
+/** The copy-code button markup injected into each <pre>. `label` is used as the accessible title. */
+export function copyCodeButtonHtml(label = 'Copy') {
+  // Icon-only (⧉) like the other chat icon buttons (🔊/🎤); the translated label rides as title/aria.
+  return `<button type="button" class="copy-code" title="${esc(label)}" aria-label="${esc(label)}">⧉</button>`;
+}
+
+/**
+ * Post-render pass as a PURE string transform: insert a copy-code button into every <pre> emitted
+ * by markdown(). Kept string-based (rather than DOM) so "post-render adds a button to each code
+ * block" is directly testable. A single delegated click handler in chat.js copies the <code> text.
+ */
+export function wrapCodeBlocks(html, label = 'Copy') {
+  const btn = copyCodeButtonHtml(label);
+  return String(html ?? '').replace(/<pre>/g, `<pre class="code-block">${btn}`);
+}
+
+/** The last user-authored message text in a transcript (for Regenerate / Edit-and-resend). */
+export function lastUserText(messages) {
+  if (!Array.isArray(messages)) return '';
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m && m.role === 'user' && typeof m.content === 'string' && m.content.trim()) return m.content;
+  }
+  return '';
+}
+
+/**
+ * Collapse the raw streamed bus events into an inspectable activity trace: tool calls (with args +
+ * result), subagents and guardrails. tool.result/tool.denied are folded into the matching pending
+ * tool.call (same runId + name) so each tool shows name → args → result in one entry.
+ */
+export function buildActivityTrace(events, rootRunId) {
+  const out = [];
+  const isSub = (e) => (rootRunId != null && e.runId != null && e.runId !== rootRunId);
+  for (const e of events || []) {
+    const d = e.data || {};
+    if (e.type === 'tool.call') {
+      out.push({ kind: 'tool', name: d.name, args: d.args, sub: isSub(e), runId: e.runId, result: undefined, ok: undefined, denied: false });
+    } else if (e.type === 'tool.result') {
+      const match = [...out].reverse().find((x) => x.kind === 'tool' && x.name === d.name && x.runId === e.runId && x.result === undefined && !x.denied);
+      if (match) { match.result = d.result ?? d.output ?? d.summary; match.ok = d.ok !== false; }
+      else out.push({ kind: 'tool', name: d.name, args: undefined, sub: isSub(e), runId: e.runId, result: d.result ?? d.output, ok: d.ok !== false, denied: false });
+    } else if (e.type === 'tool.denied') {
+      out.push({ kind: 'tool', name: d.name, args: d.args, sub: isSub(e), runId: e.runId, result: undefined, ok: false, denied: true });
+    } else if (e.type === 'subagent.spawn') {
+      out.push({ kind: 'subagent', name: d.name || d.agent || 'subagent', sub: true, runId: e.runId });
+    } else if (e.type === 'guardrail') {
+      out.push({ kind: 'guardrail', name: d.kind || d.rule || 'guardrail', detail: d, sub: isSub(e), runId: e.runId });
+    }
+  }
+  return out;
+}
+
+/** A compact one-line summary of an activity entry (for the chip/row label). */
+export function activityLabel(entry) {
+  const prefix = entry.sub ? '↳ ' : '';
+  if (entry.kind === 'subagent') return `🤖 ${entry.name}`;
+  if (entry.kind === 'guardrail') return `🛡 ${entry.name}`;
+  // tool
+  const icon = entry.denied ? '⛔' : entry.ok === false ? '✖' : '⚙';
+  return `${prefix}${icon} ${entry.name}`;
+}
+
+/**
+ * Normalize the two shapes of /api/sessions into a uniform list the switcher renders:
+ *  - plain list:   { sessions: [{ id, title, platform, updated_at }] }
+ *  - search hits:  { hits: [{ sessionId, title, snippet, createdAt }] }
+ * (Mirrors the normalization already used in panels-work.js renderSessions.)
+ */
+export function normalizeSessions(resp) {
+  if (!resp) return [];
+  if (Array.isArray(resp.sessions)) {
+    return resp.sessions.map((s) => ({ id: s.id, title: s.title || s.id, platform: s.platform, updated_at: s.updated_at }));
+  }
+  if (Array.isArray(resp.hits)) {
+    return resp.hits.map((x) => ({ id: x.sessionId, title: `${x.title ?? ''}${x.snippet ? ` — ${x.snippet}` : ''}`.trim() || x.sessionId, platform: x.platform, updated_at: x.createdAt }));
+  }
+  return [];
+}
+
+/** Human-readable byte size for attachment hints. */
+export function formatBytes(n) {
+  const b = Number(n);
+  if (!Number.isFinite(b) || b < 0) return '';
+  if (b < 1024) return `${b} B`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let v = b / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+
+/** i18n keys for the fresh-chat empty-state example prompts (localized in both catalogs). */
+export const EXAMPLE_PROMPT_KEYS = ['chat.example1', 'chat.example2', 'chat.example3', 'chat.example4'];

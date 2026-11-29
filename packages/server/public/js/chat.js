@@ -1,9 +1,19 @@
-/** Chat panel: streaming replies, tool/subagent chips, approvals, attachments, mic, audio playback, feedback. */
-import { api, esc, h, markdown, safe, state, stream, t, toast } from './core.js';
+/** Chat panel: streaming replies, conversation switcher, per-message actions, copy-code, activity
+ *  trace, run-settings popover, attachments, mic, audio playback, feedback. Dependency-free. */
+import { api, esc, h, markdown, safe, state, stream, t, toast, when } from './core.js';
 import { createRecognitionListener, createSpeaker, supportsSpeechRecognition } from './voice.js';
 import { settings } from './settings.js';
+import {
+  EXAMPLE_PROMPT_KEYS,
+  activityLabel,
+  buildActivityTrace,
+  formatBytes,
+  lastUserText,
+  normalizeSessions,
+  wrapCodeBlocks,
+} from './chat-helpers.js';
 
-const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, recorder: null, listener: null };
+const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, recorder: null, listener: null, lastUser: '' };
 
 // Hands-free voice state, persisted via the shared settings store so the Settings panel and the
 // chat voice toggles read/write the SAME localStorage keys (no duplicated state).
@@ -27,12 +37,33 @@ function setSession(id) {
 }
 export const openSession = (id) => setSession(id);
 
+/** Render reply/user markdown and inject copy-code buttons into fenced blocks (safe HTML only). */
+const renderBody = (text) => wrapCodeBlocks(markdown(text), t('chat.copyCode'));
+
+/** Copy text to the clipboard with a legacy execCommand fallback (no dependencies). */
+async function copyText(text) {
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(String(text ?? '')); return true; }
+  } catch { /* fall through to legacy path */ }
+  const ta = document.createElement('textarea');
+  ta.value = String(text ?? '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.append(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch { /* ignore */ }
+  ta.remove();
+  return true;
+}
+
 function bubble(role, text) {
-  const body = h('div.body', { html: markdown(text) });
-  const meta = h('div.meta');
+  const body = h('div.body', { html: renderBody(text) });
   const extra = h('div.extra');
-  const el = h(`div.msg.${role}`, {}, extra, body, meta);
-  return { el, body, meta, extra };
+  const activity = h('div.activity-wrap');
+  const meta = h('div.meta');
+  const actions = h('div.msg-actions');
+  const el = h(`div.msg.${role}`, {}, actions, extra, activity, body, meta);
+  return { el, body, meta, extra, activity, actions, events: [], raw: text };
 }
 
 function playButton(text) {
@@ -47,6 +78,31 @@ function feedbackButtons(runId) {
   return [h('button.ghost', { title: t('chat.good'), onclick: send(true) }, '👍'), h('button.ghost', { title: t('chat.bad'), onclick: send(false) }, '👎')];
 }
 
+/** Per-reply hover actions: copy the reply, regenerate (resend last user turn), edit-and-resend. */
+function fillAssistantActions(b, ui) {
+  const copy = h('button.ghost.msg-action', { title: t('chat.copy'), onclick: safe(async () => { await copyText(b.raw); toast(t('chat.copied')); }) }, '⧉');
+  const regen = h('button.ghost.msg-action', { title: t('chat.regenerate'), onclick: () => regenerate(ui) }, '↻');
+  const edit = h('button.ghost.msg-action', { title: t('chat.editResend'), onclick: () => editResend(ui) }, '✎');
+  b.actions.replaceChildren(copy, regen, edit);
+}
+
+/** Resend the last user turn as a fresh message. */
+function regenerate(ui) {
+  if (chat.running) return;
+  const text = chat.lastUser;
+  if (!text) return toast(t('chat.nothingToRegen'), true);
+  send(ui, text);
+}
+
+/** Drop the last user turn back into the composer for editing (does not auto-send). */
+function editResend(ui) {
+  if (!chat.lastUser) return toast(t('chat.nothingToRegen'), true);
+  ui.input.value = chat.lastUser;
+  autoGrow(ui.input);
+  updateCharHint(ui);
+  ui.input.focus();
+}
+
 function approvalCard(d) {
   const card = h('div.approval', {}, h('strong', {}, `${t('chat.approvalNeeded')}: ${d.title}`), h('div.small', {}, d.detail));
   const resolve = (approved) => safe(async () => {
@@ -57,21 +113,39 @@ function approvalCard(d) {
   return card;
 }
 
-/** Render one streamed bus event into the current reply bubble. */
+/** Build the collapsible Activity strip from the accumulated bus events. */
+function renderActivity(b, rootRun) {
+  const trace = buildActivityTrace(b.events, rootRun);
+  if (!trace.length) { b.activity.replaceChildren(); return; }
+  const list = h('div.activity-list');
+  for (const entry of trace) {
+    const row = h('div.activity-item');
+    const head = h('span.activity-head' + (entry.ok === false || entry.denied ? '.error' : ''), { title: entry.name }, activityLabel(entry));
+    row.append(head);
+    if (entry.args !== undefined && entry.args !== '') row.append(h('div.activity-detail', {}, h('span.small.muted', {}, `${t('chat.args')}: `), h('code.small', {}, typeof entry.args === 'string' ? entry.args : JSON.stringify(entry.args))));
+    if (entry.result !== undefined && entry.result !== '') row.append(h('div.activity-detail', {}, h('span.small.muted', {}, `${t('chat.result')}: `), h('code.small', {}, (typeof entry.result === 'string' ? entry.result : JSON.stringify(entry.result)).slice(0, 600))));
+    list.append(row);
+  }
+  // Expandable "all events" view with the fuller streamed list.
+  const raw = h('details.activity-raw', {}, h('summary', {}, t('chat.allEvents')),
+    h('div.events', {}, ...b.events.map((e) => h('div', {}, `${e.type} ${JSON.stringify(e.data || {}).slice(0, 240)}`))));
+  const details = h('details.activity', {}, h('summary', {}, `${t('chat.activity')} (${trace.length})`), list, raw);
+  b.activity.replaceChildren(details);
+}
+
+/** Render one streamed bus event: approvals/debug stay inline; tool/subagent/guardrail feed the trace. */
 function showEvent(b, e, rootRun) {
   const d = e.data || {};
-  const sub = e.runId !== rootRun ? '↳ ' : '';
-  if (e.type === 'tool.call') b.extra.append(h('span.chip', { title: d.args }, `${sub}⚙ ${d.name}`));
-  else if (e.type === 'tool.result' && !d.ok) b.extra.append(h('span.chip.error', {}, `${sub}✖ ${d.name}`));
-  else if (e.type === 'tool.denied') b.extra.append(h('span.chip.error', {}, `${sub}⛔ ${d.name}`));
-  else if (e.type === 'subagent.spawn') b.extra.append(h('span.chip', {}, `🤖 ${d.name || d.agent || 'subagent'}`));
-  else if (e.type === 'guardrail') b.extra.append(h('span.chip', { title: JSON.stringify(d) }, `🛡 ${d.kind || d.rule || 'guardrail'}`));
-  else if (e.type === 'approval.request') b.extra.append(approvalCard(d));
-  else if (e.type === 'debug.paused') b.extra.append(h('span.chip', {}, `⏸ ${d.kind} (Observability → resume)`));
+  if (e.type === 'approval.request') { b.extra.append(approvalCard(d)); return; }
+  if (e.type === 'debug.paused') { b.extra.append(h('span.chip', {}, `⏸ ${d.kind} (Observability → resume)`)); return; }
+  b.events.push(e);
+  renderActivity(b, rootRun);
 }
 
 async function send(ui, text) {
   if (!text.trim() || chat.running) return;
+  ui.clearEmpty();
+  chat.lastUser = text;
   const opts = Object.fromEntries(['model', 'pattern', 'personality'].map((k) => [k, ui[k].value || undefined]));
   const userB = bubble('user', text);
   if (chat.attachments.length) userB.meta.append(...chat.attachments.map((a) => h('span.chip', {}, `📎 ${a.name}`)));
@@ -91,17 +165,20 @@ async function send(ui, text) {
     await stream('/api/chat', { message: text, stream: true, sessionId: chat.sessionId, attachments, ...opts }, (type, d) => {
       if (type === 'delta') {
         out += d.text;
-        b.body.innerHTML = markdown(out);
+        b.raw = out;
+        b.body.innerHTML = renderBody(out);
       } else if (type === 'event') {
         if (d.type === 'run.start' && !rootRun) chat.running.runId = rootRun = d.runId;
         showEvent(b, d, rootRun);
       } else if (type === 'done') {
         setSession(d.sessionId);
-        b.body.innerHTML = markdown(d.output || out);
+        b.raw = d.output || out;
+        b.body.innerHTML = renderBody(b.raw);
         if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
-        b.meta.append(playButton(d.output || out));
+        b.meta.append(playButton(b.raw));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));
-        if (voicePrefs.autospeak) safe(() => speaker.speak(d.output || out))();
+        fillAssistantActions(b, ui);
+        if (voicePrefs.autospeak) safe(() => speaker.speak(b.raw))();
       } else if (type === 'error') b.body.innerHTML = `<span class="error">${esc(t('common.error'))}: ${esc(d.error)}</span>`;
       ui.messages.scrollTop = ui.messages.scrollHeight;
     }, controller.signal);
@@ -114,14 +191,20 @@ async function send(ui, text) {
 }
 
 async function loadHistory(ui) {
-  if (!chat.sessionId) return;
+  if (!chat.sessionId) return ui.showEmpty();
   const r = await api(`/api/sessions/${chat.sessionId}`).catch(() => null);
-  if (!r) return setSession(undefined);
+  if (!r || !r.messages) { setSession(undefined); return ui.showEmpty(); }
+  ui.messages.replaceChildren();
   for (const m of r.messages) {
     const b = bubble(m.role, m.content);
-    if (m.role === 'assistant') b.meta.append(playButton(m.content));
+    if (m.role === 'assistant') {
+      b.meta.append(playButton(m.content));
+      fillAssistantActions(b, ui);
+    }
     ui.messages.append(b.el);
   }
+  chat.lastUser = lastUserText(r.messages);
+  if (!r.messages.length) ui.showEmpty();
   ui.messages.scrollTop = ui.messages.scrollHeight;
 }
 
@@ -129,6 +212,8 @@ async function loadHistory(ui) {
 function submit(ui, text) {
   if (!text || !text.trim() || chat.running) return;
   ui.input.value = '';
+  autoGrow(ui.input);
+  updateCharHint(ui);
   send(ui, text);
 }
 
@@ -140,6 +225,8 @@ function onTranscript(ui, text) {
     submit(ui, clean);
   } else {
     ui.input.value = (ui.input.value ? ui.input.value + ' ' : '') + clean;
+    autoGrow(ui.input);
+    updateCharHint(ui);
     ui.input.focus();
   }
 }
@@ -194,13 +281,38 @@ function micClick(ui) {
   return toggleRecording(ui);
 }
 
+/** Auto-grow the composer textarea up to a cap. */
+function autoGrow(el) {
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+}
+
+/** Update the char hint next to the composer. */
+function updateCharHint(ui) {
+  const n = ui.input.value.length;
+  ui.charHint.textContent = n ? `${n} ${t('chat.chars')}` : '';
+}
+
+/** Toggle a popover open/closed, wiring a one-shot outside-click close. */
+function togglePopover(pop, anchor) {
+  const willOpen = pop.classList.contains('hidden');
+  pop.classList.toggle('hidden', !willOpen);
+  if (!willOpen) return;
+  const onDoc = (ev) => {
+    if (pop.contains(ev.target) || anchor.contains(ev.target)) return;
+    pop.classList.add('hidden');
+    document.removeEventListener('mousedown', onDoc);
+  };
+  setTimeout(() => document.addEventListener('mousedown', onDoc), 0);
+}
+
 export async function renderChat(view) {
   const models = await api('/api/models').catch(() => ({ providers: [], patterns: [], personalities: [] }));
   const select = (items, label) => h('select', { title: label }, h('option', { value: '' }, `${label}: ${t('chat.default')}`), items.map((v) => h('option', { value: v.name ?? v }, v.title ?? v.name ?? v)));
   const modelOpts = [...new Set([models.defaultModel, ...(models.profiles || []).map((p) => p.id ?? p.name ?? p), ...models.providers.map((p) => `${p}/`)].filter((x) => typeof x === 'string' && !x.endsWith('/')))];
   const ui = {
     messages: h('div.messages'),
-    input: h('textarea', { placeholder: t('chat.placeholder'), rows: 3 }),
+    input: h('textarea', { placeholder: t('chat.placeholder'), rows: 1 }),
     model: select(modelOpts, t('chat.model')),
     pattern: select(models.patterns || [], t('chat.pattern')),
     personality: select(models.personalities || [], t('chat.personality')),
@@ -209,13 +321,76 @@ export async function renderChat(view) {
     mic: h('button', { title: t('chat.record') }, '🎤'),
     readAloud: h('button.ghost', {}, '🔇'),
     autoSend: h('button.ghost', {}, '🖐'),
+    charHint: h('span.small.muted.char-hint'),
+    modelPill: h('span.model-pill'),
+    gear: h('button.ghost', { title: t('chat.runSettings') }, '⚙'),
+    switchBtn: h('button.ghost', { title: t('chat.conversations') }, '🗂'),
     sendBtn: h('button.primary', {}, t('chat.send')),
     stopBtn: h('button.danger.hidden', {}, t('chat.stop')),
   };
   // Preselect the Chat defaults chosen in the unified Settings panel (shared keys; '' = Mercury default).
   for (const k of ['model', 'pattern', 'personality']) if (settings[k]) ui[k].value = settings[k];
-  ui.setBusy = (busy) => (ui.sendBtn.classList.toggle('hidden', busy), ui.stopBtn.classList.toggle('hidden', !busy));
-  // Read-aloud toggle: speak every assistant reply automatically. Off cancels any in-progress speech.
+  ui.setBusy = (busy) => {
+    ui.sendBtn.classList.toggle('hidden', busy);
+    ui.stopBtn.classList.toggle('hidden', !busy);
+    ui.input.classList.toggle('busy', busy);
+  };
+
+  // ---- Empty state (fresh chat) --------------------------------------------
+  ui.showEmpty = () => {
+    if (ui.messages.querySelector('.msg')) return;
+    const examples = EXAMPLE_PROMPT_KEYS.map((k) => h('button.example', {
+      onclick: () => { ui.input.value = t(k); autoGrow(ui.input); updateCharHint(ui); ui.input.focus(); },
+    }, t(k)));
+    ui.messages.replaceChildren(h('div.empty-state', {},
+      h('div.empty-title', {}, t('chat.emptyTitle')),
+      h('div.empty-sub.muted', {}, t('chat.emptySub')),
+      h('div.examples', {}, ...examples)));
+  };
+  ui.clearEmpty = () => { ui.messages.querySelector('.empty-state')?.remove(); };
+
+  // ---- Run-settings popover + model pill -----------------------------------
+  const updatePill = () => { ui.modelPill.textContent = settings.model || models.defaultModel || t('chat.default'); };
+  for (const k of ['model', 'pattern', 'personality']) ui[k].onchange = () => { settings[k] = ui[k].value; updatePill(); };
+  updatePill();
+  const runPopover = h('div.popover.hidden', {},
+    h('div.popover-row', {}, h('label', {}, t('chat.model')), ui.model),
+    h('div.popover-row', {}, h('label', {}, t('chat.pattern')), ui.pattern),
+    h('div.popover-row', {}, h('label', {}, t('chat.personality')), ui.personality));
+  ui.gear.onclick = () => togglePopover(runPopover, ui.gear);
+
+  // ---- Conversation switcher -----------------------------------------------
+  const switchList = h('div.switcher-list');
+  const loadSessionInto = async (id) => {
+    setSession(id);
+    ui.messages.replaceChildren();
+    await loadHistory(ui);
+    switchPopover.classList.add('hidden');
+  };
+  const refreshSwitcher = safe(async () => {
+    const rows = normalizeSessions(await api('/api/sessions'));
+    if (!rows.length) { switchList.replaceChildren(h('p.muted.small', {}, t('sessions.title'))); return; }
+    switchList.replaceChildren(...rows.slice(0, 30).map((s) => {
+      const open = h('button.ghost.switch-open', { title: t('sessions.continue'), onclick: safe(() => loadSessionInto(s.id)) },
+        h('span.switch-title', {}, s.title), s.updated_at ? h('span.small.muted', {}, when(s.updated_at)) : null);
+      if (s.id === chat.sessionId) open.classList.add('active');
+      const rename = h('button.ghost', { title: t('sessions.rename'), onclick: safe(async () => {
+        const title = prompt(t('sessions.rename'), s.title || '');
+        if (title !== null) { await api(`/api/sessions/${s.id}`, { method: 'PATCH', body: { title } }); refreshSwitcher(); }
+      }) }, '✎');
+      const del = h('button.ghost.danger', { title: t('common.delete'), onclick: safe(async () => {
+        if (!confirm(t('common.confirmDelete'))) return;
+        await api(`/api/sessions/${s.id}`, { method: 'DELETE' });
+        if (s.id === chat.sessionId) { setSession(undefined); ui.messages.replaceChildren(); ui.showEmpty(); }
+        refreshSwitcher();
+      }) }, '🗑');
+      return h('div.switch-row', {}, open, rename, del);
+    }));
+  });
+  const switchPopover = h('div.popover.switcher.hidden', {}, h('div.popover-head', {}, h('strong', {}, t('chat.conversations'))), switchList);
+  ui.switchBtn.onclick = () => { togglePopover(switchPopover, ui.switchBtn); if (!switchPopover.classList.contains('hidden')) refreshSwitcher(); };
+
+  // ---- Voice toggles -------------------------------------------------------
   ui.renderReadAloud = () => {
     const on = voicePrefs.autospeak;
     ui.readAloud.textContent = on ? '🔊' : '🔇';
@@ -228,7 +403,6 @@ export async function renderChat(view) {
     ui.renderReadAloud();
   };
   ui.renderReadAloud();
-  // Auto-send toggle: after a voice transcription, send hands-free instead of just filling the box.
   ui.renderAutoSend = () => {
     const on = voicePrefs.autosend;
     ui.autoSend.textContent = on ? '🗣' : '🖐';
@@ -237,16 +411,29 @@ export async function renderChat(view) {
   };
   ui.autoSend.onclick = () => { voicePrefs.autosend = !voicePrefs.autosend; ui.renderAutoSend(); };
   ui.renderAutoSend();
-  ui.renderAttachments = () => ui.attachList.replaceChildren(...chat.attachments.map((a, i) => h('span.chip', {}, `📎 ${a.name}`, h('button', { onclick: () => (chat.attachments.splice(i, 1), ui.renderAttachments()) }, '×'))));
+
+  // ---- Attachments (with image thumbnails + sizes) -------------------------
+  ui.renderAttachments = () => ui.attachList.replaceChildren(...chat.attachments.map((a, i) => {
+    const isImg = a.kind === 'image' || /^image\//.test(a.mime || '');
+    const thumb = isImg ? h('img.attach-thumb', { src: `/api/attachments/${a.id}`, alt: a.name }) : h('span.attach-icon', {}, '📎');
+    const meta = h('span.attach-meta', {}, h('span.attach-name', { title: a.name }, a.name), a.size ? h('span.small.muted', {}, formatBytes(a.size)) : null);
+    const rm = h('button.ghost', { title: t('common.delete'), onclick: () => (chat.attachments.splice(i, 1), ui.renderAttachments()) }, '×');
+    return h('span.attach-chip', {}, thumb, meta, rm);
+  }));
   ui.file.onchange = safe(async () => {
     for (const f of ui.file.files) chat.attachments.push(await api(`/api/attachments?name=${encodeURIComponent(f.name)}`, { body: f }));
     ui.file.value = '';
     ui.renderAttachments();
   });
+
+  // ---- Composer wiring -----------------------------------------------------
   ui.mic.onclick = safe(() => micClick(ui));
+  ui.input.oninput = () => { autoGrow(ui.input); updateCharHint(ui); };
   ui.sendBtn.onclick = () => {
     const text = ui.input.value;
     ui.input.value = '';
+    autoGrow(ui.input);
+    updateCharHint(ui);
     send(ui, text);
   };
   ui.stopBtn.onclick = safe(async () => {
@@ -257,12 +444,36 @@ export async function renderChat(view) {
   ui.input.onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), ui.sendBtn.click());
   };
-  const newBtn = h('button', { onclick: () => (setSession(undefined), ui.messages.replaceChildren()) }, t('chat.newSession'));
+  // Delegated copy-code: any ⧉ button inside a rendered code block copies that block's text.
+  ui.messages.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('.copy-code');
+    if (!btn) return;
+    const code = btn.parentElement?.querySelector('code');
+    if (!code) return;
+    copyText(code.textContent);
+    const prev = btn.textContent;
+    btn.textContent = '✓';
+    setTimeout(() => { btn.textContent = prev; }, 1200);
+  });
+
+  const newBtn = h('button', { onclick: () => { setSession(undefined); chat.lastUser = ''; ui.messages.replaceChildren(); ui.showEmpty(); } }, t('chat.newSession'));
   view.append(
     h('div.chat', {},
-      h('div.row', {}, h('h2.grow', {}, t('nav.chat')), ui.readAloud, ui.autoSend, ui.model, ui.pattern, ui.personality, newBtn),
+      h('div.row.chat-head', {},
+        h('h2.grow', {}, t('nav.chat')),
+        ui.modelPill,
+        ui.switchBtn, switchPopover,
+        ui.readAloud, ui.autoSend,
+        h('span.gear-wrap', {}, ui.gear, runPopover),
+        newBtn),
       ui.messages,
-      h('div.composer', {}, ui.attachList, ui.input, h('div.row', {}, h('button', { onclick: () => ui.file.click() }, `📎 ${t('chat.attach')}`), ui.file, ui.mic, h('span.grow'), h('span.small.muted', {}, state.user?.username ?? ''), ui.stopBtn, ui.sendBtn))));
+      h('div.composer', {}, ui.attachList,
+        ui.input,
+        h('div.row', {},
+          h('button', { onclick: () => ui.file.click() }, `📎 ${t('chat.attach')}`), ui.file,
+          ui.mic, ui.charHint, h('span.grow'),
+          h('span.small.muted', {}, state.user?.username ?? ''), ui.stopBtn, ui.sendBtn))));
   await loadHistory(ui);
+  autoGrow(ui.input);
   ui.input.focus();
 }

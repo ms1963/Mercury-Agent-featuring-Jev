@@ -1,5 +1,9 @@
 /** Shared helpers: REST client, SSE-over-fetch, i18n, DOM building, toasts, tiny Markdown. */
 
+// esc() and markdown() live in the DOM-free markdown.js so they stay unit-testable; re-export here
+// so existing `import { markdown, esc } from './core.js'` call sites keep working unchanged.
+export { esc, markdown } from './markdown.js';
+
 export const state = { token: localStorage.getItem('mercury.token') || '', user: null, catalog: {}, locale: localStorage.getItem('mercury.locale') || 'en' };
 
 export function setToken(token) {
@@ -119,28 +123,3 @@ export function table(rows, cols) {
 export const badge = (on, yes = 'on', no = 'off') => h(`span.badge.${on ? 'on' : 'off'}`, {}, on ? yes : no);
 export const json = (v) => h('pre', {}, typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 export const when = (iso) => (iso ? new Date(iso).toLocaleString() : '');
-
-export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-
-/** Minimal, safe Markdown: code blocks, inline code, bold, italics, links, lists, paragraphs. */
-export function markdown(src) {
-  const blocks = String(src ?? '').split(/```/);
-  return blocks
-    .map((part, i) => {
-      if (i % 2) return `<pre><code>${esc(part.replace(/^\w*\n/, ''))}</code></pre>`;
-      return esc(part)
-        .split(/\n{2,}/)
-        .map((p) => {
-          let html = p
-            .replace(/`([^`]+)`/g, '<code>$1</code>')
-            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-            .replace(/(^|\s)\*([^*]+)\*/g, '$1<em>$2</em>')
-            .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-            .replace(/^#{1,6} (.*)$/gm, '<strong>$1</strong>');
-          if (/^\s*[-*] /m.test(html)) html = html.replace(/^\s*[-*] (.*)$/gm, '<li>$1</li>').replace(/(<li>[\s\S]*<\/li>)/, '<ul>$1</ul>');
-          return html.trim() ? `<p>${html.replace(/\n(?!<)/g, '<br>')}</p>` : '';
-        })
-        .join('');
-    })
-    .join('');
-}

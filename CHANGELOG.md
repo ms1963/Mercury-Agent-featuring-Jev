@@ -9,6 +9,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Web UI Phase 2 — chat conversation switcher, per-message actions, richer markdown, activity trace**
+  (dependency-free, vanilla JS). The chat screen gains an in-place conversation switcher (🗂 popover that
+  lists, continues/restores, renames and deletes recent sessions via the existing `/api/sessions`
+  endpoints — no leaving Chat); per-reply hover actions (**Copy**, **Regenerate** the last user turn,
+  **Edit & resend**); copy-code buttons injected into every fenced block; and a collapsible **Activity**
+  strip per reply that lists tool calls (name → args → result), subagents and guardrails, with a nested
+  "All events" expander over the raw streamed bus events. `markdown()` moved into a DOM-free
+  `js/markdown.js` (re-exported by `core.js`) and now renders GitHub-style pipe tables (alignment,
+  short-row padding, optional outer pipes) while staying XSS-safe — every cell escaped, http(s)-only
+  links, no raw HTML; headings/code/bold/italics/lists preserved. The model/pattern/personality selects
+  move out of the header into a ⚙ **Run settings** popover (current model shown as a compact pill, still
+  bound to the Phase 1 shared settings store), the composer auto-grows and shows attachment thumbnails +
+  sizes and a char hint, and a fresh chat shows an empty state with four example prompts. New `chat.*`
+  strings added to both EN and DE catalogs. Covered by `tests/webui-chat.test.ts` (33 tests). See GAPS §2j.
 - **Web UI Phase 1 — navigation grouping, mobile drawer, unified Settings** (dependency-free, vanilla JS).
   The flat ~28-link sidebar is now organised into five collapsible, labelled sections (Workspace / Build /
   Operate / Insights / Admin) with Account/Help/Settings pinned to the sidebar foot; open/closed state

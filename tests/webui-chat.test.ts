@@ -1,0 +1,277 @@
+/**
+ * Web UI Phase 2 — Chat: richer safe Markdown (pipe tables + HTML-escaping), copy-code post-render,
+ * per-message action helpers, the activity/thinking trace, the conversation-switcher list
+ * normalization, and composer helpers.
+ *
+ * As in Phase 1, the browser SPA is dependency-free vanilla JS. The Phase 2 logic was deliberately
+ * extracted into pure, DOM-free modules (markdown.js, chat-helpers.js) so it can be imported and
+ * unit-tested directly under the plain Node test env (no jsdom dev-dep). The DOM-bound wiring
+ * (chat.js) imports core.js, which touches localStorage/document at module load and cannot run
+ * here, so it is covered by source-level regression guards instead.
+ */
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+import { esc, markdown } from '../packages/server/public/js/markdown.js';
+import {
+  EXAMPLE_PROMPT_KEYS,
+  activityLabel,
+  buildActivityTrace,
+  copyCodeButtonHtml,
+  formatBytes,
+  lastUserText,
+  normalizeSessions,
+  wrapCodeBlocks,
+} from '../packages/server/public/js/chat-helpers.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const publicJs = join(here, '..', 'packages', 'server', 'public', 'js');
+
+describe('markdown — GitHub pipe tables', () => {
+  it('renders a pipe table into a safe <table> with headers and cells', () => {
+    const md = ['| Name | Age |', '| --- | --- |', '| Alice | 30 |', '| Bob | 25 |'].join('\n');
+    const html = markdown(md);
+    expect(html).toContain('<table>');
+    expect(html).toContain('<thead>');
+    expect(html).toContain('<th>Name</th>');
+    expect(html).toContain('<th>Age</th>');
+    expect(html).toContain('<td>Alice</td>');
+    expect(html).toContain('<td>25</td>');
+    expect(html).toContain('class="table-wrap"');
+  });
+
+  it('honours column alignment markers', () => {
+    const md = ['| L | C | R |', '| :--- | :---: | ---: |', '| a | b | c |'].join('\n');
+    const html = markdown(md);
+    expect(html).toContain('style="text-align:left"');
+    expect(html).toContain('style="text-align:center"');
+    expect(html).toContain('style="text-align:right"');
+  });
+
+  it('pads short rows and tolerates missing outer pipes', () => {
+    const md = ['a | b | c', '--- | --- | ---', '1 | 2'].join('\n');
+    const html = markdown(md);
+    // Row had only two cells but the header has three → a third empty cell is padded in.
+    expect((html.match(/<td/g) || []).length).toBe(3);
+    expect(html).toContain('<td>1</td>');
+  });
+
+  it('escapes HTML inside table cells (XSS-safe)', () => {
+    const md = ['| h |', '| --- |', '| <img src=x onerror=alert(1)> |'].join('\n');
+    const html = markdown(md);
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img');
+  });
+
+  it('does not treat a non-separator second line as a table', () => {
+    const md = ['| not | a table |', 'just text on the next line'].join('\n');
+    const html = markdown(md);
+    expect(html).not.toContain('<table>');
+  });
+});
+
+describe('markdown — safety & preserved behaviour', () => {
+  it('escapes raw HTML in paragraphs', () => {
+    expect(markdown('<script>alert(1)</script>')).not.toContain('<script>');
+    expect(markdown('<b>x</b>')).toContain('&lt;b&gt;');
+  });
+
+  it('renders headings as bold, keeps inline code, bold, italics and http links', () => {
+    expect(markdown('# Title')).toContain('<strong>Title</strong>');
+    expect(markdown('use `npm run build`')).toContain('<code>npm run build</code>');
+    expect(markdown('**bold**')).toContain('<strong>bold</strong>');
+    expect(markdown('a *word* here')).toContain('<em>word</em>');
+    expect(markdown('[site](https://example.com)')).toContain('<a href="https://example.com"');
+  });
+
+  it('does not create anchors for non-http(s) schemes', () => {
+    const html = markdown('[x](javascript:alert(1))');
+    expect(html).not.toContain('<a ');
+  });
+
+  it('renders fenced code blocks and escapes their content', () => {
+    const html = markdown('```\n<b>&</b>\n```');
+    expect(html).toContain('<pre><code>');
+    expect(html).toContain('&lt;b&gt;&amp;&lt;/b&gt;');
+  });
+
+  it('renders unordered lists', () => {
+    const html = markdown('- one\n- two');
+    expect(html).toContain('<ul>');
+    expect(html).toContain('<li>one</li>');
+  });
+
+  it('esc() escapes the five significant characters', () => {
+    expect(esc(`<>&"'`)).toBe('&lt;&gt;&amp;&quot;&#39;');
+  });
+});
+
+describe('copy-code post-render', () => {
+  it('injects a copy button into every fenced code block', () => {
+    const html = markdown('```\na\n```\n\ntext\n\n```\nb\n```');
+    const wrapped = wrapCodeBlocks(html, 'Copy code');
+    expect((wrapped.match(/class="copy-code"/g) || []).length).toBe(2);
+    expect(wrapped).toContain('<pre class="code-block">');
+  });
+
+  it('leaves content without code blocks untouched', () => {
+    const html = markdown('just a paragraph');
+    expect(wrapCodeBlocks(html, 'Copy')).toBe(html);
+  });
+
+  it('escapes the (translatable) button label into the title/aria attributes', () => {
+    const btn = copyCodeButtonHtml('<x>');
+    expect(btn).toContain('title="&lt;x&gt;"');
+    expect(btn).toContain('aria-label="&lt;x&gt;"');
+    expect(btn).toContain('class="copy-code"');
+  });
+});
+
+describe('per-message action helpers', () => {
+  it('finds the last user-authored message', () => {
+    const msgs = [
+      { role: 'user', content: 'first' },
+      { role: 'assistant', content: 'reply' },
+      { role: 'user', content: 'second' },
+      { role: 'assistant', content: 'reply2' },
+    ];
+    expect(lastUserText(msgs)).toBe('second');
+  });
+
+  it('returns empty string when there is no user message', () => {
+    expect(lastUserText([{ role: 'assistant', content: 'x' }])).toBe('');
+    expect(lastUserText([])).toBe('');
+    expect(lastUserText(undefined as unknown as [])).toBe('');
+  });
+});
+
+describe('activity trace', () => {
+  it('folds tool.result into the matching tool.call (name → args → result)', () => {
+    const events = [
+      { type: 'tool.call', runId: 'r1', data: { name: 'search', args: '{"q":"x"}' } },
+      { type: 'tool.result', runId: 'r1', data: { name: 'search', ok: true, result: 'found 3' } },
+    ];
+    const trace = buildActivityTrace(events, 'r1');
+    expect(trace).toHaveLength(1);
+    expect(trace[0]).toMatchObject({ kind: 'tool', name: 'search', args: '{"q":"x"}', result: 'found 3', ok: true, sub: false });
+  });
+
+  it('marks subagent events and failures, and detects sub-runs', () => {
+    const events = [
+      { type: 'tool.call', runId: 'sub1', data: { name: 'fetch' } },
+      { type: 'tool.result', runId: 'sub1', data: { name: 'fetch', ok: false } },
+      { type: 'subagent.spawn', runId: 'sub1', data: { name: 'researcher' } },
+      { type: 'guardrail', runId: 'r1', data: { kind: 'pii' } },
+      { type: 'tool.denied', runId: 'r1', data: { name: 'danger' } },
+    ];
+    const trace = buildActivityTrace(events, 'r1');
+    expect(trace.find((e) => e.name === 'fetch')).toMatchObject({ ok: false, sub: true });
+    expect(trace.find((e) => e.kind === 'subagent')).toMatchObject({ name: 'researcher' });
+    expect(trace.find((e) => e.kind === 'guardrail')).toMatchObject({ name: 'pii' });
+    expect(trace.find((e) => e.name === 'danger')).toMatchObject({ denied: true, ok: false });
+  });
+
+  it('produces compact labels', () => {
+    expect(activityLabel({ kind: 'tool', name: 'search', ok: true })).toContain('search');
+    expect(activityLabel({ kind: 'subagent', name: 'r' })).toContain('🤖');
+    expect(activityLabel({ kind: 'guardrail', name: 'pii' })).toContain('🛡');
+    expect(activityLabel({ kind: 'tool', name: 'x', denied: true })).toContain('⛔');
+    expect(activityLabel({ kind: 'tool', name: 'y', sub: true, ok: true })).toContain('↳');
+  });
+
+  it('ignores non-activity events (deltas, run.start, etc.)', () => {
+    const trace = buildActivityTrace([{ type: 'run.start', runId: 'r1', data: {} }], 'r1');
+    expect(trace).toHaveLength(0);
+  });
+});
+
+describe('conversation switcher — session list normalization', () => {
+  it('normalizes the plain list shape', () => {
+    const rows = normalizeSessions({ sessions: [{ id: 's1', title: 'Hi', platform: 'web', updated_at: '2026-01-01' }] });
+    expect(rows).toEqual([{ id: 's1', title: 'Hi', platform: 'web', updated_at: '2026-01-01' }]);
+  });
+
+  it('normalizes the search-hits shape', () => {
+    const rows = normalizeSessions({ hits: [{ sessionId: 's2', title: 'T', snippet: 'snip', createdAt: '2026-02-02' }] });
+    expect(rows[0]).toMatchObject({ id: 's2', title: 'T — snip', updated_at: '2026-02-02' });
+  });
+
+  it('falls back to the id when a session has no title', () => {
+    expect(normalizeSessions({ sessions: [{ id: 's3' }] })[0].title).toBe('s3');
+    expect(normalizeSessions(null)).toEqual([]);
+    expect(normalizeSessions({})).toEqual([]);
+  });
+});
+
+describe('composer & empty-state helpers', () => {
+  it('formats byte sizes', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(2048)).toBe('2.0 KB');
+    expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+    expect(formatBytes(-1)).toBe('');
+    expect(formatBytes(NaN)).toBe('');
+  });
+
+  it('exposes four example-prompt i18n keys', () => {
+    expect(EXAMPLE_PROMPT_KEYS).toHaveLength(4);
+    for (const k of EXAMPLE_PROMPT_KEYS) expect(k).toMatch(/^chat\.example\d$/);
+  });
+});
+
+describe('chat.js wiring (source-level guards for DOM-bound code)', () => {
+  const chatJs = readFileSync(join(publicJs, 'chat.js'), 'utf8');
+  const coreJs = readFileSync(join(publicJs, 'core.js'), 'utf8');
+
+  it('uses the extracted pure helpers', () => {
+    expect(chatJs).toContain("from './chat-helpers.js'");
+    expect(chatJs).toContain('wrapCodeBlocks');
+    expect(chatJs).toContain('buildActivityTrace');
+    expect(chatJs).toContain('normalizeSessions');
+  });
+
+  it('core.js re-exports markdown/esc from the pure module', () => {
+    expect(coreJs).toContain("export { esc, markdown } from './markdown.js'");
+  });
+
+  it('wires the conversation switcher reusing /api/sessions', () => {
+    expect(chatJs).toContain('switchPopover');
+    expect(chatJs).toContain("api('/api/sessions')");
+    expect(chatJs).toMatch(/method:\s*'PATCH'/);
+    expect(chatJs).toMatch(/method:\s*'DELETE'/);
+  });
+
+  it('adds per-message actions (copy / regenerate / edit-resend)', () => {
+    expect(chatJs).toContain('fillAssistantActions');
+    expect(chatJs).toContain('function regenerate');
+    expect(chatJs).toContain('function editResend');
+    expect(chatJs).toContain('msg-actions');
+  });
+
+  it('delegates copy-code clicks and renders the activity strip', () => {
+    expect(chatJs).toContain('.copy-code');
+    expect(chatJs).toContain('renderActivity');
+    expect(chatJs).toContain("t('chat.activity')");
+  });
+
+  it('moves model/pattern/personality into a run-settings popover with a model pill', () => {
+    expect(chatJs).toContain('runPopover');
+    expect(chatJs).toContain('modelPill');
+    expect(chatJs).toContain("t('chat.runSettings')");
+  });
+
+  it('polishes the composer (auto-grow, char hint) and shows an empty state', () => {
+    expect(chatJs).toContain('function autoGrow');
+    expect(chatJs).toContain('charHint');
+    expect(chatJs).toContain('showEmpty');
+    expect(chatJs).toContain('EXAMPLE_PROMPT_KEYS');
+  });
+
+  it('preserves existing behaviour (SSE stream, approvals, stop button, feedback)', () => {
+    expect(chatJs).toContain("stream('/api/chat'");
+    expect(chatJs).toContain('approvalCard');
+    expect(chatJs).toContain('stopBtn');
+    expect(chatJs).toContain('feedbackButtons');
+  });
+});
