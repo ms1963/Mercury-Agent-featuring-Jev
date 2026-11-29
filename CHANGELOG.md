@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-11-29
+
 ### Added
 
 - **`offer_download` file tool — real, clickable download links for agent-produced files.** A new

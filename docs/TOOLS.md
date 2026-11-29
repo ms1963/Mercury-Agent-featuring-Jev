@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **83 built-in tools**, registered automatically at startup
+Mercury ships **84 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -21,7 +21,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Code & sandbox | 1 |
 | Data | 8 |
 | Decisions & reasoning | 3 |
-| Files | 10 |
+| Files | 11 |
 | Git | 4 |
 | Media | 4 |
 | Memory | 6 |
@@ -35,7 +35,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **83** |
+| **Total** | **84** |
 
 ## Agents & workflows
 
@@ -94,9 +94,10 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | `list_dir` | List files and folders in a directory (recursive=true lists all files, skipping node_modules/.git). |
 | `make_dir` | Create a directory (including parents). |
 | `move_file` | Move or rename a file. |
+| `offer_download` | Hand a file (or a whole directory) to the user as a REAL, clickable download link. Pass the path of a file  |
 | `read_file` | Read a text file. Optionally pass offset (1-based line) and limit (number of lines). |
 | `search_files` | Search file contents with a regular expression (like grep). Returns file:line: text. |
-| `write_file` | Create or overwrite a text file (or append with append=true). Creates parent folders. |
+| `write_file` | Create or overwrite a text file (or append with append=true). Creates parent folders.  |
 
 ## Git
 

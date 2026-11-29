@@ -1,7 +1,7 @@
-# Mercury — Build Status (honest snapshot, 2026-11-28, through v2.2.2)
+# Mercury — Build Status (honest snapshot, 2026-11-29, through v2.3.0)
 
 **Overall:** all 8 packages compile. From a clean build, `npm install && npm run build && npm test`
-passes (**60 files, 1060 passed / 2 skipped**, offline — up from 549 at v1.8.0 as the v1.9.0 through v2.2.2
+passes (**65 files, 1117 passed / 2 skipped**, offline — up from 549 at v1.8.0 as the v1.9.0 through v2.3.0
 subsystems landed with their own offline suites). The v1.4.0 subsystems — multi-agent teams/orchestration
 and the governed long-term memory & knowledge/RAG layer — are covered by the offline suite
 (`tests/teams.test.ts`, `tests/memory.test.ts`). `npx eslint .` exits 0. The CLI, HTTP server and web UI
@@ -11,6 +11,24 @@ also been exercised against real LLMs** — see §0. The Jev API and chat platfo
 because that host carries an untracked `deploy/<host>.conf` nginx vhost; the repository ships no such
 file, so CI is green — the latest CI run passes build & test on node 22 and node 24 plus the
 docker image build.)
+
+## 0. New in v2.3.0 — real download links (offer_download) (offline-tested)
+
+- **What it is.** A new builtin file tool, `offer_download` (toolset `files`, risk `safe`), lets the agent
+  hand back a file it actually produced as a **real, clickable download link** instead of fabricating a
+  dead `sandbox:/` path. It registers the file with the `AttachmentStore` and returns an attachment served
+  by `GET /api/attachments/:id`; a whole directory is zipped into a single `.zip` (via the host `zip`,
+  recursive, the directory basename as the top-level folder) and offered as one download. MIME type is
+  derived from the extension (e.g. `.zip` → `application/zip`).
+- **Anti-fabrication prompt guidance.** `packages/core/src/agent/prompt.ts` now steers the model away from
+  inventing `sandbox:/`, `file://` or bare-path "download" links and toward calling `offer_download`, so a
+  user is never handed a link that 404s.
+- **Code.** `packages/tools/src/builtin/files.ts` (the tool) + `packages/core/src/agent/prompt.ts` (the
+  guidance). The default `attachments.allowedKinds` already permits kind `other`, so no allow-list change
+  was needed; `attachment_kind` / `attachment_too_large` are surfaced as tool `isError` results.
+- **Tested.** 6 offline unit tests in `tests/offer-download.test.ts` (single file, directory→zip, MIME
+  derivation, error mapping) with a stubbed store/host. **NOT CI-verified end-to-end:** real browser
+  download of the served attachment and live-LLM link behaviour. See `docs/GAPS.md` §2h.
 
 ## 0d. New in v2.2.1 — hands-free voice mode in the web chat (offline-tested)
 

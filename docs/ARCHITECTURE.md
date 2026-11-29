@@ -8,11 +8,14 @@ layer, a typed decision engine (Jev), RBAC, token budgets and an MCP server.
 This document explains *how the system is put together*. For security details see
 [SECURITY.md](SECURITY.md); for writing extensions see [EXTENDING.md](EXTENDING.md).
 
-> **Covers Mercury up to v2.2.2.** Relative to the v2.1.x architecture, v2.2.x adds two
+> **Covers Mercury up to v2.3.0.** Relative to the v2.1.x architecture, v2.2.x adds two
 > subsystems documented below: **self-extending tools / dynamic tool synthesis** (§5.25,
 > shipped in v2.2.0, **disabled by default**) and the **hands-free voice mode** in the web
 > chat (§5.26, shipped in v2.2.1, a progressive-enhancement front end over the existing voice
-> subsystem of §5.4/§7). Both are additive and backward-compatible; nothing in the v2.1.x
+> subsystem of §5.4/§7). v2.3.0 adds the **`offer_download` file tool**, which returns an
+> agent-produced file (or a whole directory, zipped automatically) as a real download link
+> served through the `AttachmentStore` and `GET /api/attachments/:id`, instead of a fabricated
+> `sandbox:/` path. All are additive and backward-compatible; nothing in the v2.1.x
 > flows changed. See [CHANGELOG.md](../CHANGELOG.md) for the release notes.
 
 ---
