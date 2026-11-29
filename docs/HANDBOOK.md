@@ -197,7 +197,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 3.0.0"
+node packages/cli/dist/bin.js version      # → "mercury 3.0.1"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -1305,6 +1305,7 @@ with **provenance**. All of it is **off/soft by default** and backward-compatibl
 mercury memory remember "Ship v1.4.0 on Nov 22" --ns releases
 mercury memory recall "release date" --ns releases
 mercury memory knowledge add "$(cat notes.md)" --title Notes
+mercury memory knowledge add --file ./report.pdf --title "Q3 report"   # ingest a document file
 mercury memory knowledge search "how do teams work"
 mercury memory audit --decision redact
 ```
@@ -1317,7 +1318,11 @@ mercury memory audit --decision redact
   `memory_audit` ledger as well as the global audit bus.
 - **Knowledge/RAG** — documents are chunked, embedded and recalled with provenance via hybrid
   FTS+vector search; when `memory.knowledge.enabled`, knowledge grounds the agent's context. Memory is
-  a shareable **bundle section** and evals can measure its lift.
+  a shareable **bundle section** and evals can measure its lift. **Document files** (PDF, DOCX, XLSX,
+  PPTX, Markdown, TXT, JSON, CSV, HTML) can be ingested directly — via `mercury memory knowledge add
+  --file`, the `POST /api/memory/knowledge` upload (raw body or `{base64,filename}`), the Web UI file
+  picker, or the `knowledge_ingest` agent tool — with text extraction (`pdftotext`/`unzip`), a size cap
+  and a 100 000-char extraction cap (large PDFs are truncated).
 
 Facade `mercury.memory` (new `namespaces`, `auditLog`, `addKnowledge`, `searchKnowledge`), CLI
 `mercury memory ...`, REST `/api/memory/{namespaces,audit,knowledge}` (auth-gated), web **Memory &
@@ -1759,11 +1764,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Self-update the installation | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 3.0.0**) | — |
+| `version`, `-v` | Print the version (**mercury 3.0.1**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v3.0.0** release (every workspace
-> `package.json` is `3.0.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 3.0.0** and tracks the release automatically.
+> **Version note.** This handbook documents the **Mercury Agent v3.0.1** release (every workspace
+> `package.json` is `3.0.1`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 3.0.1** and tracks the release automatically.
 
 ## Appendix B — Data directory layout
 

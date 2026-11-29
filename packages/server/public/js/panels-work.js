@@ -101,10 +101,22 @@ export async function renderMemory(view) {
     const kq = field(t('memory.searchKnowledge', 'search knowledge'), { className: 'grow' });
     const kc = h('textarea', { rows: 4, placeholder: t('memory.knowledge', 'knowledge content to ingest') });
     const kt = field(t('common.name'));
+    const kf = h('input', { type: 'file', className: 'grow' });
     const out = h('div');
+    const ingestFile = safe(async () => {
+      const file = kf.files && kf.files[0];
+      if (!file) return;
+      const qs = new URLSearchParams({ ingest: 'file', name: file.name });
+      if (kt.value) qs.set('title', kt.value);
+      const blob = new Blob([await file.arrayBuffer()], { type: file.type || 'application/octet-stream' });
+      const r = await api(`/api/memory/knowledge?${qs.toString()}`, { body: blob });
+      toast(t('memory.ingested', 'Ingested {n} chunk(s)').replace('{n}', String(r.chunks)));
+      kf.value = '';
+    });
     return h('div.card', {}, h('h3', {}, t('memory.knowledge', 'Knowledge')),
       h('div.row', {}, kt, h('button.primary', { onclick: safe(async () => kc.value && (await api('/api/memory/knowledge', { body: { title: kt.value || undefined, content: kc.value } }), toast(t('common.saved')), kc.value = '')) }, t('memory.addKnowledge', 'Add'))),
       kc,
+      h('div.row', {}, kf, h('button.primary', { onclick: ingestFile }, t('memory.ingestFile', 'Ingest file'))),
       h('div.row', {}, kq, h('button', { onclick: safe(async () => {
         const res = await api(`/api/memory/knowledge?q=${encodeURIComponent(kq.value)}`);
         out.replaceChildren(table(res.chunks || [], [[t('memory.provenance', 'Source'), (c) => h('code.small', {}, `${c.title || c.sourceId}#${c.chunkIndex}`)], ['Score', (c) => (c.score !== undefined ? Number(c.score).toFixed(2) : '')], ['Text', (c) => h('span.small', {}, String(c.content).slice(0, 160))]]));

@@ -356,6 +356,14 @@ export const ConfigSchema = z.object({
           chunkOverlap: z.number().default(120),
           /** Number of knowledge hits to recall / ground into context. */
           recallK: z.number().default(4),
+          /** Max bytes accepted for a document ingest (checked before the whole file is read). */
+          maxIngestBytes: z.number().default(10_000_000),
+          /**
+           * Optional jail root for path-based document ingest. CLI ingest is always allowed
+           * (operator's own machine); over HTTP a server-side `path` is only honoured when it
+           * resolves (via realpath) inside this directory. Empty = no server path ingest over HTTP.
+           */
+          ingestDir: z.string().default(''),
         })
         .prefault({}),
     })

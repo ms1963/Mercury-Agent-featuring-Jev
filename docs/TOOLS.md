@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **84 built-in tools**, registered automatically at startup
+Mercury ships **85 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -24,7 +24,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Files | 11 |
 | Git | 4 |
 | Media | 4 |
-| Memory | 6 |
+| Memory | 7 |
 | Messaging | 2 |
 | Processes | 4 |
 | Scheduler | 3 |
@@ -35,7 +35,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **84** |
+| **Total** | **85** |
 
 ## Agents & workflows
 
@@ -121,6 +121,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
+| `knowledge_ingest` | Ingest a document file (PDF/DOCX/XLSX/PPTX/MD/TXT/JSON/CSV/HTML) into the knowledge store: text is extracted, chunked with provenance and indexed for grounded recall (knowledge is searched automatically and via memory_recall/searchKnowledge). Provide path (inside the path jail). Re-ingesting a file of the same name/uri replaces its old chunks. Image/audio/video and malformed/scanned files are rejected, never ingested as placeholder text. |
 | `memory` | Curated persistent memory that is always in your prompt. target=memory (MEMORY.md: environment facts, conventions, lessons) or user (USER.md: who the user is, preferences). Keep entries short; the files are size-bounded and the oldest entries are dropped. |
 | `memory_forget` | Delete long-term memories by id or matching text. |
 | `memory_recall` | Search long-term memory (hybrid keyword + semantic) for relevant facts. |

@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 3.0.0"
+node packages/cli/dist/bin.js version      # → "mercury 3.0.1"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1545,6 +1545,7 @@ mercury memory remember "Ship v1.4.0 on Nov 22" --ns releases
 mercury memory recall "release date" --ns releases
 mercury memory ns                                  # namespaces with counts
 mercury memory knowledge add "$(cat handbook.md)" --title Handbook
+mercury memory knowledge add --file ./report.pdf --title "Q3 report"   # ingest a PDF/DOCX/XLSX/PPTX/MD/TXT/… file
 mercury memory knowledge search "how do teams work"
 mercury memory audit --decision redact            # governed decision ledger
 ```
@@ -1558,6 +1559,12 @@ mercury memory audit --decision redact            # governed decision ledger
 - **Knowledge/RAG** — ingest documents (chunk + embed) and recall with provenance via hybrid
   FTS+vector search; when `memory.knowledge.enabled`, knowledge grounds the agent's context. Memory
   config is a shareable **bundle section**, and evals can measure the memory lift.
+- **Document file ingestion** — ingest document *files* (PDF, DOCX, XLSX, PPTX, Markdown, TXT, JSON,
+  CSV, HTML), not just pasted text, via `mercury memory knowledge add --file <path>`, the
+  `POST /api/memory/knowledge` raw-body/base64 upload, the Web UI Memory file picker, or the
+  `knowledge_ingest` agent tool. Text is extracted (PDFs via `pdftotext`, Office via `unzip`),
+  size-capped (`memory.knowledge.maxIngestBytes`), truncated at 100 000 chars, and re-ingesting the same
+  filename/uri updates in place. See the [`memory` help](help/memory.md).
 
 Programmatically via the `mercury.memory` facade (new methods `namespaces`, `auditLog`,
 `addKnowledge`, `searchKnowledge`); state is stored by DB **migrations #12–#13**. Configure under
@@ -1627,11 +1634,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Self-update the installation. | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 3.0.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 3.0.1`). | — |
 
-> **Version note.** This guide documents the **3.0.0** release (every workspace `package.json` is `3.0.0`).
+> **Version note.** This guide documents the **3.0.1** release (every workspace `package.json` is `3.0.1`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 3.0.0` and tracks the release automatically.
+> package.json, so it reports `mercury 3.0.1` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a

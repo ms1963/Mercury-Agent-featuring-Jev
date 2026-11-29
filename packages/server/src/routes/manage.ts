@@ -162,7 +162,46 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
   });
   app.post('/api/memory/knowledge', async (req) => {
     const p = auth(req, 'memory.write');
+    const q = req.query as Body;
+
+    // --- File ingest: raw request body (bytes) with ?ingest=file&name=&title=&uri=&ns= ---
+    // Mirrors the POST /api/attachments raw-body convention; the content-type header is the MIME hint.
+    if ((q.ingest as string) === 'file') {
+      const data = Buffer.isBuffer(req.body) ? req.body : Buffer.from(String(req.body ?? ''));
+      if (!data.length) throw new HttpError(400, 'empty upload');
+      const filename = String(q.name ?? 'document').replace(/[^\w.\- ]/g, '_');
+      const tags = typeof q.tags === 'string' ? q.tags.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+      return await m.memory.addKnowledgeFile(
+        p.userId,
+        { data, filename, mime: req.headers['content-type'], title: q.title as string | undefined, uri: q.uri as string | undefined, tags },
+        { namespace: (q.ns ?? q.namespace) as string | undefined, principal: p },
+      );
+    }
+
     const b = req.body as Body;
+
+    // --- JSON base64 upload variant: { base64, filename, title?, uri?, tags?, namespace? } ---
+    if (typeof b.base64 === 'string' && b.base64.length) {
+      const data = Buffer.from(b.base64, 'base64');
+      if (!data.length) throw new HttpError(400, 'empty upload');
+      return await m.memory.addKnowledgeFile(
+        p.userId,
+        { data, filename: String(b.filename ?? 'document'), mime: b.mime as string | undefined, title: b.title as string | undefined, uri: b.uri as string | undefined, tags: b.tags as string[] | undefined },
+        { namespace: b.namespace as string | undefined, principal: p },
+      );
+    }
+
+    // --- Server-side path ingest: ONLY when inside the configured ingestDir (realpath jail). ---
+    if (typeof b.path === 'string' && b.path.length) {
+      const safePath = m.memory.resolveIngestPath(b.path);
+      return await m.memory.addKnowledgeFile(
+        p.userId,
+        { path: safePath, filename: String(b.filename ?? safePath), title: b.title as string | undefined, uri: b.uri as string | undefined, tags: b.tags as string[] | undefined },
+        { namespace: b.namespace as string | undefined, principal: p },
+      );
+    }
+
+    // --- Plain text ingest (existing behaviour). ---
     return await m.memory.addKnowledge(p.userId, { title: b.title as string | undefined, uri: b.uri as string | undefined, content: String(b.content ?? ''), tags: b.tags as string[] | undefined }, { namespace: b.namespace as string | undefined, principal: p });
   });
 

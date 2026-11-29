@@ -183,6 +183,8 @@
     "audit": "Audit-Protokoll",
     "governance": "Steuerung",
     "addKnowledge": "Wissen hinzufügen",
+    "ingestFile": "Datei einlesen",
+    "ingested": "{n} Abschnitt(e) eingelesen",
     "searchKnowledge": "Wissen durchsuchen",
     "provenance": "Herkunft",
     "redacted": "PII maskiert",

@@ -15,12 +15,16 @@
  * scope. Writes/reads/forgets can be governed: policy-gated, PII-aware, retention-bounded and
  * recorded to a queryable audit ledger. Governance is OFF by default (backward-compatible).
  */
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve, sep } from 'node:path';
 import type { PolicyEngine } from '../auth/policy.js';
 import type { MercuryConfig } from '../config/schema.js';
 import type { Db } from '../db/db.js';
 import type { EventBus } from '../events/bus.js';
 import type { HookManager } from '../plugins/hooks.js';
 import type { AuditLog } from '../security/audit.js';
+import { extractDocument, kindOf, sniffMime } from '../documents/extract.js';
 import { MercuryError, errorMessage, type Principal } from '../types/common.js';
 import { Blackboard } from './blackboard.js';
 import { CuratedMemory, type CuratedFile } from './curated.js';
@@ -233,6 +237,114 @@ export class MemoryManager {
     if (this.governed) this.recordAudit({ userId, actor: opts.principal?.username ?? 'system', action: 'knowledge.ingest', namespace, decision: 'allow', reason: '', target: res.sourceId, redactions: 0, details: { chunks: res.chunks, title: doc.title ?? '' } });
     this.bus?.emit({ type: 'memory.write', userId, data: { kind: 'knowledge', namespace, source: res.sourceId, chunks: res.chunks } });
     return res;
+  }
+
+  /**
+   * Ingest a *document file* (PDF/DOCX/XLSX/PPTX/MD/TXT/JSON/CSV/HTML) into the knowledge store:
+   * resolve bytes → enforce the size cap → resolve+validate MIME (document kinds only) → extract
+   * real text (degradation placeholders are rejected, never ingested) → chunk/embed/persist with
+   * provenance. Accepts inline `data` (HTTP upload / base64 / Web UI) or a local `path` (CLI, or
+   * HTTP only when path-jailed by the caller). Default `sourceId = uri || filename`, so re-ingesting
+   * a revised file of the same name replaces its old chunks (idempotent update-by-name).
+   *
+   * An offline embedding provider does NOT fail the ingest — the underlying ingest() falls back to
+   * keyword-only recall (undefined vectors).
+   */
+  async addKnowledgeFile(
+    userId: string,
+    input: {
+      data?: Buffer;
+      path?: string;
+      filename: string;
+      mime?: string;
+      title?: string;
+      uri?: string;
+      tags?: string[];
+    },
+    opts: { namespace?: string; principal?: Principal } = {},
+  ): Promise<{ sourceId: string; title: string; mime: string; bytes: number; chars: number; chunks: number }> {
+    const max = this.config.memory.knowledge.maxIngestBytes;
+    const filename = basename(input.filename || input.path || 'document').trim() || 'document';
+
+    // 1) Resolve bytes + enforce the size cap BEFORE reading the whole file where possible.
+    let data: Buffer;
+    if (input.data) {
+      if (input.data.length > max) throw new MercuryError(`Document too large (${input.data.length} > ${max} bytes)`, 'knowledge_too_large', 'memory', 413);
+      data = input.data;
+    } else if (input.path) {
+      let st;
+      try {
+        st = statSync(input.path);
+      } catch {
+        throw new MercuryError(`File not found: ${input.path}`, 'knowledge_file_not_found', 'memory', 404);
+      }
+      if (!st.isFile()) throw new MercuryError(`Not a file: ${input.path}`, 'knowledge_file_not_found', 'memory', 400);
+      if (st.size > max) throw new MercuryError(`Document too large (${st.size} > ${max} bytes)`, 'knowledge_too_large', 'memory', 413);
+      data = readFileSync(input.path);
+    } else {
+      throw new MercuryError('Provide either data or path to ingest a document.', 'knowledge_no_input', 'memory', 400);
+    }
+
+    // 2) Resolve + validate MIME — only document kinds are allowed.
+    const mime = input.mime && input.mime !== 'application/octet-stream' ? input.mime : sniffMime(data, filename);
+    if (kindOf(mime) !== 'document') {
+      throw new MercuryError(`Unsupported document type "${mime}" (only text documents can be ingested as knowledge).`, 'knowledge_unsupported_type', 'memory', 415);
+    }
+
+    // 3) Extract text. The extractor shells out to pdftotext/unzip (which need a real path), so when
+    //    only bytes are given write a temp file and ALWAYS unlink it in finally, even on throw.
+    let tmp: string | undefined;
+    let result;
+    try {
+      let extractPath = input.path;
+      if (!extractPath) {
+        const dir = mkdtempSync(join(tmpdir(), 'mercury-kn-'));
+        tmp = join(dir, filename.replace(/[^\w.-]/g, '_').slice(-120) || 'document');
+        writeFileSync(tmp, data);
+        extractPath = tmp;
+      }
+      result = await extractDocument(extractPath, mime);
+    } finally {
+      if (tmp) rmSync(tmp, { recursive: true, force: true });
+    }
+    if (!result.ok) {
+      throw new MercuryError(`Could not extract text from "${filename}": ${result.reason}`, 'knowledge_extract_failed', 'memory', 422);
+    }
+
+    // 4) Ingest the extracted text through the normal knowledge path (chunk/embed/persist).
+    const sourceId = input.uri || filename;
+    const res = await this.addKnowledge(
+      userId,
+      { sourceId, title: input.title || filename, uri: input.uri, content: result.text, tags: input.tags },
+      opts,
+    );
+    return { sourceId: res.sourceId, title: input.title || filename, mime, bytes: data.length, chars: result.text.length, chunks: res.chunks };
+  }
+
+  /**
+   * Resolve a server-side ingest path against the configured jail dir (`memory.knowledge.ingestDir`)
+   * with realpath containment. Returns the real absolute path when allowed, or throws. Used by the
+   * HTTP layer, which must NEVER accept an arbitrary server path. Returns undefined-safe errors.
+   */
+  resolveIngestPath(path: string): string {
+    const jail = this.config.memory.knowledge.ingestDir;
+    if (!jail) throw new MercuryError('Server-side path ingest is disabled (set memory.knowledge.ingestDir).', 'knowledge_path_forbidden', 'memory', 403);
+    let jailReal: string;
+    let real: string;
+    try {
+      jailReal = realpathSync(resolve(jail));
+    } catch {
+      throw new MercuryError('Configured ingestDir does not exist.', 'knowledge_path_forbidden', 'memory', 403);
+    }
+    try {
+      real = realpathSync(resolve(path));
+    } catch {
+      throw new MercuryError(`File not found: ${path}`, 'knowledge_file_not_found', 'memory', 404);
+    }
+    if (real !== jailReal && !real.startsWith(jailReal + sep)) {
+      throw new MercuryError('Path is outside the allowed ingest directory.', 'knowledge_path_forbidden', 'memory', 403);
+    }
+    return real;
   }
 
   /** Search the knowledge store, returning passages with provenance. */

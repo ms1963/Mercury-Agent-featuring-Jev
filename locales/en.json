@@ -183,6 +183,8 @@
     "audit": "Audit log",
     "governance": "Governance",
     "addKnowledge": "Add knowledge",
+    "ingestFile": "Ingest file",
+    "ingested": "Ingested {n} chunk(s)",
     "searchKnowledge": "Search knowledge",
     "provenance": "Provenance",
     "redacted": "PII redacted",

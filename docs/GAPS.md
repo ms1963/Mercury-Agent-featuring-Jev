@@ -695,6 +695,50 @@ core module). i18n parity preserved (no new strings required).
 local modules only); all existing behaviour (routing, SSE, themes, admin filtering, i18n parity, chat,
 modals, toasts) preserved.
 
+## 2n. Knowledge document file ingestion (new)
+
+**Context.** The knowledge store (`packages/core/src/memory/knowledge.ts`) already did hybrid FTS5 BM25 +
+vector-cosine RRF recall with provenance, but documents could only enter it as **pasted text**
+(`addKnowledge`/`mercury memory knowledge add "<content>"`). Users building a RAG corpus had to extract
+text from PDFs/Office files by hand first. The attachment pipeline, meanwhile, already knew how to pull
+text out of those formats (`pdftotext`, `unzip` + XML) — that capability just wasn't reachable from the
+knowledge path.
+
+**Feature.** Ingest document *files* straight into the knowledge store across every surface:
+
+- **Extractor refactor.** The pure extraction helpers (MIME sniffing, `kindOf`, `hasBinary`, the MIME
+  maps and `extractText`) moved into a neutral `packages/core/src/documents/extract.ts` module
+  (re-exported from `attachments/store.ts` for back-compat — zero behaviour change, existing attachment
+  tests stay green). New `extractDocument(path, mime?): Promise<{ok:true,text}|{ok:false,reason}>`
+  distinguishes **real extracted text from a degradation placeholder**, so a missing binary / scanned or
+  malformed container / unsupported type fails cleanly instead of being stored as a "PDF received…" chunk.
+- **Core.** `MemoryManager.addKnowledgeFile(userId, {data?|path?, filename, mime?, title?, uri?, tags?})`
+  resolves bytes → enforces a size cap → validates the MIME against a document allowlist → extracts real
+  text → ingests with provenance. `sourceId = uri || filename` gives idempotent update-by-name re-ingest.
+  New config keys `memory.knowledge.maxIngestBytes` (default 10 MB) and `memory.knowledge.ingestDir`
+  (default `''`, the realpath jail for server-side path ingest).
+- **Surfaces.** CLI `mercury memory knowledge add --file <path>`; `POST /api/memory/knowledge` raw-body
+  upload (`?ingest=file&name=&title=&uri=&ns=&tags=`) + JSON `{base64, filename, …}` variant (arbitrary
+  server paths are refused over HTTP unless inside the configured `ingestDir` jail); a file picker in the
+  Web UI Memory panel (dependency-free vanilla JS, en/de parity); and an agent-callable `knowledge_ingest`
+  built-in tool (memory toolset) — `docs/TOOLS.md` regenerated (85 tools).
+
+**Guards.** Size cap before the whole file is read; document-kind MIME allowlist (image/audio/video
+rejected via `kindOf`); degradation placeholders never ingested; temp-file hygiene (byte uploads are
+written to a temp file that is always unlinked in `finally`); an offline embedding provider does **not**
+fail the ingest (it falls back to keyword-only recall). Extraction is capped at 100 000 characters, so
+large PDFs are truncated. Ingested document text is untrusted and flows into prompts via recall — it is
+labelled with provenance, consistent with how attachments are already treated.
+
+**Tests.** `tests/knowledge-ingest.test.ts` — Markdown/TXT ingest (chunks, provenance, recall), explicit
+title/uri, inline-bytes + temp-file path, size-cap rejection, PNG rejected by the MIME allowlist,
+idempotent re-ingest (one source, stable chunk count), real PDF and DOCX fixtures gated on
+`hasBinary('pdftotext')`/`hasBinary('unzip')` (extract+ingest when present, fail cleanly when absent —
+never a placeholder), and the HTTP raw-body + base64 upload end-to-end with recall.
+
+**Status: SHIPPED in v3.0.1.** Verified via `tests/knowledge-ingest.test.ts` and `npm run build`.
+Dependency-free (reuses the existing `pdftotext`/`unzip` host-binary approach; no new npm dependencies).
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

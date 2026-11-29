@@ -35,6 +35,8 @@ memory:
     chunkChars: 900
     chunkOverlap: 120
     recallK: 4
+    maxIngestBytes: 10000000   # size cap for a single ingested document file (10 MB)
+    ingestDir: ''              # when set, the only directory a server-side path ingest may read (realpath jail)
 ```
 
 - **Namespaces** add a dimension on top of the per-user scope; `remember`/`recall`/`forget` accept a
@@ -46,4 +48,21 @@ memory:
 - **Knowledge/RAG** — `mercury memory knowledge add` ingests a document (chunked + embedded) and
   `mercury memory knowledge search` recalls chunks with **provenance** via hybrid FTS+vector search.
   When `knowledge.enabled`, knowledge grounds `buildContext()`.
+- **Document file ingestion** — ingest a *file* instead of pasted text:
+  - **CLI:** `mercury memory knowledge add --file ./report.pdf [--title "Q3 report"] [--uri doc://q3] [--tags a,b] [--ns <namespace>]`.
+    Supported formats: PDF, DOCX, XLSX, PPTX, Markdown, TXT, JSON, CSV, HTML. Image/audio/video files are
+    rejected. PDFs need `pdftotext` (poppler-utils) and Office files need `unzip` on the host; without them
+    the ingest fails cleanly rather than storing a placeholder.
+  - **HTTP:** `POST /api/memory/knowledge?ingest=file&name=report.pdf&title=…&uri=…&ns=…&tags=a,b` with the
+    file bytes as the raw request body (the `Content-Type` header is the MIME hint), or JSON
+    `{ "base64": "…", "filename": "report.pdf", "title": "…" }`. For security the HTTP API never reads an
+    arbitrary server path — a `{ "path": … }` body is only honoured when it resolves inside the configured
+    `memory.knowledge.ingestDir` jail.
+  - **Web UI:** the Memory panel has a file picker ("Ingest file") that uploads the selected file.
+  - **Agent tool:** the `knowledge_ingest` built-in tool (memory toolset) lets the agent ingest a file
+    from inside its path jail.
+  - **Idempotency:** the default `sourceId` is `uri || filename`, so re-ingesting a revised file of the same
+    name replaces its previous chunks instead of duplicating them.
+  - **Extraction cap:** text extraction is capped at 100 000 characters, so **large PDFs are truncated**;
+    the whole-file size cap is `memory.knowledge.maxIngestBytes` (10 MB default).
 - Memory config is a **bundle section**, so it can be exported/installed with agent bundles.

@@ -5,8 +5,9 @@
  * - session_search: FTS5 over past conversations with optional LLM summary
  * - skills_list / skill_view / skill_manage / skill_install: progressive-disclosure skills
  */
+import { basename } from 'node:path';
 import { defineTool, installSkills, type AnyTool } from '@mercury/core';
-import { arr, bool, num, params, str, strEnum } from '../util.js';
+import { arr, bool, num, params, resolvePath, str, strEnum } from '../util.js';
 
 export const memoryTool = defineTool<{ action: 'add' | 'replace' | 'remove' | 'view'; target?: 'memory' | 'user'; content?: string; match?: string }>({
   name: 'memory',
@@ -67,6 +68,28 @@ export const memoryForget = defineTool<{ id_or_text: string }>({
   parameters: params({ id_or_text: str('Memory id or text') }, ['id_or_text']),
   async execute(a, ctx) {
     return `Deleted ${await ctx.services.memory.forget(ctx.principal.userId, a.id_or_text)} memories.`;
+  },
+});
+
+export const knowledgeIngest = defineTool<{ path: string; title?: string; uri?: string; tags?: string[]; ns?: string }>({
+  name: 'knowledge_ingest',
+  description:
+    'Ingest a document file (PDF/DOCX/XLSX/PPTX/MD/TXT/JSON/CSV/HTML) into the knowledge store: text is extracted, chunked with provenance and indexed for grounded recall (knowledge is searched automatically and via memory_recall/searchKnowledge). Provide path (inside the path jail). Re-ingesting a file of the same name/uri replaces its old chunks. Image/audio/video and malformed/scanned files are rejected, never ingested as placeholder text.',
+  toolset: 'memory',
+  risk: 'moderate',
+  parameters: params(
+    { path: str('Path to the document file to ingest (inside the path jail)'), title: str('Optional display title (defaults to the filename)'), uri: str('Optional source URI; also used as the idempotency key'), tags: arr(str('tag'), 'Tags'), ns: str('Optional namespace') },
+    ['path'],
+  ),
+  async execute(a, ctx) {
+    const path = resolvePath(ctx, a.path);
+    const r = await ctx.services.memory.addKnowledgeFile(
+      ctx.principal.userId,
+      { path, filename: basename(path), title: a.title, uri: a.uri, tags: a.tags },
+      { namespace: a.ns, principal: ctx.principal },
+    );
+    ctx.emit('memory.write', { kind: 'knowledge', source: r.sourceId, chunks: r.chunks });
+    return { content: `Ingested "${r.title}" (${r.mime}, ${r.bytes} bytes, ${r.chars} chars) as ${r.chunks} chunk(s) under source ${r.sourceId}.`, data: r };
   },
 });
 
@@ -161,4 +184,4 @@ export const skillInstall = defineTool<{ source: string; subdir?: string }>({
   },
 });
 
-export const memoryTools: AnyTool[] = [memoryTool, memoryStore, memoryRecall, memoryForget, sessionSearch, userProfile, skillsList, skillView, skillManage, skillInstall];
+export const memoryTools: AnyTool[] = [memoryTool, memoryStore, memoryRecall, memoryForget, knowledgeIngest, sessionSearch, userProfile, skillsList, skillView, skillManage, skillInstall];

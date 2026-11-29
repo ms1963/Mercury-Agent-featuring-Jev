@@ -2,7 +2,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
 import type { Mercury } from '@mercury/runtime';
@@ -1568,8 +1568,14 @@ export async function memoryCmd(m: Mercury, a: Args): Promise<void> {
     case 'knowledge': {
       const op = a._[2];
       if (op === 'add') {
-        const content = need(a._[3], 'mercury memory knowledge add <content> [--title t] [--uri u] [--ns name]');
-        const r = await m.memory.addKnowledge(p.userId, { title: flag(a, 'title'), uri: flag(a, 'uri'), content }, { namespace: ns, principal: p });
+        const file = flag(a, 'file');
+        if (file) {
+          const tags = flag(a, 'tags')?.split(',').map((s) => s.trim()).filter(Boolean);
+          const r = await m.memory.addKnowledgeFile(p.userId, { path: file, filename: basename(file), title: flag(a, 'title'), uri: flag(a, 'uri'), tags }, { namespace: ns, principal: p });
+          return out(json ? r : `ingested ${r.title} [${r.mime}] source ${r.sourceId} (${r.chunks} chunks, ${r.chars} chars)`, json);
+        }
+        const content = need(a._[3], 'mercury memory knowledge add <content> [--title t] [--uri u] [--ns name] | add --file <path> [--title t] [--uri u] [--tags a,b]');
+        const r = await m.memory.addKnowledge(p.userId, { title: flag(a, 'title'), uri: flag(a, 'uri'), content, tags: flag(a, 'tags')?.split(',').map((s) => s.trim()).filter(Boolean) }, { namespace: ns, principal: p });
         return out(json ? r : `ingested source ${r.sourceId} (${r.chunks} chunks)`, json);
       }
       if (op === 'search') {

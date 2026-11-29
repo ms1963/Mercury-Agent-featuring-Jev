@@ -7,6 +7,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-11-29
+
+### Added
+
+- **Knowledge document file ingestion (GAPS §2n)** — ingest document *files* (PDF, DOCX, XLSX, PPTX,
+  Markdown, TXT, JSON, CSV, HTML) directly into the knowledge store, not just pasted text. Text is
+  extracted with the same host-binary path attachments already use (`pdftotext` for PDF, `unzip` + XML
+  for Office OOXML), then chunked, embedded and indexed with provenance for grounded recall. Surfaces:
+  `mercury memory knowledge add --file <path>` (CLI); `POST /api/memory/knowledge` now also accepts a
+  raw-body upload (`?ingest=file&name=&title=&uri=&ns=&tags=`, content-type is the MIME hint) and a JSON
+  `{ base64, filename, … }` variant (HTTP path ingest stays disabled unless a jailed
+  `memory.knowledge.ingestDir` is configured); a file picker in the Web UI Memory panel (dependency-free
+  vanilla JS, en/de parity); and a new agent-callable `knowledge_ingest` built-in tool (memory toolset).
+  A new neutral `packages/core/src/documents/extract.ts` module holds the pure extraction helpers and a
+  discriminated `extractDocument()` result so a degradation placeholder (missing binary / scanned or
+  malformed file / unsupported type) is **never** ingested as knowledge — such cases fail cleanly.
+  Guards: a `memory.knowledge.maxIngestBytes` size cap (default 10 MB), a document-kind MIME allowlist
+  (image/audio/video rejected via `kindOf`), temp-file hygiene for byte uploads, and `sourceId = uri ||
+  filename` for idempotent update-by-name re-ingest. Extraction is capped at 100 000 characters (large
+  PDFs are truncated). Covered by `tests/knowledge-ingest.test.ts` with real PDF/DOCX fixtures
+  (`hasBinary()`-gated) and an HTTP end-to-end upload+recall test; `docs/TOOLS.md` regenerated (85 tools).
+
 ## [3.0.0] - 2026-11-29
 
 Major release. Headline: a **complete Web UI overhaul** delivered across five phases —
