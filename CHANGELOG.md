@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.0.2] - 2026-11-29
+
 ### Fixed
 
 - **Web UI: beautify slash-command & help output rendering (GAPS §2p)** — slash-command and help output
