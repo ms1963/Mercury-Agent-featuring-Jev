@@ -23,8 +23,9 @@ A self-hosted, extensible **agentic AI platform** in TypeScript.
 
 Mercury Agent is a self-hosted, extensible **agentic AI platform** in TypeScript: a CLI, a web UI, chat-platform
 gateways, multi-agent workflows, persistent memory, skills, 84 tools and MCP (client **and** server).
-It aims for feature parity with Hermes Agent and adds a typed **decision engine (Jev)** that routes
-models, judges risk, triages messages and drives reflection.
+It is built to be a **superior open-source alternative** to closed agents like OpenClaw and Hermes
+Agent, and adds a typed **decision engine (Jev)** that routes models, judges risk, triages messages
+and drives reflection.
 
 Mercury requires a **real LLM provider** — there is no built-in model. Point it at any of:
 **OpenRouter**, **Ollama**, **LM Studio**, any **OpenAI-compatible** API, or **Anthropic**
@@ -138,9 +139,9 @@ or `locale: de` in the config — and always falls back to English.
 
 ## What makes Mercury superior
 
-Mercury started as "feature parity with Hermes Agent plus the Jev decision engine." Beyond that
-baseline it adds a coherent, **deterministically tested** (offline, mock-provider) set of
-differentiators:
+Mercury is built to be a **superior open-source alternative** to closed agents like OpenClaw and
+Hermes Agent. On top of a broad, familiar agent toolset it adds a coherent, **deterministically
+tested** (offline, mock-provider) set of differentiators:
 
 - **Jev decision engine** — a typed decision layer that routes models by task class / cost /
   capability, judges risk to drive "smart" tool approvals, triages gateway messages and triggers
