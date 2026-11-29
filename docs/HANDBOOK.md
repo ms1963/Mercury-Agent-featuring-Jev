@@ -53,7 +53,7 @@ Everything in this handbook hangs off one story. Mercury is not a chatbot you ty
 1. **Give it a home** *(Install)* — one Node process and one SQLite file on your machine.
 2. **Give it a brain** *(LLM providers)* — Mercury ships with no model; you point it at one.
 3. **Give it a voice** *(Chats, Sessions, Runs)* — you talk; it answers; every exchange is recorded.
-4. **Give it hands** *(Tools)* — 83 built-in tools let it read files, run code, search the web, act.
+4. **Give it hands** *(Tools)* — 84 built-in tools let it read files, run code, search the web, act.
 5. **Give it a memory and teach it** *(Memory, Skills, Reflection, Lessons)* — it remembers you, distils reusable skills, and learns a lesson from every run.
 6. **Let it work on its own** *(Scheduler, Workflows)* — scheduled agents and multi-agent teams.
 7. **Connect it to the world** *(Integrations & MCP)* — chat platforms, email, and the Model Context Protocol as both client and server.
@@ -99,12 +99,12 @@ What you get, at a glance:
 | You get… | In one line |
 |---|---|
 | A **CLI** | `mercury …` — chat, configure, schedule, manage, everything scriptable |
-| A **web UI** | A no-build single-page app with 26 panels (chat, runs, memory, scheduler, self-extend, governance, …) — several admin-only |
+| A **web UI** | A no-build single-page app with 27 lazy-loaded panels under a grouped, collapsible sidebar (plus a mobile drawer) — chat, runs, memory, scheduler, self-extend, governance, a unified Settings panel, ... — several admin-only; all dialogs are accessible focus-trapped modals |
 | A **hands-free voice mode** | *(new in v2.2.1)* read-aloud of replies, a hands-free mic and optional auto-send in the web chat — all off by default (§3.7) |
 | **19 chat gateways** | Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix, Teams, Email, SMS, ... |
 | **Multi-agent workflows** | Nine templates — pipeline, debate, map-reduce, coordinator-worker, … |
 | **Persistent memory** | Six kinds, from working scratch to curated long-term facts |
-| **83 built-in tools** | Files, shell, web, code, git, data, media, scheduling, memory, … |
+| **84 built-in tools** | Files, shell, web, code, git, data, media, scheduling, memory, … |
 | **Self-extending tools** | *(new in v2.2.0)* Mercury can draft, validate and — after approval — register brand-new tools when it keeps hitting a capability gap (§10.8) |
 | **MCP client *and* server** | Consume external tool servers; expose Mercury's own tools to others |
 | A typed **decision engine (Jev)** | Optional; routes models, judges risk, triages, drives reflection |
@@ -544,13 +544,13 @@ Useful `chat` flags: `--model <id>` (override the model for this one turn), `--s
 > account (that makes you the admin), pick a provider in **Settings**, and type into the Chat box.
 > That's it — everything else in this handbook is optional depth.
 
-## 3.2 The web UI at a glance (26 panels)
+## 3.2 The web UI at a glance (27 panels)
 
-The web UI is a single no-build page served by `mercury serve`. It has **dark/light themes** and **English/German** locales, and **26 panels** — **12 of them admin-only** (hidden entirely for non-admin users, not merely disabled). The panel list is built from the `PANELS` registry in `packages/server/public/js/app.js`, and the admin-only set from the `ADMIN_ONLY` list beside it; each panel is explored in the part shown:
+The web UI is a single no-build, **dependency-free** page served by `mercury serve`. It has **dark/light themes** and **English/German** locales, and **27 panels** — **12 of them admin-only** (hidden entirely for non-admin users, not merely disabled). The panels are organised into **collapsible, labelled nav sections** (Workspace / Build / Operate / Insights / Admin), with Settings / Account / Help pinned to the sidebar foot; on a narrow screen the sidebar becomes a hamburger **drawer**. Panel modules are **lazy-loaded** via dynamic `import()` on first visit (a skeleton shows while they load). The panel list and the admin-only set come from the `PANEL_MODULES` / `ADMIN_ONLY` registry in `packages/server/public/js/panel-registry.js`; each panel is explored in the part shown:
 
 | Panel | What it does | Covered in |
 |---|---|---|
-| **Chat** | streaming conversation, markdown, tool chips, inline approvals, usage, feedback, **voice mode** (§3.7) | this part |
+| **Chat** | streaming conversation, richer markdown (incl. tables), inline approvals, usage, feedback, **voice mode** (§3.7); an in-place **conversation switcher**, per-message **copy / regenerate / edit & resend**, copy-code buttons, a collapsible **Activity** trace, and a Run-settings popover | this part |
 | **Sessions** | browse/search past conversations | this part |
 | **Runs** | every run with its event timeline | this part + [Part 9](#part-9--x-ray-vision-observability-debugging--troubleshooting-the-ninth-movement-seeing-everything) |
 | **Workflows** | define and launch multi-agent workflows | [Part 6](#part-6--autonomy-scheduler--workflows-the-sixth-movement-work-that-runs-itself) |
@@ -575,7 +575,8 @@ The web UI is a single no-build page served by `mercury serve`. It has **dark/li
 | **Debug** | breakpoints, step-through, resume/skip | [Part 9](#93-live-debugging-breakpoints-for-an-agent) |
 | **Reflections** | post-run scores, lessons, auto-skills | [Part 5](#55-reflection--memory-lessons-how-mercury-gets-better) |
 | **Help** | the in-app help pages (also in German) | — |
-| **Account** | your profile, keys, preferences & settings | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) |
+| **Settings** | one place for theme, language, voice toggles and chat defaults (all over the same shared preference store) | this part |
+| **Account** | your profile and **scoped API tokens** | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) |
 
 ## 3.3 Slash commands (the same everywhere)
 
@@ -661,7 +662,7 @@ Before the assistant's markdown is spoken it is run through a **"speakable text"
 
 # Part 4 — The hands: tools (the fourth movement: doing, not just talking)
 
-A chatbot talks. An **agent** acts. Tools are the hands that turn Mercury from a text generator into something that reads your files, runs commands, searches the web, generates images and edits code. Mercury ships **83 built-in tools** organised into **19 toolsets**.
+A chatbot talks. An **agent** acts. Tools are the hands that turn Mercury from a text generator into something that reads your files, runs commands, searches the web, generates images and edits code. Mercury ships **84 built-in tools** organised into **19 toolsets** — including `offer_download`, which returns an agent-produced file (or a whole folder, zipped automatically) as a real, clickable download link.
 
 ## 4.1 The safety idea you need first: risk levels & "untrusted"
 

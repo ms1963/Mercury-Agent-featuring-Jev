@@ -15,8 +15,17 @@ This document explains *how the system is put together*. For security details se
 > subsystem of §5.4/§7). v2.3.0 adds the **`offer_download` file tool**, which returns an
 > agent-produced file (or a whole directory, zipped automatically) as a real download link
 > served through the `AttachmentStore` and `GET /api/attachments/:id`, instead of a fabricated
-> `sandbox:/` path. All are additive and backward-compatible; nothing in the v2.1.x
-> flows changed. See [CHANGELOG.md](../CHANGELOG.md) for the release notes.
+> `sandbox:/` path. Landing after v2.3.0 (currently **unreleased**) is a five-phase
+> **web UI front-end overhaul** — grouped collapsible navigation + mobile drawer and a unified
+> Settings panel; an in-chat conversation switcher, per-message actions, richer markdown and an
+> activity trace; accessible focus-trapped modals (replacing all native `prompt()`/`confirm()`)
+> with schema-driven tool-run forms and toast variants; polish/accessibility (skeletons, status
+> badge semantics, skip link, focus management, landmarks, WCAG-AA contrast, reduced-motion,
+> density toggle); and code-health work (lazy-loaded panel modules + a client-side catalog cache).
+> It is a static-asset change only — no server/runtime contract changed (the single addition is
+> `GET /api/tools` now exposing each tool's parameter schema for the run-tool form). All are
+> additive and backward-compatible; nothing in the v2.1.x flows changed. See
+> [CHANGELOG.md](../CHANGELOG.md) for the release notes.
 
 ---
 

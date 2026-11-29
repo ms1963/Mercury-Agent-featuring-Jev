@@ -53,24 +53,52 @@ Before the agent can actually answer, **one LLM provider must be configured**
 
 After login you get:
 
-- A left **navigation** rail. It is a hash router, so every panel is also a
-  bookmarkable URL — `#chat`, `#memory`, `#users`, and so on.
+- A left **navigation** rail, organised into **collapsible, labelled sections**
+  rather than one long flat list:
+  - **Workspace** — Chat, Sessions, Memory & Knowledge
+  - **Build** — Skills, Tools, Workflows, Self-Extend, Agent Bundles, Teams
+  - **Operate** — Runs, Scheduler, Integrations, Models, Proactive, Reflections
+  - **Insights** — Evaluations, Learning, Distilled Skills, Run Replay,
+    Verification, Reliability
+  - **Admin** — Users, Governance, Debug (set off by a divider + label to mark
+    the privilege boundary)
+
+  Each group's open/closed state persists per group (under `mercury.nav.<group>`);
+  the heavier **Insights** and **Admin** groups start collapsed, and the group
+  that contains the active route auto‑expands. It is still a hash router, so every
+  panel remains a bookmarkable URL — `#chat`, `#memory`, `#users`, and so on.
+- **Settings**, **Account** and **Help** are pinned to the sidebar foot,
+  separate from the groups.
 - The main **view**, which renders the selected panel.
-- Top‑right controls: a **language** selector (English / German), a **theme**
-  toggle (dark / light, the `◐` button), and **Log out**.
+- Sidebar‑foot controls: a **language** selector (English / German), a **theme**
+  toggle (dark / light, the `◐` button), and **Log out**. Appearance, language,
+  voice and chat defaults are also consolidated in the **Settings** panel (§5a).
+
+**On a phone or narrow window** the sidebar no longer disappears: a top app bar
+with a hamburger (`☰`) opens it as a slide‑over drawer over a backdrop, closing
+when you pick a panel. Wide tables scroll horizontally inside their own container
+instead of overflowing the view.
+
+**Panels load on demand.** The hash router **lazy‑loads** each panel's code the
+first time you visit it (via dynamic `import()`, resolved through
+`js/panel-registry.js`), showing a brief skeleton while the module is fetched, so
+the initial page payload stays small. Catalog‑style data (models, tools,
+locales) is cached client‑side for a few minutes and refreshed automatically
+after any change, so repeat navigation does not refetch it.
 
 Admin‑only panels (for example **Users**, **Governance**, **Verification**,
 **Reliability**, **Distilled Skills**, **Run Replay**, **Evaluations & Auto-tune**,
 **Agent Bundles**, **Proactive** and **Learning**) appear in the nav only when you
 are signed in as an admin. These are gated client‑side by an `ADMIN_ONLY` set in
-`app.js` (the nav entry is filtered out for non‑admins) and server‑side by the
-scope each backing route requires — the **Learning** panel, for instance, calls
-`/api/learning*`, which require the `audit.read` scope.
+`js/panel-registry.js` (the nav entry is filtered out for non‑admins) and
+server‑side by the scope each backing route requires — the **Learning** panel,
+for instance, calls `/api/learning*`, which require the `audit.read` scope.
 
 Each panel's nav label is localised: the **Learning** entry is rendered from the
 `nav.learning` i18n key (and the panel's own strings from the `learning.*` keys)
 in both `locales/en.json` and `locales/de.json`, so it follows the language
-selector like every other panel.
+selector like every other panel. Section headers come from the
+`nav.groups.*` keys.
 
 ---
 
@@ -95,7 +123,7 @@ See [docs/PROVIDERS.md](PROVIDERS.md) for the full list of providers.
 
 | Panel (nav)       | What you do there                                                                                                                              | CLI equivalent                     |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| **Chat**          | Talk to the agent with live streaming, tool‑call chips and approvals, attachments, a microphone button, per‑message feedback, and model / pattern / personality pickers | `mercury chat`                     |
+| **Chat**          | Talk to the agent with live streaming, inline approvals, attachments (with thumbnails + sizes), an auto‑growing composer, a microphone button and per‑message feedback. An in‑place **conversation switcher** (🗂) lists, continues/restores, renames and deletes recent sessions without leaving Chat; per‑reply hover actions give **Copy**, **Regenerate** and **Edit & resend**; replies render richer markdown (including GitHub‑style tables) with **copy‑code** buttons; a collapsible **Activity** strip shows each reply's tool calls, subagents and guardrails (expandable to the raw event stream); and model / pattern / personality moved into a ⚙ **Run settings** popover (current model shown as a pill). A fresh chat shows an empty state with example prompts. | `mercury chat`                     |
 | **Sessions**      | Browse and search past conversations; **Continue** reopens one in Chat                                                                         | chat history                       |
 | **Runs**          | Inspect agent and sub‑agent runs — the reason‑and‑act trace                                                                                    | (UI only)                          |
 | **Workflows**     | View and launch multi‑agent workflows                                                                                                          | workflow commands                  |
@@ -120,7 +148,45 @@ See [docs/PROVIDERS.md](PROVIDERS.md) for the full list of providers.
 | **Debug**         | Live run / event stream and diagnostics                                                                                                        | `mercury doctor`                   |
 | **Reflections**   | View the agent's self‑reflections                                                                                                              | (UI only)                          |
 | **Help**          | Built‑in help topics                                                                                                                           | `mercury help`                     |
+| **Settings**      | One place for **theme**, **language**, **voice** toggles (read‑aloud / auto‑send) and **chat defaults** (model / pattern / personality). All controls read and write the same shared preference store as the scattered sidebar‑foot and chat controls — no duplicated state. | `mercury config` (`locale`, `voice.*`, `llm.*`) |
 | **Account**       | Change your own account; **issue scoped API tokens**                                                                                           | `mercury token`                    |
+
+---
+
+## 5a. A note on dialogs, forms and feedback
+
+The UI no longer uses the browser's native `prompt()` / `confirm()` pop‑ups
+anywhere. Every rename, confirm and input flow runs through a single built‑in
+**modal** that matches the app's theme:
+
+- It is keyboard‑accessible and focus‑trapped — focus moves into the dialog on
+  open and is restored when it closes, **Tab** stays inside it, and **Esc**,
+  the backdrop, or **Cancel** all dismiss it.
+- **Destructive deletes** use a danger‑styled confirm, and **high‑risk** ones
+  (deleting a user, removing an MCP server) require typing the exact name before
+  the danger button enables.
+- **Running a tool** from the **Tools** panel shows a **form generated from that
+  tool's parameter schema** — typed fields for string / number / boolean / enum
+  values — instead of asking you to hand‑type raw JSON (a JSON textarea remains
+  as a fallback for tools without a schema).
+- **Toasts** come in success / error / info variants, and some actions offer an
+  **Undo** — for example, deleting a session briefly holds the delete so you can
+  take it back.
+
+Throughout, panels show lightweight **loading skeletons** while they fetch and
+purpose‑written **empty states** when there is nothing yet, and status badges in
+**Runs** and **Scheduler** use distinct **running / queued / failed** colours so
+you can triage at a glance.
+
+### Accessibility
+
+The UI ships a **skip‑to‑content** link, visible keyboard **focus rings**,
+`role="navigation"` / `role="main"` landmarks, and `aria-label`s on icon‑only
+buttons (translated, so they follow the language selector). Focus moves to the
+panel heading on every route change, colours meet WCAG‑AA contrast in both
+themes, and animations are suppressed when the OS requests
+`prefers-reduced-motion`. A **density toggle** (comfortable / compact) tightens
+table‑heavy admin panels and is remembered across sessions.
 
 ---
 
@@ -153,9 +219,11 @@ the same trail exposed by the `mercury audit list | verify` command.
 
 ## 8. Notes and limits
 
-- The UI is a no‑build single‑page app that talks to the REST API over HTTP and
-  Server‑Sent Events. That is what powers streaming replies, live tool chips and
-  the Debug event feed.
+- The UI is a **dependency‑free**, no‑build single‑page app (vanilla ES modules)
+  that talks to the REST API over HTTP and Server‑Sent Events — that is what
+  powers streaming replies, the per‑reply Activity trace and the Debug event
+  feed. Panel modules are lazy‑loaded via native dynamic `import()`, so there is
+  no bundler or build step for the front end.
 - The microphone feature needs browser mic access, which browsers grant only
   over HTTPS or on `localhost`.
 - Everything done in the UI is subject to the same authentication, policy /

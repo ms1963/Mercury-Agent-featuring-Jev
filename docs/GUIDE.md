@@ -76,7 +76,7 @@ ESM, an npm-workspaces monorepo). In one process it provides:
 - a **web UI** (a no-build single-page app) and a **REST + SSE HTTP API**,
 - **chat-platform gateways** (19 adapters: Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix,
   Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, webhook, webchat, CLI),
-- **multi-agent workflows**, **persistent memory**, **skills**, **83 built-in tools** plus
+- **multi-agent workflows**, **persistent memory**, **skills**, **84 built-in tools** plus
   polyglot (any-language) tools,
 - an **MCP** client *and* server,
 - a **scheduler**, **voice** (STT/TTS), and a full **security** stack (RBAC, API tokens, budgets,
@@ -681,11 +681,27 @@ configured LLM.
 
 ## 5.2 The web UI
 
-`mercury serve`, then open `http://<host>:3000`. The UI is a no-build single-page app with **15
-panels**: Chat (streaming, markdown, tool chips, inline approvals, usage, feedback), Sessions, Runs,
-Workflows, Memory, Skills, Tools/MCP, Scheduler, Integrations (gateway), Models/Budgets, Users
-(admin), Debug, Reflections, Help, and Settings. It supports **dark/light** themes and **English /
-German** locales. Register the first account to become admin; configure a provider; start chatting.
+`mercury serve`, then open `http://<host>:3000`. The UI is a no-build single-page app whose panels
+(Chat, Sessions, Runs, Workflows, Memory, Skills, Tools/MCP, Scheduler, Integrations, Models/Budgets,
+governance, self-extend, a unified **Settings** panel, Users/Debug (admin), Help, and more) sit under
+a **grouped, collapsible sidebar** (Workspace / Build / Operate / Insights / Admin), with a slide-in
+**drawer** on mobile. Panels are **lazy-loaded** on first open (a skeleton shows while the module
+loads), so startup stays light.
+
+- **Chat**: streaming markdown (tables, code blocks with copy), tool chips, inline approvals, usage
+  and feedback, a **conversation switcher**, per-message actions (copy, regenerate, edit & resend),
+  and an activity trace.
+- **Dialogs** are accessible, focus-trapped **modals** — Mercury no longer uses the browser's native
+  `prompt()`/`confirm()`. High-risk deletes require a **typed confirmation**.
+- **Tool-run forms** are generated from each tool's JSON schema; actions report via **toasts**
+  (success/error/info, with **Undo** where applicable).
+- **Accessibility & polish**: a skip-to-content link, visible focus rings, `navigation`/`main`
+  landmarks, focus moved to the panel heading on route change, WCAG-AA contrast, `prefers-reduced-motion`
+  support, loading skeletons, purpose-written empty states, and running/queued/failed status badges.
+  A **density toggle** (comfortable/compact) is persisted.
+
+It supports **dark/light** themes and **English / German** locales. Register the first account to
+become admin; configure a provider; start chatting.
 
 ## 5.3 Slash commands (CLI, web and gateway)
 

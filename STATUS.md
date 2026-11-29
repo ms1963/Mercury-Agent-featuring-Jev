@@ -185,7 +185,7 @@ Tested here means covered by the vitest suite (`tests/`) and/or run by hand in t
 | HTTP server | tests: health + UI, first user admin/second user, auth + admin-only routes, chat JSON + SSE, attachment upload, management lists, `/metrics` |
 | CLI (manual) | `mercury chat "hello"` → `Echo: hello` (exit 0); `chat 'call:calculator {"expression":"6*7"}'` → 42; `help`, `doctor`, `skills list`, `workflow list`, `tools list`, `plugins` |
 | Plugins (manual) | the hello plugin from docs/EXTENDING.md loaded from `$MERCURY_HOME/plugins` and its tool was called through `mercury chat` |
-| Web UI (manual, browser) | register/login, streaming chat with markdown + usage + feedback, all 15 panels render without errors, German locale, dark theme; served through the preview URL (HTTP 200) |
+| Web UI (manual, browser) | register/login, streaming chat with markdown + usage + feedback + conversation switcher + per-message actions, grouped sidebar navigation with lazy-loaded panels rendering without errors, accessible focus-trapped modals (no native prompt/confirm), German locale, dark theme; served through the preview URL (HTTP 200) |
 | Server (manual) | started on port 3000; `/health`, SSE chat with tool call through the public preview URL, `/metrics` |
 
 ## 2. Implemented but untested against real external services
