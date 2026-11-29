@@ -1,0 +1,261 @@
+/**
+ * Web UI Phase 3 — Interactions: the reusable modal/dialog helper, the schema-driven run-tool form,
+ * standardized destructive confirms, and toast success/error/info variants with an undo affordance.
+ *
+ * As in Phases 1 & 2, the browser SPA is dependency-free vanilla JS. The pure logic (schema→form
+ * field descriptors, value coercion, toast-variant model, modal result resolution) was extracted
+ * into a DOM-free module (modal-helpers.js) so it can be imported and unit-tested directly under the
+ * plain Node test env. The DOM-bound wiring (modal.js and the panels) imports core.js, which touches
+ * localStorage/document at module load and cannot run here, so it is covered by source-level
+ * regression guards instead.
+ */
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+import {
+  TOAST_VARIANTS,
+  buildToolArgs,
+  coerceValue,
+  confirmResult,
+  dangerConfirmMatches,
+  fieldKind,
+  needsJsonFallback,
+  promptResult,
+  schemaToFields,
+  toastVariant,
+  toastVariantClass,
+} from '../packages/server/public/js/modal-helpers.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const publicJs = join(here, '..', 'packages', 'server', 'public', 'js');
+const read = (f: string) => readFileSync(join(publicJs, f), 'utf8');
+
+describe('toast variant model', () => {
+  it('exposes success / error / info variants', () => {
+    expect(TOAST_VARIANTS).toEqual(['success', 'error', 'info']);
+  });
+
+  it('maps the legacy boolean isError arg for back-compat', () => {
+    expect(toastVariant(true)).toBe('error');
+    expect(toastVariant(false)).toBe('info');
+    expect(toastVariant(undefined)).toBe('info');
+  });
+
+  it('passes through a known variant and falls back to info for unknown', () => {
+    expect(toastVariant('success')).toBe('success');
+    expect(toastVariant('boom')).toBe('info');
+  });
+
+  it('builds the toast class list', () => {
+    expect(toastVariantClass('success')).toBe('toast success');
+    expect(toastVariantClass(true)).toBe('toast error');
+  });
+});
+
+describe('modal result resolution', () => {
+  it('confirm resolves ok→true, anything else→false', () => {
+    expect(confirmResult('ok')).toBe(true);
+    expect(confirmResult('cancel')).toBe(false);
+  });
+
+  it('prompt resolves ok→string, cancel→null', () => {
+    expect(promptResult('ok', 'hello')).toBe('hello');
+    expect(promptResult('ok', '')).toBe('');
+    expect(promptResult('cancel', 'hello')).toBe(null);
+  });
+
+  it('danger-confirm matches the exact (trimmed) typed phrase', () => {
+    expect(dangerConfirmMatches('prod-db', 'prod-db')).toBe(true);
+    expect(dangerConfirmMatches('prod-db', '  prod-db ')).toBe(true);
+    expect(dangerConfirmMatches('prod-db', 'Prod-DB')).toBe(false);
+    expect(dangerConfirmMatches('prod-db', 'wrong')).toBe(false);
+  });
+});
+
+describe('schema → form field descriptors', () => {
+  it('returns null (JSON fallback) when there is no usable schema', () => {
+    expect(needsJsonFallback(undefined)).toBe(true);
+    expect(needsJsonFallback({})).toBe(true);
+    // an object schema with an (even empty) properties map is form-drivable, not a JSON fallback
+    expect(needsJsonFallback({ type: 'object', properties: {} })).toBe(false);
+    expect(schemaToFields(undefined)).toBe(null);
+    expect(schemaToFields({ type: 'object', properties: {} })).toEqual([]);
+  });
+
+  it('maps JSON-schema property types to input kinds', () => {
+    expect(fieldKind({ type: 'string' })).toBe('string');
+    expect(fieldKind({ type: 'number' })).toBe('number');
+    expect(fieldKind({ type: 'integer' })).toBe('integer');
+    expect(fieldKind({ type: 'boolean' })).toBe('boolean');
+    expect(fieldKind({ type: 'string', enum: ['a', 'b'] })).toBe('enum');
+    expect(fieldKind({ type: 'object' })).toBe('json');
+    expect(fieldKind({ type: 'array' })).toBe('json');
+    expect(fieldKind({ type: ['string', 'null'] })).toBe('string');
+  });
+
+  it('builds ordered field descriptors with required flags, enums and defaults', () => {
+    const schema = {
+      type: 'object',
+      required: ['path'],
+      properties: {
+        path: { type: 'string', description: 'file path' },
+        lines: { type: 'integer', default: 10 },
+        mode: { type: 'string', enum: ['r', 'w'] },
+        force: { type: 'boolean' },
+      },
+    };
+    const fields = schemaToFields(schema)!;
+    expect(fields.map((f) => f.name)).toEqual(['path', 'lines', 'mode', 'force']);
+    expect(fields[0]).toMatchObject({ name: 'path', kind: 'string', required: true, description: 'file path' });
+    expect(fields[1]).toMatchObject({ name: 'lines', kind: 'integer', required: false, default: 10 });
+    expect(fields[2]).toMatchObject({ name: 'mode', kind: 'enum', enum: ['r', 'w'] });
+    expect(fields[3]).toMatchObject({ name: 'force', kind: 'boolean' });
+  });
+});
+
+describe('value coercion', () => {
+  it('coerces each kind to the right type', () => {
+    expect(coerceValue('string', 'x')).toBe('x');
+    expect(coerceValue('number', '3.5')).toBe(3.5);
+    expect(coerceValue('integer', '7')).toBe(7);
+    expect(coerceValue('boolean', true)).toBe(true);
+    expect(coerceValue('boolean', 'true')).toBe(true);
+    expect(coerceValue('enum', 'r')).toBe('r');
+    expect(coerceValue('json', '{"a":1}')).toEqual({ a: 1 });
+  });
+
+  it('throws on an un-parseable number or JSON', () => {
+    expect(() => coerceValue('number', 'abc')).toThrow();
+    expect(() => coerceValue('json', '{bad')).toThrow();
+  });
+});
+
+describe('buildToolArgs', () => {
+  const fields = schemaToFields({
+    type: 'object',
+    required: ['path'],
+    properties: {
+      path: { type: 'string' },
+      lines: { type: 'integer' },
+      force: { type: 'boolean' },
+    },
+  })!;
+
+  it('assembles typed args and omits empty optional fields', () => {
+    const args = buildToolArgs(fields, { path: '/a', lines: '', force: false });
+    expect(args).toEqual({ path: '/a', force: false });
+  });
+
+  it('coerces provided values', () => {
+    const args = buildToolArgs(fields, { path: '/a', lines: '5', force: true });
+    expect(args).toEqual({ path: '/a', lines: 5, force: true });
+  });
+
+  it('throws when a required field is empty', () => {
+    expect(() => buildToolArgs(fields, { path: '', lines: '5', force: false })).toThrow(/required/);
+  });
+});
+
+describe('modal.js (source-level guards for DOM-bound code)', () => {
+  const modalJs = read('modal.js');
+
+  it('is dependency-free and built on the h() helper from core.js', () => {
+    expect(modalJs).toContain("import { h, t } from './core.js'");
+    expect(modalJs).not.toMatch(/require\(|from 'https?:|cdn/);
+  });
+
+  it('exposes confirm / prompt / danger-confirm / run-tool form and a generic modal', () => {
+    expect(modalJs).toContain('export function modal(');
+    expect(modalJs).toContain('export function confirmDialog(');
+    expect(modalJs).toContain('export function promptDialog(');
+    expect(modalJs).toContain('export function dangerConfirm(');
+    expect(modalJs).toContain('export function runToolForm(');
+  });
+
+  it('is accessible: role=dialog, aria-modal, focus trap, Esc + focus restore', () => {
+    expect(modalJs).toContain("role: 'dialog'");
+    expect(modalJs).toContain("'aria-modal': 'true'");
+    expect(modalJs).toContain("e.key === 'Escape'");
+    expect(modalJs).toContain("e.key !== 'Tab'");
+    expect(modalJs).toContain('prevFocus');
+    expect(modalJs).toContain('FOCUSABLE');
+  });
+
+  it('the run-tool form uses the schema→field logic with a JSON fallback', () => {
+    expect(modalJs).toContain('schemaToFields');
+    expect(modalJs).toContain('buildToolArgs');
+    expect(modalJs).toContain('JSON.parse');
+  });
+});
+
+describe('core.js toast + re-exports (source-level guards)', () => {
+  const coreJs = read('core.js');
+
+  it('re-exports the pure interaction helpers from modal-helpers.js', () => {
+    expect(coreJs).toContain("from './modal-helpers.js'");
+    expect(coreJs).toContain('toastVariantClass');
+    expect(coreJs).toContain('schemaToFields');
+  });
+
+  it('upgrades toast to variants + undo while keeping the boolean back-compat', () => {
+    expect(coreJs).toContain('o.variant');
+    expect(coreJs).toContain('toast-undo');
+    expect(coreJs).toContain('o.undo');
+  });
+});
+
+describe('no native prompt()/confirm() anywhere in js/ (hard constraint)', () => {
+  const files = ['panels-work.js', 'panels-admin.js', 'chat.js', 'core.js', 'modal.js', 'modal-helpers.js', 'app.js', 'markdown.js', 'chat-helpers.js'];
+  for (const f of files) {
+    it(`${f} contains no native window.prompt/confirm call`, () => {
+      const src = read(f);
+      // strip block + line comments so the doc-comments mentioning prompt()/confirm() don't trip this
+      const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      expect(code).not.toMatch(/(^|[^.\w])(window\.)?prompt\s*\(/);
+      expect(code).not.toMatch(/(^|[^.\w])(window\.)?confirm\s*\(/);
+    });
+  }
+});
+
+describe('call sites route through the modal helper', () => {
+  it('panels-work.js imports and uses the modal helpers', () => {
+    const src = read('panels-work.js');
+    expect(src).toContain("from './modal.js'");
+    expect(src).toContain('promptDialog');
+    expect(src).toContain('confirmDialog');
+    expect(src).toContain('runToolForm');
+    expect(src).toContain('dangerConfirm');
+  });
+
+  it('the run-tool flow passes the tool parameter schema to the form', () => {
+    const src = read('panels-work.js');
+    expect(src).toContain('runToolForm(tool.name, tool.parameters)');
+  });
+
+  it('the sessions delete offers a soft-undo toast', () => {
+    const src = read('panels-work.js');
+    expect(src).toContain('softDeleteSession');
+    expect(src).toMatch(/undo:/);
+  });
+
+  it('chat.js routes the switcher rename/delete through the modal', () => {
+    const src = read('chat.js');
+    expect(src).toContain("from './modal.js'");
+    expect(src).toContain('promptDialog');
+    expect(src).toContain('confirmDialog');
+  });
+
+  it('panels-admin.js routes schedule/user deletes through the modal (typed danger for users)', () => {
+    const src = read('panels-admin.js');
+    expect(src).toContain("from './modal.js'");
+    expect(src).toContain('confirmDialog');
+    expect(src).toContain('dangerConfirm');
+  });
+
+  it('the /api/tools endpoint exposes each tool parameter schema for the form', () => {
+    const manage = readFileSync(join(here, '..', 'packages', 'server', 'src', 'routes', 'manage.ts'), 'utf8');
+    expect(manage).toContain('parameters: t.parameters');
+  });
+});

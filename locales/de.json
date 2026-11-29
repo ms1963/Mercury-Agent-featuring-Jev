@@ -140,12 +140,22 @@
     "saved": "Gespeichert",
     "confirmDelete": "Diesen Eintrag löschen?",
     "input": "Eingabe",
-    "output": "Ausgabe"
+    "output": "Ausgabe",
+    "ok": "OK",
+    "cancel": "Abbrechen",
+    "undo": "Rückgängig"
+  },
+  "modal": {
+    "confirmTitle": "Bitte bestätigen",
+    "promptTitle": "Eingabe",
+    "dangerTitle": "Löschen bestätigen",
+    "typeToConfirm": "Zum Bestätigen den Namen eingeben:"
   },
   "sessions": {
     "title": "Sitzungen",
     "rename": "Umbenennen",
-    "continue": "Im Chat fortsetzen"
+    "continue": "Im Chat fortsetzen",
+    "deleted": "Sitzung gelöscht"
   },
   "runs": {
     "title": "Agentenläufe",
@@ -191,7 +201,10 @@
     "command": "Befehl",
     "url": "URL",
     "args": "Argumente (JSON)",
-    "risk": "Risiko"
+    "risk": "Risiko",
+    "noSchemaHint": "Dieses Werkzeug hat kein Parameterschema – Argumente als JSON eingeben.",
+    "noArgs": "Dieses Werkzeug benötigt keine Argumente.",
+    "deleteServer": "Diesen MCP-Server trennen und entfernen?"
   },
   "scheduler": {
     "title": "Geplante Aufgaben",
@@ -236,7 +249,8 @@
     "title": "Benutzer",
     "role": "Rolle",
     "disabled": "Deaktiviert",
-    "add": "Benutzer hinzufügen"
+    "add": "Benutzer hinzufügen",
+    "deleteUser": "Diesen Benutzer dauerhaft löschen?"
   },
   "debug": {
     "title": "Beobachtung & Debugging",

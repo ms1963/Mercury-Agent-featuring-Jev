@@ -3,6 +3,9 @@
 // esc() and markdown() live in the DOM-free markdown.js so they stay unit-testable; re-export here
 // so existing `import { markdown, esc } from './core.js'` call sites keep working unchanged.
 export { esc, markdown } from './markdown.js';
+// Pure, DOM-free interaction helpers (schema→form, value coercion, toast-variant model). Re-exported
+// so panels can `import { ... } from './core.js'`; the DOM-bound modal/confirm/prompt live in modal.js.
+export { TOAST_VARIANTS, toastVariant, toastVariantClass, schemaToFields, buildToolArgs, needsJsonFallback } from './modal-helpers.js';
 
 export const state = { token: localStorage.getItem('mercury.token') || '', user: null, catalog: {}, locale: localStorage.getItem('mercury.locale') || 'en' };
 
@@ -95,13 +98,27 @@ export function h(sel, attrs = {}, ...children) {
   return el;
 }
 
-export function toast(msg, isError = false) {
+/**
+ * Show a toast. Back-compat: `toast(msg)` and `toast(msg, true)` (error) still work. The second arg
+ * may also be an options object: { variant: 'success'|'error'|'info', undo, undoLabel, duration }.
+ * When `undo` is a function an Undo button is shown; clicking it runs `undo()` and dismisses.
+ */
+export function toast(msg, opts = {}) {
+  const o = (opts === true || opts === false) ? { variant: toastVariant(opts) } : (opts || {});
+  const variant = toastVariant(o.variant);
   const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.style.background = isError ? 'var(--danger)' : '';
-  el.classList.remove('hidden');
+  el.style.background = '';
+  el.className = toastVariantClass(variant);
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => el.classList.add('hidden'), 4000);
+  const dismiss = () => el.classList.add('hidden');
+  if (typeof o.undo === 'function') {
+    const undoBtn = h('button.toast-undo', { onclick: () => { clearTimeout(toast.timer); dismiss(); o.undo(); } }, o.undoLabel ?? t('common.undo', 'Undo'));
+    el.replaceChildren(h('span.toast-msg', {}, msg), undoBtn);
+  } else {
+    el.replaceChildren(h('span.toast-msg', {}, msg));
+  }
+  el.classList.remove('hidden');
+  toast.timer = setTimeout(dismiss, o.duration ?? (typeof o.undo === 'function' ? 6000 : 4000));
 }
 
 /** Wrap an async UI action: show errors as toasts. */

@@ -140,12 +140,22 @@
     "saved": "Saved",
     "confirmDelete": "Delete this item?",
     "input": "Input",
-    "output": "Output"
+    "output": "Output",
+    "ok": "OK",
+    "cancel": "Cancel",
+    "undo": "Undo"
+  },
+  "modal": {
+    "confirmTitle": "Please confirm",
+    "promptTitle": "Input",
+    "dangerTitle": "Confirm deletion",
+    "typeToConfirm": "Type the name to confirm:"
   },
   "sessions": {
     "title": "Sessions",
     "rename": "Rename",
-    "continue": "Continue in chat"
+    "continue": "Continue in chat",
+    "deleted": "Session deleted"
   },
   "runs": {
     "title": "Agent runs",
@@ -191,7 +201,10 @@
     "command": "Command",
     "url": "URL",
     "args": "Arguments (JSON)",
-    "risk": "Risk"
+    "risk": "Risk",
+    "noSchemaHint": "This tool has no parameter schema — enter arguments as JSON.",
+    "noArgs": "This tool takes no arguments.",
+    "deleteServer": "Disconnect and remove this MCP server?"
   },
   "scheduler": {
     "title": "Scheduled tasks",
@@ -262,7 +275,8 @@
     "title": "Users",
     "role": "Role",
     "disabled": "Disabled",
-    "add": "Add user"
+    "add": "Add user",
+    "deleteUser": "Permanently delete this user?"
   },
   "debug": {
     "title": "Observability & debugging",

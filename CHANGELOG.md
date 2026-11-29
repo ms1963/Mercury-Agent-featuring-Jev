@@ -9,6 +9,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Web UI Phase 3 — modal helper, schema-driven tool form, toast variants** (dependency-free, vanilla JS).
+  A new reusable, focus-trapped modal/dialog helper (`js/modal.js`, built with `h()`): an overlay +
+  `role="dialog" aria-modal="true"` card closable via Esc / backdrop / Cancel that returns a Promise, with
+  focus moved into it and restored on close and Tab trapped inside. It provides `confirmDialog()`,
+  `promptDialog()`, a typed-confirm `dangerConfirm()` and a generic `modal()`. **Every** native
+  `window.prompt()` / `window.confirm()` call site (session rename/delete in both the Sessions panel and the
+  chat switcher, the workflow-run input, the run-tool args, and the admin schedule/user deletes) now routes
+  through it; no native `prompt`/`confirm` remains in `packages/server/public/js/`. The run-tool flow renders
+  a **schema-driven form** from each tool's parameter JSON-schema (now exposed by `GET /api/tools`) with
+  typed string/number/integer/boolean/enum inputs, falling back to a JSON textarea when a tool has no schema.
+  Destructive deletes are standardized through the modal with danger styling; high-risk deletes (MCP server,
+  user) require typing the exact name to enable the danger button. `toast()` gained `success`/`error`/`info`
+  variants and an optional **Undo** affordance (deleting a session is a soft-undo that holds the `DELETE`
+  briefly) while keeping the legacy boolean signature. Pure logic (schema→field descriptors, value coercion,
+  toast-variant model, result resolution) lives in `js/modal-helpers.js`. New `common.ok/cancel/undo`,
+  `modal.*`, `tools.noSchemaHint/noArgs/deleteServer`, `sessions.deleted` and `users.deleteUser` strings added
+  to both EN and DE catalogs. Covered by `tests/webui-interactions.test.ts` (36 tests). See GAPS §2k.
 - **Web UI Phase 2 — chat conversation switcher, per-message actions, richer markdown, activity trace**
   (dependency-free, vanilla JS). The chat screen gains an in-place conversation switcher (🗂 popover that
   lists, continues/restores, renames and deletes recent sessions via the existing `/api/sessions`

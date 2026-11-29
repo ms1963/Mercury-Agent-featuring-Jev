@@ -1,5 +1,6 @@
 /** Panels: scheduler, integrations, models/router/budgets/Jev, users, observability/debug, reflections, help, account. */
 import { api, badge, h, json, markdown, safe, setToken, state, t, table, toast, when } from './core.js';
+import { confirmDialog, dangerConfirm } from './modal.js';
 
 const field = (placeholder, attrs = {}) => h('input', { placeholder, ...attrs });
 const card = (title, ...children) => h('div.card', {}, title ? h('h3', {}, title) : null, ...children);
@@ -61,7 +62,7 @@ export const renderScheduler = (view) => panel(view, t('scheduler.title'), async
         h('button', { onclick: runNow(s) }, t('scheduler.runNow')),
         h('button', { onclick: safe(() => showEditor(s)) }, t('common.edit', 'Edit')),
         h('button', { onclick: safe(() => showHistory(s)) }, t('scheduler.history')),
-        h('button.danger', { onclick: safe(async () => confirm(t('common.confirmDelete')) && (await api(`/api/schedules/${s.id}`, { method: 'DELETE' }), reload())) }, '×'))],
+        h('button.danger', { onclick: safe(async () => { if (await confirmDialog(t('common.confirmDelete'), { danger: true })) (await api(`/api/schedules/${s.id}`, { method: 'DELETE' }), reload()); }) }, '×'))],
     ])),
     card(t('common.create'), h('div.row', {}, whenIn, task, h('button.primary', { onclick: safe(async () => (await api('/api/schedules', { body: { when: whenIn.value, task: task.value, delivery: { platform: 'web' } } }), reload())) }, t('common.create')))),
     editor,
@@ -156,7 +157,7 @@ export const renderUsers = (view) => panel(view, t('users.title'), async (reload
   return [
     card(null, table(r.users, [[t('auth.username'), (x) => x.username], [t('users.role'), (x) => x.role], [t('common.status'), (x) => badge(!x.disabled, 'active', t('users.disabled'))], ['Created', (x) => when(x.createdAt)],
       ['', (x) => h('span', {}, h('button', { onclick: patch(x.id, { role: x.role === 'admin' ? 'user' : 'admin' }) }, x.role === 'admin' ? '→ user' : '→ admin'), h('button', { onclick: patch(x.id, { disabled: !x.disabled }) }, x.disabled ? t('common.enable') : t('common.disable')),
-        h('button.danger', { onclick: safe(async () => confirm(t('common.confirmDelete')) && (await api(`/api/users/${x.id}`, { method: 'DELETE' }), reload())) }, '×'))]])),
+        h('button.danger', { onclick: safe(async () => { if (await dangerConfirm(t('users.deleteUser', 'Permanently delete this user?'), { expected: x.username, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) (await api(`/api/users/${x.id}`, { method: 'DELETE' }), reload()); }) }, '×'))]])),
     card(t('users.add'), h('div.row', {}, u, p, role, h('button.primary', { onclick: safe(async () => (await api('/api/users', { body: { username: u.value, password: p.value, role: role.value } }), reload())) }, t('common.create')))),
   ];
 });

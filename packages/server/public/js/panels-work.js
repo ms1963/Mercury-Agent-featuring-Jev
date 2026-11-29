@@ -1,9 +1,20 @@
 /** Panels: sessions, runs (agent/subagent viewer), workflows, memory, skills, tools & MCP. */
 import { api, badge, h, json, safe, stream, t, table, toast, when } from './core.js';
+import { confirmDialog, promptDialog, dangerConfirm, runToolForm } from './modal.js';
 import { openSession } from './chat.js';
 
 const field = (placeholder, attrs = {}) => h('input', { placeholder, ...attrs });
 const refreshBtn = (fn) => h('button', { onclick: safe(fn) }, t('common.refresh'));
+
+/**
+ * Soft-undo delete: there is no session-restore endpoint, so we hold the (committed) DELETE for a
+ * few seconds behind an Undo toast. Clicking Undo cancels before anything is sent to the server.
+ */
+function softDeleteSession(id, reload) {
+  let cancelled = false;
+  const timer = setTimeout(safe(async () => { if (cancelled) return; await api(`/api/sessions/${id}`, { method: 'DELETE' }); reload(); }), 5000);
+  toast(t('sessions.deleted', 'Session deleted'), { variant: 'success', undo: () => { cancelled = true; clearTimeout(timer); }, duration: 5000 });
+}
 
 export async function renderSessions(view, go) {
   const q = field(t('common.search'));
@@ -17,8 +28,8 @@ export async function renderSessions(view, go) {
       ['Updated', (s) => when(s.updated_at)],
       [t('common.actions'), (s) => h('span', {},
         h('button', { onclick: () => (openSession(s.id), go('chat')) }, t('sessions.continue')),
-        h('button', { onclick: safe(async () => { const title = prompt(t('sessions.rename'), s.title || ''); if (title !== null) (await api(`/api/sessions/${s.id}`, { method: 'PATCH', body: { title } }), load()); }) }, t('sessions.rename')),
-        h('button.danger', { onclick: safe(async () => confirm(t('common.confirmDelete')) && (await api(`/api/sessions/${s.id}`, { method: 'DELETE' }), load())) }, t('common.delete')))],
+        h('button', { onclick: safe(async () => { const title = await promptDialog(t('sessions.rename'), { defaultValue: s.title || '' }); if (title !== null) (await api(`/api/sessions/${s.id}`, { method: 'PATCH', body: { title } }), load()); }) }, t('sessions.rename')),
+        h('button.danger', { onclick: safe(async () => { if (await confirmDialog(t('common.confirmDelete'), { danger: true })) softDeleteSession(s.id, load); }) }, t('common.delete')))],
     ]));
   };
   q.onkeydown = (e) => e.key === 'Enter' && safe(load)();
@@ -48,7 +59,7 @@ export async function renderWorkflows(view) {
   const out = h('div.events');
   const result = h('div');
   const run = (name) => safe(async () => {
-    const input = prompt(`${t('workflows.runWorkflow')}: ${name}\n${t('common.input')}:`);
+    const input = await promptDialog(t('common.input'), { title: `${t('workflows.runWorkflow')}: ${name}`, multiline: true });
     if (input === null) return;
     out.replaceChildren();
     result.replaceChildren(h('p.muted', {}, t('chat.thinking')));
@@ -147,9 +158,11 @@ export async function renderTools(view) {
   const load = async () => {
     const [r, mcp] = await Promise.all([api('/api/tools'), api('/api/mcp')]);
     const toggle = (payload) => safe(async () => (await api('/api/tools/toggle', { body: payload }), load()));
-    const runTool = (name) => safe(async () => {
-      const args = prompt(`${name} — ${t('tools.args')}`, '{}');
-      if (args !== null) toast((await api(`/api/tools/${name}/run`, { body: JSON.parse(args || '{}') })).content.slice(0, 600));
+    const runTool = (tool) => safe(async () => {
+      const args = await runToolForm(tool.name, tool.parameters);
+      if (args === null) return;
+      const res = await api(`/api/tools/${tool.name}/run`, { body: args });
+      toast(res.content.slice(0, 600), { variant: res.ok === false ? 'error' : 'success' });
     });
     const transport = h('select', {}, ['stdio', 'http', 'sse'].map((v) => h('option', { value: v }, v)));
     const mName = field(t('common.name'));
@@ -163,10 +176,10 @@ export async function renderTools(view) {
     body.replaceChildren(
       h('div.card', {}, h('h3', {}, t('tools.toolsets')), table(r.toolsets, [[t('common.name'), (s) => s.name], ['Tools', (s) => s.tools.length], [t('common.status'), (s) => badge(s.enabled)], ['', (s) => h('button', { onclick: toggle({ toolset: s.name, enabled: !s.enabled }) }, s.enabled ? t('common.disable') : t('common.enable'))]])),
       h('div.card', {}, h('h3', {}, t('tools.mcpServers')), mcp.serverEndpoint ? h('p.small', {}, 'Mercury MCP endpoint: ', h('code', {}, location.origin + mcp.serverEndpoint)) : null,
-        table(mcp.servers, [[t('common.name'), (s) => s.name], [t('common.status'), (s) => badge(s.connected)], ['Tools', (s) => h('span.small', { title: s.error ?? '' }, s.error ? `error: ${s.error}` : s.tools.length)], ['', (s) => h('button.danger', { onclick: safe(async () => (await api(`/api/mcp/${s.name}`, { method: 'DELETE' }), load())) }, '×')]]),
+        table(mcp.servers, [[t('common.name'), (s) => s.name], [t('common.status'), (s) => badge(s.connected)], ['Tools', (s) => h('span.small', { title: s.error ?? '' }, s.error ? `error: ${s.error}` : s.tools.length)], ['', (s) => h('button.danger', { onclick: safe(async () => { if (await dangerConfirm(t('tools.deleteServer', 'Disconnect and remove this MCP server?'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) (await api(`/api/mcp/${s.name}`, { method: 'DELETE' }), load()); }) }, '×')]]),
         h('div.row', {}, mName, transport, target, h('button.primary', { onclick: connect }, t('tools.connect')))),
       h('div.card', {}, h('h3', {}, t('tools.title')), table(r.tools, [[t('common.name'), (x) => h('code', {}, x.name)], ['Toolset', (x) => x.toolset], [t('tools.risk'), (x) => x.risk], [t('common.description'), (x) => h('span.small', {}, x.description)], [t('common.status'), (x) => badge(x.enabled)],
-        ['', (x) => h('span', {}, h('button', { onclick: toggle({ tool: x.name, enabled: !x.enabled }) }, x.enabled ? t('common.disable') : t('common.enable')), h('button', { onclick: runTool(x.name) }, t('common.run')))]])));
+        ['', (x) => h('span', {}, h('button', { onclick: toggle({ tool: x.name, enabled: !x.enabled }) }, x.enabled ? t('common.disable') : t('common.enable')), h('button', { onclick: runTool(x) }, t('common.run')))]])));
   };
   view.append(h('h2', {}, t('nav.tools')), body);
   await load();

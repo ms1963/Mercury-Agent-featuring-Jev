@@ -574,6 +574,60 @@ state, and preserved SSE/approvals/stop/feedback paths).
 
 ---
 
+## 2k. Web UI improvements — Phase 3: modal helper, schema-driven tool form, toast variants (new)
+
+**Context.** The third of the five-phase Web UI plan (`mercury_webui_recommendations.md`) targets the
+interaction rough edges. Before this, the SPA leaned on native `window.prompt()` / `window.confirm()` in
+several places — rename/delete a session (Sessions panel and the chat switcher), the workflow-run input,
+and the run-tool args (which asked the user to **hand-type raw JSON**) — plus two deletes in the admin
+panels (schedule, user). Those native dialogs are unstyled, block the page, read poorly to screen readers,
+and offer no typed safeguard for high-risk deletes. Toasts had a single style (plain / red-for-error) and
+no undo.
+
+**Feature.**
+
+- **Reusable modal helper.** One small, dependency-free, focus-trapped dialog built with `h()` in a new
+  `js/modal.js`: an overlay + `role="dialog" aria-modal="true"` card, closable via **Esc / backdrop /
+  Cancel**, that returns a Promise. Focus moves into the dialog on open and is restored to the previously
+  focused element on close; **Tab** is trapped inside. It exposes `confirmDialog() → Promise<boolean>`,
+  `promptDialog() → Promise<string|null>`, `dangerConfirm()` (typed confirm) and a generic `modal()` for
+  custom bodies. **Every** former native `prompt()`/`confirm()` call site now routes through it, and no
+  `window.prompt`/`window.confirm` remains anywhere in `packages/server/public/js/` (source-guarded).
+- **Schema-driven run-tool form.** `GET /api/tools` now returns each tool's `parameters` JSON-schema, and
+  the run-tool flow renders a typed form from it — string/number/integer/boolean(checkbox)/enum(select)
+  inputs per parameter, required markers, defaults and descriptions — instead of a raw-JSON prompt. Tools
+  without a usable schema fall back to a JSON textarea; tools with an empty-properties schema show a "no
+  arguments" form. The schema→field-descriptor mapping, value coercion and args assembly are pure,
+  testable functions (`js/modal-helpers.js`).
+- **Standardized destructive confirms.** Deletes go through the modal with a danger-styled button. High-risk
+  deletes (an **MCP server**, a **user**) require typing the exact name before the danger button enables
+  (`dangerConfirm`); session/schedule deletes use a danger `confirmDialog`.
+- **Toast variants + undo.** `toast()` gained `success` / `error` / `info` variants (distinct styling) and
+  an optional **Undo** affordance, while keeping the legacy `toast(msg, true)` boolean signature. Deleting
+  a session from the Sessions panel is a **soft-undo**: there is no session-restore endpoint, so the
+  committed `DELETE` is held for a few seconds behind an Undo toast and only sent if not cancelled (no
+  invented endpoints). The run-tool result toast is success/error by the run outcome.
+
+**Constraints honoured.** 100% dependency-free (no new npm/CDN); every flow's final API call is unchanged
+(only the prompting/confirming UI layer changed); the modal is keyboard-usable and accessible
+(role/aria-modal/focus-trap/Esc/restore); new user-facing strings (`common.ok/cancel/undo`, a new `modal.*`
+section, `tools.noSchemaHint/noArgs/deleteServer`, `sessions.deleted`, `users.deleteUser`) added to **both**
+EN + DE catalogs, preserving the test-enforced parity (now 580/580). `tests/i18n.test.ts` and
+`tests/security-gaps-residual.test.ts` were not modified.
+
+**Tests.** `tests/webui-interactions.test.ts` (36 tests): toast-variant model + boolean back-compat; modal
+result resolution (confirm/prompt) and typed danger-confirm matching; schema→field-descriptor generation
+(types, required, enum, default, nullable-union) with the no-schema JSON fallback and empty-schema no-args
+case; value coercion (string/number/integer/boolean/enum/json, throws on bad input); `buildToolArgs`
+(typed assembly, omitted empty optionals, required-empty throw); and source-level guards that `modal.js` is
+dependency-free + accessible, that `core.js` re-exports the pure helpers and upgraded `toast`, that **no**
+native `prompt()`/`confirm()` survives in any `js/` module, that each call site routes through the modal,
+and that `/api/tools` exposes the parameter schema.
+
+**Status: SHIPPED (Unreleased).**
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

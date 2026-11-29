@@ -1,6 +1,7 @@
 /** Chat panel: streaming replies, conversation switcher, per-message actions, copy-code, activity
  *  trace, run-settings popover, attachments, mic, audio playback, feedback. Dependency-free. */
 import { api, esc, h, markdown, safe, state, stream, t, toast, when } from './core.js';
+import { confirmDialog, promptDialog } from './modal.js';
 import { createRecognitionListener, createSpeaker, supportsSpeechRecognition } from './voice.js';
 import { settings } from './settings.js';
 import {
@@ -375,11 +376,11 @@ export async function renderChat(view) {
         h('span.switch-title', {}, s.title), s.updated_at ? h('span.small.muted', {}, when(s.updated_at)) : null);
       if (s.id === chat.sessionId) open.classList.add('active');
       const rename = h('button.ghost', { title: t('sessions.rename'), onclick: safe(async () => {
-        const title = prompt(t('sessions.rename'), s.title || '');
+        const title = await promptDialog(t('sessions.rename'), { defaultValue: s.title || '' });
         if (title !== null) { await api(`/api/sessions/${s.id}`, { method: 'PATCH', body: { title } }); refreshSwitcher(); }
       }) }, '✎');
       const del = h('button.ghost.danger', { title: t('common.delete'), onclick: safe(async () => {
-        if (!confirm(t('common.confirmDelete'))) return;
+        if (!(await confirmDialog(t('common.confirmDelete'), { danger: true }))) return;
         await api(`/api/sessions/${s.id}`, { method: 'DELETE' });
         if (s.id === chat.sessionId) { setSession(undefined); ui.messages.replaceChildren(); ui.showEmpty(); }
         refreshSwitcher();

@@ -74,7 +74,27 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
 .composer { max-width: 860px; width: 100%; margin: 0 auto; }
 .composer textarea { min-height: 64px; }
 .attachments .chip button { border: 0; background: none; padding: 0 0 0 4px; }
-.toast { position: fixed; bottom: 18px; right: 18px; background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 8px; max-width: 420px; }
+.toast { position: fixed; bottom: 18px; right: 18px; background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 8px; max-width: 420px; display: flex; align-items: center; gap: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+.toast.success { background: var(--ok); color: #fff; }
+.toast.error { background: var(--danger); color: #fff; }
+.toast.info { background: var(--text); color: var(--bg); }
+.toast .toast-msg { flex: 1; }
+.toast .toast-undo { background: rgba(255,255,255,.18); color: inherit; border: 1px solid rgba(255,255,255,.4); padding: 3px 10px; font-size: 13px; white-space: nowrap; }
+.toast .toast-undo:hover { background: rgba(255,255,255,.3); }
+
+/* ---- Modal / dialog (Phase 3) ---- */
+.modal-backdrop { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; width: 100%; max-width: 440px; max-height: 85vh; overflow: auto; box-shadow: 0 16px 48px rgba(0,0,0,.4); }
+.modal.danger { border-color: var(--danger); }
+.modal-title { margin: 0 0 12px; font-size: 16px; }
+.modal-body { margin: 0 0 12px; }
+.modal-hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+.modal-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.modal-field .modal-label { font-size: 13px; font-weight: 600; }
+.modal-field .modal-hint { margin: 0; }
+.modal-input { width: 100%; box-sizing: border-box; }
+.modal-error { margin: 2px 0 10px; min-height: 0; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .events { max-height: 420px; overflow: auto; font-family: ui-monospace, monospace; font-size: 12px; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .settings-row:last-child { border-bottom: 0; }

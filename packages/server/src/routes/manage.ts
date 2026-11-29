@@ -31,7 +31,8 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     auth(req);
     return {
       toolsets: m.tools.toolsets(),
-      tools: m.tools.list().map((t) => ({ name: t.name, description: t.description, toolset: t.toolset, risk: t.risk, source: t.source, enabled: m.tools.isEnabled(t) })),
+      // `parameters` (the tool's JSON schema) powers the schema-driven run-tool form in the web UI.
+      tools: m.tools.list().map((t) => ({ name: t.name, description: t.description, toolset: t.toolset, risk: t.risk, source: t.source, enabled: m.tools.isEnabled(t), parameters: t.parameters })),
     };
   });
   app.post('/api/tools/toggle', async (req) => {
