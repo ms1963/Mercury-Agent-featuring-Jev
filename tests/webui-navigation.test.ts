@@ -176,9 +176,12 @@ describe('app wiring (source-level guards for DOM-bound code)', () => {
   const chatJs = readFileSync(join(publicJs, 'chat.js'), 'utf8');
   const indexHtml = readFileSync(join(publicJs, '..', 'index.html'), 'utf8');
 
-  it('registers the unified Settings panel in the PANELS map', () => {
-    expect(appJs).toMatch(/settings:\s*renderSettings/);
-    expect(appJs).toContain("from './panels-settings.js'");
+  it('registers the unified Settings panel via the lazy-load panel registry', () => {
+    // Phase 5: panels are resolved through panel-registry.js and lazy-loaded via dynamic import();
+    // app.js no longer statically imports the panel modules.
+    const registry = readFileSync(join(publicJs, 'panel-registry.js'), 'utf8');
+    expect(registry).toMatch(/settings:\s*\{\s*module:\s*'\.\/panels-settings\.js',\s*export:\s*'renderSettings'/);
+    expect(appJs).toContain("from './panel-registry.js'");
   });
 
   it('renders grouped nav sections instead of a flat list', () => {

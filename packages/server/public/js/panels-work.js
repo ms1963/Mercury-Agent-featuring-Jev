@@ -1,5 +1,5 @@
 /** Panels: sessions, runs (agent/subagent viewer), workflows, memory, skills, tools & MCP. */
-import { api, badge, h, json, safe, stream, t, table, toast, when } from './core.js';
+import { api, badge, h, json, safe, stream, t, table, toast, when , apiCached} from './core.js';
 import { confirmDialog, promptDialog, dangerConfirm, runToolForm } from './modal.js';
 import { openSession } from './chat.js';
 
@@ -156,7 +156,7 @@ export async function renderSkills(view) {
 export async function renderTools(view) {
   const body = h('div');
   const load = async () => {
-    const [r, mcp] = await Promise.all([api('/api/tools'), api('/api/mcp')]);
+    const [r, mcp] = await Promise.all([apiCached('/api/tools'), api('/api/mcp')]);
     const toggle = (payload) => safe(async () => (await api('/api/tools/toggle', { body: payload }), load()));
     const runTool = (tool) => safe(async () => {
       const args = await runToolForm(tool.name, tool.parameters);

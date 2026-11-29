@@ -1,6 +1,6 @@
 /** Chat panel: streaming replies, conversation switcher, per-message actions, copy-code, activity
  *  trace, run-settings popover, attachments, mic, audio playback, feedback. Dependency-free. */
-import { api, esc, h, markdown, safe, state, stream, t, toast, when } from './core.js';
+import { api, esc, h, markdown, safe, state, stream, t, toast, when , apiCached} from './core.js';
 import { confirmDialog, promptDialog } from './modal.js';
 import { createRecognitionListener, createSpeaker, supportsSpeechRecognition } from './voice.js';
 import { settings } from './settings.js';
@@ -308,7 +308,7 @@ function togglePopover(pop, anchor) {
 }
 
 export async function renderChat(view) {
-  const models = await api('/api/models').catch(() => ({ providers: [], patterns: [], personalities: [] }));
+  const models = await apiCached('/api/models').catch(() => ({ providers: [], patterns: [], personalities: [] }));
   const select = (items, label) => h('select', { title: label }, h('option', { value: '' }, `${label}: ${t('chat.default')}`), items.map((v) => h('option', { value: v.name ?? v }, v.title ?? v.name ?? v)));
   const modelOpts = [...new Set([models.defaultModel, ...(models.profiles || []).map((p) => p.id ?? p.name ?? p), ...models.providers.map((p) => `${p}/`)].filter((x) => typeof x === 'string' && !x.endsWith('/')))];
   const ui = {

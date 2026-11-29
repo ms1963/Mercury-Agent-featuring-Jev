@@ -6,6 +6,23 @@ export { esc, markdown } from './markdown.js';
 // Pure, DOM-free interaction helpers (schema→form, value coercion, toast-variant model). Re-exported
 // so panels can `import { ... } from './core.js'`; the DOM-bound modal/confirm/prompt live in modal.js.
 export { TOAST_VARIANTS, toastVariant, toastVariantClass, schemaToFields, buildToolArgs, needsJsonFallback } from './modal-helpers.js';
+import { makeCache, cachedGet, CATALOG_TTL } from './cache.js';
+export { CATALOG_TTL } from './cache.js';
+
+// Shared client-side cache for catalog-style GETs (models / tools / locales). Any successful
+// mutating (non-GET) call under a catalog prefix busts that entry (see api() below) — a clear,
+// automatic invalidation story that never caches per-session or mutating data.
+export const catalogCache = makeCache();
+const CATALOG_PREFIXES = ['/api/models', '/api/tools', '/api/i18n'];
+/** Cached catalog GET: returns the fresh cached value or fetches, stores and returns it. */
+export async function apiCached(path, ttl = CATALOG_TTL) {
+  return cachedGet(catalogCache, path, () => api(path), ttl);
+}
+/** Explicitly drop one catalog entry (or clear all when no path is given). */
+export function invalidateCatalog(path) {
+  if (path) catalogCache.invalidate(path);
+  else catalogCache.clear();
+}
 
 export const state = { token: localStorage.getItem('mercury.token') || '', user: null, catalog: {}, locale: localStorage.getItem('mercury.locale') || 'en' };
 
@@ -36,6 +53,8 @@ export async function api(path, { method, body, raw = false } = {}) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
     throw new Error(err.error || err.message || `HTTP ${res.status}`);
   }
+  const usedMethod = method || (body !== undefined ? 'POST' : 'GET');
+  if (usedMethod !== 'GET') for (const p of CATALOG_PREFIXES) if (path.startsWith(p)) catalogCache.invalidate(p);
   if (raw) return res;
   return res.headers.get('content-type')?.includes('json') ? res.json() : res.text();
 }
@@ -68,7 +87,7 @@ export async function stream(path, body, onEvent, signal) {
 export async function loadLocale(locale) {
   state.locale = locale;
   localStorage.setItem('mercury.locale', locale);
-  state.catalog = await api(`/api/i18n/${locale}`).catch(() => ({}));
+  state.catalog = await apiCached(`/api/i18n/${locale}`).catch(() => ({}));
   document.documentElement.lang = locale;
   translate(document);
 }

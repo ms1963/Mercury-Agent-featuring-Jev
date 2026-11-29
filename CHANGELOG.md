@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Web UI Phase 5 — split + lazy-load admin panels, catalog caching** (dependency-free, vanilla JS).
+  The ~905-line `js/panels-admin.js` was split into shared helpers (`js/panels-common.js`) plus two
+  per-feature modules — `js/panels-admin-core.js` (scheduler, integrations, models, users, debug,
+  reflections, help, account) and `js/panels-admin-advanced.js` (verification, reliability, learning,
+  distill, self-extend, proactive, governance, replay, evals, bundles, teams); the old file is now a
+  thin back-compat barrel. The hash router (`app.js`) **lazy-loads** each panel's module via dynamic
+  `import()` on first navigation (resolved through a new pure `js/panel-registry.js`), showing a skeleton
+  while the module is fetched, so a panel's code is parsed only when first visited. ADMIN_ONLY filtering
+  and all routing/SSE/debug behaviour are preserved. Added a shared client-side **catalog cache**
+  (`js/cache.js`, re-exported from `core.js` as `catalogCache` + `apiCached()`): catalog-style GETs
+  (`/api/models`, `/api/tools`, `/api/i18n` + locale catalogs) are cached with a 5-minute TTL and
+  **auto-invalidated** when any mutating (non-GET) call hits the matching prefix (plus an explicit
+  `invalidateCatalog()`); per-session/mutating data is never cached. Covered by
+  `tests/webui-codehealth.test.ts` (registry resolution, ADMIN_ONLY enforcement, cache hit/miss/TTL/
+  invalidation, split/lazy-load/cache source guards).
+
 ### Added
 
 - **Web UI Phase 4 — polish, loading/empty states, status semantics, accessibility** (dependency-free,

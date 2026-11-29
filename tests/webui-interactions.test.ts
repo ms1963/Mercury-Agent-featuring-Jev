@@ -207,7 +207,7 @@ describe('core.js toast + re-exports (source-level guards)', () => {
 });
 
 describe('no native prompt()/confirm() anywhere in js/ (hard constraint)', () => {
-  const files = ['panels-work.js', 'panels-admin.js', 'chat.js', 'core.js', 'modal.js', 'modal-helpers.js', 'app.js', 'markdown.js', 'chat-helpers.js'];
+  const files = ['panels-work.js', 'panels-admin.js', 'panels-common.js', 'panels-admin-core.js', 'panels-admin-advanced.js', 'chat.js', 'core.js', 'modal.js', 'modal-helpers.js', 'app.js', 'markdown.js', 'chat-helpers.js', 'ui-helpers.js', 'cache.js', 'panel-registry.js'];
   for (const f of files) {
     it(`${f} contains no native window.prompt/confirm call`, () => {
       const src = read(f);
@@ -247,8 +247,9 @@ describe('call sites route through the modal helper', () => {
     expect(src).toContain('confirmDialog');
   });
 
-  it('panels-admin.js routes schedule/user deletes through the modal (typed danger for users)', () => {
-    const src = read('panels-admin.js');
+  it('panels-admin-core.js routes schedule/user deletes through the modal (typed danger for users)', () => {
+    // Phase 5 split the former panels-admin.js monolith; the schedule/user panels live in the core module now.
+    const src = read('panels-admin-core.js');
     expect(src).toContain("from './modal.js'");
     expect(src).toContain('confirmDialog');
     expect(src).toContain('dangerConfirm');

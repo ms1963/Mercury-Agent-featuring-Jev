@@ -2,7 +2,7 @@
  *  previously scattered across the sidebar foot and chat header — into one place. All controls
  *  read/write the SAME shared store (settings.js) and reuse the existing locale handler, so there
  *  is no duplicated state. */
-import { api, h, loadLocale, safe, state, t, toast } from './core.js';
+import { api, h, loadLocale, safe, state, t, toast , apiCached} from './core.js';
 import { applyTheme, settings } from './settings.js';
 
 const card = (title, ...children) => h('div.card', {}, title ? h('h3', {}, title) : null, ...children);
@@ -17,7 +17,7 @@ export async function renderSettings(view) {
 
   // Language — drive the existing sidebar-foot <select> so its handler (loadLocale + rebuild nav)
   // runs unchanged; fall back to a direct reload if the foot control isn't present.
-  const { locales } = await api('/api/i18n').catch(() => ({ locales: [state.locale] }));
+  const { locales } = await apiCached('/api/i18n').catch(() => ({ locales: [state.locale] }));
   const locale = h('select', {}, locales.map((l) => h('option', { value: l, selected: l === state.locale }, l.toUpperCase())));
   locale.onchange = safe(async () => {
     const foot = document.getElementById('locale');
@@ -32,7 +32,7 @@ export async function renderSettings(view) {
   autosend.onchange = () => { settings.autosend = autosend.checked; toast(t('settings.saved')); };
 
   // Chat defaults — model/pattern/personality preselected in the chat composer on next open.
-  const models = await api('/api/models').catch(() => ({ providers: [], patterns: [], personalities: [], profiles: [] }));
+  const models = await apiCached('/api/models').catch(() => ({ providers: [], patterns: [], personalities: [], profiles: [] }));
   const modelOpts = [...new Set([models.defaultModel, ...(models.profiles || []).map((p) => p.id ?? p.name ?? p), ...(models.providers || []).map((p) => `${p}/`)]
     .filter((x) => typeof x === 'string' && !x.endsWith('/')))];
   const defSelect = (items, key) => {

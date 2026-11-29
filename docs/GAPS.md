@@ -663,6 +663,38 @@ density model/persistence, icon set, and a11y/styles source guards. New `a11y.*`
 **Status.** Verified via the test suite and `npm run build`. Dependency-free; all existing behaviour
 (routing, SSE, themes, admin filtering, i18n parity, chat, modals, toasts) preserved.
 
+## 2m. Web UI improvements — Phase 5: split + lazy-load admin panels, catalog caching (new)
+
+**Context.** The fifth and final phase of the Web UI plan (`mercury_webui_recommendations.md`) targets
+code health. `js/panels-admin.js` had grown to ~905 lines holding 20 `render*` panels in one eagerly
+imported module, and catalog-style GETs (models, tools, locale catalogs) were refetched on every
+navigation.
+
+**Feature.**
+
+- **Split.** The monolith is now shared helpers (`panels-common.js`: `field`, `card`, `isAdmin`,
+  `panel`) plus two cohesive feature modules — `panels-admin-core.js` and `panels-admin-advanced.js`.
+  `panels-admin.js` remains as a `export *` back-compat barrel so any old import surface still resolves.
+- **Lazy loading.** A new pure `panel-registry.js` maps each route → `{ module, export }` and owns the
+  `ADMIN_ONLY` set. The hash router (`app.js`) resolves the spec, **dynamically `import()`s the module on
+  first visit** (cached in a `Map` so subsequent visits are instant), shows a Phase-4 skeleton while it
+  loads, then calls the export. `stopDebug()` is invoked defensively on the lazily-loaded core module.
+- **Catalog cache.** `cache.js` provides a pure TTL cache (injectable clock) re-exported from `core.js`
+  as `catalogCache` + `apiCached(path, ttl)`. Catalog GETs (`/api/models`, `/api/tools`, `/api/i18n` and
+  locale catalogs) go through it (5-min TTL). **Invalidation story:** any successful mutating (non-GET)
+  call whose path starts with a catalog prefix busts that entry automatically, plus an explicit
+  `invalidateCatalog()`. Per-session and mutating responses are never cached.
+
+**Tests.** `tests/webui-codehealth.test.ts` — registry resolution (right module/export per route, chat
+fallback), ADMIN_ONLY still enforced after the split, cache hit/miss + TTL expiry + invalidation +
+`cachedGet` loader-once / no-cache-on-reject, and source guards for the split/lazy-load/cache wiring.
+Existing Phase-1/3 guards updated for the split (settings via registry; admin modal guards read the
+core module). i18n parity preserved (no new strings required).
+
+**Status.** Verified via the test suite and `npm run build`. Dependency-free (dynamic `import()` of
+local modules only); all existing behaviour (routing, SSE, themes, admin filtering, i18n parity, chat,
+modals, toasts) preserved.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

@@ -1,31 +1,26 @@
 /** Mercury web UI entry: auth screen, navigation, hash router, theme and language switching. */
-import { api, h, loadLocale, safe, setToken, state, t, translate } from './core.js';
-import { renderChat } from './chat.js';
-import { renderMemory, renderRuns, renderSessions, renderSkills, renderTools, renderWorkflows } from './panels-work.js';
-import { renderAccount, renderBundles, renderDebug, renderDistill, renderEvals, renderGovernance, renderHelp, renderIntegrations, renderLearning, renderModels, renderProactive, renderReflections, renderReliability, renderReplay, renderScheduler, renderSelfExtend, renderTeams, renderUsers, renderVerification, stopDebug } from './panels-admin.js';
-import { renderSettings } from './panels-settings.js';
+import { api, apiCached, h, loadLocale, safe, setToken, state, t, translate } from './core.js';
+import { ADMIN_ONLY, PANEL_NAMES, panelSpec } from './panel-registry.js';
 import { applyTheme } from './settings.js';
 import { ADMIN_GROUP, buildNavModel, isGroupCollapsed, setGroupCollapsed } from './nav-groups.js';
-import { focusTarget, normalizeDensity } from './ui-helpers.js';
+import { focusTarget, normalizeDensity, skeletonSpec } from './ui-helpers.js';
 
-const PANELS = {
-  chat: renderChat, sessions: renderSessions, runs: renderRuns, workflows: renderWorkflows, memory: renderMemory, skills: renderSkills,
-  tools: renderTools, scheduler: renderScheduler, integrations: renderIntegrations, models: renderModels,
-  verification: renderVerification, reliability: renderReliability, learning: renderLearning, distill: renderDistill, replay: renderReplay, proactive: renderProactive,
-  evals: renderEvals, bundles: renderBundles, teams: renderTeams, selfextend: renderSelfExtend,
-  governance: renderGovernance, users: renderUsers, debug: renderDebug, reflections: renderReflections, help: renderHelp, account: renderAccount, settings: renderSettings,
-};
-const ADMIN_ONLY = new Set(['users', 'governance', 'verification', 'reliability', 'learning', 'distill', 'replay', 'proactive', 'evals', 'bundles', 'teams', 'selfextend']);
 const $ = (id) => document.getElementById(id);
 
 function go(name) {
   location.hash = name;
 }
 
+const moduleCache = new Map();
+function loadPanelModule(path) {
+  if (!moduleCache.has(path)) moduleCache.set(path, import(path));
+  return moduleCache.get(path);
+}
+let adminCoreMod = null; // set once a core-admin panel (incl. debug) has been lazy-loaded
+
 async function route() {
   const name = location.hash.slice(1) || 'chat';
-  const render = PANELS[name] ?? renderChat;
-  if (name !== 'debug') stopDebug();
+  if (name !== 'debug') adminCoreMod?.stopDebug?.();
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.panel === name));
   // Auto-expand the group containing the active route so a deep link is never hidden in a collapsed section.
   const active = document.querySelector(`#nav a[data-panel="${name}"]`);
@@ -36,6 +31,12 @@ async function route() {
   }
   closeDrawer();
   const view = $('view');
+  // Show a skeleton while the panel module is fetched/parsed on first navigation.
+  view.replaceChildren(h('div.skeleton', {}, skeletonSpec(4).map((s) => h('div.skeleton-line', { style: `width:${s.width}` }))));
+  const spec = panelSpec(name);
+  const mod = await loadPanelModule(spec.module);
+  if (spec.module === './panels-admin-core.js') adminCoreMod = mod;
+  const render = mod[spec.export] ?? (await loadPanelModule('./chat.js')).renderChat;
   view.replaceChildren();
   await safe(render)(view, go);
   // a11y: move focus to the new panel heading (or the main container) so screen readers announce it.
@@ -61,7 +62,7 @@ function navSection(group) {
 }
 
 function buildNav() {
-  const model = buildNavModel(Object.keys(PANELS), { isAdmin: state.user?.role === 'admin', adminOnly: ADMIN_ONLY });
+  const model = buildNavModel(PANEL_NAMES, { isAdmin: state.user?.role === 'admin', adminOnly: ADMIN_ONLY });
   const nodes = [];
   for (const group of model.groups) {
     if (group.id === ADMIN_GROUP) nodes.push(h('div.nav-divider', {}, t(`nav.groups.${ADMIN_GROUP}`)));
@@ -131,7 +132,7 @@ async function init() {
   $('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   $('menu')?.addEventListener('click', openDrawer);
   $('backdrop')?.addEventListener('click', closeDrawer);
-  const { locales } = await api('/api/i18n');
+  const { locales } = await apiCached('/api/i18n');
   const sel = $('locale');
   sel.replaceChildren(...locales.map((l) => h('option', { value: l, selected: l === state.locale }, l.toUpperCase())));
   sel.onchange = async () => {
