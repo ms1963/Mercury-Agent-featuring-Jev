@@ -225,8 +225,6 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | [docs/GAPS.md](docs/GAPS.md) | **Capability gaps vs Hermes** — command-level diff (real Hermes install vs this repo) of what Mercury still lacks, with a prioritized roadmap |
 | [STATUS.md](STATUS.md) | Honest tested-vs-untested status of every subsystem |
 
-> This README is also available as a [PDF](README.pdf).
-
 ## Development
 
 ```bash
