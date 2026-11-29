@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **CI / Docker build broken by workspace cross-dependency ranges (GAPS §2o)** — every internal
+  `@mercury/*` dependency range was pinned to `^2.1.0`, which stopped being satisfiable once the packages
+  were bumped to `3.x` (v3.0.0, `dcdec59`). On a clean checkout `npm ci` could no longer resolve the
+  sibling workspaces and fell back to the public registry, where these private packages do not exist,
+  failing both the `build & test` matrix jobs (node 22 + 24) and the Docker image build with
+  `404 '@mercury/core@^2.1.0' is not in this registry`. (Local builds were unaffected because
+  `node_modules` was already populated, so the breakage was invisible until pushed.) Bumped all internal
+  ranges to `^3.0.1` and regenerated `package-lock.json` so `npm ci` resolves them from the local
+  workspaces again. Added `tests/workspace-deps.test.ts`, which asserts every internal `@mercury/*` range
+  is satisfied by the sibling's current version, so a future version bump that forgets the cross-dependency
+  ranges fails a test instead of CI.
+
 ## [3.0.1] - 2026-11-29
 
 ### Added

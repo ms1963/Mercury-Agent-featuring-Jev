@@ -11,9 +11,9 @@
     }
   },
   "dependencies": {
-    "@mercury/core": "^2.1.0",
-    "@mercury/tools": "^2.1.0",
-    "@mercury/mcp": "^2.1.0",
-    "@mercury/gateway": "^2.1.0"
+    "@mercury/core": "^3.0.1",
+    "@mercury/tools": "^3.0.1",
+    "@mercury/mcp": "^3.0.1",
+    "@mercury/gateway": "^3.0.1"
   }
 }

@@ -11,6 +11,6 @@
     }
   },
   "dependencies": {
-    "@mercury/core": "^2.1.0"
+    "@mercury/core": "^3.0.1"
   }
 }

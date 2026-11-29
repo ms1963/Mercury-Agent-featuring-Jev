@@ -739,6 +739,37 @@ never a placeholder), and the HTTP raw-body + base64 upload end-to-end with reca
 **Status: SHIPPED in v3.0.1.** Verified via `tests/knowledge-ingest.test.ts` and `npm run build`.
 Dependency-free (reuses the existing `pdftotext`/`unzip` host-binary approach; no new npm dependencies).
 
+## 2o. CI / Docker build broken by stale workspace cross-dependency ranges (fix)
+
+**Context.** This is a monorepo of npm workspaces (`@mercury/core`, `@mercury/runtime`, `@mercury/server`,
+`@mercury/mcp`, `@mercury/tools`, `@mercury/gateway`, `@mercury/cli`). Each workspace declares its siblings
+in `dependencies`. npm resolves such a dependency from the local workspace **only when the declared range
+accepts the sibling's current `version`**; otherwise it tries the public registry.
+
+**Symptom.** All internal ranges were `^2.1.0`. A caret range on a `2.x` base accepts `>=2.1.0 <3.0.0`, so
+they resolved locally through the whole `2.x` line. The v3.0.0 bump (`dcdec59`) moved every package to `3.x`
+without touching those ranges, so `^2.1.0` no longer accepted the siblings. On a clean checkout `npm ci`
+fell back to `registry.npmjs.org`, where these private packages do not exist, and failed with
+`npm error 404 '@mercury/core@^2.1.0' is not in this registry`. This broke, on every push from `dcdec59`
+onward, the `build & test (node 22)` and `build & test (node 24)` jobs (at the *Install dependencies* step,
+so build/lint/test never ran) **and** the `docker image builds` job (`npm ci && npm run build` in the
+Dockerfile). Local developer builds were unaffected — `node_modules` was already populated from an earlier
+`npm install`, and the hand-edited lockfile was never re-validated — so the breakage was invisible until CI.
+
+**Fix.** Bumped every internal `@mercury/*` range to `^3.0.1` across the six workspace `package.json` files
+and regenerated `package-lock.json` (`npm install --package-lock-only`) so the lockfile's recorded ranges
+match. `npm ci` now resolves all siblings from the local workspaces again.
+
+**Regression guard.** `tests/workspace-deps.test.ts` reads every workspace `package.json` and asserts each
+internal `@mercury/*` dependency range is satisfied by that sibling's current `version`. A future release
+that bumps `version` but forgets the cross-dependency ranges now fails this test locally instead of only
+surfacing as a red CI run after the push.
+
+**Status: SHIPPED (Unreleased).** Verified locally by running the exact CI sequence on a clean install:
+`npm ci` (exit 0), `npm run build` (exit 0), `npx eslint .` (exit 0, CI's lint command), and `vitest run`
+(only the VM-only SC-24 artefact test fails; it passes on a clean CI checkout). Dependency-free (the guard
+test uses a small built-in caret/tilde range check, no `semver` dependency).
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
