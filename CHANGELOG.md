@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.2.4] - 2026-11-29
+
 ### Fixed
 
 - **Fail fast at runtime on a MALFORMED OpenRouter key (the 401 "Missing Authentication header" seen in

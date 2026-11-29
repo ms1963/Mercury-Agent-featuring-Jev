@@ -3,7 +3,7 @@
 # Mercury vs Hermes Agent — Capability Gaps
 
 **What this document is.** A grounded, command-level diff between **Hermes Agent** (Nous Research;
-the real installation present on this machine) and **Mercury Agent** (this repository at **v2.2.2**).
+the real installation present on this machine) and **Mercury Agent** (this repository at **v2.2.4**).
 
 **How it was produced (honesty note).**
 
@@ -334,7 +334,7 @@ non-positive number, bad period); `remove` with and without `--force`; the `conf
 and the unknown-id error; a config rule surfaced as `readOnly` in `list`; and `usage` empty vs. after a
 recorded consumption.
 
-**Status: on `[Unreleased]`** (post-v2.2.2).
+**Status: SHIPPED in v2.2.4** (commit `2343703`).
 
 ---
 
@@ -365,7 +365,7 @@ restart `mercury serve` / `mercury chat` from a new shell). No key value is ever
 missing-prefix, too-short, well-formed, and no-enforced-format cases; and the provider throwing an
 actionable error that names `sk-or-v1-`, the shadow cause, and `mercury serve`.
 
-**Status: on `[Unreleased]`** (post-v2.2.2).
+**Status: SHIPPED in v2.2.4** (commit `c09fa40`).
 
 ---
 
@@ -412,7 +412,7 @@ failure-does-not-wedge), plus integration tests against the real `CommandProcess
 Mercury (normal turn releases the slot; busy session returns a queued ack with position; the drained turn
 runs into the same session; `/queue` lists and cancels, and bypasses the queue while busy).
 
-**Status: on `[Unreleased]`** (post-v2.2.2).
+**Status: SHIPPED in v2.2.4** (commit `3b71413`).
 
 ---
 
@@ -661,5 +661,5 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
   without a dedicated command).
 - The Hermes side is the Nous Research Hermes Agent installed on this host at the time of writing; a
   different Hermes version may expose a different command set.
-- The Mercury side is this repository at **v2.2.2**. Re-run `hermes --help` and `mercury help` to
+- The Mercury side is this repository at **v2.2.4**. Re-run `hermes --help` and `mercury help` to
   refresh this diff after either side changes.
