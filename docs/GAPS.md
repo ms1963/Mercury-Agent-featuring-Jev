@@ -3,7 +3,7 @@
 # Mercury vs Hermes Agent — Capability Gaps
 
 **What this document is.** A grounded, command-level diff between **Hermes Agent** (Nous Research;
-the real installation present on this machine) and **Mercury Agent** (this repository at **v2.3.0**).
+the real installation present on this machine) and **Mercury Agent** (this repository at **v3.0.0**).
 
 **How it was produced (honesty note).**
 
@@ -511,7 +511,7 @@ shared settings store (1/0 voice flags, string chat defaults, cross-instance sha
 preservation); and source-level guards for the DOM-bound wiring (Settings panel registration, grouped-nav
 render path, mobile drawer hamburger/backdrop, chat sharing the settings store).
 
-**Status: SHIPPED (Unreleased).**
+**Status: SHIPPED in v3.0.0.**
 
 ---
 
@@ -570,7 +570,7 @@ example-prompt keys; and source-level guards for the DOM-bound chat wiring (swit
 copy-code delegation, activity strip, run-settings popover + pill, composer auto-grow/char-hint/empty
 state, and preserved SSE/approvals/stop/feedback paths).
 
-**Status: SHIPPED (Unreleased).**
+**Status: SHIPPED in v3.0.0.**
 
 ---
 
@@ -624,7 +624,7 @@ dependency-free + accessible, that `core.js` re-exports the pure helpers and upg
 native `prompt()`/`confirm()` survives in any `js/` module, that each call site routes through the modal,
 and that `/api/tools` exposes the parameter schema.
 
-**Status: SHIPPED (Unreleased).**
+**Status: SHIPPED in v3.0.0.**
 
 ---
 
@@ -660,7 +660,7 @@ set) lives in the new DOM-free `js/ui-helpers.js`, imported and unit-tested dire
 density model/persistence, icon set, and a11y/styles source guards. New `a11y.*`, `status.*`, `density.*`,
 `common.loading` strings added to **both** `en` and `de` locales (i18n parity preserved).
 
-**Status.** Verified via the test suite and `npm run build`. Dependency-free; all existing behaviour
+**Status: SHIPPED in v3.0.0.** Verified via the test suite and `npm run build`. Dependency-free; all existing behaviour
 (routing, SSE, themes, admin filtering, i18n parity, chat, modals, toasts) preserved.
 
 ## 2m. Web UI improvements — Phase 5: split + lazy-load admin panels, catalog caching (new)
@@ -691,7 +691,7 @@ fallback), ADMIN_ONLY still enforced after the split, cache hit/miss + TTL expir
 Existing Phase-1/3 guards updated for the split (settings via registry; admin modal guards read the
 core module). i18n parity preserved (no new strings required).
 
-**Status.** Verified via the test suite and `npm run build`. Dependency-free (dynamic `import()` of
+**Status: SHIPPED in v3.0.0.** Verified via the test suite and `npm run build`. Dependency-free (dynamic `import()` of
 local modules only); all existing behaviour (routing, SSE, themes, admin filtering, i18n parity, chat,
 modals, toasts) preserved.
 
@@ -940,5 +940,5 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
   without a dedicated command).
 - The Hermes side is the Nous Research Hermes Agent installed on this host at the time of writing; a
   different Hermes version may expose a different command set.
-- The Mercury side is this repository at **v2.3.0**. Re-run `hermes --help` and `mercury help` to
+- The Mercury side is this repository at **v3.0.0**. Re-run `hermes --help` and `mercury help` to
   refresh this diff after either side changes.

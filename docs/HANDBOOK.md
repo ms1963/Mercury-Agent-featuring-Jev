@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v2.3.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v3.0.0
 
 ---
 
@@ -19,10 +19,11 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## What's new in v2.2.x
 
-This edition of the handbook documents **Mercury Agent v2.3.0**. If you are coming from the v2.1.0 line, two large capabilities and one quality-of-life change landed in the 2.2 series, and v2.3.0 adds real download links:
+This edition of the handbook documents **Mercury Agent v3.0.0**. The headline of v3.0.0 is a complete, five-phase **Web UI overhaul** (grouped navigation, chat conversation switcher, accessible modals, schema-driven tool forms, accessibility/polish, and lazy-loaded admin panels — all dependency-free). If you are coming from the v2.1.0 line, two large capabilities and one quality-of-life change landed in the 2.2 series, and v2.3.0 added real download links:
 
 | Version | Headline change | Where it lives in this book |
 |---|---|---|
+| **v3.0.0** | **Complete Web UI overhaul (five phases)** — grouped/collapsible navigation with a mobile drawer; an in-place chat conversation switcher with per-message actions (copy / regenerate / edit & resend) and richer markdown; accessible, focus-trapped modals replacing all native `prompt`/`confirm`; schema-driven tool-run forms; a full accessibility & polish pass (loading/empty states, status semantics, WCAG-AA contrast, reduced-motion, density toggle); and split, lazy-loaded admin panels with client-side catalog caching — all dependency-free, no-build vanilla JS. | [`docs/WEB_UI.md`](./WEB_UI.md); [`docs/GAPS.md`](./GAPS.md) §2i–§2m |
 | **v2.3.0** | **Real download links (`offer_download` file tool)** — the agent can return a file it produced (or a whole directory, zipped automatically) as a real, clickable attachment served via `GET /api/attachments/:id`, instead of fabricating a dead `sandbox:/` path. System-prompt guidance now steers the model away from inventing such links. | §0.1 (at-a-glance), Appendix A (`offer_download` tool); [`docs/GAPS.md`](./GAPS.md) §2h |
 | **v2.2.0** | **Self-extending tools / dynamic tool synthesis** — when Mercury repeatedly lacks a capability, it can *draft a brand-new tool* (schema, implementation, generated test, capability manifest), validate it out-of-process and hold it for approval before it ever runs. Off by default. | §10.8 (deep dive), §0.1 (at-a-glance), Appendix A (`selfextend` CLI) |
 | **v2.2.1** | **Hands-free voice mode in the web chat UI** — read-aloud of assistant replies, a hands-free microphone (browser-native speech-to-text first, server Whisper/Piper as fallback) and optional auto-send of spoken commands. Progressive enhancement; every toggle is **off by default**. | §3.7 (new), §0.1 (at-a-glance) |
@@ -196,7 +197,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 2.3.0"
+node packages/cli/dist/bin.js version      # → "mercury 3.0.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -1758,11 +1759,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Self-update the installation | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 2.3.0**) | — |
+| `version`, `-v` | Print the version (**mercury 3.0.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v2.3.0** release (every workspace
-> `package.json` is `2.3.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 2.3.0** and tracks the release automatically.
+> **Version note.** This handbook documents the **Mercury Agent v3.0.0** release (every workspace
+> `package.json` is `3.0.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 3.0.0** and tracks the release automatically.
 
 ## Appendix B — Data directory layout
 

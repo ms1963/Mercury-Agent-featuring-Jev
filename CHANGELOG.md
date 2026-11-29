@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-11-29
+
+Major release. Headline: a **complete Web UI overhaul** delivered across five phases —
+grouped/collapsible navigation with a mobile drawer, an in-place chat conversation switcher
+with per-message actions and richer markdown, accessible focus-trapped modals replacing all
+native `prompt`/`confirm`, schema-driven tool-run forms, a full accessibility/polish pass
+(loading/empty states, status semantics, WCAG-AA contrast, reduced-motion, density toggle),
+and split + lazy-loaded admin panels with client-side catalog caching. All of it remains
+dependency-free, no-build vanilla JS. (Also includes the `offer_download` file tool and the
+anti-fabricated-link guidance that shipped in the 2.x line.)
+
 ### Changed
 
 - **Web UI Phase 5 — split + lazy-load admin panels, catalog caching** (dependency-free, vanilla JS).

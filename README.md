@@ -8,8 +8,18 @@ A self-hosted, extensible **agentic AI platform** in TypeScript.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
+![Release](https://img.shields.io/badge/release-v3.0.0-6f42c1.svg)
 
 ---
+
+> **What's new in v3.0.0 — a complete Web UI overhaul.** Five phases, all dependency-free, no-build
+> vanilla JS: grouped/collapsible navigation with a mobile drawer; an in-place chat conversation
+> switcher with per-message actions (copy / regenerate / edit & resend) and richer markdown;
+> accessible, focus-trapped modals replacing every native `prompt`/`confirm`; schema-driven
+> tool-run forms; a full accessibility & polish pass (loading/empty states, status semantics,
+> WCAG-AA contrast, reduced-motion, density toggle); and split, lazy-loaded admin panels with
+> client-side catalog caching. See [docs/WEB_UI.md](docs/WEB_UI.md) and the
+> [CHANGELOG](CHANGELOG.md#300---2026-11-29).
 
 Mercury Agent is a self-hosted, extensible **agentic AI platform** in TypeScript: a CLI, a web UI, chat-platform
 gateways, multi-agent workflows, persistent memory, skills, 84 tools and MCP (client **and** server).
