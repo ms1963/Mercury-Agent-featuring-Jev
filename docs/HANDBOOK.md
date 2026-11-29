@@ -2,14 +2,14 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v3.0.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v3.0.1
 
 ---
 
 This handbook is the single book that takes you from *"I just heard of Mercury"* to *"I run, govern and extend a fleet of autonomous agents."* It is deliberately long and detailed: it explains the small things (which key to paste where) and the big things (how the agent decides, remembers and improves). If you only read one document about Mercury, read this one — it links out to the specialised references (`GUIDE.md`, `PROVIDERS.md`, `SECURITY.md`, `EXTENDING.md`, …) when you want to go deeper on a single subject.
 
 > **A note on honesty.** Mercury is developed offline-first and tested with a deterministic suite
-> (1060+ offline tests across 60 files). Many subsystems that talk to *live external services* — real LLM providers,
+> (1250+ offline tests across 70+ files). Many subsystems that talk to *live external services* — real LLM providers,
 > the Jev decisions API, chat-platform adapters, speech services, Docker/SSH terminal backends —
 > have **not** been exercised end-to-end against those live services in the repository. Wherever a
 > feature is in that category, this handbook says so plainly rather than pretending. See
@@ -17,12 +17,13 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v2.2.x
+## What's new in v3.0.1
 
-This edition of the handbook documents **Mercury Agent v3.0.0**. The headline of v3.0.0 is a complete, five-phase **Web UI overhaul** (grouped navigation, chat conversation switcher, accessible modals, schema-driven tool forms, accessibility/polish, and lazy-loaded admin panels — all dependency-free). If you are coming from the v2.1.0 line, two large capabilities and one quality-of-life change landed in the 2.2 series, and v2.3.0 added real download links:
+This edition of the handbook documents **Mercury Agent v3.0.1**. The headline of v3.0.1 is **knowledge document file ingestion** — you can now drop a *document file* (PDF, DOCX, XLSX, PPTX, Markdown, TXT, JSON, CSV, HTML) straight into the knowledge store instead of pasting its text, across the CLI, the HTTP API, the Web UI Memory panel and a new agent-callable tool. It builds on v3.0.0, whose headline was a complete, five-phase **Web UI overhaul** (grouped navigation, chat conversation switcher, accessible modals, schema-driven tool forms, accessibility/polish, and lazy-loaded admin panels — all dependency-free). If you are coming from the v2.1.0 line, two large capabilities and one quality-of-life change landed in the 2.2 series, and v2.3.0 added real download links:
 
 | Version | Headline change | Where it lives in this book |
 |---|---|---|
+| **v3.0.1** | **Knowledge document file ingestion (GAPS §2n)** — ingest document *files* (PDF, DOCX, XLSX, PPTX, Markdown, TXT, JSON, CSV, HTML) directly into the knowledge store, not just pasted text. Text is extracted with the same host-binary path attachments use (`pdftotext`, `unzip` + XML for OOXML), then chunked, embedded and indexed with provenance for grounded recall. Four surfaces: `mercury memory knowledge add --file <path>` (CLI), a raw-body / `{base64,filename}` upload on `POST /api/memory/knowledge`, a file picker in the Web UI Memory panel, and a new `knowledge_ingest` agent tool. A degradation placeholder (missing binary / scanned file / unsupported type) is **never** ingested — such cases fail cleanly. | §7.8; [`docs/GAPS.md`](./GAPS.md) §2n |
 | **v3.0.0** | **Complete Web UI overhaul (five phases)** — grouped/collapsible navigation with a mobile drawer; an in-place chat conversation switcher with per-message actions (copy / regenerate / edit & resend) and richer markdown; accessible, focus-trapped modals replacing all native `prompt`/`confirm`; schema-driven tool-run forms; a full accessibility & polish pass (loading/empty states, status semantics, WCAG-AA contrast, reduced-motion, density toggle); and split, lazy-loaded admin panels with client-side catalog caching — all dependency-free, no-build vanilla JS. | [`docs/WEB_UI.md`](./WEB_UI.md); [`docs/GAPS.md`](./GAPS.md) §2i–§2m |
 | **v2.3.0** | **Real download links (`offer_download` file tool)** — the agent can return a file it produced (or a whole directory, zipped automatically) as a real, clickable attachment served via `GET /api/attachments/:id`, instead of fabricating a dead `sandbox:/` path. System-prompt guidance now steers the model away from inventing such links. | §0.1 (at-a-glance), Appendix A (`offer_download` tool); [`docs/GAPS.md`](./GAPS.md) §2h |
 | **v2.2.0** | **Self-extending tools / dynamic tool synthesis** — when Mercury repeatedly lacks a capability, it can *draft a brand-new tool* (schema, implementation, generated test, capability manifest), validate it out-of-process and hold it for approval before it ever runs. Off by default. | §10.8 (deep dive), §0.1 (at-a-glance), Appendix A (`selfextend` CLI) |
@@ -54,7 +55,7 @@ Everything in this handbook hangs off one story. Mercury is not a chatbot you ty
 1. **Give it a home** *(Install)* — one Node process and one SQLite file on your machine.
 2. **Give it a brain** *(LLM providers)* — Mercury ships with no model; you point it at one.
 3. **Give it a voice** *(Chats, Sessions, Runs)* — you talk; it answers; every exchange is recorded.
-4. **Give it hands** *(Tools)* — 84 built-in tools let it read files, run code, search the web, act.
+4. **Give it hands** *(Tools)* — 85 built-in tools let it read files, run code, search the web, act.
 5. **Give it a memory and teach it** *(Memory, Skills, Reflection, Lessons)* — it remembers you, distils reusable skills, and learns a lesson from every run.
 6. **Let it work on its own** *(Scheduler, Workflows)* — scheduled agents and multi-agent teams.
 7. **Connect it to the world** *(Integrations & MCP)* — chat platforms, email, and the Model Context Protocol as both client and server.
@@ -105,7 +106,7 @@ What you get, at a glance:
 | **19 chat gateways** | Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix, Teams, Email, SMS, ... |
 | **Multi-agent workflows** | Nine templates — pipeline, debate, map-reduce, coordinator-worker, … |
 | **Persistent memory** | Six kinds, from working scratch to curated long-term facts |
-| **84 built-in tools** | Files, shell, web, code, git, data, media, scheduling, memory, … |
+| **85 built-in tools** | Files, shell, web, code, git, data, media, scheduling, memory, … |
 | **Self-extending tools** | *(new in v2.2.0)* Mercury can draft, validate and — after approval — register brand-new tools when it keeps hitting a capability gap (§10.8) |
 | **MCP client *and* server** | Consume external tool servers; expose Mercury's own tools to others |
 | A typed **decision engine (Jev)** | Optional; routes models, judges risk, triages, drives reflection |
@@ -287,7 +288,7 @@ mercury model chatllm/route-llm
 mercury serve                                # web UI + API on http://localhost:3000
 mercury doctor                               # checks Node version, data dir, config, providers, keys
 MERCURY_ENABLE_MOCK=1 mercury chat "hello"   # offline smoke test (no provider) → "Echo: hello"
-npm test                                     # the vitest suite (1060+ tests, offline)
+npm test                                     # the vitest suite (1250+ tests, offline)
 ```
 
 `mercury serve` starts **everything in one process**: the REST/SSE API, the static web UI, the **scheduler**, the **gateway** (if enabled), and the **MCP endpoint** at `/mcp`.
@@ -663,7 +664,7 @@ Before the assistant's markdown is spoken it is run through a **"speakable text"
 
 # Part 4 — The hands: tools (the fourth movement: doing, not just talking)
 
-A chatbot talks. An **agent** acts. Tools are the hands that turn Mercury from a text generator into something that reads your files, runs commands, searches the web, generates images and edits code. Mercury ships **84 built-in tools** organised into **19 toolsets** — including `offer_download`, which returns an agent-produced file (or a whole folder, zipped automatically) as a real, clickable download link.
+A chatbot talks. An **agent** acts. Tools are the hands that turn Mercury from a text generator into something that reads your files, runs commands, searches the web, generates images and edits code. Mercury ships **85 built-in tools** organised into **19 toolsets** — including `offer_download`, which returns an agent-produced file (or a whole folder, zipped automatically) as a real, clickable download link.
 
 ## 4.1 The safety idea you need first: risk levels & "untrusted"
 
