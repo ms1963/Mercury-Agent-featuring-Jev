@@ -2,10 +2,32 @@
  * File tools (toolset "files"). All paths go through the path jail; every write is
  * snapshotted first so `/rollback` can undo agent edits.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
-import { defineTool, type AnyTool } from '@mercury/core';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, extname, join, relative } from 'node:path';
+import { defineTool, MercuryError, type AnyTool } from '@mercury/core';
+import { runArgv } from '../terminal/backends.js';
 import { bool, num, params, resolvePath, snapshot, str, truncate } from '../util.js';
+
+/**
+ * Extension → MIME for files handed to the user as downloads. Mirrors the store's EXT_MIME but
+ * adds the archive types `offer_download` produces/serves (.zip for whole directories). Unknown
+ * extensions are left to the AttachmentStore's own magic-byte sniffer (pass undefined).
+ */
+const DOWNLOAD_MIME: Record<string, string> = {
+  '.zip': 'application/zip', '.gz': 'application/gzip', '.tgz': 'application/gzip', '.tar': 'application/x-tar',
+  '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown', '.json': 'application/json',
+  '.csv': 'text/csv', '.html': 'text/html', '.htm': 'text/html', '.xml': 'application/xml', '.yaml': 'text/yaml', '.yml': 'text/yaml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.mp4': 'video/mp4',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
+function mimeFor(name: string): string | undefined {
+  return DOWNLOAD_MIME[extname(name).toLowerCase()];
+}
 
 const IGNORED = new Set(['node_modules', '.git', 'dist', '.venv', '__pycache__']);
 
@@ -73,7 +95,9 @@ export const readFile = defineTool<{ path: string; offset?: number; limit?: numb
 
 export const writeFile = defineTool<{ path: string; content: string; append?: boolean }>({
   name: 'write_file',
-  description: 'Create or overwrite a text file (or append with append=true). Creates parent folders.',
+  description:
+    'Create or overwrite a text file (or append with append=true). Creates parent folders. ' +
+    'To hand the finished file to the user as a real, clickable download link, call offer_download with its path afterwards.',
   toolset: 'files',
   risk: 'moderate',
   sensitive: true,
@@ -227,4 +251,73 @@ export const makeDir = defineTool<{ path: string }>({
   },
 });
 
-export const fileTools: AnyTool[] = [readFile, writeFile, editFile, listDir, searchFiles, findFiles, fileInfo, deleteFile, moveFile, makeDir];
+/**
+ * Zip a whole directory (recursively) via the host `zip` binary into a temp .zip and return its
+ * bytes. The archive stores paths relative to `dir` (its own basename as the top-level folder) so
+ * it unpacks cleanly. Mirrors the host-`zip` approach already used by spreadsheet_generate.
+ */
+async function zipDirectory(dir: string): Promise<Buffer> {
+  const probe = await runArgv(['sh', '-c', 'command -v zip'], { cwd: tmpdir(), timeoutMs: 5_000 });
+  if (probe.exitCode !== 0 || !probe.stdout.trim()) throw new Error('the host `zip` binary is required to download a whole directory; install zip');
+  const parent = dirname(dir);
+  const name = basename(dir);
+  const tmp = mkdtempSync(join(tmpdir(), 'mercury-zip-'));
+  const out = join(tmp, `${name}.zip`);
+  try {
+    // `-r` recursive, `-X` no extra fields, `-q` quiet. Run from the parent so `name/...` is stored.
+    const r = await runArgv(['zip', '-r', '-X', '-q', out, name], { cwd: parent, timeoutMs: 120_000 });
+    if (r.exitCode !== 0 || !existsSync(out)) throw new Error((r.stderr || r.stdout).trim() || 'zip failed');
+    return readFileSync(out);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+export const offerDownload = defineTool<{ path: string; name?: string }>({
+  name: 'offer_download',
+  description:
+    'Hand a file (or a whole directory) to the user as a REAL, clickable download link. Pass the path of a file ' +
+    'you created inside the working directory; a directory is packaged into a .zip automatically. This is the ONLY ' +
+    'correct way to give the user a downloadable file — never write a Markdown link to a made-up path such as ' +
+    'sandbox:/..., file://... or a bare server path.',
+  toolset: 'files',
+  risk: 'safe',
+  parameters: params({ path: str('Path of the file or directory to offer (inside the working dir)'), name: str('Download filename (default: the file/dir name; directories get a .zip suffix)') }, ['path']),
+  async execute(a, ctx) {
+    const p = resolvePath(ctx, a.path);
+    let st;
+    try {
+      st = statSync(p);
+    } catch {
+      return { content: `Path not found: ${a.path}. Create the file first (e.g. with write_file), then offer it.`, isError: true };
+    }
+    let buf: Buffer;
+    let name: string;
+    try {
+      if (st.isDirectory()) {
+        buf = await zipDirectory(p);
+        name = a.name?.trim() || `${basename(p) || 'download'}.zip`;
+        if (!/\.zip$/i.test(name)) name += '.zip';
+      } else {
+        buf = readFileSync(p);
+        name = a.name?.trim() || basename(p) || 'download';
+      }
+    } catch (err) {
+      return { content: `Could not package the download: ${err instanceof Error ? err.message : String(err)}`, isError: true };
+    }
+    try {
+      const att = await ctx.services.attachments.save(ctx.principal.userId, name, buf, mimeFor(name));
+      return { content: `File ${name} is ready to download (attachment ${att.id}, ${buf.length} bytes).`, attachments: [att] };
+    } catch (err) {
+      if (err instanceof MercuryError && err.code === 'attachment_kind') {
+        return { content: `This file type cannot be offered for download because its attachment kind is not in attachments.allowedKinds. Add the kind to allowedKinds in the config, or convert the file to an allowed type.`, isError: true };
+      }
+      if (err instanceof MercuryError && err.code === 'attachment_too_large') {
+        return { content: `This file is too large to offer for download (limit is attachments.maxBytes). ${err.message}`, isError: true };
+      }
+      return { content: `Could not register the download: ${err instanceof Error ? err.message : String(err)}`, isError: true };
+    }
+  },
+});
+
+export const fileTools: AnyTool[] = [readFile, writeFile, editFile, listDir, searchFiles, findFiles, fileInfo, deleteFile, moveFile, makeDir, offerDownload];

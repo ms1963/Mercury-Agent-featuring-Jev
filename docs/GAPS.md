@@ -416,6 +416,58 @@ runs into the same session; `/queue` lists and cancels, and bypasses the queue w
 
 ---
 
+## 2h. Real download links for agent-produced files (`offer_download`) (fix)
+
+**Context.** Asked to "generate a game, store it as a file, and give me a download link", the agent
+replied with a Markdown link like `[Download Checkers Game ZIP](sandbox:/checkers.zip)`. That link is
+dead: `sandbox:/` is a hallucinated artifact-link convention LLMs emit by imitation (ChatGPT style),
+and Mercury has no handler for it, so the browser cannot resolve it. The generic file tools
+(`write_file` etc.) and ad-hoc shell/zip output only write into the path jail (`ctx.workdir`) and
+return a text string — nothing registered those files as downloadable attachments, so the model had no
+real URL to cite and invented one. Mercury already had the correct mechanism: `AttachmentStore.save`
+persists bytes and returns a stable `id`, `GET /api/attachments/:id` streams it with
+`Content-Disposition: attachment` for non-inline MIME types (auth'd + owner-scoped), and the chat UI
+renders a tool result's `attachments` as `/api/attachments/:id` links (exactly how `image_generate` and
+`document_generate` already work).
+
+**Feature.** A new builtin tool `offer_download` (toolset `files`, risk `safe`, in
+`packages/tools/src/builtin/files.ts`) that bridges the path jail to that mechanism:
+
+- Takes `path` (a file **or** a directory, resolved through the same `resolvePath`/jail as the other
+  file tools) and optional `name` (download filename).
+- A **file** is read and saved as an attachment; a **directory** is packaged into a `.zip` first (host
+  `zip` binary, recursive, with the directory's own basename as the top-level folder — the same
+  host-`zip` approach `spreadsheet_generate` already uses), so "give me the whole folder" works too.
+- Returns `{ content, attachments: [att] }` so the chat UI shows a real, clickable link.
+- MIME is derived from the extension (`.zip` → `application/zip`, etc.); unknown types fall back to the
+  store's own magic-byte sniffer.
+
+**allowedKinds decision.** `AttachmentStore.save` throws `attachment_kind` (415) when the file's kind
+is not in `config.attachments.allowedKinds`; a `.zip`/`.bin` is kind `"other"`. The **default**
+`allowedKinds` already includes `"other"` (`['image','audio','video','document','other']`), so
+legitimate agent-generated zip downloads work out of the box — **no widening of the allow-list was
+needed** (the upload size cap `attachments.maxBytes` stays intact and untouched). The tool still
+**catches** `attachment_kind` defensively (for operators who have narrowed `allowedKinds`) and returns
+a clear, actionable `isError` message instead of throwing, and likewise maps `attachment_too_large` to a
+friendly message.
+
+**Prompt guidance (stop the hallucination at the source).** `buildSystemPrompt`
+(`packages/core/src/agent/prompt.ts`, "How to work") now instructs the model to never fabricate download
+links (`sandbox:/...`, `file://...`, bare server paths) and to create the file with the file tools then
+call `offer_download`. `write_file`'s description also points to `offer_download` for "give me the file"
+requests.
+
+**Tests.** `tests/offer-download.test.ts` (6 tests) against a real isolated Mercury (real `PathJail` +
+`AttachmentStore`): registration/schema; a jailed file is saved and the returned attachment **id
+resolves in the store** (owner-scoped) with the right name/MIME; a custom download name is honoured; a
+missing path returns `isError` (not a throw); and (guarded on the host `zip` binary) a whole directory
+is zipped into a valid `game.zip` (kind `"other"`, `application/zip`) containing the directory tree, with
+`.zip` appended when a directory download name lacks the suffix.
+
+**Status: ADDRESSED in [Unreleased].**
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

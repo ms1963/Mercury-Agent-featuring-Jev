@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`offer_download` file tool — real, clickable download links for agent-produced files.** A new
+  builtin tool (toolset `files`) that takes a path inside the working directory and returns it as a
+  genuine downloadable attachment via the existing `AttachmentStore` + `GET /api/attachments/:id`
+  mechanism (the chat UI renders `attachments` as `/api/attachments/:id` links). A **directory** is
+  packaged into a `.zip` automatically (host `zip`, recursive), so "give me the whole folder" works too.
+  MIME is derived from the extension (`.zip` → `application/zip`). The default
+  `attachments.allowedKinds` already permits kind `"other"`, so zip downloads work without weakening the
+  upload allow-list or size cap; the tool still maps `attachment_kind`/`attachment_too_large` to clear
+  `isError` messages. Covered by `tests/offer-download.test.ts` (6 tests).
+
+### Fixed
+
+- **Agent no longer fabricates dead `sandbox:/...` download links.** The system prompt now instructs the
+  model never to invent download links (`sandbox:/...`, `file://...`, bare server paths) and to create the
+  file with the file tools then call `offer_download`; `write_file`'s description points to it as well.
+
 ## [2.2.4] - 2026-11-29
 
 ### Fixed
