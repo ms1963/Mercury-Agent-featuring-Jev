@@ -7,6 +7,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Web UI Phase 1 — navigation grouping, mobile drawer, unified Settings** (dependency-free, vanilla JS).
+  The flat ~28-link sidebar is now organised into five collapsible, labelled sections (Workspace / Build /
+  Operate / Insights / Admin) with Account/Help/Settings pinned to the sidebar foot; open/closed state
+  persists under `mercury.nav.<group>` (heavy Insights/Admin groups default-collapse), Admin is set off by
+  a divider + label, and the active route's group auto-expands. A new mobile top app bar with a hamburger
+  opens the sidebar as a slide-over drawer (overlay + backdrop, closes on selection), replacing the old
+  `display:none` behaviour that hid navigation entirely below 760px, and wide tables now scroll
+  horizontally inside a `.table-wrap` container. A new **Settings** panel consolidates theme, locale, voice
+  toggles and chat model/pattern/personality defaults, all reading/writing a single shared, storage-injectable
+  preference store (`js/settings.js`) over the same localStorage keys as the scattered controls (no
+  duplicated state). Grouping logic is extracted into a pure, testable module (`js/nav-groups.js`). New
+  `nav.groups.*`, `nav.settings` and `settings.*` strings added to both EN and DE catalogs. Covered by
+  `tests/webui-navigation.test.ts` (19 tests). See GAPS §2i.
+
 ## [2.3.0] - 2026-11-29
 
 ### Added

@@ -112,7 +112,8 @@ export const safe = (fn) => async (...args) => {
 /** Generic table: cols = [[header, row => value|Node], ...]. */
 export function table(rows, cols) {
   if (!rows?.length) return h('p.muted', {}, t('common.empty'));
-  return h('table', {}, h('thead', {}, h('tr', {}, cols.map(([c]) => h('th', {}, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, cols.map(([, f]) => h('td', {}, f(r) ?? ''))))));
+  // Wrapped in a scroll container so wide tables scroll horizontally on narrow screens instead of overflowing.
+  return h('div.table-wrap', {}, h('table', {}, h('thead', {}, h('tr', {}, cols.map(([c]) => h('th', {}, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, cols.map(([, f]) => h('td', {}, f(r) ?? '')))))));
 }
 
 export const badge = (on, yes = 'on', no = 'off') => h(`span.badge.${on ? 'on' : 'off'}`, {}, on ? yes : no);

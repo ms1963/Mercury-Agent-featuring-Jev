@@ -468,6 +468,53 @@ is zipped into a valid `game.zip` (kind `"other"`, `application/zip`) containing
 
 ---
 
+## 2i. Web UI improvements — Phase 1: navigation grouping, mobile drawer, unified Settings (new)
+
+**Context.** The dependency-free vanilla-JS SPA (`packages/server/public/`) was lean but had three
+structural weaknesses, not bugs: (1) `buildNav()` rendered all ~28 panels as a single flat `<a>` list
+with no grouping or collapse; (2) below 760px the stylesheet set `.sidebar { display: none }` with no
+replacement, so navigation vanished entirely on phones; and (3) user preferences were scattered — theme
+and locale in the sidebar foot, voice toggles and model/pattern/personality selects in the chat header —
+with no single place to manage them. This is the first of a five-phase, independently-shippable Web UI
+plan (`mercury_webui_recommendations.md`).
+
+**Feature.**
+
+- **Grouped, collapsible sidebar.** The flat nav is now organised into five labelled sections —
+  **Workspace** (Chat, Sessions, Memory), **Build** (Skills, Tools, Workflows, Self-Extend, Bundles,
+  Teams), **Operate** (Runs, Scheduler, Integrations, Models, Proactive, Reflections), **Insights**
+  (Evals, Learning, Distill, Replay, Verification, Reliability) and **Admin** (Users, Governance,
+  Observability) — with Account/Help/Settings pinned to a sidebar foot block. Each header collapses and
+  persists its open/closed state under `mercury.nav.<group>` (the `mercury.theme` convention); the heavy
+  Insights and Admin groups default-collapse. Admin is set off by a divider + label, over and above the
+  existing `ADMIN_ONLY` filter (which is preserved unchanged for non-admins). The route handler
+  auto-expands the group containing the active panel so a deep link is never hidden. The grouping/ordering/
+  filtering logic is extracted into a pure, DOM-free module (`js/nav-groups.js`) so it is unit-testable.
+- **Mobile slide-over drawer.** A top app bar with a hamburger (`index.html`) opens the sidebar as a
+  slide-over (transform-based, CSS-driven) with a backdrop; it closes on backdrop click or panel
+  selection. Tables now render inside a `.table-wrap` scroll container (`core.js` `table()`) so wide admin
+  tables scroll horizontally on narrow screens instead of overflowing.
+- **Unified Settings panel.** A new `settings` panel (`js/panels-settings.js`) consolidates theme,
+  locale, voice toggles, and chat model/pattern/personality defaults. All controls read/write a single
+  shared preference store (`js/settings.js`, storage-injectable) over the **same** localStorage keys the
+  scattered controls use — the chat voice toggles and the locale select are driven through the same
+  handlers, so there is no duplicated state. New `nav.groups.*`, `nav.settings` and `settings.*` strings
+  were added to **both** locale catalogs (EN + DE), preserving the test-enforced parity.
+
+**Constraints honoured.** 100% dependency-free (no new npm/CDN); routing, SSE, themes, admin filtering
+and i18n parity all preserved.
+
+**Tests.** `tests/webui-navigation.test.ts` (19 tests): nav grouping produces the expected ordered
+groups and panel placement; ADMIN_ONLY filtering for non-admins; foot pinning; empty-group omission;
+unmapped-panel fallback into Operate; collapse-state defaults and `mercury.nav.<group>` persistence; the
+shared settings store (1/0 voice flags, string chat defaults, cross-instance sharing, legacy-key
+preservation); and source-level guards for the DOM-bound wiring (Settings panel registration, grouped-nav
+render path, mobile drawer hamburger/backdrop, chat sharing the settings store).
+
+**Status: SHIPPED (Unreleased).**
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

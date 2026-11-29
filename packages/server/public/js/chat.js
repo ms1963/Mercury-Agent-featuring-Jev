@@ -1,16 +1,13 @@
 /** Chat panel: streaming replies, tool/subagent chips, approvals, attachments, mic, audio playback, feedback. */
 import { api, esc, h, markdown, safe, state, stream, t, toast } from './core.js';
 import { createRecognitionListener, createSpeaker, supportsSpeechRecognition } from './voice.js';
+import { settings } from './settings.js';
 
 const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, recorder: null, listener: null };
 
-// Hands-free voice state, persisted so the choice survives reloads (opt-in: both default OFF).
-const voicePrefs = {
-  get autospeak() { return localStorage.getItem('mercury.voice.autospeak') === '1'; },
-  set autospeak(on) { localStorage.setItem('mercury.voice.autospeak', on ? '1' : '0'); },
-  get autosend() { return localStorage.getItem('mercury.voice.autosend') === '1'; },
-  set autosend(on) { localStorage.setItem('mercury.voice.autosend', on ? '1' : '0'); },
-};
+// Hands-free voice state, persisted via the shared settings store so the Settings panel and the
+// chat voice toggles read/write the SAME localStorage keys (no duplicated state).
+const voicePrefs = settings;
 
 /** Server-TTS fallback: POST /api/voice/speak and play the returned audio, returning the Audio element. */
 async function serverSpeak(text) {
@@ -215,6 +212,8 @@ export async function renderChat(view) {
     sendBtn: h('button.primary', {}, t('chat.send')),
     stopBtn: h('button.danger.hidden', {}, t('chat.stop')),
   };
+  // Preselect the Chat defaults chosen in the unified Settings panel (shared keys; '' = Mercury default).
+  for (const k of ['model', 'pattern', 'personality']) if (settings[k]) ui[k].value = settings[k];
   ui.setBusy = (busy) => (ui.sendBtn.classList.toggle('hidden', busy), ui.stopBtn.classList.toggle('hidden', !busy));
   // Read-aloud toggle: speak every assistant reply automatically. Off cancels any in-progress speech.
   ui.renderReadAloud = () => {
