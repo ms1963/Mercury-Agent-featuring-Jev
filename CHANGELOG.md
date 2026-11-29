@@ -9,6 +9,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Web UI: beautify slash-command & help output rendering (GAPS §2p)** — slash-command and help output
+  (`/help`, `/help <topic>`, `/tools`, `/queue`, …) now render in a readable monospace card / formatted
+  markdown instead of collapsed run-on text. These outputs use monospace column alignment (`String.padEnd`),
+  which the HTML markdown renderer collapsed into an unstructured mess. Control-command outputs now render in
+  a monospace `.cmd-output` card that preserves column alignment; help topics render as markdown (tables,
+  lists, code) in a `.help-topic` card. The fix is Web-UI-only (two pure helpers in `chat-helpers.js` plus a
+  `d.command && !d.runId` discriminator in `chat.js`); the CLI/gateway output text in `packages/core` is
+  unchanged.
+
 - **CI / Docker build broken by workspace cross-dependency ranges (GAPS §2o)** — every internal
   `@mercury/*` dependency range was pinned to `^2.1.0`, which stopped being satisfiable once the packages
   were bumped to `3.x` (v3.0.0, `dcdec59`). On a clean checkout `npm ci` could no longer resolve the

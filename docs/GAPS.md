@@ -770,6 +770,41 @@ surfacing as a red CI run after the push.
 (only the VM-only SC-24 artefact test fails; it passes on a clean CI checkout). Dependency-free (the guard
 test uses a small built-in caret/tilde range check, no `semver` dependency).
 
+## 2p. Web UI: beautify slash-command & help output rendering (fix)
+
+**Context.** Slash/control commands are defined in `packages/core/src/agent/commands.ts`. Their text outputs
+use monospace **column alignment** via `String.padEnd(...)` and newlines (e.g. the `/help` command list
+`  ${usage.padEnd(28)} ${description}`, and the help-topic index `  ${name.padEnd(14)} ${summary}` in
+`packages/core/src/help/help.ts`). This renders perfectly in the CLI REPL (`packages/cli/src/repl.ts` writes
+`r.output` raw to a monospace terminal) and in the gateway.
+
+**Symptom.** Typing `/help`, `/help <topic>`, `/tools`, `/queue`, … in the Web UI chat returned an
+unstructured, ugly run-on mess. The Web UI renders every reply through the HTML markdown renderer
+(`packages/server/public/js/markdown.js`) via `renderBody()` in `chat.js`, and HTML collapses the multi-space
+`padEnd` padding into a single space, destroying the column alignment. `/help chat` was doubly affected:
+there is no `chat.md` help topic, so it returns the fallback `No help topic "chat". Topics:\n<padded index>`
+— the same collapsed mess.
+
+**Fix (Web-UI-only).** Control-command outputs now render in a monospace `.cmd-output` card (a `<pre>` with
+`white-space: pre; overflow-x: auto;`) that preserves the column alignment, while proper help-topic markdown
+(headings, tables, fenced code) renders through `markdown()` in a `.help-topic` card with copy-code buttons.
+Two pure, DOM-free helpers were added to `packages/server/public/js/chat-helpers.js`: `looksLikeMarkdown(text)`
+(true for a Markdown heading, a fenced block, or a GitHub pipe table; false for padded listings) and
+`renderCommandOutput(raw, copyLabel)` (picks the card, `esc()`-safe in both branches). `chat.js`'s `done` SSE
+branch chooses the renderer with `const isCmd = !!d.command && !d.runId;` — control commands have no run so
+`d.runId` is undefined, whereas `/retry` and `/<skill>` produce an agent reply and set `d.runId` (normal
+markdown). The command/help output **text in `packages/core` (`commands.ts`, `help.ts`) is unchanged**, so the
+CLI REPL and gateway monospace rendering are unaffected. Control-command outputs are not persisted to session
+history, so only the live render path needed fixing.
+
+**Regression guard.** `tests/webui-chat.test.ts` adds a `describe` block unit-testing `looksLikeMarkdown` and
+`renderCommandOutput` (padded listing → `.cmd-output <pre>` with alignment intact; markdown help → `.help-topic`
+with `<table>`; XSS input escaped to `&lt;script&gt;`), plus a source-level guard asserting `chat.js` wires
+`renderCommandOutput` gated on `d.command && !d.runId`.
+
+**Status: SHIPPED (Unreleased).** Verified via `npx vitest run tests/webui-chat.test.ts` (39 passed),
+`npm run build` (exit 0), and `npx eslint .` (exit 0). Dependency-free, static-asset-only change.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

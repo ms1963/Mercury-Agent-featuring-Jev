@@ -22,7 +22,9 @@ import {
   copyCodeButtonHtml,
   formatBytes,
   lastUserText,
+  looksLikeMarkdown,
   normalizeSessions,
+  renderCommandOutput,
   wrapCodeBlocks,
 } from '../packages/server/public/js/chat-helpers.js';
 
@@ -220,6 +222,40 @@ describe('composer & empty-state helpers', () => {
   });
 });
 
+describe('slash-command & help output rendering', () => {
+  const cmdList = 'Commands:\n  /help [topic]            Show commands\n  /new                      Start a new session';
+  const topicFallback = 'No help topic "chat". Topics:\n  memory         Memory & knowledge';
+
+  it('looksLikeMarkdown: true for headings, pipe tables and fenced code', () => {
+    expect(looksLikeMarkdown('# Slash commands\n\nhi')).toBe(true);
+    expect(looksLikeMarkdown('| a | b |\n| --- | --- |\n| 1 | 2 |')).toBe(true);
+    expect(looksLikeMarkdown('```\ncode\n```')).toBe(true);
+  });
+
+  it('looksLikeMarkdown: false for generated padded command/topic listings', () => {
+    expect(looksLikeMarkdown(cmdList)).toBe(false);
+    expect(looksLikeMarkdown(topicFallback)).toBe(false);
+  });
+
+  it('renderCommandOutput: padded listings land in a monospace cmd-output card with alignment preserved', () => {
+    const out = renderCommandOutput(cmdList);
+    expect(out).toContain('<div class="cmd-output"><pre>');
+    expect(out).toContain('  /help');
+  });
+
+  it('renderCommandOutput: markdown help renders as a help-topic card with tables', () => {
+    const out = renderCommandOutput('# Slash commands\n\n| C | E |\n| --- | --- |\n| /new | reset |');
+    expect(out).toContain('class="help-topic"');
+    expect(out).toContain('<table>');
+  });
+
+  it('renderCommandOutput: escapes HTML (XSS-safe)', () => {
+    const out = renderCommandOutput('<script>alert(1)</script>');
+    expect(out).not.toContain('<script>');
+    expect(out).toContain('&lt;script&gt;');
+  });
+});
+
 describe('chat.js wiring (source-level guards for DOM-bound code)', () => {
   const chatJs = readFileSync(join(publicJs, 'chat.js'), 'utf8');
   const coreJs = readFileSync(join(publicJs, 'core.js'), 'utf8');
@@ -229,6 +265,13 @@ describe('chat.js wiring (source-level guards for DOM-bound code)', () => {
     expect(chatJs).toContain('wrapCodeBlocks');
     expect(chatJs).toContain('buildActivityTrace');
     expect(chatJs).toContain('normalizeSessions');
+  });
+
+  it('renders control-command output via renderCommandOutput gated on d.command && !d.runId', () => {
+    expect(chatJs).toContain('renderCommandOutput');
+    expect(chatJs).toContain('d.command && !d.runId');
+    expect(chatJs).toContain('!d.runId');
+    expect(chatJs).toMatch(/isCmd\s*\?\s*renderCommand/);
   });
 
   it('core.js re-exports markdown/esc from the pure module', () => {

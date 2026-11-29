@@ -122,6 +122,22 @@ th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: upp
 pre.code-block .copy-code { position: absolute; top: 6px; right: 6px; padding: 2px 7px; font-size: 12px; line-height: 1.4; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; opacity: 0; transition: opacity .12s; }
 pre.code-block:hover .copy-code, pre.code-block .copy-code:focus-visible { opacity: 1; }
 
+/* Slash-command / control-command output: monospace card preserving column alignment (padEnd), plus a
+   help-topic card for rendered markdown help. Reuses the existing surface/border/radius/code tokens. */
+.msg .cmd-output { background: var(--code); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.msg .cmd-output pre { margin: 0; background: transparent; border-radius: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86rem; line-height: 1.5; white-space: pre; overflow-x: auto; }
+.msg .help-topic { margin: 8px 0; }
+.msg .help-topic > :first-child { margin-top: 0; }
+.msg .help-topic > :last-child { margin-bottom: 0; }
+.msg .help-topic p { margin: 0 0 8px; }
+.msg .help-topic ul, .msg .help-topic ol { margin: 0 0 8px; padding-left: 22px; }
+.msg .help-topic li { margin: 2px 0; }
+.msg .help-topic strong { color: var(--text); }
+.msg .help-topic table { margin: 8px 0; font-size: 13px; border-collapse: collapse; }
+.msg .help-topic th, .msg .help-topic td { border: 1px solid var(--border); padding: 5px 9px; }
+.msg .help-topic thead th { background: var(--code); }
+.msg .help-topic .table-wrap { margin: 8px 0; overflow-x: auto; }
+
 /* Per-message hover actions */
 .msg { position: relative; }
 .msg-actions { position: absolute; top: 6px; right: 8px; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }

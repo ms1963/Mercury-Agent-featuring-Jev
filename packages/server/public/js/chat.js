@@ -11,6 +11,7 @@ import {
   formatBytes,
   lastUserText,
   normalizeSessions,
+  renderCommandOutput,
   wrapCodeBlocks,
 } from './chat-helpers.js';
 
@@ -40,6 +41,9 @@ export const openSession = (id) => setSession(id);
 
 /** Render reply/user markdown and inject copy-code buttons into fenced blocks (safe HTML only). */
 const renderBody = (text) => wrapCodeBlocks(markdown(text), t('chat.copyCode'));
+
+/** Render a control-command output (help/tools/queue/…): monospace card or formatted help markdown. */
+const renderCommand = (text) => renderCommandOutput(text, t('chat.copyCode'));
 
 /** Copy text to the clipboard with a legacy execCommand fallback (no dependencies). */
 async function copyText(text) {
@@ -174,7 +178,10 @@ async function send(ui, text) {
       } else if (type === 'done') {
         setSession(d.sessionId);
         b.raw = d.output || out;
-        b.body.innerHTML = renderBody(b.raw);
+        // Control-command outputs (help/tools/queue/…) have NO run → d.runId is undefined; render them
+        // in the alignment-preserving command card. /retry and /<skill> set d.runId → normal markdown.
+        const isCmd = !!d.command && !d.runId;
+        b.body.innerHTML = isCmd ? renderCommand(b.raw) : renderBody(b.raw);
         if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
         b.meta.append(playButton(b.raw));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));

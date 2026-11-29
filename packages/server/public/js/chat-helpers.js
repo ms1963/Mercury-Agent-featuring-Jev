@@ -3,7 +3,7 @@
  * logic behind the Phase 2 chat features is unit-testable under the plain Node test env. All
  * DOM-bound wiring stays in chat.js and is covered by source-level guards in the tests.
  */
-import { esc } from './markdown.js';
+import { esc, markdown } from './markdown.js';
 
 /** The copy-code button markup injected into each <pre>. `label` is used as the accessible title. */
 export function copyCodeButtonHtml(label = 'Copy') {
@@ -19,6 +19,34 @@ export function copyCodeButtonHtml(label = 'Copy') {
 export function wrapCodeBlocks(html, label = 'Copy') {
   const btn = copyCodeButtonHtml(label);
   return String(html ?? '').replace(/<pre>/g, `<pre class="code-block">${btn}`);
+}
+
+/**
+ * Heuristic: is `text` Markdown (help topics: headings, fenced code, GitHub pipe tables) rather than
+ * terminal-style column-aligned text (generated command/status listings built with String.padEnd)?
+ * The latter must NOT go through markdown() — HTML collapses its multi-space padding into a run-on mess.
+ */
+export function looksLikeMarkdown(text) {
+  const s = String(text ?? '');
+  if (/^\s{0,3}#{1,6}\s/m.test(s)) return true; // Markdown heading line
+  if (s.includes('```')) return true; // fenced code block
+  // GitHub pipe table: at least one pipe row AND a separator row (|---|:--:|…).
+  const hasPipeRow = /^\s*\|.*\|\s*$/m.test(s);
+  const hasSeparator = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$/m.test(s);
+  if (hasPipeRow && hasSeparator) return true;
+  return false;
+}
+
+/**
+ * Render a slash-/control-command output as safe HTML. Markdown-looking text (help topics) is rendered
+ * through markdown() with copy-code buttons inside a `.help-topic` card. Everything else (padded,
+ * column-aligned command/status listings) is preserved verbatim in a monospace `.cmd-output` <pre> so
+ * its alignment survives — esc() keeps both branches XSS-safe.
+ */
+export function renderCommandOutput(raw, copyLabel = 'Copy') {
+  const text = String(raw ?? '');
+  if (looksLikeMarkdown(text)) return `<div class="help-topic">${wrapCodeBlocks(markdown(text), copyLabel)}</div>`;
+  return `<div class="cmd-output"><pre>${esc(text)}</pre></div>`;
 }
 
 /** The last user-authored message text in a transcript (for Regenerate / Edit-and-resend). */
