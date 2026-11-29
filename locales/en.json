@@ -143,7 +143,8 @@
     "output": "Output",
     "ok": "OK",
     "cancel": "Cancel",
-    "undo": "Undo"
+    "undo": "Undo",
+    "loading": "Loading…"
   },
   "modal": {
     "confirmTitle": "Please confirm",
@@ -654,5 +655,25 @@
     "toggled": "Setting saved",
     "emptyTools": "No synthesized tools yet.",
     "emptyGaps": "No capability gaps tracked yet."
+  },
+  "a11y": {
+    "skipToContent": "Skip to content",
+    "mainContent": "Main content",
+    "primaryNav": "Primary navigation",
+    "menu": "Open menu",
+    "theme": "Toggle theme",
+    "language": "Language"
+  },
+  "status": {
+    "running": "Running",
+    "queued": "Queued",
+    "failed": "Failed",
+    "done": "Done",
+    "idle": "Idle"
+  },
+  "density": {
+    "label": "Density",
+    "comfortable": "Comfortable",
+    "compact": "Compact"
   }
 }

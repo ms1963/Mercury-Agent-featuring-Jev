@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <a href="#view" class="skip-link" data-i18n="a11y.skipToContent">Skip to content</a>
   <div id="auth" class="auth hidden">
     <form id="auth-form" class="card auth-card">
       <h1><img src="/mercury_agent.png" alt="" class="logo" /> <span data-i18n="app.name">Mercury</span></h1>
@@ -24,21 +25,21 @@
 
   <div id="shell" class="shell hidden">
     <div class="topbar">
-      <button id="menu" class="ghost" aria-label="Menu" title="Menu">☰</button>
+      <button id="menu" class="ghost" aria-label="Menu" title="Menu" data-i18n-aria="a11y.menu">☰</button>
       <span class="brand-sm"><img src="/mercury_agent.png" alt="" class="logo" /> <span data-i18n="app.name">Mercury</span></span>
     </div>
     <div id="backdrop" class="backdrop hidden"></div>
-    <aside class="sidebar">
+    <aside class="sidebar" aria-label="Sidebar">
       <div class="brand"><img src="/mercury_agent.png" alt="" class="logo" /> <span data-i18n="app.name">Mercury</span></div>
-      <nav id="nav"></nav>
+      <nav id="nav" role="navigation" aria-label="Primary"></nav>
       <div class="sidebar-foot">
-        <select id="locale" aria-label="Language"></select>
-        <button id="theme" class="ghost" title="Theme">◐</button>
+        <select id="locale" aria-label="Language" data-i18n-aria="a11y.language"></select>
+        <button id="theme" class="ghost" title="Theme" aria-label="Theme" data-i18n-aria="a11y.theme">◐</button>
         <button id="logout" class="ghost" data-i18n="app.logout">Log out</button>
         <div id="whoami" class="muted small"></div>
       </div>
     </aside>
-    <main id="view" class="view"></main>
+    <main id="view" class="view" role="main" tabindex="-1"></main>
   </div>
   <div id="toast" class="toast hidden"></div>
   <script type="module" src="/js/app.js"></script>

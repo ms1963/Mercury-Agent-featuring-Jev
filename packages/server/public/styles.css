@@ -184,3 +184,45 @@ details.activity-raw > summary { cursor: pointer; color: var(--muted); font-size
 button.ghost.active { background: var(--accent); color: #fff; }
 button.listening { background: var(--danger); color: #fff; animation: mic-pulse 1.2s ease-in-out infinite; }
 @keyframes mic-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+
+/* ---- Phase 4: spacing/type scale, a11y, status, skeletons, density ---- */
+:root {
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
+  --fs-1: 12px; --fs-2: 14px; --fs-3: 16px; --fs-4: 20px; --fs-5: 26px;
+}
+/* WCAG AA: lift borderline muted so it meets contrast on both themes. */
+:root { --muted: #595f73; }
+[data-theme="dark"] { --muted: #a2a8bd; }
+h1 { font-size: var(--fs-5); } h2 { font-size: var(--fs-4); } h3 { font-size: var(--fs-3); }
+.view h2 { outline: none; }
+/* Visible keyboard focus everywhere. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+/* Skip-to-content link: off-screen until focused. */
+.skip-link { position: absolute; left: var(--space-2); top: -48px; z-index: 1000; background: var(--accent); color: var(--accent-text); padding: var(--space-2) var(--space-3); border-radius: 6px; transition: top .15s ease; }
+.skip-link:focus { top: var(--space-2); }
+/* Subtle card shadow + hover lift for interactive rows. */
+.card { box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+tbody tr { transition: background .12s ease; }
+tbody tr:hover { background: var(--user); }
+/* Status badge variants (extend .badge.on/.off). */
+.badge.running { background: #dbeafe; color: #1e40af; }
+.badge.queued { background: #fef3c7; color: #92400e; }
+.badge.failed { background: #fbe0e4; color: #9b1c30; }
+[data-theme="dark"] .badge.running { background: #1e3a5f; color: #93c5fd; }
+[data-theme="dark"] .badge.queued { background: #4a3a17; color: #fcd34d; }
+[data-theme="dark"] .badge.failed { background: #4a1f27; color: #f3a4b1; }
+/* Skeleton loaders. */
+.skeleton { display: flex; flex-direction: column; gap: var(--space-2); }
+.skeleton-line { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--code) 25%, var(--border) 37%, var(--code) 63%); background-size: 400% 100%; animation: skeleton-shimmer 1.4s ease infinite; }
+@keyframes skeleton-shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+/* Purpose-written empty states. */
+.empty-state { text-align: center; color: var(--muted); padding: var(--space-6) var(--space-4); }
+.empty-state .empty-title { font-size: var(--fs-3); color: var(--text); margin-bottom: var(--space-2); }
+/* Density toggle for table-heavy panels. */
+[data-density="compact"] td, [data-density="compact"] th { padding-top: var(--space-1); padding-bottom: var(--space-1); }
+/* Respect reduced-motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+  .skeleton-line { animation: none; }
+}

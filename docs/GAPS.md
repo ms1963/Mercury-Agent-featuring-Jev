@@ -628,6 +628,41 @@ and that `/api/tools` exposes the parameter schema.
 
 ---
 
+## 2l. Web UI improvements — Phase 4: polish, loading/empty states, status semantics, accessibility (new)
+
+**Context.** The fourth of the five-phase Web UI plan (`mercury_webui_recommendations.md`) targets visual
+polish and accessibility. The SPA had no spacing/type-scale tokens, bare "thinking…"/empty text while
+panels fetched, only on/off status badges, no visible keyboard focus, no skip link or landmark roles, and
+did not honour `prefers-reduced-motion`; one muted colour was borderline for WCAG AA contrast.
+
+**Feature.**
+
+- **Spacing & type scale.** `--space-1..6` and `--fs-1..5` tokens plus a heading scale in `styles.css`; a
+  subtle card shadow and a row-hover lift for interactive table rows.
+- **Loading & empty states.** Lightweight shimmer **skeleton loaders** (`.skeleton` / `.skeleton-line`) and
+  purpose-written `.empty-state` blocks; the skeleton line count comes from a pure `skeletonSpec()`.
+- **Status semantics.** `.badge` gained **running / queued / failed** colour variants in both themes, chosen
+  by a pure `statusVariant()` (synonym-folding, case-insensitive) used for Runs & Scheduler.
+- **Accessibility.** A **skip-to-content** link, visible `:focus-visible` rings, `role="navigation"` on the
+  sidebar nav and `role="main"` on the view, `aria-label`s on icon-only buttons (translated through a new
+  `data-i18n-aria` hook in `core.translate`), **focus moved to the panel `<h2>` (or the main container) on
+  every route change**, a WCAG-AA contrast fix for `--muted` in both themes, and `prefers-reduced-motion`
+  honoured for skeleton shimmer and drawer/row transitions.
+- **Optional extras (kept cheap, dependency-free).** A tiny inline-SVG icon set (`ICONS`/`icon()`) and a
+  **density toggle** (comfortable/compact) persisted to `localStorage` (`mercury.density`) and applied as
+  `data-density` on `<html>`, compacting table padding for admin panels.
+
+**Design.** All pure/verifiable logic (status→variant, skeleton spec, focus target, density model, icon
+set) lives in the new DOM-free `js/ui-helpers.js`, imported and unit-tested directly; DOM-bound wiring
+(`styles.css`, `index.html`, `app.js`, `core.js`) is covered by source-level regression guards.
+
+**Tests.** `tests/webui-polish.test.ts` — status-variant mapping, skeleton builder, focus target,
+density model/persistence, icon set, and a11y/styles source guards. New `a11y.*`, `status.*`, `density.*`,
+`common.loading` strings added to **both** `en` and `de` locales (i18n parity preserved).
+
+**Status.** Verified via the test suite and `npm run build`. Dependency-free; all existing behaviour
+(routing, SSE, themes, admin filtering, i18n parity, chat, modals, toasts) preserved.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

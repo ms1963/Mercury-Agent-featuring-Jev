@@ -6,6 +6,7 @@ import { renderAccount, renderBundles, renderDebug, renderDistill, renderEvals, 
 import { renderSettings } from './panels-settings.js';
 import { applyTheme } from './settings.js';
 import { ADMIN_GROUP, buildNavModel, isGroupCollapsed, setGroupCollapsed } from './nav-groups.js';
+import { focusTarget, normalizeDensity } from './ui-helpers.js';
 
 const PANELS = {
   chat: renderChat, sessions: renderSessions, runs: renderRuns, workflows: renderWorkflows, memory: renderMemory, skills: renderSkills,
@@ -37,6 +38,10 @@ async function route() {
   const view = $('view');
   view.replaceChildren();
   await safe(render)(view, go);
+  // a11y: move focus to the new panel heading (or the main container) so screen readers announce it.
+  const heading = view.querySelector('h2');
+  if (focusTarget(!!heading) === 'heading') { heading.setAttribute('tabindex', '-1'); heading.focus({ preventScroll: true }); }
+  else view.focus({ preventScroll: true });
 }
 
 /** Build one collapsible section (header + links). Divider/label for the Admin privilege boundary. */
@@ -118,7 +123,10 @@ function setTheme(theme) {
   applyTheme(theme);
 }
 
+function applyDensity(d) { document.documentElement.dataset.density = normalizeDensity(d); }
+
 async function init() {
+  applyDensity(localStorage.getItem('mercury.density'));
   setTheme(localStorage.getItem('mercury.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   $('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
   $('menu')?.addEventListener('click', openDrawer);

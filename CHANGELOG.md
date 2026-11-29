@@ -9,6 +9,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Web UI Phase 4 — polish, loading/empty states, status semantics, accessibility** (dependency-free,
+  vanilla JS). Added spacing (`--space-*`) and type-scale (`--fs-*`) tokens plus a heading scale and a
+  subtle card shadow / row-hover lift in `styles.css`. New lightweight **skeleton loaders** and
+  purpose-written **empty states** replace bare "thinking…"/empty text where panels fetch. Run &
+  Scheduler status badges gained **running / queued / failed** colour variants (extending `.badge.on/.off`)
+  driven by a pure `statusVariant()` mapping. Accessibility: a **skip-to-content** link, visible
+  `:focus-visible` rings, `role="navigation"`/`role="main"` landmarks, `aria-label`s on icon-only buttons
+  (translated via a new `data-i18n-aria` hook), **focus moved to the panel heading on every route change**,
+  a WCAG-AA contrast fix for the borderline `--muted` colour in both themes, and `prefers-reduced-motion`
+  honoured for skeletons and transitions. Added an optional inline-SVG icon set and a **density toggle**
+  (comfortable/compact) persisted to the shared settings store. Pure logic (status mapping, skeleton spec,
+  focus target, density model, icon set) lives in the DOM-free `js/ui-helpers.js`; covered by
+  `tests/webui-polish.test.ts`. New `a11y.*`, `status.*`, `density.*` and `common.loading` strings added to
+  both `en` and `de` locales.
+
+### Added
+
 - **Web UI Phase 3 — modal helper, schema-driven tool form, toast variants** (dependency-free, vanilla JS).
   A new reusable, focus-trapped modal/dialog helper (`js/modal.js`, built with `h()`): an overlay +
   `role="dialog" aria-modal="true"` card closable via Esc / backdrop / Cancel that returns a Promise, with
