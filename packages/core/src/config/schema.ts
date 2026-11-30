@@ -414,6 +414,20 @@ export const ConfigSchema = z.object({
       approvals: z
         .object({
           mode: z.enum(['manual', 'auto', 'smart', 'deny']).default('manual'),
+          /**
+           * Coding-agent permission mode — a coarse, mode-based gate layered ON TOP of `mode`/rules
+           * (evaluated in the tool executor before the normal approval reasons):
+           *   'plan'      = read-only. Any tool that writes files or runs host commands is DENIED.
+           *   'default'   = no extra gating; defers to the normal approval pipeline (mode/rules/gate).
+           *   'auto-edit' = file edits run without approval; risky/non-safe shell commands still ask.
+           *   'yolo'      = auto-approve everything EXCEPT the universal hard-deny safety rules below.
+           * In EVERY mode (including yolo) a small set of hard-deny shell patterns is blocked outright:
+           * `rm -rf` on /, ~, $HOME or ..; `git push --force*`; disk format; fork bomb; writes to a block
+           * device; system power-off. The untrusted-content safety net and the host-access privilege
+           * boundary are always preserved — a mode 'allow' never auto-approves a tainted sensitive call
+           * or a non-admin host-access call.
+           */
+          permissionMode: z.enum(['plan', 'default', 'auto-edit', 'yolo']).default('default'),
           /** How long a human has to answer an approval that CAN be answered (handler or API-answerable
            *  platform). Lowered from the historical 5 minutes so an unanswered request fails fast. */
           timeoutMs: z.number().int().positive().default(60_000),

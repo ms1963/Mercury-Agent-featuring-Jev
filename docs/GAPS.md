@@ -861,6 +861,73 @@ untouched.
 permission modes / git_branch+worktree+blame / repo_map / PR-CI tools are deferred to later phases.
 Dependency-free (Node built-ins only).
 
+## 2r. Coding-agent reliability tools — Phase 2 (new)
+
+**Context.** Phase 1 (§2q) laid the discipline backbone (path policy, read-before-write, output limiter,
+result conventions, edit helpers). Phase 2 adds the reliability *tools* a self-contained coding agent needs on
+top of it: atomic multi-point edits, a multi-file patch primitive, a way to run and normalise the project's own
+verification commands, fast scoped TypeScript diagnostics, coarse coding-agent permission modes, and read/list
+access to the existing checkpoint store (Phase 1 shipped only the snapshot *write* path). All dependency-free
+(Node built-ins + shelling out to the project's own toolchain).
+
+**Fix.** New tools in `packages/tools/src/builtin/coding.ts` (toolset `files`) built on two new backbone
+modules and one new core module:
+
+- **`multi_edit(path, edits[])`.** Applies several exact-string edits to ONE file atomically. Each edit is
+  validated in memory with the `edit_file` rules (prior read required via `assertReadBeforeWrite`; line-number
+  prefixes stripped; 0 matches → error with `diagnoseMiss`; >1 match without `replace_all` → error listing the
+  match lines). If ANY edit fails nothing is written and the failing edit index + reason are returned; on
+  success the file is snapshotted (checkpoint) and written once.
+- **`apply_patch(patch)`.** Applies a Codex-envelope patch (`*** Begin Patch` / `Update|Add|Delete|Move File`
+  / `*** End Patch`) across multiple files atomically. New `coding/patch.ts` splits parse from apply:
+  `parsePatch` validates the whole envelope first (throws `PatchParseError`); `applyHunks` context-matches each
+  hunk (no line numbers), retrying whitespace-insensitively with a warning, and throws `PatchApplyError` with
+  an expected-vs-actual snippet on a real mismatch. Every op is validated before anything touches disk; all
+  affected paths are snapshotted, then applied. Per-file status (`A`/`M`/`D`/`R`) is returned.
+- **`run_checks(kinds?, paths?, test_filter?)`.** Discovers the project's verification commands from
+  `.mercury/checks.json` first, else auto-detects from `package.json` scripts, `tsconfig.json`,
+  `pyproject.toml`/`setup.cfg`, `Cargo.toml`, `go.mod`; runs the selected kinds and returns normalised
+  `[PASS]`/`[FAIL]`/`[TIMEOUT]`/`[SKIP]` results (failing output limited via `limitOutput`). Degrades
+  gracefully when nothing is configured.
+- **`diagnostics(paths?, severity?)`.** Reports TypeScript diagnostics by driving the PROJECT'S OWN
+  `tsc --noEmit --pretty false` (never a bundled language server) via new `coding/diagnostics-helper.ts`
+  (`findTsc`/`findTsconfigDir` walk up from the scope; `parseTscOutput` → `file:line:col severity code
+  message`; results scoped to `paths` and filtered by `severity`). Non-TypeScript projects return a graceful
+  note (`ran:false`) rather than an error.
+- **Permission modes (`plan`/`default`/`auto-edit`/`yolo`).** New `packages/core/src/auth/permission-modes.ts`
+  — a pure `classifyPermission(mode, tool, args) → allow|ask|deny|defer` classifier. `plan` = read-only
+  (edits/shell denied); `auto-edit` = reads+edits+safe shell auto-approved, risky shell asks; `yolo` =
+  auto-approve everything; `default` = defer to the normal pipeline. In EVERY mode a small hard-deny set
+  (`rm -rf /`, force push, `mkfs`/`dd of=/dev/*`, fork bomb, block-device writes, power-off) is blocked
+  outright. Compound commands are split (`&&`/`||`/`;`/`|`/newlines/`$()`/backticks) and each part inspected;
+  shell risk reuses the existing `assessCommand` so there is a single source of command-danger truth.
+- **`checkpoint_list()` + `checkpoint_restore(checkpoint_id, paths?)`.** Expose the existing
+  `CheckpointManager`. New non-destructive `restore(id, paths?)` method restores the files captured by one
+  checkpoint WITHOUT deleting it or touching newer checkpoints (unlike `rollback`). The tool snapshots the
+  current state first (so a restore is itself undoable) and confines every target through the path policy.
+
+**Wiring.** The permission engine hooks into the single approval chokepoint `ToolExecutor.approve()`
+(`packages/core/src/tools/executor.ts`), evaluated after the policy-as-code deny check (step "2b"): a `deny`
+short-circuits (audited + `policy.denied` emitted); an `ask` is appended to the approval reasons so the normal
+human/gate path runs; an `allow` auto-approves BUT never overrides the standing safety invariants
+(untrusted-derived sensitive calls, the non-admin host-access boundary, or an admin `deny` rule); `defer` is a
+no-op. The mode is read from config `tools.approvals.permissionMode` (new enum, default `default`), so existing
+behaviour is unchanged unless a mode is set. The six tools are registered via `codingTools` in
+`packages/tools/src/index.ts`. Tool count 86 → 92.
+
+**Regression guard.** `tests/coding-phase2.test.ts` (42 tests): `parsePatch`/`applyHunks` (add/update/delete/
+move, whitespace warning, context-mismatch + parse errors), `parseTscOutput` + `collectTsDiagnostics`
+(scoping, severity, non-TS graceful via an injected tsc runner), `discoverChecks` (package.json + .mercury
+precedence + empty), `classifyPermission`/`splitCommand`/`hardDeny` (every mode, compound commands, hard-deny
+in yolo), and the six wired tools end-to-end against a real jail + CheckpointManager (multi_edit atomic
+success/rollback-with-index/read-before-write; apply_patch add/update/delete/move/all-or-nothing/whitespace;
+run_checks PASS/FAIL/SKIP/none; diagnostics non-TS note; checkpoint list+restore round-trip, restore
+self-checkpointed, unknown id, path confinement). SC-24 (`security-gaps-residual.test.ts`) is untouched.
+
+**Status: SHIPPED (Unreleased).** Phase 2 only; the permission mode is config-driven at the executor
+chokepoint (a per-session/per-run mode override API is deferred). git_branch/worktree/blame, repo_map and
+PR-CI tools remain deferred to later phases. Dependency-free (Node built-ins + the project's own toolchain).
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

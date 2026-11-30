@@ -8,6 +8,7 @@
  */
 import type { MercuryConfig } from '../config/schema.js';
 import { globMatch, type PolicyEngine } from '../auth/policy.js';
+import { classifyPermission } from '../auth/permission-modes.js';
 import type { EventBus } from '../events/bus.js';
 import type { Judgment } from '../decision/judgment.js';
 import type { HookManager } from '../plugins/hooks.js';
@@ -231,6 +232,18 @@ export class ToolExecutor {
       return { ok: false, reason: `blocked by policy${verdict.rule?.id ? ` ${verdict.rule.id}` : ''}: ${verdict.reason}` };
     }
 
+    // (2b) Coding-agent permission mode (plan/default/auto-edit/yolo): a coarse mode-based gate
+    // layered on top of the normal pipeline. A `deny` short-circuits here; `ask` forces approval
+    // (adds a reason below); `allow` auto-approves — but NEVER overrides the untrusted-derived
+    // safety net, the non-admin host-access boundary, or an admin `deny` rule; `defer` is a no-op.
+    const permMode = this.config.tools.approvals.permissionMode;
+    const perm = classifyPermission(permMode, { name: tool.name, toolset: tool.toolset, risk: tool.risk, hostAccess: tool.hostAccess, sensitive: tool.sensitive }, args);
+    if (perm.decision === 'deny') {
+      this.audit?.record(ctx.principal.username, 'permission.deny', tool.name, { mode: permMode, reason: perm.reason, runId: ctx.runId });
+      this.bus.emit({ type: 'policy.denied', runId: ctx.runId, data: { tool: tool.name, rule: `permission:${permMode}`, reason: perm.reason } });
+      return { ok: false, reason: `permission mode ${permMode}: ${perm.reason}` };
+    }
+
     const reasons: string[] = [];
     // Host-level execution by a non-admin is a privilege boundary: it bypasses the path jail and
     // could read server secrets, so only an admin may approve it (self-approval is not enough).
@@ -247,6 +260,14 @@ export class ToolExecutor {
       reasons.push(`policy${verdict!.rule?.id ? ` ${verdict!.rule.id}` : ''} requires approval: ${verdict!.reason}`);
       this.bus.emit({ type: 'policy.approval', runId: ctx.runId, data: { tool: tool.name, rule: verdict!.rule?.id, reason: verdict!.reason } });
     }
+    // Permission-mode `ask` forces the approval path; `allow` auto-approves, but only when no standing
+    // safety invariant applies (never bypass an untrusted-derived sensitive call, a non-admin host gate,
+    // or an admin `deny` rule — those must still go through the normal logic below).
+    if (perm.decision === 'ask') reasons.push(perm.reason);
+    if (perm.decision === 'allow' && !untrustedDerived && !hostGate && this.matchApprovalRule(tool, ctx) !== 'deny') {
+      return { ok: true, reason: `permission mode ${permMode}: ${perm.reason}` };
+    }
+
     if (!reasons.length) return { ok: true, reason: 'not required' };
 
     const mode = this.config.tools.approvals.mode;

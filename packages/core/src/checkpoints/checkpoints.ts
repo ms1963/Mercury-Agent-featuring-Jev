@@ -90,6 +90,32 @@ export class CheckpointManager {
     return { restored: [...new Set(restored)], checkpoints: toUndo.map((c) => c.id) };
   }
 
+  /**
+   * Non-destructively restore the files captured by checkpoint `id` to their pre-checkpoint state
+   * WITHOUT deleting the checkpoint and WITHOUT touching any other (newer) checkpoint. A file that did
+   * not exist before the checkpoint is deleted again; a file that existed is rewritten from its blob.
+   * Pass `paths` to restore only a subset (absolute paths; others are skipped). Unlike {@link rollback}
+   * this is itself undoable — the caller is expected to snapshot the current state first.
+   */
+  restore(id: string, paths?: string[]): { restored: string[]; missing: string[] } {
+    const cp = this.get(id);
+    if (!cp) return { restored: [], missing: paths ?? [] };
+    const want = paths ? new Set(paths) : undefined;
+    const restored: string[] = [];
+    for (const e of [...cp.entries].reverse()) {
+      if (want && !want.has(e.path)) continue;
+      if (e.existed && e.blob) {
+        mkdirSync(dirname(e.path), { recursive: true });
+        writeFileSync(e.path, readFileSync(join(this.dir, cp.id, e.blob)));
+      } else if (existsSync(e.path)) {
+        unlinkSync(e.path);
+      }
+      restored.push(e.path);
+    }
+    const missing = want ? [...want].filter((p) => !restored.includes(p)) : [];
+    return { restored: [...new Set(restored)], missing };
+  }
+
   private save(cp: Checkpoint): void {
     writeFileSync(this.metaFile(cp.id), JSON.stringify(cp, null, 2));
   }

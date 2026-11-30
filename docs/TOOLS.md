@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **85 built-in tools**, registered automatically at startup
+Mercury ships **92 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -21,7 +21,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Code & sandbox | 1 |
 | Data | 8 |
 | Decisions & reasoning | 3 |
-| Files | 11 |
+| Files | 17 |
 | Git | 4 |
 | Media | 4 |
 | Memory | 7 |
@@ -35,13 +35,13 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **86** |
+| **Total** | **92** |
 
 ## Agents & workflows
 
 | Tool | Description |
 | --- | --- |
-| `ask_user` | Ask the user a question when you hit a genuinely blocking ambiguity that you cannot resolve from the conversation, files, or a reasonable default. Pass the question and, optionally, a short list of options; the question is surfaced to the user and the agent waits for their next message (no fabricated input). |
+| `ask_user` | Ask the user a question when you hit a genuinely blocking ambiguity that you cannot resolve from the conversation, files, or a reasonable default (e.g. a missing credential, an irreversible choice, which of several valid options to take).  |
 | `delegate_task` | Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel (bounded by the max-subagents limit). Each subagent only returns its final summary. Give each goal full context: subagents cannot see this conversation. |
 | `list_workflows` | List available workflow definitions and template types. |
 | `run_workflow` | Run a multi-agent workflow (pipeline, coordinator-worker, debate, map-reduce, ...) by name, or "auto" to let the router pick one. |
@@ -88,15 +88,21 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
+| `apply_patch` | Apply a multi-file patch in the Codex envelope format atomically (all-or-nothing). Supports Update/Add/ |
+| `checkpoint_list` | List the filesystem checkpoints for this session (id, time, and the files each one can restore), newest first. Use with checkpoint_restore to undo edits. |
+| `checkpoint_restore` | Restore files to their state captured by a checkpoint (from checkpoint_list). Works for uncommitted and  |
 | `delete_file` | Delete a file (snapshotted, so it can be restored with /rollback). Folders are not deleted. |
+| `diagnostics` | Report TypeScript diagnostics (type errors) for the given files, by running the project's own tsc --noEmit  |
 | `edit_file` | Replace an exact text fragment in a file (patch). old_text must match exactly once unless replace_all=true. |
 | `file_info` | Get size, type and modification time of a file or folder. |
 | `find_files` | Find files by glob pattern, e.g. "**/*.md" or "src/*.ts". |
 | `list_dir` | List files and folders in a directory (recursive=true lists all files, skipping node_modules/.git). |
 | `make_dir` | Create a directory (including parents). |
 | `move_file` | Move or rename a file. |
+| `multi_edit` | Apply several exact-string edits to ONE file atomically (all-or-nothing). Edits are applied in order,  |
 | `offer_download` | Hand a file (or a whole directory) to the user as a REAL, clickable download link. Pass the path of a file  |
 | `read_file` | Read a text file. Optionally pass offset (1-based line) and limit (number of lines). |
+| `run_checks` | Run the project's verification commands (typecheck / lint / test / build / format) and return normalised  |
 | `search_files` | Search file contents with a regular expression (like grep). Returns file:line: text. |
 | `write_file` | Create or overwrite a text file (or append with append=true). Creates parent folders.  |
 

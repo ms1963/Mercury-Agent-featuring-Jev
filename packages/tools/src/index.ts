@@ -4,6 +4,7 @@
  */
 import type { AnyTool, ToolRegistry } from '@mercury/core';
 import { fileTools } from './builtin/files.js';
+import { codingTools } from './builtin/coding.js';
 import { terminalTools } from './builtin/terminal.js';
 import { webTools } from './builtin/web.js';
 import { browserTools } from './builtin/browser.js';
@@ -21,6 +22,7 @@ import { documentTools } from './builtin/documents.js';
 /** Every built-in tool, grouped by toolset via `tool.toolset`. */
 export const BUILTIN_TOOLS: AnyTool[] = [
   ...fileTools,
+  ...codingTools,
   ...terminalTools,
   ...webTools,
   ...browserTools,
@@ -50,6 +52,7 @@ export * from './sandbox/execute-code.js';
 export * from './polyglot/runner.js';
 export * from './synthesis/runners.js';
 export { walk, globToRegExp } from './builtin/files.js';
+export { discoverChecks } from './builtin/coding.js';
 export { evaluate, convertUnit, lineDiff } from './builtin/utility.js';
 export { jsonPath, parseCsv } from './builtin/data.js';
 export { parseFeed, webSearch } from './builtin/web.js';

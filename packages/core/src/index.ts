@@ -20,6 +20,7 @@ export * from './backup/backup.js';
 export * from './auth/crypto.js';
 export * from './auth/grants.js';
 export * from './auth/pairing.js';
+export * from './auth/permission-modes.js';
 export * from './auth/policy.js';
 export * from './auth/users.js';
 export * from './budgets/budgets.js';
