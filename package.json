@@ -1,6 +1,6 @@
 {
   "name": "mercury-agent",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "private": true,
   "description": "Mercury - an extensible, self-hosted agentic AI platform (TypeScript)",
   "type": "module",

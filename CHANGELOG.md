@@ -7,6 +7,46 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.1] - 2026-11-30
+
+### Added
+
+- **Live agentic-status feedback + traffic-light signal — CLI & Web UI (GAPS §2v).** Both front-ends showed a
+  *static* "Working…" indicator while a turn ran, with no sense of what the agent was doing, how long it had
+  been going, or whether it was busy, finished, or paused waiting on the user. Since the EventBus already
+  publishes every meaningful transition (`run.start`, `llm.*`, `tool.*`, `approval.*`, `run.end`/`run.error`),
+  this is a presentation gap — a UI/feedback feature, **not** a new LLM tool, so the built-in tool count is
+  unchanged (**109**). All dependency-free (ANSI + Node built-ins for the CLI; vanilla JS + CSS keyframes for
+  the Web UI).
+  - **Structured status layer** (`packages/core/src/agent/status.ts`; `agent.status` added to the `EventType`
+    union in `events/bus.ts`). `attachAgentStatus(bus)` is a pure subscriber+re-emitter (mirrors
+    `attachMetrics`): it maps each real transition to a typed `AgentStatus` (`phase`, human `message`, optional
+    `next`/`result`, measured `elapsedMs`/`phaseMs`, optional `tool`, optional `etaMs`) and re-emits it as a
+    single `agent.status` event. Phases: `idle`, `ready`, `thinking`, `calling-tool`, `waiting-for-tool`,
+    `streaming-response`, `awaiting-user-input`, `done`, `error`. It never fabricates progress — elapsed is
+    measured with an injectable clock, and an ETA is emitted **only** when derivable from a known tool timeout
+    (no fake percentages/countdowns). Wired once in the runtime (`packages/runtime/src/mercury.ts`).
+  - **Traffic-light semantics** (`trafficLight(phase)` in core, mirrored by `trafficLightState(phase)` in the
+    Web UI helpers): **GREEN** = ready for user input (prompt open / idle awaiting a new command —
+    `idle`/`ready`); **YELLOW** = waiting for the user (paused mid-task needing input/approval —
+    `awaiting-user-input`); **RED** = actively processing *or* finished (`thinking`/`streaming-response`/
+    `calling-tool`/`waiting-for-tool`, or `done`/`error`).
+  - **CLI live feedback** (`packages/cli/src/status-line.ts`, wired into `repl.ts`). A live single-line status —
+    spinner + coloured `● LABEL` traffic-light chip + message + running elapsed — re-rendered on a timer via ANSI
+    carriage-return, releasing the line before the model streams its answer. Degrades gracefully on a non-TTY
+    (plain throttled `[BUSY] …` lines) and under `NO_COLOR` (word labels, no ANSI).
+  - **Web UI live feedback** (`packages/server/public/js/chat.js` + pure helpers in `chat-helpers.js` + CSS in
+    `styles.css`; `agent.status` added to the server's `STREAM_EVENTS` SSE set). A status strip in the chat
+    header shows a traffic-light dot + localized phase label + a locally-ticking elapsed clock (plus ETA when
+    present); the text pulses via a CSS opacity keyframe, steady on green/ready. Accessible (`role="status"`,
+    `aria-live="polite"`, `aria-label`/`title` on the dot) and honours `prefers-reduced-motion`.
+  - **i18n.** New nested `status.phase.*` (9 phases) and `status.tl.*` (ready/waiting/busy) subtrees added to
+    both `locales/en.json` and `locales/de.json` (EN/DE key parity preserved).
+  - **Regression guard.** `tests/agent-status.test.ts` covers the tracker's phase sequence (incl. tool call +
+    awaiting-input, injected clock), measured-elapsed computation, the ETA-only-when-known rule, no-recursion on
+    its own events, the traffic-light mapping (with the Web UI helper asserted equal to the core function for
+    every phase), and the CLI pure formatters. Offline/deterministic; SC-24 untouched.
+
 ## [3.1.0] - 2026-11-30
 
 ### Added
@@ -1013,7 +1053,8 @@ First stable major release, consolidating the five frontier-autonomy feature are
   audit log), observability (event traces, replay, Prometheus `/metrics`) and a no-build web UI.
 - MIT license.
 
-[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.1.1...HEAD
+[3.1.1]: https://github.com/ms1963/mercury_agent/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/ms1963/mercury_agent/compare/v3.0.2...v3.1.0
 [3.0.2]: https://github.com/ms1963/mercury_agent/compare/v3.0.1...v3.0.2
 [1.0.1]: https://github.com/ms1963/mercury_agent/compare/v1.0.0...v1.0.1
