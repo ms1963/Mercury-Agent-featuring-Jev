@@ -1201,6 +1201,12 @@ you`, red `Busy`) and remain accurate. Core `trafficLight(phase)` stays the sing
 the Web helper `trafficLightState(phase)`; `tests/agent-status.test.ts` asserts the new mapping across all nine
 phases and the core↔web agreement invariant.
 
+**Follow-up (fixed traffic-light position).** The Web UI status pill now occupies a fixed, reserved slot
+(`.agent-status { flex: 0 0 auto; width: 230px }`) instead of a growable `max-width`, so the traffic-light dot
+always sits at the exact same position and never shifts as the status message changes length; the message text
+ellipsizes inside its own region (`.status-text { flex: 1 1 auto; min-width: 0 }`) and can never spill into the
+dot's space. CSS/layout-only (no JS, no mapping change); the `styles.css?v=` asset query was bumped.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
