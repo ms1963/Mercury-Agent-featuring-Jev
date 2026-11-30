@@ -7,6 +7,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.3] - 2026-11-30
+
+### Fixed
+
+- **CLI: streamed answers no longer clobbered by the live status line (GAPS §2v follow-up).** The live
+  single-line agent status (stderr) and the model's answer (stdout) share the same terminal row, and `chatOnce`
+  tears the status line down several times per turn (on the first delta, on the `streaming-response` status
+  event, after the `await`, and in `finally`). Each extra teardown re-emitted the clear-line sequence
+  (`\r\x1b[2K`), wiping answer text already printed on that row — so `"Once upon a time …"` showed as
+  `"upon a time …"` and short answers (e.g. the reply to "What day is it?") vanished entirely. A `released`
+  latch in `createStatusRenderer` (`packages/cli/src/status-line.ts`) now tears the line down **exactly once**;
+  after release, `stop()`/`update()`/`log()` never clear or repaint the row. Non-TTY `[BUSY]` output and
+  `NO_COLOR` behaviour are unchanged. Covered by two new regression tests in `tests/agent-status.test.ts`.
+- **Web UI: status message can never render where the traffic-light dot sits (GAPS §2v follow-up).** The
+  agent-status strip's traffic-light dot is pinned to a **fixed, reserved slot** — a constant-width pill with a
+  `flex: 0 0 auto` dot and `text-overflow: ellipsis` status text (`styles.css`) — so the pulsing status message
+  can no longer spill into or overlap the dot's space. Chat messages remain in their own container below the
+  chat header that holds the strip, so message text and the traffic light never share space.
+
+A UI/feedback bug-fix release; no API or tool changes. Built-in tool count unchanged (**109**), both front-ends
+stay fully dependency-free, and EN/DE i18n parity is preserved.
+
 ## [3.1.2] - 2026-11-30
 
 ### Changed

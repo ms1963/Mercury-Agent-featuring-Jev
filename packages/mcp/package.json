@@ -1,6 +1,6 @@
 {
   "name": "@mercury/mcp",
-  "version": "3.1.2",
+  "version": "3.1.3",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,7 +11,7 @@
     }
   },
   "dependencies": {
-    "@mercury/core": "^3.1.2",
+    "@mercury/core": "^3.1.3",
     "@modelcontextprotocol/sdk": "^1.32.0",
     "zod": "^4.1.0"
   }
