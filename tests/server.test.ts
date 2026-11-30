@@ -104,4 +104,30 @@ describe('server', () => {
     expect(r.statusCode).toBe(200);
     expect(r.body).toMatch(/# TYPE \w+/);
   });
+
+  it('toggles self-extending tools live (regression: Enable button did nothing)', async () => {
+    // Keep setConfigValue's file write inside the isolated temp dir, not the real ~/.mercury.
+    const prevHome = process.env.MERCURY_HOME;
+    process.env.MERCURY_HOME = ctx.dir;
+    try {
+      // Disabled by default; the GET reflects the live config.
+      expect((await call('GET', '/api/selfextend', adminToken)).json().enabled).toBe(false);
+      expect(ctx.m.synthesizer.isEnabled()).toBe(false);
+
+      // Enabling must flip BOTH the live subsystem gate and the next GET — not just persist the file.
+      const on = await call('POST', '/api/selfextend/toggle', adminToken, { enabled: true });
+      expect(on.statusCode).toBe(200);
+      expect(on.json()).toMatchObject({ ok: true, enabled: true });
+      expect(ctx.m.synthesizer.isEnabled()).toBe(true);
+      expect((await call('GET', '/api/selfextend', adminToken)).json().enabled).toBe(true);
+
+      // Disabling flips it back the same way.
+      expect((await call('POST', '/api/selfextend/toggle', adminToken, { enabled: false })).json().enabled).toBe(false);
+      expect(ctx.m.synthesizer.isEnabled()).toBe(false);
+      expect((await call('GET', '/api/selfextend', adminToken)).json().enabled).toBe(false);
+    } finally {
+      if (prevHome === undefined) delete process.env.MERCURY_HOME;
+      else process.env.MERCURY_HOME = prevHome;
+    }
+  });
 });

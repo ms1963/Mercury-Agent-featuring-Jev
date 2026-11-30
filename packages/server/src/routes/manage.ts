@@ -680,6 +680,12 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     auth(req, 'config.manage');
     const enabled = Boolean((req.body as Body).enabled);
     const file = setConfigValue('selfExtension.enabled', enabled, m.configFile);
+    // Apply to the LIVE config too, not just the persisted file. `m.config.selfExtension` is the very
+    // object the synthesizer holds as its policy (constructor: `policy: config.selfExtension`), and its
+    // `isEnabled()`/`recordMiss()` gate reads it live — so mutating in place flips the subsystem on/off
+    // immediately AND makes the subsequent GET reflect the new state. Without this the toggle only wrote
+    // the file, the re-read returned the stale in-memory value, and the UI button appeared to do nothing.
+    m.config.selfExtension.enabled = enabled;
     return { ok: true, enabled, file };
   });
   app.post('/api/selfextend/:id/approve', async (req) => {

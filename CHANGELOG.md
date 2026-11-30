@@ -7,6 +7,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Web UI: the "Enable" button for self-extending tools now takes effect (GAPS §2w).** Clicking
+  **Enable**/**Disable** in the Self-Extending Tools admin panel POSTed `/api/selfextend/toggle`, which
+  persisted `selfExtension.enabled` to the config file but never updated the **live** in-memory config. The
+  panel then re-read `/api/selfextend`, got the unchanged in-memory value back, and re-rendered with the badge
+  still "off (safe)" and the button still reading "Enable" — so to the user the button did nothing. The toggle
+  route (`packages/server/src/routes/manage.ts`) now also mutates `m.config.selfExtension.enabled` in place;
+  because that is the very object the synthesizer holds as its policy, the subsystem gate
+  (`synthesizer.isEnabled()`/`recordMiss()`) flips **immediately** and the next GET reflects the new state. In
+  addition, the runtime now subscribes to `tool.miss` **unconditionally** (`packages/runtime/src/mercury.ts`)
+  instead of only at startup when the feature was already on — `recordMiss` is a hard no-op while disabled, so
+  gap tracking now starts working as soon as the feature is enabled at runtime, with no restart. Covered by a
+  new regression test in `tests/server.test.ts` asserting both the live gate and the GET response flip on
+  toggle. No API, tool, or i18n changes; built-in tool count unchanged (**109**).
+
 ## [3.1.3] - 2026-11-30
 
 ### Fixed

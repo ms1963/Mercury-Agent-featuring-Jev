@@ -434,16 +434,17 @@ export class Mercury {
       registry: loadRegistry(synthDir),
       audit: (action, target, details) => this.audit.record('system', action, target, details),
     });
-    // Feed tool-misses into the gap tracker only while the feature is enabled (recordMiss is itself a
-    // no-op when disabled; this just avoids the subscription overhead in the common off case).
-    if (config.selfExtension.enabled) {
-      this.cleanups.push(
-        this.bus.on('tool.miss', (e) => {
-          const name = (e.data as { name?: string } | undefined)?.name;
-          if (name) this.synthesizer.recordMiss(name, '');
-        }),
-      );
-    }
+    // Feed tool-misses into the gap tracker. Subscribe UNCONDITIONALLY: recordMiss reads
+    // `selfExtension.enabled` live and is a hard no-op while disabled, so when the feature is toggled on
+    // at runtime (POST /api/selfextend/toggle mutates the live config) gaps start tracking immediately
+    // without a restart. Previously this subscription was only wired at startup when enabled, so a
+    // runtime enable silently tracked nothing. The off-case cost is one no-op call per tool miss.
+    this.cleanups.push(
+      this.bus.on('tool.miss', (e) => {
+        const name = (e.data as { name?: string } | undefined)?.name;
+        if (name) this.synthesizer.recordMiss(name, '');
+      }),
+    );
 
     // Self-distilling skills: distil reusable parameterized skills from winning run traces,
     // govern them, and reuse approved ones. Backed by a real SQLite store (no mocks).

@@ -1219,6 +1219,45 @@ so streamed output is untouched. Pure ANSI + Node built-ins (no new deps); non-T
 `NO_COLOR` behaviour unchanged. `tests/agent-status.test.ts` gains two regression tests: repeated `stop()`
 emits only one teardown clear, and a post-release `update`/`log` neither clears nor repaints the line.
 
+## 2w. Web UI "Enable self-extending tools" button did nothing (new)
+
+**Context.** A user reported that clicking **Enable** in the Self-Extending Tools admin panel appeared to do
+nothing — the status badge stayed "off (safe)" and the button kept reading "Enable".
+
+**Root cause.** The panel's Enable/Disable handler (`panels-admin-advanced.js`, `renderSelfExtend`) POSTs
+`/api/selfextend/toggle` and then calls `reload()`, which re-reads `/api/selfextend` and re-renders. The toggle
+route (`packages/server/src/routes/manage.ts`) persisted `selfExtension.enabled` to the config **file** via
+`setConfigValue(...)` but never updated the **live** in-memory `m.config`. The GET route reads
+`m.config.selfExtension`, so the re-read returned the unchanged (stale) value and the panel re-rendered
+identically — the click had no visible effect, and the synthesizer subsystem itself stayed off until a full
+restart re-loaded the config file. The client wiring (`h`/`safe`/`api`/`toggle`) was correct; the bug was
+server-side state not being applied live. (`/api/settings` has the same file-only behaviour but is explicit
+about it — it returns `note: 'Saved. Restart Mercury to apply.'`; the selfextend toggle gave no such signal and
+is expected to take effect immediately.)
+
+**Fix.**
+1. `POST /api/selfextend/toggle` now mutates `m.config.selfExtension.enabled` in place after persisting. That
+   object is the exact one the `Synthesizer` holds as its `policy` (constructor `policy: config.selfExtension`),
+   and `synthesizer.isEnabled()` / `recordMiss()` read it live — so the subsystem gate flips **immediately** and
+   the subsequent GET reflects the new state, updating the badge and the button label.
+2. The runtime (`packages/runtime/src/mercury.ts`) now subscribes to the `tool.miss` bus event
+   **unconditionally** instead of only at startup when the feature was already enabled. `recordMiss` is a hard
+   no-op while disabled (it reads the live policy), so this is cheap when off and ensures gap tracking begins
+   working the moment the feature is enabled at runtime — no restart required.
+
+**Scope checked.** The only two toggle endpoints are `/api/tools/toggle` (already applies live via
+`m.tools.setToolEnabled`/`setToolsetEnabled`) and this one; the other admin feature panels do not expose a live
+enable toggle backed by a stale file-only write. No API/tool/i18n changes; built-in tool count unchanged
+(**109**); both front-ends remain dependency-free.
+
+**Regression guard.** `tests/server.test.ts` gains a test that drives the real HTTP route: default GET returns
+`enabled:false`, `POST toggle{enabled:true}` returns `{ok:true,enabled:true}` AND `synthesizer.isEnabled()` is
+now `true` AND the next GET returns `enabled:true`; disabling flips all three back. The test pins `MERCURY_HOME`
+to the isolated temp dir so the file write stays hermetic. SC-24 is untouched.
+
+**Honesty.** Verified by the VM unit test and by static reading of the client handler + server route + the
+synthesizer's live `isEnabled()` gate. NOT verified in a live browser or on the user's Mac.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
