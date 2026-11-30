@@ -130,4 +130,33 @@ describe('server', () => {
       else process.env.MERCURY_HOME = prevHome;
     }
   });
+
+  it('toggles an MCP integration live (regression: Enable/Disable badge did not update until restart)', async () => {
+    // Keep setConfigValue's file write inside the isolated temp dir, not the real ~/.mercury.
+    const prevHome = process.env.MERCURY_HOME;
+    process.env.MERCURY_HOME = ctx.dir;
+    try {
+      const enabledOf = (name: string) =>
+        (call('GET', '/api/integrations', adminToken) as Promise<{ json: () => { presets: Array<{ name: string; enabled: boolean }> } }>)
+          .then((r) => r.json().presets.find((p) => p.name === name)?.enabled);
+      // playwright has no required env vars, so enabling it is a clean config-only flip. Off by default.
+      expect(await enabledOf('playwright')).toBe(false);
+
+      // Enabling must flip the live config so the very next GET reflects it — not just persist the file.
+      const on = await call('POST', '/api/integrations/playwright/enable', adminToken, {});
+      expect(on.statusCode).toBe(200);
+      expect(on.json()).toMatchObject({ ok: true, name: 'playwright', enabled: true });
+      expect(ctx.m.config.mcp.servers.playwright?.enabled).toBe(true);
+      expect(await enabledOf('playwright')).toBe(true);
+
+      // Disabling flips it back the same way.
+      const off = await call('POST', '/api/integrations/playwright/disable', adminToken, {});
+      expect(off.json()).toMatchObject({ ok: true, name: 'playwright', enabled: false });
+      expect(ctx.m.config.mcp.servers.playwright?.enabled).toBe(false);
+      expect(await enabledOf('playwright')).toBe(false);
+    } finally {
+      if (prevHome === undefined) delete process.env.MERCURY_HOME;
+      else process.env.MERCURY_HOME = prevHome;
+    }
+  });
 });

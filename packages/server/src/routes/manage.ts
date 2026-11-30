@@ -82,6 +82,11 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (!preset) throw new HttpError(404, `unknown preset "${name}"`);
     const resolved = enablePresetConfig(preset);
     setConfigValue(`mcp.servers.${name}`, resolved.config, m.configFile);
+    // Apply to the LIVE config too, not just the persisted file (same fix as the selfExtension toggle):
+    // GET /api/integrations reads enablement from `m.config.mcp.servers` in memory, so without this the
+    // re-read returns the stale value and the UI status badge / Enable button appear unchanged until a
+    // restart. Connecting still needs a restart, but the `enabled` flag must reflect immediately.
+    m.config.mcp.servers[name] = resolved.config;
     return { ok: true, name, enabled: true, missingEnv: resolved.missingEnv, note: 'Saved to config (enabled). Set any missing env vars in ~/.mercury/.env, then restart to connect.' };
   });
   app.post('/api/integrations/:name/disable', async (req) => {
@@ -89,6 +94,9 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     const name = param(req, 'name');
     if (!m.config.mcp.servers[name]) throw new HttpError(404, `no configured server "${name}"`);
     setConfigValue(`mcp.servers.${name}.enabled`, false, m.configFile);
+    // Apply to the LIVE config too so the re-read (GET /api/integrations) reflects the change
+    // immediately, mirroring the enable route and the selfExtension toggle.
+    m.config.mcp.servers[name].enabled = false;
     await m.mcp.disconnect(name).catch(() => undefined);
     return { ok: true, name, enabled: false };
   });

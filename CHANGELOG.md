@@ -7,6 +7,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Web UI: action buttons now show their effect without a manual refresh (GAPS §2x).** A user reported that
+  after §2w the Self-Extending Tools **Enable** button still only updated after switching areas or hitting
+  **Refresh**, and asked to check other buttons. Two independent bugs were found and fixed, both reproduced in a
+  live browser on the VM:
+  1. **Client-wide `toast()` `ReferenceError`.** `packages/server/public/js/core.js` pulled in the pure toast
+     helpers with a bare `export { … toastVariant, toastVariantClass … } from './modal-helpers.js'`, which creates
+     no local binding. `toast()` (defined in core.js) calls `toastVariant()`/`toastVariantClass()` in its own
+     scope, so every `toast()` threw `ReferenceError: toastVariant is not defined`. Action handlers run
+     `await api(POST); toast(...); reload();`, so the throw happened before `reload()` and the view never
+     re-fetched — the label stayed stale until unrelated navigation re-rendered the panel. This affected **every**
+     `toast()`-before-`reload()` handler (self-extend, integrations, distill, proactive, escalation, evals, …).
+     core.js now `import`s those helpers locally **and** re-exports them, fixing all of them at once.
+  2. **Integrations enable/disable wrote the file but not the live config.** The §2w class of bug in
+     `POST /api/integrations/:name/enable|disable` (`packages/server/src/routes/manage.ts`): `GET /api/integrations`
+     reads `enabled` from the in-memory `m.config.mcp.servers`, but the routes only persisted to the config file,
+     so the badge stayed "off" even after the reload was fixed. The routes now also mutate
+     `m.config.mcp.servers[name]` in place, so the next GET reflects the new `enabled` flag immediately (connecting
+     still needs a restart).
+
+  Covered by two new regression guards: a source-level check in `tests/webui-interactions.test.ts` that core.js
+  locally imports the toast helpers it calls, and an HTTP test in `tests/server.test.ts` that the integrations
+  toggle flips the live config and the next GET. No API, tool, or i18n changes; built-in tool count unchanged
+  (**109**); both front-ends remain dependency-free vanilla JS.
+
 ## [3.1.4] - 2026-11-30
 
 ### Fixed

@@ -204,6 +204,20 @@ describe('core.js toast + re-exports (source-level guards)', () => {
     expect(coreJs).toContain('toast-undo');
     expect(coreJs).toContain('o.undo');
   });
+
+  it('locally IMPORTS (not just re-exports) the toast-variant helpers toast() calls — regression: a bare `export … from` created no local binding, so toastVariant()/toastVariantClass() threw ReferenceError inside toast(), which aborted the toast() + reload()/load() in every action handler, leaving the UI stale until a manual tab switch or Refresh', () => {
+    // toast() invokes these in core.js's own module scope, so they MUST be bound locally.
+    expect(coreJs).toContain('toastVariant(');
+    expect(coreJs).toContain('toastVariantClass(');
+    // A `export { … } from './modal-helpers.js'` re-export does NOT create a local binding. Require a
+    // real `import { … } from './modal-helpers.js'` statement that brings the called helpers into scope.
+    const importLine = coreJs
+      .split('\n')
+      .find((l) => /^\s*import\s*\{[^}]*\}\s*from\s*'\.\/modal-helpers\.js'/.test(l));
+    expect(importLine, "core.js must `import { … } from './modal-helpers.js'`, not only re-export").toBeTruthy();
+    expect(importLine).toContain('toastVariant');
+    expect(importLine).toContain('toastVariantClass');
+  });
 });
 
 describe('no native prompt()/confirm() anywhere in js/ (hard constraint)', () => {

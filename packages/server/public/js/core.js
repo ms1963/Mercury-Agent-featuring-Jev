@@ -3,9 +3,14 @@
 // esc() and markdown() live in the DOM-free markdown.js so they stay unit-testable; re-export here
 // so existing `import { markdown, esc } from './core.js'` call sites keep working unchanged.
 export { esc, markdown } from './markdown.js';
-// Pure, DOM-free interaction helpers (schema→form, value coercion, toast-variant model). Re-exported
-// so panels can `import { ... } from './core.js'`; the DOM-bound modal/confirm/prompt live in modal.js.
-export { TOAST_VARIANTS, toastVariant, toastVariantClass, schemaToFields, buildToolArgs, needsJsonFallback } from './modal-helpers.js';
+// Pure, DOM-free interaction helpers (schema→form, value coercion, toast-variant model). Imported
+// locally AND re-exported: toast() below calls toastVariant()/toastVariantClass() in this module's
+// scope, so a bare `export … from` (which creates no local binding) made those calls throw
+// ReferenceError — aborting toast() and the reload()/load() that follows it in action handlers, so
+// the view never refreshed after a button press. Import binds them locally; the re-export keeps
+// panels' `import { ... } from './core.js'` working. The DOM-bound modal/confirm/prompt live in modal.js.
+import { TOAST_VARIANTS, toastVariant, toastVariantClass, schemaToFields, buildToolArgs, needsJsonFallback } from './modal-helpers.js';
+export { TOAST_VARIANTS, toastVariant, toastVariantClass, schemaToFields, buildToolArgs, needsJsonFallback };
 import { makeCache, cachedGet, CATALOG_TTL } from './cache.js';
 export { CATALOG_TTL } from './cache.js';
 

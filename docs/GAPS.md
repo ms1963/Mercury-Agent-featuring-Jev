@@ -1258,6 +1258,65 @@ to the isolated temp dir so the file write stays hermetic. SC-24 is untouched.
 **Honesty.** Verified by the VM unit test and by static reading of the client handler + server route + the
 synthesizer's live `isEnabled()` gate. NOT verified in a live browser or on the user's Mac.
 
+## 2x. Web UI: action buttons needed a manual refresh to show their effect (toast ReferenceError + another stale file-only toggle) (fix)
+
+**Context.** After §2w a user reported the symptom persisted and asked to check other buttons: pressing
+**Enable** in Self-Extending Tools still showed "Enable"; only switching to another area and back (or hitting
+**Refresh**) revealed the new "Disable" state. The same lag affected many other action buttons across the admin
+panels.
+
+**Root cause (two independent bugs, both reproduced in a live browser on the VM).**
+
+1. **Client-wide — `toast()` threw `ReferenceError`, aborting the refresh.** `packages/server/public/js/core.js`
+   brought the pure interaction helpers in with a single `export { TOAST_VARIANTS, toastVariant,
+   toastVariantClass, … } from './modal-helpers.js'`. A bare `export … from` re-export creates **no local
+   binding** in the module. But `toast()` (defined in core.js) calls `toastVariant()` and `toastVariantClass()`
+   in its own scope, so every `toast()` call threw `ReferenceError: toastVariant is not defined`. Action
+   handlers are shaped `safe(async () => { await api(POST); toast(...); reload(); })`, so the throw happened
+   **before `reload()`**, `safe`'s own error-toast threw too (unhandled rejection), and the view never re-fetched
+   — the button kept its old label until an unrelated navigation re-rendered the panel. This was global: it hit
+   self-extend, integrations, distill approve/retire, proactive flush, escalation resolve, evals apply/promote —
+   every `toast()`-before-`reload()` handler. (This is why §2w's server-side fix alone did not make the
+   self-extend button update: the client never reloaded.) Confirmed via an in-browser `fetch` hook: before the
+   fix the POST fired with **no** following GET and `unhandledrejection: toastVariant is not defined`; after the
+   fix the GET fires and there are no errors.
+
+2. **Server-side — integrations enable/disable persisted to the file but not the live config.** Exactly the
+   §2w class of bug, in `POST /api/integrations/:name/enable|disable` (`packages/server/src/routes/manage.ts`).
+   `GET /api/integrations` reads enablement from the in-memory `m.config.mcp.servers`, but the enable/disable
+   routes only wrote the config **file** via `setConfigValue(...)`. So even once the client reload was fixed, the
+   re-read returned the stale value and the status badge stayed "off". (`/api/settings` keeps its intentional
+   file-only "Restart Mercury to apply" semantics and is out of scope.)
+
+**Fix.**
+1. `core.js` now `import`s the pure helpers from `./modal-helpers.js` (local binding) **and** re-exports them, so
+   `toast()` resolves `toastVariant`/`toastVariantClass` in scope while panels keep importing them from
+   `./core.js` unchanged. One-line root-cause fix that restores the post-action refresh for every affected panel
+   at once.
+2. `POST /api/integrations/:name/enable` sets `m.config.mcp.servers[name] = resolved.config` and
+   `…/disable` sets `m.config.mcp.servers[name].enabled = false` after persisting — mirroring the §2w
+   selfExtension toggle — so the next GET reflects the new `enabled` flag immediately (connecting still needs a
+   restart, as the note says).
+
+**Scope checked.** Bug 1 is the single shared `toast()` path, so fixing it covers all action handlers; verified
+in-browser on self-extend (badge → "self-extension ON", button → "Disable" immediately) and integrations
+(status → "enabled", button → "Disable" immediately). Bug 2: the two integration toggle routes were the only
+remaining enable/disable endpoints with a stale file-only write (tools toggle already applies live; selfextend
+fixed in §2w). No API/tool/i18n changes; built-in tool count unchanged (**109**); both front-ends remain
+dependency-free vanilla JS (no build step).
+
+**Regression guards.**
+- `tests/webui-interactions.test.ts` gains a source-level guard: core.js must contain a real
+  `import { … } from './modal-helpers.js'` line that includes `toastVariant` and `toastVariantClass` (not only a
+  re-export), since `toast()` calls them locally.
+- `tests/server.test.ts` gains an HTTP test: `playwright` defaults to `enabled:false`; `POST .../enable` returns
+  `{ok:true,enabled:true}`, flips `m.config.mcp.servers.playwright.enabled` live, and the next GET returns
+  `enabled:true`; `disable` flips all three back. `MERCURY_HOME` is pinned to the isolated temp dir. SC-24 is
+  untouched.
+
+**Honesty.** Both fixes verified in a live browser on the VM (self-extend and integrations toggles now update
+immediately, no console errors) and by the two VM unit tests. NOT verified on the user's Mac.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
