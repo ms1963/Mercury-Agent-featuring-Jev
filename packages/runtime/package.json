@@ -1,6 +1,6 @@
 {
   "name": "@mercury/runtime",
-  "version": "3.1.4",
+  "version": "3.1.5",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,9 +11,9 @@
     }
   },
   "dependencies": {
-    "@mercury/core": "^3.1.4",
-    "@mercury/tools": "^3.1.4",
-    "@mercury/mcp": "^3.1.4",
-    "@mercury/gateway": "^3.1.4"
+    "@mercury/core": "^3.1.5",
+    "@mercury/tools": "^3.1.5",
+    "@mercury/mcp": "^3.1.5",
+    "@mercury/gateway": "^3.1.5"
   }
 }

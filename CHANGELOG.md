@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.5] - 2026-11-30
+
 ### Fixed
 
 - **Web UI: action buttons now show their effect without a manual refresh (GAPS §2x).** A user reported that
