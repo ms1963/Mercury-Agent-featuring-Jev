@@ -671,7 +671,23 @@
     "queued": "Queued",
     "failed": "Failed",
     "done": "Done",
-    "idle": "Idle"
+    "idle": "Idle",
+    "phase": {
+      "idle": "Idle",
+      "ready": "Ready",
+      "thinking": "Thinking…",
+      "calling-tool": "Running a tool…",
+      "waiting-for-tool": "Waiting for a tool…",
+      "streaming-response": "Writing response…",
+      "awaiting-user-input": "Waiting for you…",
+      "done": "Done",
+      "error": "Error"
+    },
+    "tl": {
+      "ready": "Ready for input",
+      "waiting": "Waiting for you",
+      "busy": "Busy"
+    }
   },
   "density": {
     "label": "Density",

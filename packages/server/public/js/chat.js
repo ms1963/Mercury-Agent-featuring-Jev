@@ -9,9 +9,14 @@ import {
   activityLabel,
   buildActivityTrace,
   formatBytes,
+  isTerminalPhase,
   lastUserText,
   normalizeSessions,
   renderCommandOutput,
+  statusLineText,
+  statusPhaseKey,
+  trafficLightLabelKey,
+  trafficLightState,
   wrapCodeBlocks,
 } from './chat-helpers.js';
 
@@ -138,6 +143,55 @@ function renderActivity(b, rootRun) {
   b.activity.replaceChildren(details);
 }
 
+/**
+ * Live agent-status strip: a traffic-light dot + pulsing status text + a locally-ticking elapsed
+ * clock, fed by the derived `agent.status` events over the existing SSE stream. Dependency-free.
+ * Traffic light: GREEN = ready for input, YELLOW = waiting for the user, RED = finished / busy.
+ */
+function makeStatusStrip() {
+  const dot = h('span.tl-dot', { 'aria-hidden': 'true' });
+  const text = h('span.status-text');
+  const el = h('div.agent-status', { role: 'status', 'aria-live': 'polite' }, dot, text);
+  let timer = null;
+  let base = 0;
+  let since = 0;
+  let last = null;
+  const paint = () => {
+    if (!last) return;
+    const elapsed = base + (Date.now() - since);
+    text.textContent = statusLineText({ ...last, elapsedMs: elapsed }, t(statusPhaseKey(last.phase)));
+  };
+  const setLight = (s) => {
+    el.classList.remove('red', 'green', 'yellow');
+    el.classList.add(s);
+    const label = t(trafficLightLabelKey(s));
+    dot.title = label;
+    dot.setAttribute('aria-label', label);
+    el.setAttribute('aria-label', label);
+    el.classList.toggle('pulsing', s !== 'green');
+  };
+  const stopTick = () => { if (timer) { clearInterval(timer); timer = null; } };
+  return {
+    el,
+    update(status) {
+      last = status || {};
+      base = Number(last.elapsedMs) || 0;
+      since = Date.now();
+      setLight(trafficLightState(last.phase));
+      paint();
+      stopTick();
+      if (!isTerminalPhase(last.phase)) timer = setInterval(paint, 200);
+    },
+    ready() {
+      stopTick();
+      last = null;
+      setLight('green');
+      text.textContent = t('status.phase.ready');
+    },
+    stop() { stopTick(); },
+  };
+}
+
 /** Render one streamed bus event: approvals/debug stay inline; tool/subagent/guardrail feed the trace. */
 function showEvent(b, e, rootRun) {
   const d = e.data || {};
@@ -174,7 +228,8 @@ async function send(ui, text) {
         b.body.innerHTML = renderBody(out);
       } else if (type === 'event') {
         if (d.type === 'run.start' && !rootRun) chat.running.runId = rootRun = d.runId;
-        showEvent(b, d, rootRun);
+        if (d.type === 'agent.status') ui.statusStrip.update(d.data || {});
+        else showEvent(b, d, rootRun);
       } else if (type === 'done') {
         setSession(d.sessionId);
         b.raw = d.output || out;
@@ -195,6 +250,7 @@ async function send(ui, text) {
   } finally {
     chat.running = null;
     ui.setBusy(false);
+    ui.statusStrip.ready(); // prompt is open again → traffic light back to green/ready
   }
 }
 
@@ -335,6 +391,7 @@ export async function renderChat(view) {
     switchBtn: h('button.ghost', { title: t('chat.conversations') }, '🗂'),
     sendBtn: h('button.primary', {}, t('chat.send')),
     stopBtn: h('button.danger.hidden', {}, t('chat.stop')),
+    statusStrip: makeStatusStrip(),
   };
   // Preselect the Chat defaults chosen in the unified Settings panel (shared keys; '' = Mercury default).
   for (const k of ['model', 'pattern', 'personality']) if (settings[k]) ui[k].value = settings[k];
@@ -468,7 +525,9 @@ export async function renderChat(view) {
   view.append(
     h('div.chat', {},
       h('div.row.chat-head', {},
-        h('h2.grow', {}, t('nav.chat')),
+        h('h2', {}, t('nav.chat')),
+        ui.statusStrip.el,
+        h('span.grow'),
         ui.modelPill,
         ui.switchBtn, switchPopover,
         ui.readAloud, ui.autoSend,
@@ -482,6 +541,7 @@ export async function renderChat(view) {
           ui.mic, ui.charHint, h('span.grow'),
           h('span.small.muted', {}, state.user?.username ?? ''), ui.stopBtn, ui.sendBtn))));
   await loadHistory(ui);
+  ui.statusStrip.ready(); // initial resting state: green / ready for input
   autoGrow(ui.input);
   ui.input.focus();
 }

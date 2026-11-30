@@ -661,6 +661,21 @@ Before the assistant's markdown is spoken it is run through a **"speakable text"
 
 > **A note on honesty (voice).** The browser-native path depends on APIs that **vary by browser**: Firefox and older Safari have no `SpeechRecognition` (they take the Whisper fallback), and `speechSynthesis` voice availability differs per OS/browser. The pure helpers are unit-tested offline, but the **DOM wiring in `chat.js` — the actual button clicks, the live mic stream and real `speechSynthesis` playback — is not exercised in CI** (there is no headless browser with a microphone in the suite). Treat voice mode as a tested *core* with a hand-verified *edge*. See [`docs/GAPS.md`](./GAPS.md) §2c for the precise caveat.
 
+## 3.8 Live agentic status & the traffic light *(new)*
+
+While a run is in flight, Mercury no longer shows a static "Working" — both the **CLI** and the **web Chat** display a **continuously-updating status** of what the agent is doing right now, how long it has been working, and a **traffic-light signal** telling you whose turn it is.
+
+> **👤 For users — the traffic light.** One coloured dot tells you the state at a glance:
+> - **🟢 Green — Ready.** The prompt is open; send your next instruction.
+> - **🟡 Yellow — Waiting for you.** The agent paused mid-task and needs you (an approval, or an answer). Nothing moves until you respond.
+> - **🔴 Red — Busy / finished.** The agent is actively working (thinking, calling a tool, writing its answer) or the turn has just completed. Either way it is not waiting on you.
+>
+> Next to the dot you see the current action and a ticking elapsed timer (e.g. *Reading file: src/app.ts (1.2s)*). The text gently pulses while the agent is busy and goes steady when it's your turn.
+
+In the **CLI** the status is a single live line with a spinner, the coloured `●` dot + label, the action and the running clock; it tidies itself away before the answer streams in. In a non-interactive shell (piping output to a file, CI) it degrades to plain periodic `[BUSY] …` lines with no escape codes, and it honours **`NO_COLOR`** (labels stay, colour goes). In the **web Chat** the same information appears as an accessible status strip in the panel header (`role="status"`, `aria-live`, and an `aria-label` on the dot so the state is conveyed without relying on colour), updated live over the existing streaming channel and respecting `prefers-reduced-motion`.
+
+> **🧑‍💻 For developers — where it lives.** The status layer is `packages/core/src/agent/status.ts`: `attachAgentStatus(bus)` subscribes to the existing EventBus and re-emits one typed `agent.status` event per real transition (`run.start`, `llm.*`, `tool.*`, `approval.*`, `run.end`/`run.error`) — it never invents progress, measures elapsed with an injectable clock, and emits an ETA **only** when a tool's timeout makes one derivable. It is wired once in `packages/runtime/src/mercury.ts`. The CLI renderer and pure formatters are in `packages/cli/src/status-line.ts` (wired into `repl.ts`); the web strip is in `packages/server/public/js/chat.js` with pure helpers in `chat-helpers.js`, styling in `styles.css`, and `agent.status` added to the server's SSE `STREAM_EVENTS`. Traffic-light semantics live in one place (`trafficLight(phase)` in core, mirrored by `trafficLightState(phase)` for the web). Covered offline by `tests/agent-status.test.ts`. See [`docs/GAPS.md`](./GAPS.md) §2v.
+
 ---
 
 # Part 4 — The hands: tools (the fourth movement: doing, not just talking)

@@ -39,6 +39,7 @@ export type EventType =
   | 'schedule.run'
   | 'gateway.inbound'
   | 'gateway.outbound'
+  | 'agent.status'
   | 'span.start'
   | 'span.end'
   | 'log'

@@ -1128,6 +1128,63 @@ allow-always grants (collapse to allow/deny). **Honesty:** the pure transport/di
 helpers are unit-tested offline; the full adapter wired to a real Mercury instance and a real external ACP
 client (e.g. Zed) is NOT integration-tested.
 
+## 2v. Live agentic-status feedback + traffic-light signal (CLI & Web UI) (new)
+
+**Context.** Both front-ends showed a *static* "Working…" / "Working" indicator while a turn ran — no sense of
+what the agent was actually doing, how long it had been going, or whether it was busy, finished, or paused
+waiting on the user. Hermes-style agents surface a continuously-updating live status. The EventBus already
+publishes every meaningful transition (`run.start`, `llm.*`, `tool.*`, `approval.*`, `run.end`/`run.error`),
+so this is a presentation gap, not a new capability. All dependency-free (ANSI + Node built-ins for the CLI;
+vanilla JS + CSS keyframes for the Web UI). It is a UI/feedback feature, **not** a new LLM tool — the built-in
+tool count is unchanged (**109**).
+
+**What's wired.**
+
+- **Structured status layer** (`packages/core/src/agent/status.ts`, new; `agent.status` added to the
+  `EventType` union in `events/bus.ts`). `attachAgentStatus(bus, { now?, toolTimeouts? })` is a pure
+  subscriber+re-emitter (mirrors `attachMetrics`): it subscribes to `*`, maps each real transition to a typed
+  `AgentStatus` (`phase`, human `message`, optional `next`/`result`, measured `elapsedMs`/`phaseMs`, optional
+  `tool`, optional `etaMs`) and re-emits it as a single `agent.status` event. Phases: `idle`, `ready`,
+  `thinking`, `calling-tool`, `waiting-for-tool`, `streaming-response`, `awaiting-user-input`, `done`, `error`.
+  It never fabricates progress — elapsed is measured with an injectable clock (`Date.now` in production), and an
+  **ETA is emitted only when derivable** from a known tool timeout, otherwise omitted (no fake percentages /
+  countdowns). It ignores its own `agent.status` and high-noise `log` events (no recursion). Wired once in the
+  runtime (`packages/runtime/src/mercury.ts`, pushed onto `this.cleanups`).
+- **Traffic-light semantics** (`trafficLight(phase)` in core, mirrored by `trafficLightState(phase)` in the Web
+  UI helpers). Literal, user-specified: **GREEN** = ready to start (prompt open / idle awaiting a new command —
+  `idle`/`ready`); **YELLOW** = waiting for the user (paused mid-task needing input/approval —
+  `awaiting-user-input`); **RED** = processing finished *or* actively busy (`done`/`error`, or
+  `thinking`/`streaming-response`/`calling-tool`/`waiting-for-tool`).
+- **CLI live feedback** (`packages/cli/src/status-line.ts`, new; wired into `repl.ts` `chatOnce`). Replaces the
+  static indicator with a live single-line status — spinner + coloured `● LABEL` traffic-light chip + message +
+  running elapsed (e.g. `⠹ ● BUSY  Reading file: src/a.ts (1.2s)`), re-rendered on a timer via ANSI
+  carriage-return + clear-line with the cursor hidden while active. It releases the line before the model
+  streams its answer (so stdout stays clean) and cleans up on completion. Degrades gracefully: on a **non-TTY**
+  it prints plain throttled `[BUSY] …` lines (no ANSI, no cursor tricks); **`NO_COLOR`** disables colour while
+  keeping the word labels, so state is conveyed without colour.
+- **Web UI live feedback** (`packages/server/public/js/chat.js` + pure helpers in `chat-helpers.js` + CSS in
+  `styles.css`; `agent.status` added to the server's `STREAM_EVENTS` set so it rides the existing SSE stream).
+  A status strip in the chat header shows a traffic-light dot + the localized phase label + a locally-ticking
+  elapsed clock (plus an ETA when present). The text **pulses via a CSS opacity keyframe** (replacing the static
+  "Working"), steady on green/ready. Accessible: `role="status"`, `aria-live="polite"`, and the dot carries an
+  `aria-label`/`title` so the state is conveyed without colour. The strip rests at **green / Ready** when the
+  prompt is open and returns there after each turn. Honours `prefers-reduced-motion` (no pulse).
+- **i18n.** New nested `status.phase.*` (9 phases) and `status.tl.*` (ready/waiting/busy) subtrees added to
+  **both** `locales/en.json` and `locales/de.json` (EN/DE key parity preserved).
+
+**Regression guard.** `tests/agent-status.test.ts` (new): the core tracker's phase sequence across a simulated
+turn incl. a tool call + awaiting-input (clock injected, no timer races), measured elapsed computation, the
+ETA-only-when-known rule, no-recursion on its own events; the traffic-light mapping
+(finished→red, ready→green, awaiting-input→yellow) with the Web UI helper asserted equal to the core function
+for every phase; and the CLI pure formatters (status-line string, non-TTY plain fallback, `NO_COLOR` → no ANSI).
+Offline/deterministic. SC-24 (`security-gaps-residual.test.ts`) is untouched.
+
+**Status: SHIPPED (Unreleased).** Dependency-free. **Limitations:** the ETA is shown only when a tool has a
+known timeout (none are registered by default, so ETAs are absent until timeouts are wired); the Web UI status
+requires the streaming chat endpoint (the status strip updates over SSE — a non-streaming client sees only the
+resting state); the live line/strip reflects transitions published on the bus, so a tool that emits no bus
+events shows as generic `thinking` until it completes.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

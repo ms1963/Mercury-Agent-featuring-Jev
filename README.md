@@ -157,6 +157,13 @@ tested** (offline, mock-provider) set of differentiators:
   coalescing) are documented in [docs/RELIABILITY.md](docs/RELIABILITY.md).
 - **Token + cost accounting** — per-call token counts and estimated cost (from per-1M-token model
   rates) recorded to the usage ledger, emitted as events, and surfaced per-run by `mercury eval`.
+- **Live agentic status + traffic light** — instead of a static "Working", both the CLI and the Web UI
+  show a continuously-updating status derived from real bus transitions (current action, running
+  elapsed time, optional result/ETA), plus a traffic-light signal: **🟢 green = ready for a new
+  instruction, 🟡 yellow = waiting for you (approval / input), 🔴 red = finished or actively busy**.
+  The CLI renders a live single-line spinner (degrading to plain lines on a non-TTY and honouring
+  `NO_COLOR`); the Web UI shows an accessible, pulsing status strip over the existing stream. ETAs are
+  shown only when genuinely derivable — never fabricated. Dependency-free.
 
 See **[docs/COMPARISON.md](docs/COMPARISON.md)** for the full, honestly-scoped feature-by-feature
 table, **[docs/GAPS.md](docs/GAPS.md)** for the command-level gap analysis vs Hermes plus a

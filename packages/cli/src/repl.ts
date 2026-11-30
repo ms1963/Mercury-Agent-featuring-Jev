@@ -5,8 +5,9 @@
  * Risky tool calls prompt for approval in the terminal.
  */
 import { createInterface } from 'node:readline/promises';
-import type { Principal } from '@mercury/core';
+import type { Principal, AgentStatus } from '@mercury/core';
 import type { Mercury } from '@mercury/runtime';
+import { createStatusRenderer, shouldReleaseLine } from './status-line.js';
 
 const c = {
   dim: (s: string) => (process.stdout.isTTY ? `\x1b[2m${s}\x1b[0m` : s),
@@ -24,23 +25,37 @@ export interface ChatOptions {
 /** One turn with streaming output. Returns the session id. */
 export async function chatOnce(m: Mercury, principal: Principal, input: string, opts: ChatOptions, signal?: AbortSignal): Promise<string> {
   let streamed = false;
-  const off = m.bus.on('tool.call', (e) => {
-    if (e.userId === principal.userId || !e.userId) process.stderr.write(c.dim(`  ⚙ ${String(e.data.name)}\n`));
+  // Live single-line agent status (spinner + traffic light + ticking elapsed), fed by the
+  // derived `agent.status` events. Degrades to plain lines on a non-TTY and honours NO_COLOR.
+  const status = createStatusRenderer({ stream: process.stderr });
+  const offTool = m.bus.on('tool.call', (e) => {
+    if (e.userId === principal.userId || !e.userId) status.log(c.dim(`  ⚙ ${String(e.data.name)}`));
+  });
+  const offStatus = m.bus.on('agent.status', (e) => {
+    if (e.userId && e.userId !== principal.userId) return;
+    const s = e.data as unknown as AgentStatus;
+    // Release the live line before the model streams its answer so stdout output stays clean.
+    if (shouldReleaseLine(s.phase)) status.stop();
+    else status.update(s);
   });
   try {
     const r = await m.commands.handle({
       principal, input, platform: 'cli', signal, ...opts,
       onDelta: (t: string) => {
+        if (!streamed) status.stop();
         streamed = true;
         process.stdout.write(t);
       },
     });
+    status.stop();
     if (!streamed || r.command) process.stdout.write(r.output);
     process.stdout.write('\n');
     if (r.run) process.stderr.write(c.dim(`  [${r.run.model ?? ''} · ${r.run.pattern} · ${r.run.usage.inputTokens + r.run.usage.outputTokens} tokens]\n`));
     return r.sessionId;
   } finally {
-    off();
+    status.stop();
+    offTool();
+    offStatus();
   }
 }
 

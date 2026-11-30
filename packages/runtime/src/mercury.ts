@@ -91,6 +91,7 @@ import {
   SqliteTeamStore,
   assetsDir,
   attachMetrics,
+  attachAgentStatus,
   createLogger,
   discoverPlugins,
   errorMessage,
@@ -288,6 +289,9 @@ export class Mercury {
     this.db = new Db(join(dataDir, 'mercury.db'));
     this.tracer = new Tracer(this.bus, config.observability.otlpEndpoint);
     attachMetrics(this.bus, this.metrics);
+    // Live agentic-status feedback: re-emit `agent.status` for every meaningful transition
+    // (CLI spinner + Web UI status strip consume these). Dependency-free; build ON the bus.
+    this.cleanups.push(attachAgentStatus(this.bus));
     this.recorder = new EventRecorder(this.db, this.bus);
     if (config.observability.recordEvents) this.recorder.start();
 

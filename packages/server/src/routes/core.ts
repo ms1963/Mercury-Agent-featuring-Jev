@@ -11,7 +11,7 @@ const str = (v: unknown, name: string): string => {
 };
 
 /** Events forwarded to the chat stream for the runs a request started (incl. subagents). */
-const STREAM_EVENTS = new Set(['run.start', 'run.end', 'tool.call', 'tool.result', 'tool.denied', 'approval.request', 'approval.resolved', 'subagent.spawn', 'subagent.end', 'decision', 'guardrail', 'thought', 'debug.paused']);
+const STREAM_EVENTS = new Set(['run.start', 'run.end', 'tool.call', 'tool.result', 'tool.denied', 'approval.request', 'approval.resolved', 'subagent.spawn', 'subagent.end', 'decision', 'guardrail', 'thought', 'debug.paused', 'agent.status']);
 
 /** Product version reported by /health (read once from the server package manifest). */
 const VERSION = (() => {

@@ -127,3 +127,52 @@ export function formatBytes(n) {
 
 /** i18n keys for the fresh-chat empty-state example prompts (localized in both catalogs). */
 export const EXAMPLE_PROMPT_KEYS = ['chat.example1', 'chat.example2', 'chat.example3', 'chat.example4'];
+
+/**
+ * Map an agent phase to its traffic-light state. Mirrors the core `trafficLight()` exactly so the
+ * Web UI and the CLI agree. Semantics (user-specified, literal):
+ *   GREEN  = ready to start (idle / ready — prompt open for a new instruction)
+ *   YELLOW = waiting for the user (awaiting-user-input — approval / ask_user)
+ *   RED    = processing finished, or actively busy (done / error / thinking / streaming / tool calls)
+ */
+export function trafficLightState(phase) {
+  if (phase === 'idle' || phase === 'ready') return 'green';
+  if (phase === 'awaiting-user-input') return 'yellow';
+  return 'red'; // done, error, thinking, streaming-response, calling-tool, waiting-for-tool
+}
+
+/** i18n key for a traffic-light state's label (localized in both catalogs). */
+export function trafficLightLabelKey(state) {
+  return state === 'green' ? 'status.tl.ready' : state === 'yellow' ? 'status.tl.waiting' : 'status.tl.busy';
+}
+
+/** i18n key for a phase's status label (localized in both catalogs). */
+export function statusPhaseKey(phase) {
+  return `status.phase.${String(phase || 'idle')}`;
+}
+
+/** Format a millisecond duration as a compact human string, e.g. "3.2s" or "1m04s". Mirrors the CLI. */
+export function formatElapsed(ms) {
+  const totalSec = Math.max(0, Number(ms) || 0) / 1000;
+  if (totalSec < 60) return `${totalSec.toFixed(1)}s`;
+  const m = Math.floor(totalSec / 60);
+  const s = Math.floor(totalSec % 60);
+  return `${m}m${String(s).padStart(2, '0')}s`;
+}
+
+/**
+ * Compose the status strip text from a status snapshot. `label` is the already-localized phase
+ * message to show (falls back to the status.message). `elapsedMs` ticks locally in the UI.
+ */
+export function statusLineText(status, label) {
+  const s = status || {};
+  const msg = label || s.message || '';
+  const parts = [msg, `(${formatElapsed(s.elapsedMs)})`];
+  if (typeof s.etaMs === 'number') parts.push(`~${formatElapsed(s.etaMs)} left`);
+  return parts.filter(Boolean).join(' ');
+}
+
+/** Phases on which a turn is over (status strip should clear / stop ticking). */
+export function isTerminalPhase(phase) {
+  return phase === 'done' || phase === 'error';
+}

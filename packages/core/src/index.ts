@@ -12,6 +12,7 @@ export * from './agent/prompt.js';
 export * from './agent/references.js';
 export * from './agent/run-state.js';
 export * from './agent/session-queue.js';
+export * from './agent/status.js';
 export * from './addins/index.js';
 export * from './attachments/store.js';
 export * from './acp/acp.js';

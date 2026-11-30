@@ -671,7 +671,23 @@
     "queued": "In Warteschlange",
     "failed": "Fehlgeschlagen",
     "done": "Fertig",
-    "idle": "Inaktiv"
+    "idle": "Inaktiv",
+    "phase": {
+      "idle": "Inaktiv",
+      "ready": "Bereit",
+      "thinking": "Denke nach…",
+      "calling-tool": "Führe ein Werkzeug aus…",
+      "waiting-for-tool": "Warte auf ein Werkzeug…",
+      "streaming-response": "Schreibe Antwort…",
+      "awaiting-user-input": "Warte auf dich…",
+      "done": "Fertig",
+      "error": "Fehler"
+    },
+    "tl": {
+      "ready": "Bereit für Eingabe",
+      "waiting": "Warte auf dich",
+      "busy": "Beschäftigt"
+    }
   },
   "density": {
     "label": "Dichte",
