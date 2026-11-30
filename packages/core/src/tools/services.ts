@@ -26,6 +26,18 @@ import type { Logger } from '../logging/logger.js';
 
 export type DeliverFn = (platform: string, target: string, text: string, attachments?: Attachment[]) => Promise<void>;
 
+/**
+ * Optional front-end mediated filesystem. When present on `ToolServices.extra.fsBridge` (injected per-run
+ * via `RunOptions.servicesExtra`), the disk file tools read/write through it instead of touching the local
+ * disk — used by the ACP server to route file access through the editor (`fs/read_text_file` /
+ * `fs/write_text_file`) when the client advertises fs capabilities. Paths are absolute, already path-jailed
+ * by the tool. Any method may be omitted; the tool falls back to local disk for the missing direction.
+ */
+export interface FsBridge {
+  readText?(absPath: string): Promise<string>;
+  writeText?(absPath: string, content: string): Promise<void>;
+}
+
 export interface ToolServices {
   config: MercuryConfig;
   logger: Logger;

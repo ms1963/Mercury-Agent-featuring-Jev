@@ -41,6 +41,7 @@ in this repo; the **Tested (offline)** column reflects Mercury's own suite.
 | Skills (`SKILL.md`) | ✓ agentskills.io format | ✓ | ✓ (list/create; install from path/git untested) |
 | Tool library | ✓ 109 built-ins + polyglot (any language) | ✓ | ✓ (catalogue, safe tools, Python+JS polyglot) |
 | MCP client **and** server | ✓ both | Typically client-side | ✓ (in-memory client↔server roundtrip; `/mcp` scope) |
+| Editor integration (ACP + LSP) | ✓ `mercury acp serve` (Agent Client Protocol over stdio, for Zed and other ACP editors) + `mercury lsp serve` (LSP over stdio) — same agent + tool surface as MCP. ACP: capability negotiation, streaming `agent_message_chunk` + `tool_call`/`tool_call_update`, real `session/cancel`, agent→client `session/request_permission` + client-mediated `fs/read_text_file`/`fs/write_text_file` | — (typically not provided) | ✓ (offline: parsing, every handler, framing, capability negotiation, bidirectional request/response, permission + fs-bridge helpers; **no real external editor integration test**) |
 | Reasoning patterns | ✓ react, cot, plan-execute, reflexion, tot, self-consistency, critic | ✓ | ✓ (via agent-loop tests) |
 | Security: auth, RBAC, guardrails | ✓ scrypt+JWT, scoped tokens, RBAC, injection guardrails, path jail, SSRF guard, secret redaction, audit log | ✓ | ✓ (dedicated security suite) |
 

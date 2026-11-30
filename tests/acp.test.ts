@@ -13,6 +13,7 @@ import {
   ACP_PROTOCOL_VERSION,
   acpError,
   acpResult,
+  clientResponseOf,
   createAcpState,
   handleAcpMessage,
   isAcpResponse,
@@ -21,9 +22,14 @@ import {
   promptText,
   serveAcpStdio,
   type AcpAgent,
+  type AcpClientCaller,
+  type AcpPromptOptions,
   type AcpRequest,
   type AcpSessionUpdate,
+  type FsBridge,
+  type PendingApproval,
 } from '@mercury/core';
+import { clientFsBridge, permissionDecision, requestPermissionFromClient } from '@mercury/runtime';
 
 /** A deterministic agent stub. Records prompts and can stream updates / throw. */
 function stubAgent(over: Partial<AcpAgent> = {}): AcpAgent {
@@ -354,5 +360,254 @@ describe('serveAcpStdio (transport)', () => {
     expect((msgs.find((m) => m.id === 2)!.result as { sessionId: string }).sessionId).toBe('sess_1');
     expect(msgs.some((m) => m.method === 'session/update')).toBe(true);
     expect(msgs.find((m) => m.id === 3)!.result).toEqual({ stopReason: 'end_turn' });
+  });
+});
+
+
+
+// ── enhancements: capability negotiation, bidirectional transport, real cancel, streaming, fs ──────
+
+describe('client capability negotiation', () => {
+  it('stores advertised fs/terminal capabilities from initialize', async () => {
+    const state = createAcpState();
+    await run(state, stubAgent(), req('initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: true } }));
+    expect(state.clientCapabilities).toEqual({ fs: { readTextFile: true, writeTextFile: true }, terminal: true });
+  });
+
+  it('defaults to empty capabilities when none are advertised', async () => {
+    const state = createAcpState();
+    await run(state, stubAgent(), req('initialize'));
+    expect(state.clientCapabilities).toEqual({});
+  });
+
+  it('defensively coerces a partial fs capability object', async () => {
+    const state = createAcpState();
+    await run(state, stubAgent(), req('initialize', { clientCapabilities: { fs: { readTextFile: true } } }));
+    expect(state.clientCapabilities.fs).toEqual({ readTextFile: true, writeTextFile: false });
+  });
+
+  it('threads capabilities + the client caller into the prompt turn', async () => {
+    let seenCaps: unknown;
+    let seenClient: unknown;
+    const agent = stubAgent({
+      async runPrompt(_input, opts) {
+        seenCaps = opts.clientCapabilities;
+        seenClient = opts.client;
+        return { output: 'ok', stopReason: 'end_turn' };
+      },
+    });
+    const state = createAcpState();
+    await run(state, agent, req('initialize', { clientCapabilities: { fs: { readTextFile: true } } }));
+    await run(state, agent, req('session/new'));
+    const client: AcpClientCaller = async () => ({});
+    await handleAcpMessage(state, agent, req('session/prompt', { sessionId: 'sess_1', prompt: [{ type: 'text', text: 'hi' }] }), () => {}, client);
+    expect(seenCaps).toEqual({ fs: { readTextFile: true, writeTextFile: false } });
+    expect(typeof seenClient).toBe('function');
+  });
+});
+
+describe('streaming de-duplication', () => {
+  async function initSession(agent: AcpAgent) {
+    const state = createAcpState();
+    await run(state, agent, req('initialize'));
+    await run(state, agent, req('session/new'));
+    return state;
+  }
+
+  it('does NOT re-emit a final chunk when the agent already streamed (streamed=true)', async () => {
+    const agent = stubAgent({
+      async runPrompt(_input, opts) {
+        opts.onUpdate?.({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'par' } });
+        opts.onUpdate?.({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'tial' } });
+        return { output: 'partial', stopReason: 'end_turn', streamed: true };
+      },
+    });
+    const state = await initSession(agent);
+    const rec = recorder();
+    await handleAcpMessage(state, agent, req('session/prompt', { sessionId: 'sess_1', prompt: [{ type: 'text', text: 'hi' }] }), rec.emit);
+    const chunks = rec.events.filter((e) => (e.params.update as AcpSessionUpdate).sessionUpdate === 'agent_message_chunk');
+    expect(chunks).toHaveLength(2); // the two incremental chunks, NOT a third duplicated final one
+  });
+
+  it('still emits the final chunk when the agent did not stream (streamed falsy)', async () => {
+    const agent = stubAgent(); // default: returns echo output, no streaming
+    const state = await initSession(agent);
+    const rec = recorder();
+    await handleAcpMessage(state, agent, req('session/prompt', { sessionId: 'sess_1', prompt: [{ type: 'text', text: 'hi' }] }), rec.emit);
+    const chunks = rec.events.filter((e) => (e.params.update as AcpSessionUpdate).sessionUpdate === 'agent_message_chunk');
+    expect(chunks).toHaveLength(1);
+  });
+});
+
+describe('real cancel (abort in-flight turn)', () => {
+  it('session/cancel aborts the in-flight turn signal and the prompt answers cancelled', async () => {
+    let aborted = false;
+    let release!: () => void;
+    const gate = new Promise<void>((res) => (release = res));
+    const agent = stubAgent({
+      async runPrompt(_input, opts) {
+        opts.signal?.addEventListener('abort', () => (aborted = true));
+        await gate;
+        return { output: 'stopped', stopReason: 'cancelled' };
+      },
+    });
+    const state = createAcpState();
+    await run(state, agent, req('initialize'));
+    await run(state, agent, req('session/new'));
+
+    const promptP = handleAcpMessage(state, agent, req('session/prompt', { sessionId: 'sess_1', prompt: [{ type: 'text', text: 'hi' }] }), () => {});
+    // Let the turn start (register its abort listener) before cancelling.
+    await Promise.resolve();
+    await handleAcpMessage(state, agent, { jsonrpc: '2.0', method: 'session/cancel', params: { sessionId: 'sess_1' } }, () => {});
+    expect(aborted).toBe(true);
+    release();
+    const res = await promptP;
+    expect(res?.result).toEqual({ stopReason: 'cancelled' });
+  });
+
+  it('clears the controller after a turn so a late cancel is a no-op', async () => {
+    const agent = stubAgent();
+    const state = createAcpState();
+    await run(state, agent, req('initialize'));
+    await run(state, agent, req('session/new'));
+    await handleAcpMessage(state, agent, req('session/prompt', { sessionId: 'sess_1', prompt: [{ type: 'text', text: 'hi' }] }), () => {});
+    expect(state.sessions.get('sess_1')?.controller).toBeUndefined();
+  });
+});
+
+describe('clientResponseOf (agent→client response routing)', () => {
+  it('detects a success response to an agent→client request', () => {
+    expect(clientResponseOf('{"jsonrpc":"2.0","id":"srv_1","result":{"ok":true}}')).toEqual({ id: 'srv_1', result: { ok: true }, error: undefined });
+  });
+  it('detects an error response', () => {
+    expect(clientResponseOf('{"jsonrpc":"2.0","id":5,"error":{"code":-1,"message":"no"}}')?.error?.message).toBe('no');
+  });
+  it('returns null for requests, notifications and garbage (they flow through normal dispatch)', () => {
+    expect(clientResponseOf('{"jsonrpc":"2.0","id":1,"method":"initialize"}')).toBeNull();
+    expect(clientResponseOf('{"jsonrpc":"2.0","method":"session/cancel"}')).toBeNull();
+    expect(clientResponseOf('not json')).toBeNull();
+    expect(clientResponseOf('{"jsonrpc":"2.0","id":1}')).toBeNull(); // no result/error
+  });
+});
+
+describe('serveAcpStdio bidirectional (agent→client request + honor reply)', () => {
+  it('issues a session/request_permission and the agent honors the selected option', async () => {
+    const input = new PassThrough();
+    const output = new PassThrough();
+    const msgs: Array<Record<string, unknown>> = [];
+    // Act as the client: when the agent asks for permission, reply "allow-once".
+    output.on('data', (c: Buffer) => {
+      for (const l of c.toString('utf8').split('\n')) {
+        if (!l.trim()) continue;
+        const m = JSON.parse(l) as Record<string, unknown>;
+        msgs.push(m);
+        if (m.method === 'session/request_permission') {
+          input.write(`${JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { outcome: { outcome: 'selected', optionId: 'allow-once' } } })}\n`);
+        }
+        if (m.id === 3 && (m.result || m.error)) input.end(); // prompt answered → close
+      }
+    });
+
+    const agent = stubAgent({
+      async runPrompt(_input, opts) {
+        const resp = (await opts.client!('session/request_permission', { sessionId: opts.sessionId, options: [] })) as { outcome?: { optionId?: string } };
+        const allowed = resp.outcome?.optionId?.startsWith('allow') ?? false;
+        const text = allowed ? 'allowed' : 'denied';
+        opts.onUpdate?.({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+        return { output: text, stopReason: 'end_turn', streamed: true };
+      },
+    });
+
+    const done = serveAcpStdio(agent, { input, output });
+    input.write(`${JSON.stringify(req('initialize'))}\n`);
+    input.write(`${JSON.stringify(req('session/new', undefined, 2))}\n`);
+    input.write(`${JSON.stringify(req('session/prompt', { sessionId: 'sess_1', prompt: [{ type: 'text', text: 'go' }] }, 3))}\n`);
+    await done;
+
+    // The agent→client request went out…
+    const permReq = msgs.find((m) => m.method === 'session/request_permission');
+    expect(permReq).toBeDefined();
+    expect(typeof permReq!.id).toBe('string');
+    // …and the reply was honored (streamed "allowed").
+    const chunk = msgs.find((m) => m.method === 'session/update' && (m.params as { update: AcpSessionUpdate }).update.sessionUpdate === 'agent_message_chunk');
+    expect(((chunk!.params as { update: { content: { text: string } } }).update.content.text)).toBe('allowed');
+    expect(msgs.find((m) => m.id === 3)!.result).toEqual({ stopReason: 'end_turn' });
+  });
+});
+
+describe('runtime adapter: permission decision mapping', () => {
+  it('maps allow-* option ids to allow (true)', () => {
+    expect(permissionDecision({ outcome: { outcome: 'selected', optionId: 'allow-once' } })).toBe(true);
+    expect(permissionDecision({ outcome: { outcome: 'selected', optionId: 'allow-always' } })).toBe(true);
+  });
+  it('maps reject-* / cancelled to deny (false)', () => {
+    expect(permissionDecision({ outcome: { outcome: 'selected', optionId: 'reject-once' } })).toBe(false);
+    expect(permissionDecision({ outcome: { outcome: 'selected', optionId: 'reject-always' } })).toBe(false);
+    expect(permissionDecision({ outcome: { outcome: 'cancelled' } })).toBe(false);
+  });
+  it('accepts lenient boolean / {allowed} shapes and defaults to deny', () => {
+    expect(permissionDecision(true)).toBe(true);
+    expect(permissionDecision({ allowed: true })).toBe(true);
+    expect(permissionDecision({})).toBe(false);
+    expect(permissionDecision(undefined)).toBe(false);
+  });
+
+  it('requestPermissionFromClient issues session/request_permission and honors an allow reply', async () => {
+    const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
+    const client: AcpClientCaller = async (method, params) => {
+      calls.push({ method, params });
+      return { outcome: { outcome: 'selected', optionId: 'allow-once' } };
+    };
+    const pending = { id: 'apr_1', title: 'run shell', detail: 'rm -rf', risk: 'dangerous', tool: 'terminal', userId: 'u1', platform: 'acp', createdAt: 'now' } as unknown as PendingApproval;
+    const ok = await requestPermissionFromClient(client, 'sess_1', pending);
+    expect(ok).toBe(true);
+    expect(calls[0]!.method).toBe('session/request_permission');
+    expect((calls[0]!.params as { sessionId: string }).sessionId).toBe('sess_1');
+    expect((calls[0]!.params as { toolCall: { toolCallId: string } }).toolCall.toolCallId).toBe('apr_1');
+  });
+
+  it('requestPermissionFromClient fails closed (deny) when the client call throws', async () => {
+    const client: AcpClientCaller = async () => {
+      throw new Error('disconnected');
+    };
+    const pending = { id: 'apr_2', title: 't', detail: 'd', risk: 'moderate', userId: 'u1', platform: 'acp', createdAt: 'now' } as unknown as PendingApproval;
+    expect(await requestPermissionFromClient(client, 'sess_1', pending)).toBe(false);
+  });
+});
+
+describe('runtime adapter: client-mediated fs selection (fallback when no caps)', () => {
+  const opts = (over: Partial<AcpPromptOptions>): AcpPromptOptions => ({ sessionId: 'sess_1', ...over });
+
+  it('returns no bridge when the client advertises no fs caps (→ Mercury disk tools)', () => {
+    const client: AcpClientCaller = async () => ({});
+    expect(clientFsBridge(opts({ client, clientCapabilities: {} }))).toBeUndefined();
+    expect(clientFsBridge(opts({ client, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false } } }))).toBeUndefined();
+  });
+
+  it('returns no bridge when there is no client caller even if caps are set', () => {
+    expect(clientFsBridge(opts({ clientCapabilities: { fs: { readTextFile: true } } }))).toBeUndefined();
+  });
+
+  it('builds a client-mediated bridge when fs caps are advertised', async () => {
+    const seen: Array<{ method: string; params: Record<string, unknown> }> = [];
+    const client: AcpClientCaller = async (method, params) => {
+      seen.push({ method, params });
+      return method === 'fs/read_text_file' ? { content: 'FROM-EDITOR' } : null;
+    };
+    const extra = clientFsBridge(opts({ client, clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } } }));
+    expect(extra).toBeDefined();
+    const bridge = (extra as { fsBridge: FsBridge }).fsBridge;
+    expect(await bridge.readText!('/ws/a.txt')).toBe('FROM-EDITOR');
+    await bridge.writeText!('/ws/a.txt', 'NEW');
+    expect(seen.map((s) => s.method)).toEqual(['fs/read_text_file', 'fs/write_text_file']);
+    expect((seen[1]!.params as { content: string }).content).toBe('NEW');
+  });
+
+  it('builds a read-only bridge when only readTextFile is advertised', () => {
+    const client: AcpClientCaller = async () => ({ content: '' });
+    const extra = clientFsBridge(opts({ client, clientCapabilities: { fs: { readTextFile: true, writeTextFile: false } } }));
+    const bridge = (extra as { fsBridge: FsBridge }).fsBridge;
+    expect(typeof bridge.readText).toBe('function');
+    expect(bridge.writeText).toBeUndefined();
   });
 });

@@ -38,7 +38,7 @@ the real installation present on this machine) and **Mercury Agent** (this repos
 | 13 | **Skill curator** | `curator` (background skill maintenance: run/pause/pin) | Self-distill + `learn`, no curator loop | Missing maintenance loop |
 | 14 | **Memory graph & timeline** | `memory-graph`, `journey` timeline, external `memory` provider | ✅ **Done** — `mercury memory-graph` (read-only graph over the stored memory layers: nodes for facts / distilled skills / runs / sessions / knowledge sources; edges grounded in real columns only — `skill→run` from `distilled_skills.source_runs`, `run→session` from `runs.session_id`, `run→run` from `parent_run_id`, `fact→run\|session` from `facts.source` when it equals a known id; readable summary + `--json` nodes/edges + Graphviz `--dot` export; `--since`/`--until`/`--limit`/`--top`) and `mercury journey` (newest-first timeline over existing events: memory formation, skill distillation, knowledge ingestion, runs, learn/reflection outcomes, session starts; `--since`/`--until`/`--limit`/`--kind`, `--json`). Pure, offline-tested; the **external `memory` provider** is NOT implemented. | Partial — graph + timeline done; external memory provider pending |
 | 15 | **Usage insights** | `insights` (analytics) | ✅ **Done** — `mercury insights` (read-only analytics over the recorded `usage` token/cost ledger joined to `runs`: totals + breakdowns `--by day\|model\|agent\|session`, `--since`/`--until` range, `--top <n>`, `--limit`; readable token/cost formatting; `--json`; clean "no usage recorded" on an empty ledger) | Closed |
-| 16 | **Agent Client Protocol** | `acp` (ACP server) | ✅ **Done** — `mercury acp serve` (ACP server over stdio, newline-delimited JSON-RPC 2.0) exposing the SAME agent + tool surface as the MCP server to external clients (editors/IDEs). Implements `initialize` (version/capability negotiation, no auth advertised), `session/new`, `session/list`, `session/prompt` (streams `session/update` agent-message + tool-call notifications, answers a `stopReason`), the `session/cancel` notification, and vendor extensions `_mercury/tools/list` / `_mercury/tools/call`; `session/load` + `auth/*` are deliberately unsupported (loadSession=false). Pure dispatch/parse layer in `packages/core/src/acp/acp.ts` (unit-testable with injected agent stub + notification sink) + thin stdio transport; runtime adapter `m.acpAgent(principal)` binds a principal via closure; `mercury acp info\|methods` print the protocol surface (`--json`) | Closed |
+| 16 | **Agent Client Protocol** | `acp` (ACP server) | ✅ **Done** — `mercury acp serve` (ACP server over stdio, newline-delimited JSON-RPC 2.0) exposing the SAME agent + tool surface as the MCP server to external clients (editors/IDEs). Implements `initialize` (version/capability negotiation, no auth advertised), `session/new`, `session/list`, `session/prompt` (streams `session/update` agent-message + tool-call notifications, answers a `stopReason`), the `session/cancel` notification, and vendor extensions `_mercury/tools/list` / `_mercury/tools/call`; `session/load` + `auth/*` are deliberately unsupported (loadSession=false). **Editor integration enhancements (§2u):** real incremental streaming (`agent_message_chunk` from deltas + `tool_call`/`tool_call_update` from the bus), client capability negotiation, a bidirectional transport that lets the agent issue `session/request_permission` (routing Mercury's permission-engine ASK to the editor), client-mediated `fs/read_text_file` / `fs/write_text_file` (disk fallback), and a real `session/cancel` that aborts the in-flight turn. Pure dispatch/parse layer in `packages/core/src/acp/acp.ts` (unit-testable with injected agent stub + notification sink) + thin stdio transport; runtime adapter `m.acpAgent(principal)` binds a principal via closure; `mercury acp info\|methods` print the protocol surface (`--json`) | Closed |
 | 17 | **Language Server Protocol** | `lsp` (LSP server) | ✅ **Done** — `mercury lsp serve` (LSP server over stdio, JSON-RPC 2.0 with **Content-Length header framing**) exposing the SAME agent + tool surface as the MCP/ACP servers to LSP-capable editors/IDEs (VS Code, Neovim, Zed). Implements the lifecycle `initialize` (capability negotiation → `serverInfo` + `capabilities`), the `initialized` ack, `shutdown` + the `exit` notification; full document sync via `textDocument/didOpen`/`didChange`/`didClose`; `workspace/executeCommand` for `mercury.prompt` / `mercury.tools.list` / `mercury.tools.call`; and vendor extensions `_mercury/agent/prompt` / `_mercury/tools/list` / `_mercury/tools/call`. Agent output streams back as `$/progress` notifications. Pure framing (`encodeLspMessage`/`decodeLspFrames` — partial buffers + multiple messages per chunk) and dispatch/parse layer in `packages/core/src/lsp/lsp.ts` (unit-testable with injected agent stub + notification sink) + thin stdio transport; runtime adapter `m.lspAgent(principal)` binds a principal via closure; `mercury lsp info\|methods` print the protocol surface (`--json`). Pulled forward from the Tier-4 batch. | Closed |
 | 18 | **OAuth→OpenAI proxy** | `proxy` (local OpenAI-compatible proxy to OAuth providers) | — | Missing |
 | 19 | **Pooled provider auth / fallback** | `auth` (pooled credentials), `fallback` providers | ✅ **Done (fallback + criteria routing)** — two new, opt-in, backward-compatible `llm.*` features modelled on the proven Hermes design (ordered `fallback_providers` + a centralized `error_classifier`), translated into TypeScript (nothing imported from Hermes). **(1) Automatic provider/model fallback chain** (`llm.fallback`: an ordered list of `{provider, model, baseUrl?}` pairs; `mercury fallback list\|add\|remove\|clear`): when the primary (provider, model) is **unavailable**, `LLMService.chat()` advances to the next entry in order until one succeeds or the chain is exhausted. The "treat-as-unavailable → fall back" decision is centralized in ONE classifier (`isFallbackError`, `packages/core/src/llm/fallback.ts`) — it falls back on model-not-found/unknown-provider/misconfig, bad/missing API key (401/403), model-not-found (404), rate-limit/overload (429/503/529/5xx), connection-refused/network errors, and an open circuit breaker; it deliberately does **not** fall back on context-overflow, content-policy, or bad-request/format (400/422), which propagate because they would recur on any model. **(2) Criteria-based model selection** (`llm.routing`: a list of `{provider, model, criteria: string[]}`; `mercury route list\|add\|remove\|clear`): before each task/chat/workflow call, `selectModelByCriteria` matches the request's tags (explicit + inferred, reusing the existing profile tag vocabulary general/code/reasoning/fast/cheap/vision/local/private) against each entry's criteria (AND semantics; most-specific wins; empty-or-`['default']` = general-purpose catch-all) and hands the chosen model to the router as the explicit model, so it still gets RBAC + the fallback chain. Pure, offline-tested logic in `packages/core/src/llm/fallback.ts` + thin wiring in `llm/service.ts`; **21 tests** in `tests/model-selection.test.ts` (classifier taxonomy, chain build/dedup, criteria matching incl. the catch-all, and end-to-end: chain advances on an unavailable-class error, aborts after exhaustion, non-fallback errors propagate, criteria picks the expected model). **Honesty note:** failover is exercised with the offline MockProvider via injected faults — real third-party provider outages were not exercised, and the `baseUrl` field is persisted for forward-compat but a per-entry base-URL override is not yet wired into provider construction (the referenced provider must be configured for the id to resolve). The **pooled-credential manager** (`auth`) is still NOT implemented. | Partial — automatic fallback + criteria routing done; pooled-credential manager pending |
@@ -1055,6 +1055,78 @@ in-test loopback server). SC-24 (`security-gaps-residual.test.ts`) is untouched.
 `view_image` dimension parsing covers PNG/JPEG/GIF/BMP (WebP/other → format only); `db_query` supports
 SQLite + PostgreSQL via their CLIs (no MySQL/other driver); `notebook_run` executes the whole notebook (per-
 cell targeting narrows only the reported outputs).
+
+## 2u. ACP editor integration — real streaming, request_permission, client-mediated fs, real cancel (new)
+
+**Context.** The ACP server (roadmap #16, Tier-3 item #9) already shipped: `mercury acp serve` runs a
+newline-delimited JSON-RPC 2.0 agent over stdio with `initialize` / `session/new` / `session/list` /
+`session/prompt` / `session/cancel` / `_mercury/tools/*`, a pure dispatch layer in
+`packages/core/src/acp/acp.ts`, 34 offline tests, and EN/DE help. But three things were stubs or missing
+relative to what an editor like Zed actually drives: (1) `session/prompt` returned the agent's whole output
+as ONE `agent_message_chunk` — no incremental streaming and no per-tool `tool_call`/`tool_call_update`
+transitions; (2) the transport was one-directional — the agent could not issue requests *to* the client, so
+`session/request_permission`, `fs/read_text_file` and `fs/write_text_file` were unreachable; (3)
+`session/cancel` only flipped a flag — it did not abort the in-flight turn. This phase closes those gaps
+**in place** (enhancing the existing, tested, wired module — NOT a new `packages/acp`, which would orphan the
+shipped code and re-architect rather than extend; the repo co-locates ACP+LSP under `packages/core/src/`).
+All dependency-free (Node built-ins only); the built-in tool count is unchanged (109 — ACP is a transport,
+not a tool).
+
+**Fix.**
+
+- **Bidirectional transport** (`acp.ts` `serveAcpStdio`). The stdio loop now also sends agent→client
+  *requests* (minting `srv_<n>` ids), tracks them in a `pending` Map, and routes incoming JSON-RPC
+  *responses* (detected by the pure `clientResponseOf` — has `id` + `result`/`error` and NO `method`) back to
+  the awaiting caller before dispatching anything else. Pending requests reject on input end
+  ("client disconnected"). A thin `AcpClientCaller` is threaded into `handleAcpMessage`/`processLine`
+  (optional param — backward compatible with the pure tests).
+- **Client capability negotiation** (`acp.ts`). `initialize` captures `clientCapabilities` (`parseClientCapabilities`
+  defensively coerces `fs.readTextFile`/`fs.writeTextFile`/`terminal`) onto `AcpServerState`; they are threaded
+  into every prompt turn via `AcpPromptOptions.clientCapabilities`.
+- **Real streaming** (runtime adapter `createAcpAgent`, `packages/runtime/src/backend.ts`). The adapter now
+  wires the agent's delta handler to emit incremental `agent_message_chunk` notifications and subscribes to the
+  event bus (`tool.call`/`tool.result`/`tool.denied`, filtered by sessionId / correlated by call-id) to emit a
+  `tool_call` (status `in_progress`) then a `tool_call_update` (`completed`/`failed`) per tool. `runPrompt`
+  returns `streamed?: boolean`; `handlePrompt` skips the final catch-all chunk when the turn already streamed
+  (prevents double emission) but still emits it for a non-streaming (mock) turn.
+- **session/request_permission routing** (`backend.ts`). Per turn the adapter installs an `approvals`
+  handler on the `acp` platform that, on an ASK outcome, issues a `session/request_permission` to the editor
+  (`ACP_PERMISSION_OPTIONS` → allow-once/allow-always/reject-once/reject-always) and maps the reply via the
+  pure `permissionDecision` (allow* → true, reject*/cancelled → false; once/always collapse to allow/deny;
+  fail-closed on a throw). The handler is cleared in `finally`.
+- **Client-mediated fs** (`backend.ts` `clientFsBridge` + `packages/tools/src/builtin/files.ts`). When the
+  client advertises `fs` capabilities the adapter builds an `FsBridge` (`services.ts`) backed by
+  `fs/read_text_file`/`fs/write_text_file`, passed per-run via `RunOptions.servicesExtra` (never mutating the
+  shared services). `read_file`/`write_file`/`edit_file` use the bridge when present (so the editor serves
+  unsaved buffers), else fall back to Mercury's disk tools. No bridge is built when the client advertises no
+  `fs` capability or no caller is present.
+- **Real cancel** (`acp.ts`). Each session carries an `AbortController`; `handlePrompt` stores it before
+  awaiting the turn and passes its signal into `m.agent.run`; the `session/cancel` notification calls
+  `controller.abort()`, aborting model generation + in-flight tool calls, and the turn concludes with
+  `stopReason: "cancelled"`. The controller is cleared in `finally`.
+
+**Wiring.** No new CLI surface or deps: `mercury acp serve` already launches `serveAcpStdio(m.acpAgent(principal))`;
+the enhancements are internal to the transport + runtime adapter. `agent.ts` gains `RunOptions.servicesExtra`
+(per-run `toolCtx.services.extra` override); `services.ts` exports the `FsBridge` interface;
+`backend.ts` exports `permissionDecision` / `requestPermissionFromClient` / `clientFsBridge` /
+`ACP_PERMISSION_OPTIONS` so the tests can exercise them.
+
+**Regression guard.** `tests/acp.test.ts` grew 34 → 55 tests: client capability negotiation (+ defensive
+coercion), streaming de-duplication (no double chunk when `streamed=true`; still emits when falsy), real
+cancel aborting an in-flight turn, `clientResponseOf` detection, the `serveAcpStdio` bidirectional path
+(agent→client request + honored reply), `permissionDecision` mapping (allow/reject/lenient shapes),
+`requestPermissionFromClient` (issues the request + honors reply + fails closed), and `clientFsBridge`
+selection (bridge when caps advertised, none without caps/caller, read-only when only `readTextFile`). No
+network. SC-24 (`security-gaps-residual.test.ts`) is untouched.
+
+**Status: SHIPPED (Unreleased).** Dependency-free. Implemented: `initialize` with capability negotiation,
+`session/new`, `session/list`, `session/prompt` with real incremental streaming, `session/cancel` with real
+abort, `_mercury/tools/*`, and the agent→client `session/request_permission` + `fs/read_text_file` +
+`fs/write_text_file`. Deferred: `session/load` (`loadSession=false`), `auth/*` (no auth), `terminal/*` client
+methods (fall back to Mercury's terminal tool), image/audio prompt blocks (degrade to text), and persistent
+allow-always grants (collapse to allow/deny). **Honesty:** the pure transport/dispatch + the adapter's pure
+helpers are unit-tested offline; the full adapter wired to a real Mercury instance and a real external ACP
+client (e.g. Zed) is NOT integration-tested.
 
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 

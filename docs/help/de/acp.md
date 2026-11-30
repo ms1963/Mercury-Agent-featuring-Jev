@@ -30,18 +30,43 @@ Editor so, dass er `mercury acp serve` ausführt, statt es von Hand aufzurufen.
 
 | Methode | Art | Zweck |
 |---|---|---|
-| `initialize` | Request | Ganzzahlige Protokollversion aushandeln und Fähigkeiten austauschen. Es werden keine Auth-Methoden beworben. |
-| `session/new` | Request | Eine Konversationssitzung öffnen → `{ sessionId }`. |
-| `session/list` | Request | Offene Sitzungen auflisten. |
-| `session/prompt` | Request | Einen Prompt-Turn ausführen; streamt `session/update`-Benachrichtigungen und antwortet dann mit `{ stopReason }`. |
-| `session/cancel` | Benachrichtigung | Den laufenden Turn einer Sitzung abbrechen. |
-| `_mercury/tools/list` | Request | Mercury-Werkzeugspezifikationen auflisten (Hersteller-Erweiterung; ACP reserviert den `_`-Präfix). |
-| `_mercury/tools/call` | Request | Ein Mercury-Werkzeug per Name aufrufen (Hersteller-Erweiterung). |
+| `initialize` | Request (Client→Agent) | Ganzzahlige Protokollversion aushandeln und Fähigkeiten austauschen. Es werden keine Auth-Methoden beworben; die `fs`- / `terminal`-Fähigkeiten des Clients werden erfasst. |
+| `session/new` | Request (Client→Agent) | Eine Konversationssitzung öffnen → `{ sessionId }`. |
+| `session/list` | Request (Client→Agent) | Offene Sitzungen auflisten. |
+| `session/prompt` | Request (Client→Agent) | Einen Prompt-Turn ausführen; streamt `session/update`-Benachrichtigungen und antwortet dann mit `{ stopReason }`. |
+| `session/cancel` | Benachrichtigung (Client→Agent) | Den laufenden Turn einer Sitzung abbrechen (echter Abbruch). |
+| `_mercury/tools/list` | Request (Client→Agent) | Mercury-Werkzeugspezifikationen auflisten (Hersteller-Erweiterung; ACP reserviert den `_`-Präfix). |
+| `_mercury/tools/call` | Request (Client→Agent) | Ein Mercury-Werkzeug per Name aufrufen (Hersteller-Erweiterung). |
 
 Während eines `session/prompt`-Turns streamt der Agent `session/update`-Benachrichtigungen an den Client
-zurück: `agent_message_chunk` (Assistententext) sowie alle vom Agenten ausgegebenen `tool_call` /
-`tool_call_update`. Wenn der Turn endet, trägt die `session/prompt`-Antwort einen `stopReason`
+zurück: `agent_message_chunk`, während der Assistententext entsteht (inkrementell), sowie ein `tool_call`
+(Status `in_progress`) und ein `tool_call_update` (`completed` / `failed`) für jedes vom Agenten
+ausgeführte Werkzeug. Wenn der Turn endet, trägt die `session/prompt`-Antwort einen `stopReason`
 (`end_turn`, `cancelled`, `error`).
+
+### Agent→Client-Anfragen (bidirektional)
+
+Der Transport ist bidirektional: Wenn der Client in `initialize` die passende Fähigkeit bewirbt, stellt
+der Agent während eines Turns auch Anfragen **an** den Client.
+
+| Methode | Richtung | Zweck |
+|---|---|---|
+| `session/request_permission` | Agent→Client | Eine ASK-Entscheidung der Mercury-Berechtigungs-Engine im Editor anzeigen (Optionen allow-once / allow-always / reject-once / reject-always) und dessen Antwort berücksichtigen (bei Fehler fail-closed). |
+| `fs/read_text_file` | Agent→Client | Eine Datei über den Editor lesen (sodass ungespeicherte Puffer bedient werden), wenn der Client `fs.readTextFile` bewirbt; andernfalls liest Mercury von der Festplatte. |
+| `fs/write_text_file` | Agent→Client | Eine Datei über den Editor schreiben, wenn der Client `fs.writeTextFile` bewirbt; andernfalls schreibt Mercury auf die Festplatte. |
+
+Request-IDs sind stets eine Zeichenkette oder Ganzzahl (nie `null`), und jede Nachricht wird einzeln
+verarbeitet (kein JSON-RPC-Batching).
+
+### Editor konfigurieren (Zed)
+
+```jsonc
+{
+  "agent_servers": {
+    "Mercury": { "command": "mercury", "args": ["acp", "serve"] }
+  }
+}
+```
 
 ### Nicht unterstützt (bewusst)
 
@@ -50,6 +75,10 @@ zurück: `agent_message_chunk` (Assistententext) sowie alle vom Agenten ausgegeb
 - `auth/login` / `auth/logout` / `authenticate` — der Agent bewirbt ein leeres `authMethods`-Array, daher
   dürfen diese nicht aufgerufen werden (sie liefern einen JSON-RPC-Fehler *method not found*). Die
   Authentifizierung wird beim Start über `--user` gebunden.
+- `terminal/*`-Client-Methoden — werden nicht genutzt; Terminal-Arbeit fällt auf Mercurys eigenes
+  Terminal-Werkzeug zurück.
+- Bild-/Audio-Prompt-Blöcke degradieren zu Text; `allow-always` / `reject-always` als Berechtigungsantwort
+  kollabieren zu einem allow / deny pro Turn (keine persistierten Freigaben).
 
 ## In `initialize` beworbene Fähigkeiten
 
@@ -70,15 +99,20 @@ zurück: `agent_message_chunk` (Assistententext) sowie alle vom Agenten ausgegeb
 Die Kernlogik liegt in `packages/core/src/acp/acp.ts`, aufgeteilt in **reine** Funktionen zum Parsen und
 Verteilen von Anfragen (mit einem injizierten Agenten-Stub und einer injizierten
 Benachrichtigungssenke unit-testbar) sowie eine dünne stdio-Transportschicht (`serveAcpStdio`), die
-zeilengetrenntes JSON rahmt. Der Runtime-Adapter `m.acpAgent(principal)` bindet einen Principal per
-Closure — genau wie der `serveStdio` des MCP-Servers einen Principal bindet — und stellt dieselbe
-Agenten-Lauf- und Werkzeugaufruf-Oberfläche wie das MCP-Backend bereit.
+zeilengetrenntes JSON rahmt und den bidirektionalen Agent→Client-Anfrage/Antwort-Verkehr leitet. Der
+Runtime-Adapter `m.acpAgent(principal)` (`packages/runtime/src/backend.ts`) bindet einen Principal per
+Closure — genau wie der `serveStdio` des MCP-Servers einen Principal bindet — und verdrahtet den echten
+Agenten mit diesem Server: Er streamt `agent_message_chunk` aus den Deltas des Agenten und `tool_call` /
+`tool_call_update` aus dem Event-Bus, leitet die ASK-Entscheidungen der Berechtigungs-Engine an
+`session/request_permission` und baut eine Client-vermittelte fs-Brücke, wenn der Client `fs`-Fähigkeiten
+bewirbt.
 
 ## Status / Ehrlichkeit
 
-Jeder Methoden-Handler, die JSON-RPC-Rahmung und die Fehlerpfade werden offline und deterministisch von
-`tests/acp.test.ts` gegen injizierte Stubs ausgeübt. Das Streaming der `session/update`-Benachrichtigungen
-für Werkzeugaufrufe ist über die injizierte Update-Senke verdrahtet und mit einem Stub getestet, der sie
-antreibt; der Runtime-Adapter gibt die endgültige Ausgabe des Agenten als einzelnen
-`agent_message_chunk` zurück. Der Server wurde **nicht** gegen einen echten externen ACP-Client (z. B.
-Zed) ausgeübt — nur gegen die deterministischen Offline-Tests.
+Jeder Methoden-Handler, die JSON-RPC-Rahmung, die Fähigkeitsaushandlung, das bidirektionale
+Anfrage/Antwort-Routing, der echte `session/cancel`-Abbruch und die Fehlerpfade werden offline und
+deterministisch von `tests/acp.test.ts` gegen injizierte Stubs ausgeübt (55 Tests). Das echte Streaming,
+das Berechtigungs-Routing und die fs-Brücken-Auswahl des Runtime-Adapters sind über dessen unit-getestete
+reine Helfer (`permissionDecision`, `requestPermissionFromClient`, `clientFsBridge`) abgedeckt. Der
+VOLLSTÄNDIGE Adapter, verdrahtet mit einer echten Mercury-Instanz und einem echten externen ACP-Client
+(z. B. Zed), wurde **nicht** integrationsgetestet — nur die deterministischen Offline-Tests.

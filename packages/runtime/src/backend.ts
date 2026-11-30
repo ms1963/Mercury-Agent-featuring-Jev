@@ -1,5 +1,17 @@
 /** McpBackend implementation: what external MCP clients can do with Mercury. */
-import { newId, type AcpAgent, type LspAgent, type Principal, type ToolContext } from '@mercury/core';
+import {
+  newId,
+  type AcpAgent,
+  type AcpClientCaller,
+  type AcpPromptOptions,
+  type AcpStopReason,
+  type DeltaHandler,
+  type FsBridge,
+  type LspAgent,
+  type PendingApproval,
+  type Principal,
+  type ToolContext,
+} from '@mercury/core';
 import type { McpBackend } from '@mercury/mcp';
 import type { Mercury } from './mercury.js';
 
@@ -49,17 +61,141 @@ export function createBackend(m: Mercury): McpBackend {
   };
 }
 
+/** ACP `session/request_permission` options Mercury offers the client, mapped to a boolean decision. */
+const ACP_PERMISSION_OPTIONS = [
+  { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
+  { optionId: 'allow-always', name: 'Allow always', kind: 'allow_always' },
+  { optionId: 'reject-once', name: 'Reject once', kind: 'reject_once' },
+  { optionId: 'reject-always', name: 'Reject always', kind: 'reject_always' },
+] as const;
+
+/** Map a `session/request_permission` response to an allow (true) / deny (false) decision. */
+export function permissionDecision(resp: unknown): boolean {
+  // ACP shape: { outcome: { outcome: 'selected', optionId } } | { outcome: { outcome: 'cancelled' } }.
+  const outer = resp && typeof resp === 'object' ? (resp as Record<string, unknown>) : {};
+  const outcome = outer.outcome && typeof outer.outcome === 'object' ? (outer.outcome as Record<string, unknown>) : outer;
+  if (outcome.outcome === 'cancelled') return false;
+  const optionId = typeof outcome.optionId === 'string' ? outcome.optionId : typeof outcome.selected === 'string' ? (outcome.selected as string) : undefined;
+  if (optionId) return optionId.startsWith('allow');
+  // Lenient fallbacks for clients that answer with a bare boolean / {allowed}.
+  if (typeof outer.allowed === 'boolean') return outer.allowed;
+  if (typeof resp === 'boolean') return resp;
+  return false;
+}
+
+/**
+ * Route one Mercury approval (the permission engine's ASK outcome) to the editor via ACP
+ * `session/request_permission`, honoring the editor's reply (allow-once/allow-always → allow;
+ * reject-* / cancelled → deny). The once/always distinction collapses to a single allow/deny decision;
+ * persistent grants are not plumbed through yet (documented limitation).
+ */
+export async function requestPermissionFromClient(client: AcpClientCaller, sessionId: string, pending: PendingApproval): Promise<boolean> {
+  try {
+    const resp = await client('session/request_permission', {
+      sessionId,
+      toolCall: { toolCallId: pending.id, title: pending.title, ...(pending.tool ? { kind: pending.tool } : {}), rawInput: pending.args },
+      options: ACP_PERMISSION_OPTIONS.map((o) => ({ ...o })),
+    });
+    return permissionDecision(resp);
+  } catch {
+    // A transport failure / disconnect during the ask is a denial (fail closed).
+    return false;
+  }
+}
+
+/** Build a client-mediated {@link FsBridge} when the client advertised fs capabilities, else undefined. */
+export function clientFsBridge(opts: AcpPromptOptions): Record<string, unknown> | undefined {
+  const caps = opts.clientCapabilities?.fs;
+  const client = opts.client;
+  if (!client || !caps || (!caps.readTextFile && !caps.writeTextFile)) return undefined;
+  const bridge: FsBridge = {};
+  if (caps.readTextFile) {
+    bridge.readText = async (abs) => {
+      const r = await client('fs/read_text_file', { sessionId: opts.sessionId, path: abs });
+      if (r && typeof r === 'object' && typeof (r as { content?: unknown }).content === 'string') return (r as { content: string }).content;
+      return typeof r === 'string' ? r : '';
+    };
+  }
+  if (caps.writeTextFile) {
+    bridge.writeText = async (abs, content) => {
+      await client('fs/write_text_file', { sessionId: opts.sessionId, path: abs, content });
+    };
+  }
+  return { fsBridge: bridge };
+}
+
 /**
  * ACP agent adapter: exposes the same underlying agent + tool surface as the MCP backend, bound to one
- * authenticated `principal` via closure (exactly as `serveStdio` binds a principal for MCP). The final
- * assistant output is returned to the ACP dispatch, which streams it as a single `agent_message_chunk`.
+ * authenticated `principal` via closure (exactly as `serveStdio` binds a principal for MCP).
+ *
+ * Unlike a one-shot runner, this drives a REAL streamed turn:
+ *   - assistant text streams incrementally as `agent_message_chunk`s via the agent's `onDelta`;
+ *   - every tool execution streams a `tool_call` (on start) + `tool_call_update` (on finish/deny),
+ *     correlated by the executor's tool-call id off the event bus (filtered to this session);
+ *   - the permission engine's ASK outcome is routed to the editor via `session/request_permission`;
+ *   - `opts.signal` (raised by `session/cancel`) is handed to the agent so the turn really aborts;
+ *   - when the client advertises fs capabilities, file reads/writes go through a client-mediated
+ *     `fsBridge` (`fs/read_text_file` / `fs/write_text_file`); otherwise Mercury's disk tools are used.
  */
 export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
   return {
     async runPrompt(input, opts) {
-      const r = await m.agent.run({ principal, input, platform: 'acp', kind: 'mcp', sessionId: opts.sessionId });
-      const stopReason = r.status === 'completed' ? 'end_turn' : r.status === 'stopped' ? 'cancelled' : 'error';
-      return { output: r.output, stopReason };
+      const sessionId = opts.sessionId;
+      let streamedAny = false;
+
+      // 1. Stream assistant text incrementally as agent_message_chunk.
+      const onDelta: DeltaHandler = (text) => {
+        if (!text) return;
+        streamedAny = true;
+        opts.onUpdate?.({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+      };
+
+      // 2. Stream tool executions. tool.call carries sessionId; tool.result/denied on the failure path
+      //    carry only runId, so correlate by the tool-call id captured when the call started.
+      const started = new Set<string>();
+      const offCall = m.bus.on('tool.call', (ev) => {
+        if (ev.sessionId !== sessionId) return;
+        const d = ev.data as { id?: string; name?: string; args?: unknown };
+        if (!d.id) return;
+        started.add(d.id);
+        opts.onUpdate?.({ sessionUpdate: 'tool_call', toolCallId: d.id, title: d.name ?? 'tool', status: 'in_progress', rawInput: d.args });
+      });
+      const onFinish = (ev: { data: unknown }) => {
+        const d = ev.data as { id?: string; ok?: boolean };
+        if (!d.id || !started.has(d.id)) return;
+        opts.onUpdate?.({ sessionUpdate: 'tool_call_update', toolCallId: d.id, status: d.ok ? 'completed' : 'failed' });
+      };
+      const offResult = m.bus.on('tool.result', onFinish);
+      const offDenied = m.bus.on('tool.denied', onFinish);
+
+      // 3. Route approvals to the editor for this turn (ACP owns the 'acp' platform, so no handler to restore).
+      if (opts.client) {
+        const client = opts.client;
+        m.approvals.setHandler('acp', (pending) => requestPermissionFromClient(client, sessionId, pending));
+      }
+
+      // 4. Client-mediated fs when advertised; else Mercury's disk tools.
+      const servicesExtra = clientFsBridge(opts);
+
+      try {
+        const r = await m.agent.run({
+          principal,
+          input,
+          platform: 'acp',
+          kind: 'mcp',
+          sessionId,
+          signal: opts.signal,
+          onDelta,
+          ...(servicesExtra ? { servicesExtra } : {}),
+        });
+        const stopReason: AcpStopReason = r.status === 'completed' ? 'end_turn' : r.status === 'stopped' ? 'cancelled' : 'error';
+        return { output: r.output, stopReason, streamed: streamedAny };
+      } finally {
+        offCall();
+        offResult();
+        offDenied();
+        if (opts.client) m.approvals.setHandler('acp', undefined);
+      }
     },
     toolSpecs: () => m.tools.specs('mcp'),
     async callTool(name, args) {

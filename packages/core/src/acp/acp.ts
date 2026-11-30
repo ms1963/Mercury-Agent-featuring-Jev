@@ -28,13 +28,24 @@
  * unit-testable with an injected {@link AcpAgent} stub and an injected `emit` sink for notifications)
  * plus a thin stdio transport ({@link serveAcpStdio}) that frames newline-delimited JSON.
  *
+ * ## Agent→client (bidirectional) methods
+ * The transport is bidirectional: the agent can also issue requests *to* the client. When the client
+ * advertises the matching capability during `initialize`, Mercury uses:
+ *   - `session/request_permission` — surfaces a Mercury permission-engine ASK to the editor and honors
+ *                                    its reply (allow/reject, once/always collapse to allow/deny).
+ *   - `fs/read_text_file` / `fs/write_text_file` — client-mediated file access (so the editor serves
+ *                                    unsaved buffer contents); falls back to Mercury's disk file tools
+ *                                    when the client advertises no `fs` capability.
+ *
  * ## Honesty
- * The pure dispatch, every method handler, JSON-RPC framing and the error paths are exercised offline
- * by `tests/acp.test.ts` against injected stubs. The `session/update` streaming of tool calls is wired
- * through the injected `onUpdate` sink and tested with a stub that drives it; the runtime adapter that
- * binds a real Mercury agent to this server returns the agent's final output as a single
- * `agent_message_chunk`. It has **not** been exercised against a real external ACP client (e.g. Zed) —
- * only against the deterministic offline tests.
+ * The pure dispatch, every method handler, JSON-RPC framing, capability negotiation, the real
+ * `session/cancel` abort path and the error paths are exercised offline by `tests/acp.test.ts` against
+ * injected stubs. Real streaming (`agent_message_chunk` from agent deltas plus `tool_call` /
+ * `tool_call_update` from the event bus), the `session/request_permission` routing and the
+ * client-mediated fs bridge live in the runtime adapter (`packages/runtime/src/backend.ts`), whose
+ * pure helpers (`permissionDecision`, `requestPermissionFromClient`, `clientFsBridge`) are unit-tested
+ * there. The FULL adapter wired to a real Mercury instance and a real external ACP client (e.g. Zed)
+ * has **not** been integration-tested — only the deterministic offline tests.
  */
 import type { Readable, Writable } from 'node:stream';
 import { errorMessage } from '../types/common.js';
@@ -89,6 +100,25 @@ export type AcpSessionUpdate =
   | { sessionUpdate: 'tool_call'; toolCallId: string; title: string; status: string; rawInput?: unknown }
   | { sessionUpdate: 'tool_call_update'; toolCallId: string; status: string; content?: AcpContentBlock[] };
 
+/**
+ * Capabilities the *client* (editor) advertises in `initialize`. Mercury negotiates against these:
+ * when the client offers client-mediated filesystem access the agent routes file reads/writes through
+ * it (`fs/read_text_file` / `fs/write_text_file`); otherwise it falls back to its own disk file tools.
+ */
+export interface AcpClientCapabilities {
+  fs?: { readTextFile?: boolean; writeTextFile?: boolean };
+  terminal?: boolean;
+}
+
+/**
+ * Issue an **agent→client** JSON-RPC *request* and await the client's matched response. ACP is
+ * bidirectional: besides the `session/update` notifications the agent pushes, the agent may call methods
+ * *on the client* — `session/request_permission` (ask the editor to approve a tool call) and
+ * `fs/read_text_file` / `fs/write_text_file` (client-mediated filesystem). The transport mints a request
+ * id, writes the request, and resolves this promise when the response with the same id arrives.
+ */
+export type AcpClientCaller = (method: string, params: Record<string, unknown>) => Promise<unknown>;
+
 /** Options handed to the agent for one prompt turn. */
 export interface AcpPromptOptions {
   sessionId: string;
@@ -96,6 +126,10 @@ export interface AcpPromptOptions {
   signal?: AbortSignal;
   /** Push a `session/update` sub-notification (streaming chunks / tool calls). */
   onUpdate?: (update: AcpSessionUpdate) => void;
+  /** Capabilities the client advertised at `initialize` (fs / terminal). */
+  clientCapabilities?: AcpClientCapabilities;
+  /** Call a method ON the client (permission requests, client-mediated fs). Absent in pure offline tests. */
+  client?: AcpClientCaller;
 }
 
 /**
@@ -105,8 +139,12 @@ export interface AcpPromptOptions {
  * dispatch stays decoupled from auth.
  */
 export interface AcpAgent {
-  /** Run one prompt turn. `output` is the final assistant text. */
-  runPrompt(input: string, opts: AcpPromptOptions): Promise<{ output: string; stopReason?: AcpStopReason }>;
+  /**
+   * Run one prompt turn. `output` is the final assistant text. Set `streamed: true` when the agent has
+   * already pushed the assistant text incrementally via `opts.onUpdate` (so the dispatch does NOT re-emit
+   * `output` as a duplicate final `agent_message_chunk`).
+   */
+  runPrompt(input: string, opts: AcpPromptOptions): Promise<{ output: string; stopReason?: AcpStopReason; streamed?: boolean }>;
   /** List the Mercury tool specs reachable over ACP (optional extension surface). */
   toolSpecs?(): ToolSpec[];
   /** Invoke one Mercury tool by name (optional extension surface). */
@@ -121,6 +159,8 @@ export interface AcpSession {
   turns: number;
   /** Set when the client cancels the in-flight turn. */
   cancelled: boolean;
+  /** The in-flight turn's abort controller, so `session/cancel` can really abort model + tools. */
+  controller?: AbortController;
 }
 
 /** Server state threaded through the pure dispatch (no globals). */
@@ -128,6 +168,8 @@ export interface AcpServerState {
   initialized: boolean;
   protocolVersion: number;
   sessions: Map<string, AcpSession>;
+  /** Capabilities the client advertised at `initialize` (fs / terminal). */
+  clientCapabilities: AcpClientCapabilities;
   /** Injected id generator (deterministic in tests). */
   nextSessionId: () => string;
 }
@@ -139,6 +181,7 @@ export function createAcpState(nextSessionId?: () => string): AcpServerState {
     initialized: false,
     protocolVersion: ACP_PROTOCOL_VERSION,
     sessions: new Map(),
+    clientCapabilities: {},
     nextSessionId: nextSessionId ?? (() => `sess_${++n}`),
   };
 }
@@ -200,6 +243,28 @@ export function isAcpResponse(v: AcpRequest | AcpResponse): v is AcpResponse {
   return 'result' in v || 'error' in v;
 }
 
+/**
+ * If a raw line is a JSON-RPC *response* to an agent→client request (an object with an `id` and a
+ * `result` or `error` but **no** `method`), return its id + payload so the transport can resolve the
+ * matching pending request. Returns `null` for anything else (requests, notifications, garbage) — those
+ * flow through the normal {@link parseAcpMessage} dispatch. Pure — no IO.
+ */
+export function clientResponseOf(line: string): { id: AcpId; result?: unknown; error?: { code: number; message: string; data?: unknown } } | null {
+  let msg: unknown;
+  try {
+    msg = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return null;
+  const m = msg as Record<string, unknown>;
+  if (m.jsonrpc !== '2.0' || typeof m.method === 'string') return null;
+  const id = m.id;
+  if (typeof id !== 'string' && typeof id !== 'number') return null;
+  if (!('result' in m) && !('error' in m)) return null;
+  return { id, result: m.result, error: m.error as { code: number; message: string; data?: unknown } | undefined };
+}
+
 /** Concatenate the text of a prompt's content blocks (ACP joins adjacent text without separators). */
 export function promptText(blocks: unknown): string {
   if (!Array.isArray(blocks)) return '';
@@ -219,6 +284,7 @@ export async function handleAcpMessage(
   agent: AcpAgent,
   req: AcpRequest,
   emit: AcpEmit,
+  client?: AcpClientCaller,
 ): Promise<AcpResponse | null> {
   const id = req.id ?? null;
   const notification = req.id === undefined;
@@ -229,6 +295,7 @@ export async function handleAcpMessage(
       case 'initialize': {
         const requested = typeof params.protocolVersion === 'number' ? params.protocolVersion : ACP_PROTOCOL_VERSION;
         state.protocolVersion = Math.min(ACP_PROTOCOL_VERSION, requested);
+        state.clientCapabilities = parseClientCapabilities(params.clientCapabilities);
         state.initialized = true;
         return respond(id, notification, {
           protocolVersion: state.protocolVersion,
@@ -265,12 +332,16 @@ export async function handleAcpMessage(
       }
 
       case 'session/prompt':
-        return await handlePrompt(state, agent, id, notification, params, emit);
+        return await handlePrompt(state, agent, id, notification, params, emit, client);
 
       case 'session/cancel': {
         const sid = typeof params.sessionId === 'string' ? params.sessionId : undefined;
         const session = sid ? state.sessions.get(sid) : undefined;
-        if (session) session.cancelled = true;
+        if (session) {
+          session.cancelled = true;
+          // Really abort the in-flight turn (model generation + tool calls), not just flag it.
+          session.controller?.abort();
+        }
         // Notification: no response.
         return null;
       }
@@ -307,6 +378,7 @@ async function handlePrompt(
   notification: boolean,
   params: Record<string, unknown>,
   emit: AcpEmit,
+  client?: AcpClientCaller,
 ): Promise<AcpResponse | null> {
   if (!state.initialized) return guardInit(id, notification);
   const sid = typeof params.sessionId === 'string' ? params.sessionId : undefined;
@@ -320,15 +392,42 @@ async function handlePrompt(
   session.turns += 1;
   session.cancelled = false;
   const controller = new AbortController();
+  session.controller = controller;
   const onUpdate = (update: AcpSessionUpdate) => emit('session/update', { sessionId: sid, update });
 
-  const r = await agent.runPrompt(input, { sessionId: sid, signal: controller.signal, onUpdate });
+  let r: { output: string; stopReason?: AcpStopReason; streamed?: boolean };
+  try {
+    r = await agent.runPrompt(input, {
+      sessionId: sid,
+      signal: controller.signal,
+      onUpdate,
+      clientCapabilities: state.clientCapabilities,
+      client,
+    });
+  } finally {
+    // The turn is over — drop the controller so a late session/cancel is a no-op, not a stale abort.
+    if (session.controller === controller) session.controller = undefined;
+  }
 
-  if (session.cancelled) return respond(id, notification, { stopReason: 'cancelled' as AcpStopReason });
+  if (session.cancelled || controller.signal.aborted) return respond(id, notification, { stopReason: 'cancelled' as AcpStopReason });
 
-  // Stream the final assistant text as an agent_message_chunk, then answer with the stop reason.
-  if (r.output) onUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: r.output } });
+  // Stream the final assistant text as an agent_message_chunk UNLESS the agent already streamed it
+  // incrementally via onUpdate (then re-emitting would duplicate the whole message).
+  if (r.output && !r.streamed) onUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: r.output } });
   return respond(id, notification, { stopReason: r.stopReason ?? 'end_turn' });
+}
+
+/** Parse (defensively) the client capabilities object from an `initialize` request. */
+function parseClientCapabilities(raw: unknown): AcpClientCapabilities {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const c = raw as Record<string, unknown>;
+  const caps: AcpClientCapabilities = {};
+  if (c.fs && typeof c.fs === 'object' && !Array.isArray(c.fs)) {
+    const fs = c.fs as Record<string, unknown>;
+    caps.fs = { readTextFile: fs.readTextFile === true, writeTextFile: fs.writeTextFile === true };
+  }
+  if (typeof c.terminal === 'boolean') caps.terminal = c.terminal;
+  return caps;
 }
 
 /** A request before `initialize` is an error; a notification before init is silently dropped. */
@@ -361,6 +460,16 @@ export function serveAcpStdio(
   const write = (obj: unknown) => io.output.write(`${JSON.stringify(obj)}\n`);
   const emit: AcpEmit = (method, params) => write({ jsonrpc: '2.0', method, params });
 
+  // Agent→client requests: mint an id, write the request, resolve when the matching response lands.
+  const pending = new Map<AcpId, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  let reqSeq = 0;
+  const client: AcpClientCaller = (method, params) =>
+    new Promise<unknown>((resolve, reject) => {
+      const id: AcpId = `srv_${++reqSeq}`;
+      pending.set(id, { resolve, reject });
+      write({ jsonrpc: '2.0', id, method, params });
+    });
+
   // Serialize message handling so responses are written in order.
   let chain: Promise<void> = Promise.resolve();
   let buffer = '';
@@ -374,11 +483,22 @@ export function serveAcpStdio(
         const line = buffer.slice(0, nl).trim();
         buffer = buffer.slice(nl + 1);
         if (!line) continue;
-        chain = chain.then(() => processLine(state, agent, line, emit, write));
+        // A response to one of OUR agent→client requests is routed to the waiting promise, not dispatched.
+        const resp = clientResponseOf(line);
+        if (resp && pending.has(resp.id)) {
+          const p = pending.get(resp.id)!;
+          pending.delete(resp.id);
+          if (resp.error) p.reject(new Error(resp.error.message || `client error ${resp.error.code}`));
+          else p.resolve(resp.result);
+          continue;
+        }
+        chain = chain.then(() => processLine(state, agent, line, emit, write, client));
       }
     });
     io.input.on('error', reject);
     io.input.on('end', () => {
+      for (const p of pending.values()) p.reject(new Error('client disconnected'));
+      pending.clear();
       chain.then(resolve, reject);
     });
   });
@@ -391,12 +511,13 @@ export async function processLine(
   line: string,
   emit: AcpEmit,
   write: (obj: unknown) => void,
+  client?: AcpClientCaller,
 ): Promise<void> {
   const parsed = parseAcpMessage(line);
   if (isAcpResponse(parsed)) {
     write(parsed);
     return;
   }
-  const res = await handleAcpMessage(state, agent, parsed, emit);
+  const res = await handleAcpMessage(state, agent, parsed, emit, client);
   if (res) write(res);
 }

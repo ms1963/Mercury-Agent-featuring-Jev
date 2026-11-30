@@ -204,6 +204,57 @@ Monorepo packages:
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Using Mercury with Zed / ACP editors
+
+Mercury can act as a coding agent for editors that speak the [Agent Client
+Protocol](https://agentclientprotocol.com) (ACP, by Zed Industries) — the editor is the *client*,
+Mercury is the agent subprocess. Point Zed at the `mercury acp serve` command in your
+`settings.json`:
+
+```jsonc
+{
+  "agent_servers": {
+    "Mercury": {
+      "command": "mercury",
+      "args": ["acp", "serve"]
+    }
+  }
+}
+```
+
+Then pick **Mercury** as the agent in Zed's agent panel. (Any ACP-capable client works; the only
+requirement is launching `mercury acp serve`.)
+
+**Stdio contract.** ACP is JSON-RPC 2.0 as **newline-delimited JSON** (one message per line) over
+the subprocess's stdin/stdout — *not* LSP `Content-Length` framing. `stdin`/`stdout` are reserved
+for the protocol (Mercury logs to stderr); the command is non-interactive. Request ids are always a
+string or integer (never `null`), and each message is handled individually (no JSON-RPC batching).
+
+**Implemented methods / capabilities.**
+
+- `initialize` — negotiates the integer protocol version and exchanges capabilities. Mercury
+  advertises `loadSession=false` and `authMethods: []` (no auth — Mercury brings its own LLM
+  config), and captures the client's `fs` / `terminal` capabilities.
+- `session/new` → `sessionId`, `session/list` — isolated per-session history + working dir.
+- `session/prompt` — drives Mercury's agent loop and **streams** `session/update` notifications:
+  `agent_message_chunk` as the assistant text is produced, plus a `tool_call` (status
+  `in_progress`) and a `tool_call_update` (`completed` / `failed`) for each tool it runs, then
+  answers with a `stopReason` (`end_turn` / `cancelled` / ...).
+- `session/cancel` (notification) — **aborts the in-flight turn** (model generation + running tool
+  calls) and concludes it with `stopReason: "cancelled"`.
+- **Agent→client requests** (used when the client advertises the matching capability):
+  `session/request_permission` routes Mercury's permission-engine ASK decisions to the editor and
+  honors the reply; `fs/read_text_file` / `fs/write_text_file` let the editor serve unsaved buffer
+  contents (Mercury falls back to its own disk file tools when no `fs` capability is advertised).
+- Vendor extensions `_mercury/tools/list` / `_mercury/tools/call` reach Mercury's full tool surface
+  (ACP reserves the `_` prefix). `mercury acp info|methods` print the protocol surface (`--json`).
+
+**Limitations (deferred).** `session/load` is not supported (`loadSession=false`); there is no
+`auth/*` (no auth advertised); `terminal/*` client methods are not used — terminal work falls back
+to Mercury's own terminal tool; image/audio prompt blocks degrade to text; and permission
+"allow-always / reject-always" collapse to a per-turn allow/deny (no persisted grants). Long-lived
+streams reconnect rather than assume a fixed ceiling.
+
 ## Documentation
 
 | Guide | For whom |

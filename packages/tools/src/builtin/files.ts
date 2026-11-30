@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative } from 'node:path';
-import { defineTool, MercuryError, type AnyTool, type ToolContext } from '@mercury/core';
+import { defineTool, MercuryError, type AnyTool, type FsBridge, type ToolContext } from '@mercury/core';
 import { runArgv } from '../terminal/backends.js';
 import { bool, num, params, resolvePath, snapshot, str, truncate } from '../util.js';
 import {
@@ -28,6 +28,26 @@ import {
 /** Human message for an error thrown by the path jail or the deny-list policy. */
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+/** Front-end mediated filesystem for this run (ACP client fs), if one is injected; else undefined. */
+function fsBridgeOf(ctx: ToolContext): FsBridge | undefined {
+  const b = ctx.services.extra?.fsBridge;
+  return b && typeof b === 'object' ? (b as FsBridge) : undefined;
+}
+
+/** Read a text file through the front-end fs bridge when present, else from local disk. */
+async function readText(ctx: ToolContext, abs: string): Promise<string> {
+  const bridge = fsBridgeOf(ctx);
+  if (bridge?.readText) return bridge.readText(abs);
+  return readFileSync(abs, 'utf8');
+}
+
+/** Write a text file through the front-end fs bridge when present, else to local disk. */
+async function writeText(ctx: ToolContext, abs: string, content: string): Promise<void> {
+  const bridge = fsBridgeOf(ctx);
+  if (bridge?.writeText) return void (await bridge.writeText(abs, content));
+  writeFileSync(abs, content);
 }
 
 /**
@@ -125,7 +145,7 @@ export const readFile = defineTool<{ path: string; offset?: number; limit?: numb
     }
     let raw: string;
     try {
-      raw = readFileSync(loc.abs, 'utf8');
+      raw = await readText(ctx, loc.abs);
     } catch (e) {
       return errorResult(`cannot read ${loc.rel}: ${errMsg(e)}`);
     }
@@ -170,8 +190,8 @@ export const writeFile = defineTool<{ path: string; content: string; append?: bo
     }
     snapshot(ctx, loc.abs, `write_file ${a.path}`);
     mkdirSync(dirname(loc.abs), { recursive: true });
-    const content = a.append && exists ? readFileSync(loc.abs, 'utf8') + a.content : a.content;
-    writeFileSync(loc.abs, content);
+    const content = a.append && exists ? (await readText(ctx, loc.abs)) + a.content : a.content;
+    await writeText(ctx, loc.abs, content);
     recordWrite(ctx, loc.abs);
     const verb = a.append && exists ? 'appended to' : exists ? 'overwrote' : 'created';
     return ok(`${verb} ${loc.rel} (${content.length} chars)`);
@@ -202,7 +222,7 @@ export const editFile = defineTool<{ path: string; old_text: string; new_text: s
     } catch (e) {
       return errorResult(`${errMsg(e)} (${loc.rel})`);
     }
-    const text = readFileSync(loc.abs, 'utf8');
+    const text = await readText(ctx, loc.abs);
     // Undo accidental "<n>| " / "<n>\t" line-number prefixes the model may have copied from read_file.
     let oldText = a.old_text;
     if (!text.includes(oldText)) {
@@ -224,7 +244,7 @@ export const editFile = defineTool<{ path: string; old_text: string; new_text: s
     snapshot(ctx, loc.abs, `edit_file ${a.path}`);
     const first = matches[0]!;
     const result = a.replace_all ? text.split(oldText).join(newText) : text.slice(0, first.index) + newText + text.slice(first.index + oldText.length);
-    writeFileSync(loc.abs, result);
+    await writeText(ctx, loc.abs, result);
     recordWrite(ctx, loc.abs);
     const n = a.replace_all ? matches.length : 1;
     const diff = unifiedDiffSnippet(text, first.index, oldText, newText);

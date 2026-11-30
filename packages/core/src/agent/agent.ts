@@ -92,6 +92,12 @@ export interface RunOptions {
   systemExtra?: string;
   maxIterations?: number;
   workdir?: string;
+  /**
+   * Per-run additions merged into `ToolServices.extra` for this run only (never mutates shared services).
+   * Front-ends use it to inject a run-scoped capability — e.g. the ACP server supplies a client-mediated
+   * `fsBridge` so file tools read/write through the editor when the client advertises fs capabilities.
+   */
+  servicesExtra?: Record<string, unknown>;
   kind?: 'chat' | 'subagent' | 'workflow' | 'schedule' | 'mcp';
   /** Run reflection after the turn (default: config.reflection.enabled && depth 0). */
   reflect?: boolean;
@@ -190,7 +196,7 @@ export class Agent {
       depth,
       allowedToolsets: opts.toolsets,
       personality: opts.personality ?? d.config.agent.personality,
-      services: d.services,
+      services: opts.servicesExtra ? { ...d.services, extra: { ...d.services.extra, ...opts.servicesExtra } } : d.services,
       emit: (type, data) => d.bus.emit({ type, runId, sessionId, userId: opts.principal.userId, data }),
       requestApproval: (req) => d.approvals.request(req, { runId, userId: opts.principal.userId, platform }),
       approvalAnswerable: () => d.approvals.isAnswerable(platform),

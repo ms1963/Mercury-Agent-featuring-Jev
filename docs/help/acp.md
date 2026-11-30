@@ -29,17 +29,42 @@ This is the mode an ACP client launches as a subprocess. You normally configure 
 
 | Method | Kind | Purpose |
 |---|---|---|
-| `initialize` | request | Negotiate the integer protocol version and exchange capabilities. No auth methods are advertised. |
-| `session/new` | request | Open a conversation session → `{ sessionId }`. |
-| `session/list` | request | List open sessions. |
-| `session/prompt` | request | Run one prompt turn; streams `session/update` notifications, then answers `{ stopReason }`. |
-| `session/cancel` | notification | Abort the in-flight turn for a session. |
-| `_mercury/tools/list` | request | List Mercury tool specs (vendor extension; ACP reserves the `_` prefix). |
-| `_mercury/tools/call` | request | Invoke one Mercury tool by name (vendor extension). |
+| `initialize` | request (client→agent) | Negotiate the integer protocol version and exchange capabilities. No auth methods are advertised; the client's `fs` / `terminal` capabilities are captured. |
+| `session/new` | request (client→agent) | Open a conversation session → `{ sessionId }`. |
+| `session/list` | request (client→agent) | List open sessions. |
+| `session/prompt` | request (client→agent) | Run one prompt turn; streams `session/update` notifications, then answers `{ stopReason }`. |
+| `session/cancel` | notification (client→agent) | Abort the in-flight turn for a session (real abort). |
+| `_mercury/tools/list` | request (client→agent) | List Mercury tool specs (vendor extension; ACP reserves the `_` prefix). |
+| `_mercury/tools/call` | request (client→agent) | Invoke one Mercury tool by name (vendor extension). |
 
 During a `session/prompt` turn the agent streams `session/update` notifications back to the client:
-`agent_message_chunk` (assistant text) plus any `tool_call` / `tool_call_update` the agent emits. When
-the turn ends, the `session/prompt` response carries a `stopReason` (`end_turn`, `cancelled`, `error`).
+`agent_message_chunk` as the assistant text is produced (incremental), plus a `tool_call` (status
+`in_progress`) and a `tool_call_update` (`completed` / `failed`) for each tool the agent runs. When the
+turn ends, the `session/prompt` response carries a `stopReason` (`end_turn`, `cancelled`, `error`).
+
+### Agent→client requests (bidirectional)
+
+The transport is bidirectional: when the client advertises the matching capability in `initialize`, the
+agent also issues requests **to** the client during a turn.
+
+| Method | Direction | Purpose |
+|---|---|---|
+| `session/request_permission` | agent→client | Surface a Mercury permission-engine ASK to the editor (options allow-once / allow-always / reject-once / reject-always) and honor its reply (fail-closed on error). |
+| `fs/read_text_file` | agent→client | Read a file through the editor (so unsaved buffers are served) when the client advertises `fs.readTextFile`; otherwise Mercury reads from disk. |
+| `fs/write_text_file` | agent→client | Write a file through the editor when the client advertises `fs.writeTextFile`; otherwise Mercury writes to disk. |
+
+Request ids are always a string or integer (never `null`), and each message is handled individually (no
+JSON-RPC batching).
+
+### Configure your editor (Zed)
+
+```jsonc
+{
+  "agent_servers": {
+    "Mercury": { "command": "mercury", "args": ["acp", "serve"] }
+  }
+}
+```
 
 ### Not supported (by design)
 
@@ -47,6 +72,9 @@ the turn ends, the `session/prompt` response carries a `stopReason` (`end_turn`,
 - `auth/login` / `auth/logout` / `authenticate` — the agent advertises an empty `authMethods` array, so
   these must not be called (they return a JSON-RPC *method not found* error). Authentication is bound at
   launch via `--user`.
+- `terminal/*` client methods — not used; terminal work falls back to Mercury's own terminal tool.
+- Image / audio prompt blocks degrade to text; `allow-always` / `reject-always` permission replies
+  collapse to a per-turn allow / deny (no persisted grants).
 
 ## Capabilities advertised in `initialize`
 
@@ -66,14 +94,20 @@ the turn ends, the `session/prompt` response carries a `stopReason` (`end_turn`,
 
 The core logic lives in `packages/core/src/acp/acp.ts`, split into **pure** request parsing/dispatch
 functions (unit-testable with an injected agent stub and an injected notification sink) and a thin stdio
-transport (`serveAcpStdio`) that frames newline-delimited JSON. The runtime adapter
-`m.acpAgent(principal)` binds a principal via closure — exactly as the MCP server's `serveStdio` binds a
-principal — and exposes the same agent-run + tool-call surface as the MCP backend.
+transport (`serveAcpStdio`) that frames newline-delimited JSON and routes the bidirectional agent→client
+request/response traffic. The runtime adapter `m.acpAgent(principal)` (`packages/runtime/src/backend.ts`)
+binds a principal via closure — exactly as the MCP server's `serveStdio` binds a principal — and wires the
+real agent to this server: it streams `agent_message_chunk` from the agent's deltas and `tool_call` /
+`tool_call_update` from the event bus, routes the permission engine's ASK outcomes to
+`session/request_permission`, and builds a client-mediated fs bridge when the client advertises `fs`
+capabilities.
 
 ## Status / honesty
 
-Every method handler, the JSON-RPC framing and the error paths are exercised offline and deterministically
-by `tests/acp.test.ts` against injected stubs. The streaming of tool-call `session/update` notifications
-is wired through the injected update sink and tested with a stub that drives it; the runtime adapter
-returns the agent's final output as a single `agent_message_chunk`. The server has **not** been exercised
-against a real external ACP client (e.g. Zed) — only against the deterministic offline tests.
+Every method handler, the JSON-RPC framing, capability negotiation, the bidirectional request/response
+routing, the real `session/cancel` abort and the error paths are exercised offline and deterministically
+by `tests/acp.test.ts` against injected stubs (55 tests). The runtime adapter's real streaming, permission
+routing and fs-bridge selection are covered through its unit-tested pure helpers (`permissionDecision`,
+`requestPermissionFromClient`, `clientFsBridge`). The FULL adapter wired to a real Mercury instance and a
+real external ACP client (e.g. Zed) has **not** been integration-tested — only the deterministic offline
+tests.
