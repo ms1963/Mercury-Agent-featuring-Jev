@@ -14,6 +14,21 @@ export interface SearchHit {
 
 const fetchOpts = (ctx: ToolContext) => ({ allowPrivate: ctx.services.config.tools.web.allowPrivateNetworks });
 
+/**
+ * True when a URL's host is a loopback address (localhost / 127.0.0.0-8 / ::1). A coding agent must be
+ * able to hit the dev server it just started on localhost, so `http_request` allows loopback by DEFAULT
+ * (non-GET still needs approval). This is NOT a general private-network opening: only LITERAL loopback
+ * hostnames/IPs match — a DNS name that resolves to a private address still goes through the SSRF guard.
+ */
+export function isLoopbackUrl(raw: string): boolean {
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    return host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+  } catch {
+    return false;
+  }
+}
+
 async function readCapped(res: Response, max: number): Promise<string> {
   const buf = Buffer.from(await res.arrayBuffer());
   return buf.subarray(0, max).toString('utf8');
@@ -120,7 +135,11 @@ export const webFetch = defineTool<{ url: string; format?: string; max_chars?: n
 
 export const httpRequest = defineTool<{ url: string; method?: string; headers?: Record<string, string>; body?: string }>({
   name: 'http_request',
-  description: 'Make an HTTP request (GET/POST/PUT/PATCH/DELETE) to an API and return status, headers and body.',
+  description:
+    'Make an HTTP request (GET/POST/PUT/PATCH/DELETE) to an API and return status, headers and body. ' +
+    'Loopback hosts (localhost / 127.0.0.1 / ::1) are reachable by default — use this to test a dev server ' +
+    'you started locally; other private-network hosts still require tools.web.allowPrivateNetworks. Any ' +
+    'non-GET request requires approval.',
   toolset: 'web',
   risk: 'moderate',
   untrustedOutput: true,
@@ -128,7 +147,10 @@ export const httpRequest = defineTool<{ url: string; method?: string; headers?: 
   needsApproval: (a) => (a.method && a.method.toUpperCase() !== 'GET' ? `${a.method} ${a.url}` : undefined),
   parameters: params({ url: str('URL'), method: strEnum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], 'HTTP method'), headers: anyObj('Request headers'), body: str('Request body') }, ['url']),
   async execute(a, ctx) {
-    const res = await safeFetch(a.url, { method: a.method ?? 'GET', headers: a.headers, body: a.body }, fetchOpts(ctx));
+    // Loopback is allowed by default so the agent can reach its own dev server; other hosts obey the
+    // configured SSRF policy. Only literal loopback hostnames/IPs are exempted (see isLoopbackUrl).
+    const opts = isLoopbackUrl(a.url) ? { allowPrivate: true } : fetchOpts(ctx);
+    const res = await safeFetch(a.url, { method: a.method ?? 'GET', headers: a.headers, body: a.body }, opts);
     const body = await readCapped(res, ctx.services.config.tools.web.maxBytes);
     const lines: string[] = [];
     res.headers.forEach((v, k) => lines.push(`${k}: ${v}`));

@@ -12,6 +12,8 @@ import { codeTools } from './builtin/code.js';
 import { gitTools } from './builtin/git-tools.js';
 import { forgeTools } from './builtin/forge.js';
 import { docsTools } from './builtin/docs.js';
+import { notebookTools } from './builtin/notebook.js';
+import { domainTools } from './builtin/domain.js';
 import { utilityTools } from './builtin/utility.js';
 import { dataTools } from './builtin/data.js';
 import { memoryTools } from './builtin/memory.js';
@@ -33,6 +35,8 @@ export const BUILTIN_TOOLS: AnyTool[] = [
   ...gitTools,
   ...forgeTools,
   ...docsTools,
+  ...notebookTools,
+  ...domainTools,
   ...utilityTools,
   ...dataTools,
   ...memoryTools,
@@ -62,6 +66,26 @@ export { discoverChecks } from './builtin/coding.js';
 export { parseBlamePorcelain } from './builtin/git-tools.js';
 export { parseRepoSlug, chooseForgeBackend, forgeToken } from './builtin/forge.js';
 export { cleanVersion, resolveLockedVersion, readmeExcerpt } from './builtin/docs.js';
+export {
+  parsePngDimensions,
+  parseJpegDimensions,
+  parseGifDimensions,
+  parseBmpDimensions,
+  imageMeta,
+  isMutatingSql,
+  detectDbBackend,
+  sqlitePath,
+  applyRowLimit,
+  registryUrl,
+  parseNpm,
+  parsePypi,
+  parseCargo,
+  parseRegistry,
+  renderPackageInfo,
+} from './builtin/domain.js';
+export { applyNotebookCellOp, toSourceLines, sourceToString } from './builtin/notebook.js';
+export type { Notebook, NotebookCell, NotebookAction, CellType } from './builtin/notebook.js';
+export { isLoopbackUrl } from './builtin/web.js';
 export { expandTask, ROLE_PRESETS } from './builtin/agents.js';
 export { evaluate, convertUnit, lineDiff } from './builtin/utility.js';
 export { jsonPath, parseCsv } from './builtin/data.js';

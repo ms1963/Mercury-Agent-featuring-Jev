@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **104 built-in tools**, registered automatically at startup
+Mercury ships **109 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -21,13 +21,15 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Code & sandbox | 1 |
 | Code hosting & CI | 7 |
 | Data | 8 |
+| Database | 1 |
 | Decisions & reasoning | 3 |
-| Documentation | 1 |
+| Documentation | 2 |
 | Files | 18 |
 | Git | 7 |
-| Media | 4 |
+| Media | 5 |
 | Memory | 7 |
 | Messaging | 2 |
+| Notebooks | 2 |
 | Processes | 4 |
 | Scheduler | 3 |
 | Skills | 5 |
@@ -37,7 +39,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **104** |
+| **Total** | **109** |
 
 ## Agents & workflows
 
@@ -90,6 +92,12 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | `sqlite_query` | Run SQL against a SQLite database file in the workspace. Read-only unless write=true. |
 | `yaml_convert` | Convert YAML to JSON or JSON to YAML. |
 
+## Database
+
+| Tool | Description |
+| --- | --- |
+| `db_query` | Run a SQL query against a SQLite database (connection = file path or sqlite:… — uses the sqlite3 CLI) or  |
+
 ## Decisions & reasoning
 
 | Tool | Description |
@@ -103,6 +111,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Tool | Description |
 | --- | --- |
 | `docs_lookup` | Look up documentation for a library. Resolves the version pinned in the project lockfile when "version"  |
+| `package_info` | Look up a package on a public registry: ecosystem=npm (registry.npmjs.org), pypi (pypi.org JSON API) or  |
 
 ## Files
 
@@ -147,6 +156,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | `image_generate` | Generate an image from a text prompt. The image is attached to the reply. |
 | `speech_to_text` | Transcribe an uploaded audio attachment. |
 | `text_to_speech` | Convert text to speech audio and attach it (voice reply). |
+| `view_image` | Read a local image file (inside the workspace) and make it available to the model. If the active model  |
 
 ## Memory
 
@@ -166,6 +176,13 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | --- | --- |
 | `list_platforms` | List messaging platforms that can be used with send_message. |
 | `send_message` | Send a message through a connected messaging platform (telegram, discord, slack, email, ...). target = chat id / channel / address. |
+
+## Notebooks
+
+| Tool | Description |
+| --- | --- |
+| `notebook_edit` | Edit a Jupyter notebook (.ipynb) cell. action=replace changes a cell's source and/or cell_type;  |
+| `notebook_run` | Execute a Jupyter notebook via `jupyter nbconvert --execute` (runs its code), writing results back in  |
 
 ## Processes
 
@@ -233,7 +250,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
-| `http_request` | Make an HTTP request (GET/POST/PUT/PATCH/DELETE) to an API and return status, headers and body. |
+| `http_request` | Make an HTTP request (GET/POST/PUT/PATCH/DELETE) to an API and return status, headers and body.  |
 | `rss_read` | Read an RSS or Atom feed and list the latest items. |
 | `weather` | Current weather and 3-day forecast for a place (Open-Meteo, no API key). |
 | `web_fetch` | Fetch a web page and return readable text (format=text), raw HTML (html) or the list of links (links). |

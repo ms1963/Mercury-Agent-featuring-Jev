@@ -990,6 +990,72 @@ SC-24 (`security-gaps-residual.test.ts`) is untouched.
 `repo_map` is a pragmatic regex extractor (not a full parser) by design; `docs_lookup` currently covers
 npm/JavaScript packages; subagent toolset restriction is coarse-grained (toolset-level, not per-tool).
 
+## 2t. Coding-agent domain tools — view_image, notebooks, db_query, package_info (Phase 4, new)
+
+**Context.** Phases 1–3 (§2q/§2r/§2s) delivered the reliability backbone, core editing/verification, and
+the git/repo-map/forge/docs toolset. Phase 4 adds the remaining optional "domain" tools from the spec (§9)
+a self-contained coding agent reaches for: viewing an image, editing and running Jupyter notebooks,
+querying a database, and inspecting a package registry. All dependency-free (Node built-ins + shelling out
+to already-present CLIs; NO new npm package, NO bundled DB/jupyter/image driver).
+
+**Fix.**
+
+- **`view_image(path)`** (`packages/tools/src/builtin/domain.ts`, toolset `media`). Reads a workspace image
+  (path-jailed, read-only), attaches it via the attachment store so a vision-capable model can SEE it, and
+  always returns a metadata summary — format + pixel dimensions + byte size parsed from the file header with
+  pure Node (`parsePngDimensions`/`parseJpegDimensions`/`parseGifDimensions`/`parseBmpDimensions`/`imageMeta`,
+  covering PNG/JPEG/GIF/BMP/WebP). Degrades to metadata-only when no attachment store/vision model is present.
+  Never throws.
+- **`notebook_edit(path, cell_index, action, source?, cell_type?)`** (`packages/tools/src/builtin/notebook.ts`,
+  toolset `notebook`). Parses the `.ipynb` JSON and applies ONE cell op (replace|insert|delete) via a pure,
+  testable `applyNotebookCellOp`, preserving every other cell, cell metadata and the top-level
+  nbformat/metadata; nbformat rules are honoured (code cells keep `outputs`/`execution_count`; markdown/raw
+  cells drop them; editing a code cell clears its stale outputs). Enforces the read-before-write guard + path
+  policy + a pre-write checkpoint (like `multi_edit`). MUTATING → kept out of plan mode.
+- **`notebook_run(path, cell_index?, timeout_s?)`** (same file). Executes via `jupyter nbconvert --execute
+  --to notebook --inplace` when `jupyter` is on PATH, then re-reads and summarises code-cell outputs
+  (truncated). Clear ERROR when jupyter is absent (spawn ENOENT detected). Executes arbitrary code →
+  `needsApproval`, `hostAccess`, `risk:'dangerous'`; out of plan mode.
+- **`db_query(connection, sql, read_only?=true, limit?)`** (`domain.ts`, new toolset `database`). Backend is
+  chosen by `detectDbBackend` (postgres://|postgresql:// → `psql`; anything else → `sqlite3`, scheme prefix
+  stripped by `sqlitePath`). `read_only` defaults true and rejects mutating statements via a conservative
+  `isMutatingSql` (INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/TRUNCATE/…); `applyRowLimit` wraps a bare SELECT.
+  Clear ERROR when the CLI is missing. Shells out → `hostAccess`, `sensitive`; writes (`read_only=false`)
+  require approval; NOT in the plan-mode allow set. No driver bundled.
+- **`package_info(ecosystem, name, version?)`** (`domain.ts`, toolset `docs`). Built-in `fetch` to the public
+  registry (`registryUrl`: registry.npmjs.org / pypi.org JSON / crates.io), parsed by pure `parseNpm` /
+  `parsePypi` / `parseCargo` (dispatched by `parseRegistry`) into version/latest, description, deprecation or
+  yank flag, license, homepage/repo and a short recent-version list (`renderPackageInfo`). Clear ERROR when
+  offline or the package is unknown. Read-only → plan-mode allow.
+- **`http_request` (already existed, web toolset) — localhost default added.** The spec's `http_request`
+  (loopback reachable by default for hitting a local dev server) was reconciled with the EXISTING SSRF-guarded
+  `http_request` rather than duplicating the tool name: `isLoopbackUrl` now lets LITERAL loopback
+  hosts (localhost/127.0.0.0-8/::1) bypass the private-network block by default, while every other host still
+  obeys `tools.web.allowPrivateNetworks` and non-GET still requires approval. A DNS name resolving to a
+  private address is NOT exempted (still SSRF-guarded).
+- **`browser` — already present.** The spec's browser action set is already covered by the six granular
+  `browser_*` tools (`browser.ts`, toolset `browser`); no new tool added.
+
+**Wiring.** `notebookTools`/`domainTools` registered in `packages/tools/src/index.ts` (pure helpers exported
+for tests). `permission-modes.ts` READ_ONLY set gains `view_image` and `package_info` (plan mode allows them);
+`db_query`, `notebook_edit`, `notebook_run` stay out (they mutate/execute). `scripts/gen-tools-doc.mjs` gained
+toolset titles for `notebook` ("Notebooks") and `database` ("Database"). Tool count 104 → 109.
+
+**Regression guard.** `tests/coding-phase4.test.ts`: pure logic (image header parsers on crafted PNG/JPEG/GIF/
+BMP buffers + `imageMeta`; `isMutatingSql`/`detectDbBackend`/`sqlitePath`/`applyRowLimit`;
+`applyNotebookCellOp` replace/insert/delete + nbformat preservation + out-of-range errors; `registryUrl` +
+`parseNpm`/`parsePypi`/`parseCargo` on stubbed documents; `isLoopbackUrl`), tools end-to-end against a real
+jail (`view_image` metadata + attachment on a temp PNG; `notebook_edit` on a fixture `.ipynb` with the
+read-before-write guard; `db_query` read-only rejection + CLI-absent error path; `http_request` against a tiny
+local HTTP server spun up in-test to prove loopback reachability), and permission classification of the new
+tools. No network is required (registry parsing is tested with stubbed data; the only live socket is the
+in-test loopback server). SC-24 (`security-gaps-residual.test.ts`) is untouched.
+
+**Status: SHIPPED (Unreleased).** Dependency-free (Node built-ins + `sqlite3`/`psql`/`jupyter` when present).
+`view_image` dimension parsing covers PNG/JPEG/GIF/BMP (WebP/other → format only); `db_query` supports
+SQLite + PostgreSQL via their CLIs (no MySQL/other driver); `notebook_run` executes the whole notebook (per-
+cell targeting narrows only the reported outputs).
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

@@ -74,6 +74,10 @@ const READ_ONLY_TOOLS = new Set([
   'ci_logs',
   'issue_view',
   'docs_lookup',
+  // Phase 4 read-only analysis tools (view_image reads a local image; package_info queries a public
+  // registry). db_query and the notebook tools can mutate/execute, so they stay OUT of plan mode.
+  'view_image',
+  'package_info',
 ]);
 
 type ToolKind = 'read' | 'edit' | 'shell' | 'other';
