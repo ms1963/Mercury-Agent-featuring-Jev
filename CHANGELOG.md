@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.4] - 2026-11-30
+
 ### Fixed
 
 - **Web UI: the "Enable" button for self-extending tools now takes effect (GAPS §2w).** Clicking
