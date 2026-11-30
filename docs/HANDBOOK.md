@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v3.0.1
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v3.1.0
 
 ---
 
@@ -17,12 +17,13 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v3.0.1
+## What's new in v3.1.0
 
-This edition of the handbook documents **Mercury Agent v3.0.1**. The headline of v3.0.1 is **knowledge document file ingestion** — you can now drop a *document file* (PDF, DOCX, XLSX, PPTX, Markdown, TXT, JSON, CSV, HTML) straight into the knowledge store instead of pasting its text, across the CLI, the HTTP API, the Web UI Memory panel and a new agent-callable tool. It builds on v3.0.0, whose headline was a complete, five-phase **Web UI overhaul** (grouped navigation, chat conversation switcher, accessible modals, schema-driven tool forms, accessibility/polish, and lazy-loaded admin panels — all dependency-free). If you are coming from the v2.1.0 line, two large capabilities and one quality-of-life change landed in the 2.2 series, and v2.3.0 added real download links:
+This edition of the handbook documents **Mercury Agent v3.1.0**. The headline of v3.1.0 is a **native coding-agent toolset** — Mercury now ships, on top of its existing file/git tools, a self-contained coding-agent surface delivered across four dependency-free phases: a reliability backbone (workspace/path policy, read-before-write tracking, output limiting, `AGENTS.md` project instructions, OK/ERROR/PARTIAL result conventions, plus `ask_user`); reliability tools (`multi_edit`, `apply_patch`, `run_checks`, TypeScript `diagnostics`, `plan`/`default`/`auto-edit`/`yolo` permission modes, `checkpoint_list`/`checkpoint_restore`); code-hosting/CI, git and orientation tools (`git_branch`/`git_worktree`/`git_blame`, `repo_map`, `pr_*`/`ci_*`/`issue_view`, `docs_lookup`, subagent role presets); and domain tools (`view_image`, `notebook_edit`/`notebook_run`, `db_query`, `package_info`). The companion headline is **ACP editor integration** — the `mercury acp serve` server gains real incremental streaming, client capability negotiation, agent-initiated `session/request_permission`, client-mediated filesystem access and a real `session/cancel`, enabling Zed and other ACP-compliant editors. The built-in tool count is unchanged (109); ACP is a transport. It builds on v3.0.1 (knowledge document file ingestion) and v3.0.0 (the five-phase Web UI overhaul). If you are coming from the v2.1.0 line, two large capabilities and one quality-of-life change landed in the 2.2 series, and v2.3.0 added real download links:
 
 | Version | Headline change | Where it lives in this book |
 |---|---|---|
+| **v3.1.0** | **Native coding-agent toolset (GAPS §2q–§2t) + ACP editor integration (GAPS §2u)** — a self-contained, dependency-free coding-agent surface in four phases: reliability backbone (path policy, read-before-write, output limiter, `AGENTS.md`, result conventions, `ask_user`); reliability tools (`multi_edit`, `apply_patch`, `run_checks`, `diagnostics`, permission modes, `checkpoint_list`/`checkpoint_restore`); hosting/CI, git, repo-map & docs tools (`git_branch`/`git_worktree`/`git_blame`, `repo_map`, `pr_*`/`ci_*`/`issue_view`, `docs_lookup`, subagent role presets); and domain tools (`view_image`, `notebook_edit`/`notebook_run`, `db_query`, `package_info`). ACP editor integration adds real streaming, capability negotiation, agent-initiated `session/request_permission`, client-mediated fs and a real `session/cancel`. Tool count unchanged (109). | [`docs/GAPS.md`](./GAPS.md) §2q–§2u |
 | **v3.0.1** | **Knowledge document file ingestion (GAPS §2n)** — ingest document *files* (PDF, DOCX, XLSX, PPTX, Markdown, TXT, JSON, CSV, HTML) directly into the knowledge store, not just pasted text. Text is extracted with the same host-binary path attachments use (`pdftotext`, `unzip` + XML for OOXML), then chunked, embedded and indexed with provenance for grounded recall. Four surfaces: `mercury memory knowledge add --file <path>` (CLI), a raw-body / `{base64,filename}` upload on `POST /api/memory/knowledge`, a file picker in the Web UI Memory panel, and a new `knowledge_ingest` agent tool. A degradation placeholder (missing binary / scanned file / unsupported type) is **never** ingested — such cases fail cleanly. | §7.8; [`docs/GAPS.md`](./GAPS.md) §2n |
 | **v3.0.0** | **Complete Web UI overhaul (five phases)** — grouped/collapsible navigation with a mobile drawer; an in-place chat conversation switcher with per-message actions (copy / regenerate / edit & resend) and richer markdown; accessible, focus-trapped modals replacing all native `prompt`/`confirm`; schema-driven tool-run forms; a full accessibility & polish pass (loading/empty states, status semantics, WCAG-AA contrast, reduced-motion, density toggle); and split, lazy-loaded admin panels with client-side catalog caching — all dependency-free, no-build vanilla JS. | [`docs/WEB_UI.md`](./WEB_UI.md); [`docs/GAPS.md`](./GAPS.md) §2i–§2m |
 | **v2.3.0** | **Real download links (`offer_download` file tool)** — the agent can return a file it produced (or a whole directory, zipped automatically) as a real, clickable attachment served via `GET /api/attachments/:id`, instead of fabricating a dead `sandbox:/` path. System-prompt guidance now steers the model away from inventing such links. | §0.1 (at-a-glance), Appendix A (`offer_download` tool); [`docs/GAPS.md`](./GAPS.md) §2h |
@@ -198,7 +199,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 3.0.1"
+node packages/cli/dist/bin.js version      # → "mercury 3.1.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -1765,11 +1766,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Self-update the installation | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 3.0.1**) | — |
+| `version`, `-v` | Print the version (**mercury 3.1.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v3.0.1** release (every workspace
-> `package.json` is `3.0.1`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 3.0.1** and tracks the release automatically.
+> **Version note.** This handbook documents the **Mercury Agent v3.1.0** release (every workspace
+> `package.json` is `3.1.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 3.1.0** and tracks the release automatically.
 
 ## Appendix B — Data directory layout
 

@@ -7,6 +7,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-11-30
+
+### Added
+
+- **Native coding-agent toolset — Phases 1–4 (GAPS §2q–§2t).** Mercury grows a self-contained coding-agent
+  surface on top of the existing Tier-1 file/git tools, all dependency-free (Node built-ins, shelling out to
+  already-present `git`/`rg`/`gh`/CLIs — no new npm runtime dependency). The built-in tool count is unchanged
+  (109).
+  - **Phase 1 — reliability backbone (§2q):** workspace/path policy (realpath confinement + secret/credential
+    deny-list), a file-state tracker enforcing read-before-write, a tool-output limiter to protect the context
+    budget, an `AGENTS.md` project-instruction loader, and OK/ERROR/PARTIAL result conventions. The existing
+    `read_file`/`write_file`/`edit_file` tools are wired through the backbone, and an `ask_user` tool is added.
+  - **Phase 2 — reliability tools (§2r):** `multi_edit` (atomic multi-point edits), `apply_patch` (multi-file
+    patch primitive), `run_checks` (runs and normalises the project's own verification commands), scoped
+    TypeScript `diagnostics`, coding-agent permission modes (`plan` / `default` / `auto-edit` / `yolo`), and
+    `checkpoint_list` / `checkpoint_restore` read access to the checkpoint store.
+  - **Phase 3 — hosting/CI, git, repo-map & docs (§2s):** `git_branch` / `git_worktree` / `git_blame`,
+    `repo_map` (cheap structural codebase map), GitHub forge tools (`pr_*` / `ci_*` / `issue_view`),
+    `docs_lookup`, and role presets for `spawn_subagent`.
+  - **Phase 4 — domain tools (§2t):** `view_image`, `notebook_edit` / `notebook_run`, `db_query`, and
+    `package_info`.
+- **ACP editor integration — real streaming & bidirectional control (GAPS §2u).** The ACP server
+  (`mercury acp serve`) gains real editor integration: incremental streaming (`agent_message_chunk` from
+  deltas plus `tool_call` / `tool_call_update` from the event bus), client capability negotiation, a
+  bidirectional transport that lets the agent raise `session/request_permission` (routing Mercury's
+  permission-engine ASK to the editor), client-mediated `fs/read_text_file` / `fs/write_text_file` (with disk
+  fallback), and a real `session/cancel` that aborts the in-flight turn — enabling Zed and other ACP-compliant
+  editors. Pure dispatch/parse layer in `packages/core/src/acp/acp.ts`; ACP remains a transport, so the tool
+  count is unchanged (109).
+
 ## [3.0.2] - 2026-11-29
 
 ### Fixed
@@ -983,7 +1013,9 @@ First stable major release, consolidating the five frontier-autonomy feature are
   audit log), observability (event traces, replay, Prometheus `/metrics`) and a no-build web UI.
 - MIT license.
 
-[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/ms1963/mercury_agent/compare/v3.0.2...v3.1.0
+[3.0.2]: https://github.com/ms1963/mercury_agent/compare/v3.0.1...v3.0.2
 [1.0.1]: https://github.com/ms1963/mercury_agent/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/ms1963/mercury_agent/compare/v0.7.0...v1.0.0
 [0.3.0]: https://github.com/ms1963/mercury_agent/compare/v0.2.0...v0.3.0

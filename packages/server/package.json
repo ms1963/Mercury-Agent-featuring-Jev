@@ -1,6 +1,6 @@
 {
   "name": "@mercury/server",
-  "version": "3.0.2",
+  "version": "3.1.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,9 +11,9 @@
     }
   },
   "dependencies": {
-    "@mercury/core": "^3.0.2",
-    "@mercury/runtime": "^3.0.2",
-    "@mercury/mcp": "^3.0.2",
+    "@mercury/core": "^3.1.0",
+    "@mercury/runtime": "^3.1.0",
+    "@mercury/mcp": "^3.1.0",
     "fastify": "^5.6.0"
   }
 }
