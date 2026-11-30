@@ -1207,6 +1207,18 @@ always sits at the exact same position and never shifts as the status message ch
 ellipsizes inside its own region (`.status-text { flex: 1 1 auto; min-width: 0 }`) and can never spill into the
 dot's space. CSS/layout-only (no JS, no mapping change); the `styles.css?v=` asset query was bumped.
 
+**Follow-up (CLI answer no longer clobbered).** The live CLI status line writes to stderr with an in-place
+clear sequence (`\r\x1b[2K`), while the model's answer streams to stdout — on a TTY both share the same
+physical row. `chatOnce` tears the line down by calling the renderer's `stop()` several times per turn (on the
+first delta, on the `streaming-response` status event, after the await, and in `finally`). Each call used to
+re-emit the clear sequence, wiping answer text already printed on that row: the first word vanished
+(`"Once upon a time …"` → `"upon a time …"`) and a short single-delta answer (e.g. `"What day is it?"`) was
+erased entirely before it could be read. Fix: `createStatusRenderer` now latches a `released` flag so the line
+is torn down **exactly once** — after release, `stop()`/`update()`/`log()` never re-clear or repaint the row,
+so streamed output is untouched. Pure ANSI + Node built-ins (no new deps); non-TTY plain `[BUSY]` fallback and
+`NO_COLOR` behaviour unchanged. `tests/agent-status.test.ts` gains two regression tests: repeated `stop()`
+emits only one teardown clear, and a post-release `update`/`log` neither clears nor repaints the line.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

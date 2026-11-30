@@ -253,6 +253,43 @@ describe('cli: pure status formatters', () => {
     // eslint-disable-next-line no-control-regex
     expect(joined).not.toMatch(/\x1b\[\?25|\x1b\[2K/);
   });
+
+  it('tears the TTY line down exactly once, so repeated stop() never clobbers streamed output (regression)', () => {
+    // Regression for the CLI "answer cut off" bug: on a TTY the status line and the model's
+    // streamed answer share the same physical row. stop() is invoked several times per turn
+    // (first delta, streaming-response status event, after the await, in finally). Each extra
+    // call used to re-emit CLEAR_LINE (\r\x1b[2K), wiping "Once " off the row → "upon a time",
+    // and erasing a whole short answer ("What day is it?") before it could be seen.
+    const chunks: string[] = [];
+    const sink = { write: (s: string) => (chunks.push(s), true), isTTY: true } as unknown as NodeJS.WritableStream;
+    const r = createStatusRenderer({ stream: sink, isTTY: true, noColor: false, now: fakeClock().now });
+    r.update({ phase: 'thinking', message: 'Thinking…', elapsedMs: 0, phaseMs: 0 });
+    const afterPaint = chunks.join('').split('\r\x1b[2K').length - 1; // one paint of the live line
+    // The answer starts streaming — the CLI tears the line down, then stop() fires three more times.
+    r.stop();
+    r.stop();
+    r.stop();
+    r.stop();
+    const afterStops = chunks.join('').split('\r\x1b[2K').length - 1;
+    // Exactly ONE additional clear (the single teardown) is permitted after the paint.
+    expect(afterStops - afterPaint).toBe(1);
+  });
+
+  it('never repaints or re-clears the status line once released (a late status/log cannot overwrite the answer)', () => {
+    const chunks: string[] = [];
+    const sink = { write: (s: string) => (chunks.push(s), true), isTTY: true } as unknown as NodeJS.WritableStream;
+    const r = createStatusRenderer({ stream: sink, isTTY: true, noColor: false, now: fakeClock().now });
+    r.update({ phase: 'thinking', message: 'Thinking…', elapsedMs: 0, phaseMs: 0 });
+    r.stop(); // released so the answer can stream cleanly to stdout
+    chunks.length = 0; // observe only what happens AFTER release
+    r.update({ phase: 'thinking', message: 'late status', elapsedMs: 5, phaseMs: 5 });
+    r.log('  ⚙ a_tool');
+    const after = chunks.join('');
+    // No clear sequence (would wipe streamed answer) and no repaint of the stale status text.
+    // eslint-disable-next-line no-control-regex
+    expect(after).not.toMatch(/\x1b\[2K/);
+    expect(after).not.toContain('late status');
+  });
 });
 
 describe('web ui: pure status helpers', () => {

@@ -126,6 +126,12 @@ export function createStatusRenderer(opts: StatusRendererOptions = {}): StatusRe
   let tick = 0;
   let timer: ReturnType<typeof setInterval> | undefined;
   let shown = false;
+  // Once the line is released (torn down so the model's answer can stream to stdout), it must
+  // NEVER be repainted or re-cleared again this turn. `stop()` is called several times per turn
+  // (on the first delta, on the streaming-response status event, after the await, and in finally);
+  // without this latch each extra call re-emitted `\r\x1b[2K`, wiping answer text already printed
+  // on the shared terminal row — the "Once upon a time" → "upon a time" / invisible-short-answer bug.
+  let released = false;
   let lastPlainAt = 0;
   let lastPlainText = '';
 
@@ -162,6 +168,7 @@ export function createStatusRenderer(opts: StatusRendererOptions = {}): StatusRe
       return shown;
     },
     update(status: AgentStatus): void {
+      if (released) return; // the line is gone for good this turn — never repaint over the answer
       last = status;
       if (isTTY) {
         if (!timer) startTimer();
@@ -179,13 +186,24 @@ export function createStatusRenderer(opts: StatusRendererOptions = {}): StatusRe
       }
     },
     log(line: string): void {
+      // After release the status line no longer owns the current row, so we must NOT clear it
+      // (that would wipe streamed answer text); just print the line on its own.
+      if (released) {
+        stream.write(`${line}\n`);
+        return;
+      }
       if (isTTY && shown) clearTTYLine();
       stream.write(`${line}\n`);
       if (isTTY && last && timer) writeTTY();
     },
     stop(): void {
       stopTimer();
-      if (isTTY && shown) clearTTYLine();
+      // Tear the live line down exactly once. Subsequent stop() calls are no-ops so they can't
+      // re-emit the clear sequence and clobber output the model has already streamed to stdout.
+      if (!released) {
+        if (isTTY && shown) clearTTYLine();
+        released = true;
+      }
       last = undefined;
     },
   };
