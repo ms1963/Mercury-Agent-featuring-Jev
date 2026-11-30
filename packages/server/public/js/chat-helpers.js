@@ -131,14 +131,14 @@ export const EXAMPLE_PROMPT_KEYS = ['chat.example1', 'chat.example2', 'chat.exam
 /**
  * Map an agent phase to its traffic-light state. Mirrors the core `trafficLight()` exactly so the
  * Web UI and the CLI agree. Semantics (user-specified, literal):
- *   GREEN  = ready to start (idle / ready — prompt open for a new instruction)
- *   YELLOW = waiting for the user (awaiting-user-input — approval / ask_user)
- *   RED    = processing finished, or actively busy (done / error / thinking / streaming / tool calls)
+ *   RED    = busy / actively processing (thinking / streaming-response / calling-tool / waiting-for-tool)
+ *   YELLOW = has NOT completed processing but needs user data/input (awaiting-user-input)
+ *   GREEN  = completed all outstanding activities, ready for a NEW instruction (idle / ready / done / error)
  */
 export function trafficLightState(phase) {
-  if (phase === 'idle' || phase === 'ready') return 'green';
+  if (phase === 'idle' || phase === 'ready' || phase === 'done' || phase === 'error') return 'green';
   if (phase === 'awaiting-user-input') return 'yellow';
-  return 'red'; // done, error, thinking, streaming-response, calling-tool, waiting-for-tool
+  return 'red'; // thinking, streaming-response, calling-tool, waiting-for-tool
 }
 
 /** i18n key for a traffic-light state's label (localized in both catalogs). */

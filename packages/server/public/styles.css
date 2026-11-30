@@ -244,13 +244,16 @@ tbody tr:hover { background: var(--user); }
 .agent-status.yellow .tl-dot { background: #e2a500; box-shadow: 0 0 0 2px color-mix(in srgb, #e2a500 28%, transparent); }
 .agent-status.red .tl-dot { background: var(--danger); box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 25%, transparent); }
 .agent-status .status-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Subtle opacity pulse while busy / waiting (replaces the old static "Working"). Green/ready is steady. */
+/* All three traffic-light states blink/pulse: red = busy, yellow = needs input, green = ready. */
 .agent-status.pulsing .status-text { animation: status-pulse 1.3s ease-in-out infinite; }
+.agent-status.pulsing .tl-dot { animation: tl-blink 1.3s ease-in-out infinite; }
 @keyframes status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes tl-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 
 /* Respect reduced-motion. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .skeleton-line { animation: none; }
   .agent-status.pulsing .status-text { animation: none; }
+  .agent-status.pulsing .tl-dot { animation: none; }
 }

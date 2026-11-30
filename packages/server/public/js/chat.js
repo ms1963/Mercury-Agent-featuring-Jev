@@ -146,7 +146,8 @@ function renderActivity(b, rootRun) {
 /**
  * Live agent-status strip: a traffic-light dot + pulsing status text + a locally-ticking elapsed
  * clock, fed by the derived `agent.status` events over the existing SSE stream. Dependency-free.
- * Traffic light: GREEN = ready for input, YELLOW = waiting for the user, RED = finished / busy.
+ * Traffic light (all three states pulse): RED = busy / actively processing, YELLOW = not done but
+ * needs user data/input, GREEN = all outstanding activities complete, ready for a new instruction.
  */
 function makeStatusStrip() {
   const dot = h('span.tl-dot', { 'aria-hidden': 'true' });
@@ -168,7 +169,8 @@ function makeStatusStrip() {
     dot.title = label;
     dot.setAttribute('aria-label', label);
     el.setAttribute('aria-label', label);
-    el.classList.toggle('pulsing', s !== 'green');
+    // All three traffic-light states pulse (red = busy, yellow = needs input, green = ready).
+    el.classList.add('pulsing');
   };
   const stopTick = () => { if (timer) { clearInterval(timer); timer = null; } };
   return {

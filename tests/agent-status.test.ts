@@ -5,7 +5,7 @@
  *  - the core `attachAgentStatus` tracker: it derives one `agent.status` per real transition from
  *    the events ALREADY on the bus (run.start, llm.*, tool.*, approval.*, run.end/error), with a
  *    correct phase sequence (incl. a tool call and awaiting-user-input) and measured elapsed times;
- *  - the traffic-light mapping (finished→red, ready→green, awaiting-input→yellow);
+ *  - the traffic-light mapping (busy→red, needs-input→yellow, finished/ready→green);
  *  - the CLI pure formatters (status line string, non-TTY fallback, NO_COLOR → no ANSI);
  *  - the Web UI pure helpers (phase→light, elapsed formatting, status line text).
  *
@@ -108,7 +108,7 @@ describe('core: attachAgentStatus tracker', () => {
     expect(statuses[statuses.length - 1].phase).toBe('thinking');
   });
 
-  it('maps a run.error to an error status (red)', () => {
+  it('maps a run.error to an error status (green — finished, ready for a new instruction)', () => {
     const bus = new EventBus();
     attachAgentStatus(bus, { now: fakeClock().now });
     const statuses = collectStatuses(bus);
@@ -117,7 +117,7 @@ describe('core: attachAgentStatus tracker', () => {
     const last = statuses[statuses.length - 1];
     expect(last.phase).toBe('error');
     expect(last.message).toMatch(/boom/);
-    expect(trafficLight(last.phase)).toBe('red');
+    expect(trafficLight(last.phase)).toBe('green');
   });
 
   it('ignores log events and never recurses on its own agent.status', () => {
@@ -149,15 +149,19 @@ describe('core: attachAgentStatus tracker', () => {
 });
 
 describe('core: traffic-light mapping', () => {
-  it('maps finished → red, ready → green, awaiting-input → yellow', () => {
-    expect(trafficLight('done')).toBe('red'); // processing finished
-    expect(trafficLight('error')).toBe('red');
-    expect(trafficLight('thinking')).toBe('red'); // actively busy
+  it('maps busy → red, needs-input → yellow, finished/ready → green (all 9 phases)', () => {
+    // RED = busy / actively processing.
+    expect(trafficLight('thinking')).toBe('red');
     expect(trafficLight('streaming-response')).toBe('red');
     expect(trafficLight('calling-tool')).toBe('red');
-    expect(trafficLight('idle')).toBe('green'); // ready to start
+    expect(trafficLight('waiting-for-tool')).toBe('red');
+    // YELLOW = not done but needs user data/input.
+    expect(trafficLight('awaiting-user-input')).toBe('yellow');
+    // GREEN = all outstanding activities complete, ready for a new instruction.
+    expect(trafficLight('idle')).toBe('green');
     expect(trafficLight('ready')).toBe('green');
-    expect(trafficLight('awaiting-user-input')).toBe('yellow'); // waiting for the user
+    expect(trafficLight('done')).toBe('green');
+    expect(trafficLight('error')).toBe('green');
   });
 
   it('labels the three lights meaningfully', () => {
@@ -253,13 +257,15 @@ describe('cli: pure status formatters', () => {
 
 describe('web ui: pure status helpers', () => {
   it('trafficLightState mirrors the core mapping exactly', () => {
-    expect(trafficLightState('done')).toBe('red');
-    expect(trafficLightState('error')).toBe('red');
     expect(trafficLightState('thinking')).toBe('red');
     expect(trafficLightState('streaming-response')).toBe('red');
+    expect(trafficLightState('calling-tool')).toBe('red');
+    expect(trafficLightState('waiting-for-tool')).toBe('red');
+    expect(trafficLightState('awaiting-user-input')).toBe('yellow');
     expect(trafficLightState('idle')).toBe('green');
     expect(trafficLightState('ready')).toBe('green');
-    expect(trafficLightState('awaiting-user-input')).toBe('yellow');
+    expect(trafficLightState('done')).toBe('green');
+    expect(trafficLightState('error')).toBe('green');
     // Agreement check against the core implementation for every phase.
     for (const p of ['idle', 'ready', 'thinking', 'calling-tool', 'waiting-for-tool', 'streaming-response', 'awaiting-user-input', 'done', 'error'] as const) {
       expect(trafficLightState(p)).toBe(trafficLight(p));

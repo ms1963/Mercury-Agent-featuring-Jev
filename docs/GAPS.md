@@ -1151,10 +1151,11 @@ tool count is unchanged (**109**).
   countdowns). It ignores its own `agent.status` and high-noise `log` events (no recursion). Wired once in the
   runtime (`packages/runtime/src/mercury.ts`, pushed onto `this.cleanups`).
 - **Traffic-light semantics** (`trafficLight(phase)` in core, mirrored by `trafficLightState(phase)` in the Web
-  UI helpers). Literal, user-specified: **GREEN** = ready to start (prompt open / idle awaiting a new command —
-  `idle`/`ready`); **YELLOW** = waiting for the user (paused mid-task needing input/approval —
-  `awaiting-user-input`); **RED** = processing finished *or* actively busy (`done`/`error`, or
-  `thinking`/`streaming-response`/`calling-tool`/`waiting-for-tool`).
+  UI helpers). Literal, user-specified: **RED** = busy / actively processing a user instruction or workflow and
+  NOT ready for input (`thinking`/`streaming-response`/`calling-tool`/`waiting-for-tool`); **YELLOW** = has NOT
+  completed processing but needs data such as user input — paused mid-task waiting for the user
+  (`awaiting-user-input`); **GREEN** = completed all outstanding, previous activities and is ready to process a
+  NEW user instruction/workflow (`idle`/`ready`, or the turn has just finished/failed — `done`/`error`).
 - **CLI live feedback** (`packages/cli/src/status-line.ts`, new; wired into `repl.ts` `chatOnce`). Replaces the
   static indicator with a live single-line status — spinner + coloured `● LABEL` traffic-light chip + message +
   running elapsed (e.g. `⠹ ● BUSY  Reading file: src/a.ts (1.2s)`), re-rendered on a timer via ANSI
@@ -1165,17 +1166,18 @@ tool count is unchanged (**109**).
 - **Web UI live feedback** (`packages/server/public/js/chat.js` + pure helpers in `chat-helpers.js` + CSS in
   `styles.css`; `agent.status` added to the server's `STREAM_EVENTS` set so it rides the existing SSE stream).
   A status strip in the chat header shows a traffic-light dot + the localized phase label + a locally-ticking
-  elapsed clock (plus an ETA when present). The text **pulses via a CSS opacity keyframe** (replacing the static
-  "Working"), steady on green/ready. Accessible: `role="status"`, `aria-live="polite"`, and the dot carries an
-  `aria-label`/`title` so the state is conveyed without colour. The strip rests at **green / Ready** when the
-  prompt is open and returns there after each turn. Honours `prefers-reduced-motion` (no pulse).
+  elapsed clock (plus an ETA when present). **All three states pulse/blink** via CSS opacity keyframes — the
+  status text *and* the traffic-light dot animate in every colour (red = busy, yellow = needs input, green =
+  ready), replacing the static "Working". Accessible: `role="status"`, `aria-live="polite"`, and the dot carries
+  an `aria-label`/`title` so the state is conveyed without colour. The strip rests at **green / Ready** (pulsing)
+  when the prompt is open and returns there after each turn. Honours `prefers-reduced-motion` (no pulse).
 - **i18n.** New nested `status.phase.*` (9 phases) and `status.tl.*` (ready/waiting/busy) subtrees added to
   **both** `locales/en.json` and `locales/de.json` (EN/DE key parity preserved).
 
 **Regression guard.** `tests/agent-status.test.ts` (new): the core tracker's phase sequence across a simulated
 turn incl. a tool call + awaiting-input (clock injected, no timer races), measured elapsed computation, the
 ETA-only-when-known rule, no-recursion on its own events; the traffic-light mapping
-(finished→red, ready→green, awaiting-input→yellow) with the Web UI helper asserted equal to the core function
+(busy→red, needs-input→yellow, finished/ready→green) with the Web UI helper asserted equal to the core function
 for every phase; and the CLI pure formatters (status-line string, non-TTY plain fallback, `NO_COLOR` → no ANSI).
 Offline/deterministic. SC-24 (`security-gaps-residual.test.ts`) is untouched.
 
@@ -1184,6 +1186,20 @@ known timeout (none are registered by default, so ETAs are absent until timeouts
 requires the streaming chat endpoint (the status strip updates over SSE — a non-streaming client sees only the
 resting state); the live line/strip reflects transitions published on the bus, so a tool that emits no bus
 events shows as generic `thinking` until it completes.
+
+**Follow-up (revised traffic-light mapping + all-three pulsing).** The mapping was revised to the user's
+clarified three-anchor semantics: **RED** = busy / actively processing (`thinking`, `streaming-response`,
+`calling-tool`, `waiting-for-tool`); **YELLOW** = has not completed processing but needs user data/input
+(`awaiting-user-input`); **GREEN** = all outstanding activities complete, ready for a new instruction (`idle`,
+`ready`, and now also `done`/`error`). The only colour change vs. the original ship is that `done` and `error`
+moved from **RED** to **GREEN** (a finished/failed turn means the agent is free again). Additionally, **all
+three states now pulse/blink** in the Web UI — the CSS opacity animation applies to the status text and the
+traffic-light dot in every colour (previously green rested steady), still disabled under
+`prefers-reduced-motion`; the `styles.css?v=` asset query was bumped so browsers pick up the change. The CLI
+already animates every live phase via its spinner. Labels are unchanged (green `Ready`, yellow `Waiting for
+you`, red `Busy`) and remain accurate. Core `trafficLight(phase)` stays the single source of truth, mirrored by
+the Web helper `trafficLightState(phase)`; `tests/agent-status.test.ts` asserts the new mapping across all nine
+phases and the core↔web agreement invariant.
 
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 

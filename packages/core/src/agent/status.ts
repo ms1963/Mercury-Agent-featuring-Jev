@@ -53,20 +53,25 @@ export interface AgentStatus {
 
 /**
  * Map a phase to its traffic-light colour. The three user-specified anchors are:
- *  - GREEN  = ready to start — the prompt is open and the user may send an instruction (`idle`/`ready`).
- *  - YELLOW = waiting for the user — paused mid-task needing input/approval (`awaiting-user-input`).
- *  - RED    = processing finished / busy — the turn is complete (`done`) or erroring (`error`), or the
- *             agent is actively working (thinking / streaming / tool calls) and is NOT ready for input.
+ *  - RED    = busy / actively processing a user instruction or workflow — the agent is working and NOT
+ *             ready for input (`thinking` / `streaming-response` / `calling-tool` / `waiting-for-tool`).
+ *  - YELLOW = has NOT completed processing but needs data such as user input — paused mid-task waiting
+ *             for the user (input / approval) before it can continue (`awaiting-user-input`).
+ *  - GREEN  = completed all outstanding, previous activities and is ready to process a NEW user
+ *             instruction/workflow — the prompt is open and nothing is running (`idle` / `ready`), or
+ *             the turn has just finished (`done`) or failed (`error`) and the agent is free again.
  */
 export function trafficLight(phase: AgentPhase): TrafficLight {
   switch (phase) {
     case 'idle':
     case 'ready':
+    case 'done':
+    case 'error':
       return 'green';
     case 'awaiting-user-input':
       return 'yellow';
     default:
-      // done, error, thinking, streaming-response, calling-tool, waiting-for-tool
+      // thinking, streaming-response, calling-tool, waiting-for-tool
       return 'red';
   }
 }

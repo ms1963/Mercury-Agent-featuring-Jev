@@ -9,10 +9,12 @@
  *    that pulses via spinner frames and re-renders on a timer so the elapsed clock ticks.
  *  - Non-TTY (pipe/file) or NO_COLOR: no ANSI, no cursor tricks; plain throttled status lines.
  *
+ * All three states animate (the spinner pulses for whatever phase is live, in every colour).
+ *
  * Traffic-light semantics (user-specified, literal):
- *   GREEN  = ready to start (prompt open / idle awaiting a new command)
- *   YELLOW = waiting for the user (paused mid-task: approval / ask_user)
- *   RED    = processing finished, or actively busy (thinking / streaming / tool calls)
+ *   RED    = busy / actively processing (thinking / streaming / tool calls)
+ *   YELLOW = not done but needs user data/input (paused mid-task: approval / ask_user)
+ *   GREEN  = all outstanding activities complete, ready for a new instruction (idle / ready / done / error)
  */
 import type { AgentStatus, AgentPhase, TrafficLight } from '@mercury/core';
 import { trafficLight } from '@mercury/core';
