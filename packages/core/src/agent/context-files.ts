@@ -21,7 +21,7 @@ export interface ContextFile {
   suspicious: boolean;
 }
 
-export function discoverContextFiles(workdir: string, maxLevels = 6): ContextFile[] {
+export function discoverContextFiles(workdir: string, maxLevels = 6, userHome?: string): ContextFile[] {
   const found: ContextFile[] = [];
   const seen = new Set<string>();
   let dir = workdir;
@@ -38,7 +38,22 @@ export function discoverContextFiles(workdir: string, maxLevels = 6): ContextFil
     if (parent === dir) break;
     dir = parent;
   }
+  // User-global instructions: ~/.mercury/AGENTS.md (the Mercury home). Loaded in addition to any
+  // project AGENTS.md (it is NOT deduped against it — both apply, user first in the rendered output).
+  if (userHome) {
+    const userAgents = readUserAgents(userHome, found);
+    if (userAgents) found.unshift(userAgents);
+  }
   return found;
+}
+
+/** Load `<userHome>/AGENTS.md` as a lowest-precedence, always-included context file (or undefined). */
+function readUserAgents(userHome: string, already: ContextFile[]): ContextFile | undefined {
+  const path = join(userHome, 'AGENTS.md');
+  if (!existsSync(path) || !statSync(path).isFile()) return undefined;
+  if (already.some((f) => f.path === path)) return undefined; // already found via the walk
+  const content = readFileSync(path, 'utf8').slice(0, MAX_CHARS);
+  return { name: 'AGENTS.md (user)', path, content, suspicious: scanForInjection(content).suspicious };
 }
 
 /** Render context files for the system prompt. */

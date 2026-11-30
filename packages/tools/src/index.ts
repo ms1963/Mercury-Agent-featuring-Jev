@@ -42,6 +42,7 @@ export function registerBuiltinTools(registry: ToolRegistry): number {
 }
 
 export * from './util.js';
+export * from './coding/index.js';
 export * from './terminal/backends.js';
 export * from './terminal/processes.js';
 export * from './browser/backends.js';

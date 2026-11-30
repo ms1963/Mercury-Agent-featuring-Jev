@@ -805,6 +805,62 @@ with `<table>`; XSS input escaped to `&lt;script&gt;`), plus a source-level guar
 **Status: SHIPPED (Unreleased).** Verified via `npx vitest run tests/webui-chat.test.ts` (39 passed),
 `npm run build` (exit 0), and `npx eslint .` (exit 0). Dependency-free, static-asset-only change.
 
+## 2q. Coding-agent reliability backbone — Phase 1 (new)
+
+**Context.** Mercury already ships the Tier-1 coding tools (`read_file`, `write_file`, `edit_file`,
+`list_dir`, `find_files`, `search_files`, `terminal`, `git_*`, `execute_code`, …), but they lacked the
+*discipline layer* a self-contained coding agent needs: nothing stopped the model from clobbering a file it
+never read, huge tool outputs blew the context budget, secret/credential files inside the workspace were
+readable, there was no project-instruction (`AGENTS.md`) convention beyond the existing walk, tool results had
+no machine-readable success/failure convention, and there was no way to ask the user a blocking question.
+
+**Fix.** A new dependency-free `packages/tools/src/coding/` backbone (Node built-ins only), wired into the
+existing file/terminal tools:
+
+- **`path-policy.ts` (§0.1).** `assertAllowed(absPath, {write})` layers a deny-list on top of the core
+  `PathJail` realpath confinement: `.env*`, `*.pem`, `*.key`, `id_rsa`/`id_ed25519`/`id_ecdsa`/`id_dsa`,
+  `.ssh`/`.aws`/`.gnupg`, `.netrc`, `.git-credentials`, `.npmrc`, `credentials[.json]` are denied for all
+  access; anything under `.git/` is denied for writes. `toWorkspaceRelative(workdir, absPath)` returns
+  compact workspace-relative paths for tool output.
+- **`file-state.ts` (§0.2).** A per-session `{path → mtimeMs,size,sha256}` tracker populated on every read.
+  `assertReadBeforeWrite` fails an edit/overwrite of an existing file that was never read this session, or
+  whose on-disk signature changed since (message **"File modified externally - re-read before editing"**).
+  New-file writes are exempt. Session is keyed by `ToolContext.sessionId || runId`.
+- **`output-limit.ts` (§0.3).** `limitOutput(text, max=30000)` strips ANSI escapes, collapses `\r`
+  progress-bar spam, and on overflow keeps ~40% head + ~60% tail with a truncation marker.
+- **`result-format.ts` (§0.7).** `ok()`, `partial()`, `errorResult()` return `ToolResult`s whose content
+  begins with `OK` / `PARTIAL: <reason>` / `ERROR: <reason>` (errors are actionable).
+- **`edit-helpers.ts`.** `stripLineNumberPrefixes` (undo accidental `<n>| ` / `<n>\t` prefixes copied from
+  numbered read output, only when *every* line carries one), `findMatches` (occurrences with 1-based line
+  numbers), `diagnoseMiss` (whitespace / per-line-indent diagnosis of a non-match — diagnosis only, never a
+  fuzzy auto-apply), `unifiedDiffSnippet` (±3-line diff of the applied change).
+- **AGENTS.md loader (§0.6, core).** `discoverContextFiles(workdir, maxLevels, userHome)` now also loads
+  `<userHome>/AGENTS.md` (`~/.mercury/AGENTS.md`) as `AGENTS.md (user)` in addition to the project
+  `AGENTS.md`, injected into the system prompt (`## Project instructions`). Lives in `@mercury/core` because
+  `@mercury/tools` depends on core, not the reverse, and the loader feeds the prompt.
+
+**Wiring.** `read_file` records the read + limits output (OK/PARTIAL header with workspace-relative path and
+line range); `write_file` enforces read-before-write on existing-file overwrites (new files exempt);
+`edit_file` requires a prior read, strips line-number prefixes, errors on 0 matches (with diagnosis) or >1
+match without `replace_all` (listing the match lines), and returns a unified-diff snippet. `terminal` output
+goes through `limitOutput`. New T1 tool **`ask_user(question, options?)`** (toolset `agents`, safe): surfaces a
+blocking question via the elicitation path — it emits an `ask_user` event and returns the question as the tool
+result; there is no synchronous free-text channel into a tool, so it never fabricates an answer (documented
+limitation). Tool count 85 → 86.
+
+**Regression guard.** `tests/coding-backbone.test.ts` covers path-policy (confinement via the real jail,
+every deny pattern, workspace-relative, write-only `.git`), file-state (read-before-write pass/fail,
+modified-externally detection, new-file exempt), output-limit (head+tail truncation, ANSI strip, `\r`
+collapse), result-format (OK/PARTIAL/ERROR shapes), edit-helpers (prefix strip all/none, matches 0/1/>1,
+diagnose variants, diff snippet), the hardened `edit_file` and `write_file` end-to-end against a real
+`ToolContext`, `ask_user` (empty-question error, options formatting, `data.askUser` flag), and the
+user+project `AGENTS.md` loader (concatenation + absent files). SC-24 (`security-gaps-residual.test.ts`) is
+untouched.
+
+**Status: SHIPPED (Unreleased).** Phase 1 only; multi_edit / apply_patch / run_checks / diagnostics /
+permission modes / git_branch+worktree+blame / repo_map / PR-CI tools are deferred to later phases.
+Dependency-free (Node built-ins only).
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

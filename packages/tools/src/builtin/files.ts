@@ -5,9 +5,41 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative } from 'node:path';
-import { defineTool, MercuryError, type AnyTool } from '@mercury/core';
+import { defineTool, MercuryError, type AnyTool, type ToolContext } from '@mercury/core';
 import { runArgv } from '../terminal/backends.js';
 import { bool, num, params, resolvePath, snapshot, str, truncate } from '../util.js';
+import {
+  assertAllowed,
+  toWorkspaceRelative,
+  recordRead,
+  recordWrite,
+  assertReadBeforeWrite,
+  limitOutput,
+  DEFAULT_OUTPUT_CAP,
+  ok,
+  partial,
+  errorResult,
+  stripLineNumberPrefixes,
+  findMatches,
+  diagnoseMiss,
+  unifiedDiffSnippet,
+} from '../coding/index.js';
+
+/** Human message for an error thrown by the path jail or the deny-list policy. */
+function errMsg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/**
+ * Resolve a tool path through the realpath path jail (confinement) and the coding deny-list
+ * (secret/credential stores; git internals on writes). Returns the absolute path and a
+ * workspace-relative path for compact output. Throws on violation (callers return an ERROR result).
+ */
+function confine(ctx: ToolContext, path: string | undefined, write = false): { abs: string; rel: string } {
+  const abs = resolvePath(ctx, path);
+  assertAllowed(abs, { write });
+  return { abs, rel: toWorkspaceRelative(ctx.workdir, abs) };
+}
 
 /**
  * Extension → MIME for files handed to the user as downloads. Mirrors the store's EXT_MIME but
@@ -85,11 +117,28 @@ export const readFile = defineTool<{ path: string; offset?: number; limit?: numb
   untrustedOutput: true,
   parameters: params({ path: str('File path'), offset: num('First line (1-based)'), limit: num('Max lines') }, ['path']),
   async execute(a, ctx) {
-    const p = resolvePath(ctx, a.path);
-    const lines = readFileSync(p, 'utf8').split('\n');
+    let loc;
+    try {
+      loc = confine(ctx, a.path);
+    } catch (e) {
+      return errorResult(errMsg(e));
+    }
+    let raw: string;
+    try {
+      raw = readFileSync(loc.abs, 'utf8');
+    } catch (e) {
+      return errorResult(`cannot read ${loc.rel}: ${errMsg(e)}`);
+    }
+    // Record the read so a later edit/overwrite in this session passes the read-before-write guard.
+    recordRead(ctx, loc.abs);
+    const lines = raw.split('\n');
+    const total = lines.length;
     const start = Math.max(0, (a.offset ?? 1) - 1);
     const slice = lines.slice(start, a.limit ? start + a.limit : undefined);
-    return truncate(slice.map((l, i) => `${String(start + i + 1).padStart(5)}| ${l}`).join('\n'));
+    const body = slice.map((l, i) => `${String(start + i + 1).padStart(5)}| ${l}`).join('\n');
+    const header = `${loc.rel} (lines ${start + 1}-${start + slice.length} of ${total})`;
+    const limited = limitOutput(body);
+    return body.length > DEFAULT_OUTPUT_CAP ? partial(`output truncated for ${header}`, limited) : ok(header, limited);
   },
 });
 
@@ -103,12 +152,29 @@ export const writeFile = defineTool<{ path: string; content: string; append?: bo
   sensitive: true,
   parameters: params({ path: str('File path'), content: str('Full file content'), append: bool('Append instead of overwrite') }, ['path', 'content']),
   async execute(a, ctx) {
-    const p = resolvePath(ctx, a.path);
-    snapshot(ctx, p, `write_file ${a.path}`);
-    mkdirSync(dirname(p), { recursive: true });
-    const content = a.append && existsSync(p) ? readFileSync(p, 'utf8') + a.content : a.content;
-    writeFileSync(p, content);
-    return `Wrote ${content.length} chars to ${relative(ctx.workdir, p) || p}`;
+    let loc;
+    try {
+      loc = confine(ctx, a.path, true);
+    } catch (e) {
+      return errorResult(errMsg(e));
+    }
+    const exists = existsSync(loc.abs);
+    // Overwriting an existing file (not append) requires a prior read this session with matching
+    // content — guards against clobbering external/formatter changes. New files are exempt.
+    if (exists && !a.append) {
+      try {
+        assertReadBeforeWrite(ctx, loc.abs);
+      } catch (e) {
+        return errorResult(`${errMsg(e)} (${loc.rel})`);
+      }
+    }
+    snapshot(ctx, loc.abs, `write_file ${a.path}`);
+    mkdirSync(dirname(loc.abs), { recursive: true });
+    const content = a.append && exists ? readFileSync(loc.abs, 'utf8') + a.content : a.content;
+    writeFileSync(loc.abs, content);
+    recordWrite(ctx, loc.abs);
+    const verb = a.append && exists ? 'appended to' : exists ? 'overwrote' : 'created';
+    return ok(`${verb} ${loc.rel} (${content.length} chars)`);
   },
 });
 
@@ -123,14 +189,46 @@ export const editFile = defineTool<{ path: string; old_text: string; new_text: s
     ['path', 'old_text', 'new_text'],
   ),
   async execute(a, ctx) {
-    const p = resolvePath(ctx, a.path);
-    const text = readFileSync(p, 'utf8');
-    const count = text.split(a.old_text).length - 1;
-    if (count === 0) return { content: 'old_text not found in file. Read the file again and copy the text exactly.', isError: true };
-    if (count > 1 && !a.replace_all) return { content: `old_text matches ${count} times; add more context or set replace_all=true.`, isError: true };
-    snapshot(ctx, p, `edit_file ${a.path}`);
-    writeFileSync(p, a.replace_all ? text.split(a.old_text).join(a.new_text) : text.replace(a.old_text, () => a.new_text));
-    return `Replaced ${a.replace_all ? count : 1} occurrence(s) in ${a.path}`;
+    let loc;
+    try {
+      loc = confine(ctx, a.path, true);
+    } catch (e) {
+      return errorResult(errMsg(e));
+    }
+    if (!existsSync(loc.abs)) return errorResult(`file not found: ${loc.rel} — create it with write_file, or check the path`);
+    // Require a prior read this session with unchanged content before editing.
+    try {
+      assertReadBeforeWrite(ctx, loc.abs);
+    } catch (e) {
+      return errorResult(`${errMsg(e)} (${loc.rel})`);
+    }
+    const text = readFileSync(loc.abs, 'utf8');
+    // Undo accidental "<n>| " / "<n>\t" line-number prefixes the model may have copied from read_file.
+    let oldText = a.old_text;
+    if (!text.includes(oldText)) {
+      const stripped = stripLineNumberPrefixes(oldText);
+      if (stripped !== oldText && text.includes(stripped)) oldText = stripped;
+    }
+    const newText = stripLineNumberPrefixes(a.new_text);
+
+    const matches = findMatches(text, oldText);
+    if (matches.length === 0) {
+      return errorResult(`old_text not found in ${loc.rel}. ${diagnoseMiss(text, oldText)}`);
+    }
+    if (matches.length > 1 && !a.replace_all) {
+      const lines = matches.map((m) => m.line).join(', ');
+      return errorResult(
+        `old_text matches ${matches.length} times (lines ${lines}) in ${loc.rel}. Add surrounding context to make it unique, or set replace_all=true to replace every occurrence.`,
+      );
+    }
+    snapshot(ctx, loc.abs, `edit_file ${a.path}`);
+    const first = matches[0]!;
+    const result = a.replace_all ? text.split(oldText).join(newText) : text.slice(0, first.index) + newText + text.slice(first.index + oldText.length);
+    writeFileSync(loc.abs, result);
+    recordWrite(ctx, loc.abs);
+    const n = a.replace_all ? matches.length : 1;
+    const diff = unifiedDiffSnippet(text, first.index, oldText, newText);
+    return ok(`replaced ${n} occurrence(s) in ${loc.rel}`, diff);
   },
 });
 

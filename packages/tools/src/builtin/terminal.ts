@@ -5,7 +5,8 @@
 import { assessCommand, defineTool, type AnyTool, type ToolContext } from '@mercury/core';
 import { createTerminalBackend, type TerminalBackend } from '../terminal/backends.js';
 import { ProcessManager } from '../terminal/processes.js';
-import { num, params, resolvePath, str, strEnum, truncate } from '../util.js';
+import { num, params, resolvePath, str, strEnum } from '../util.js';
+import { limitOutput } from '../coding/index.js';
 
 /** Backend and process manager live in `services.extra` so the runtime can swap them. */
 export function terminalOf(ctx: ToolContext): TerminalBackend {
@@ -41,7 +42,8 @@ export const terminal = defineTool<{ command: string; cwd?: string; timeout_s?: 
     const parts = [`exit_code: ${r.exitCode ?? 'killed'}${r.timedOut ? ' (timed out)' : ''}`];
     if (r.stdout) parts.push(`stdout:\n${r.stdout}`);
     if (r.stderr) parts.push(`stderr:\n${r.stderr}`);
-    return { content: truncate(parts.join('\n')), isError: r.exitCode !== 0, data: { exitCode: r.exitCode } };
+    // ANSI-strip + \r-collapse + head/tail cap so colourised / progress-bar output stays readable.
+    return { content: limitOutput(parts.join('\n')), isError: r.exitCode !== 0, data: { exitCode: r.exitCode } };
   },
 });
 

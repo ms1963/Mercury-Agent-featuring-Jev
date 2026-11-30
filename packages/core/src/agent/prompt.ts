@@ -42,7 +42,7 @@ export function buildSystemPrompt(p: PromptParts): string {
       '- Save durable facts/preferences with memory tools; save reusable multi-step procedures as skills.',
       '- Never fabricate a download link (e.g. `sandbox:/...`, `file://...`, or a bare server filesystem path) — the user cannot open those. When the user needs a file, create it with the file tools, then call `offer_download` with its path to return a real, clickable link; for a whole folder, pass the directory and it is zipped automatically.',
     ].join('\n'),
-    p.contextFiles ? `## Project context\n${p.contextFiles}` : '',
+    p.contextFiles ? `## Project instructions\n${p.contextFiles}` : '',
     p.skillsIndex ? `## Skills (load one with skill_view before using it)\n${p.skillsIndex}` : '',
     p.memory ? `## Memory\n${p.memory}` : '',
     p.extra ?? '',

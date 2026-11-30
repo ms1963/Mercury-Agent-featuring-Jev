@@ -151,6 +151,35 @@ export const sendMessage = defineTool<{ platform: string; target: string; text: 
   },
 });
 
+export const askUser = defineTool<{ question: string; options?: string[] }>({
+  name: 'ask_user',
+  description:
+    'Ask the user a question when you hit a genuinely blocking ambiguity that you cannot resolve from the conversation, files, or a reasonable default (e.g. a missing credential, an irreversible choice, which of several valid options to take). ' +
+    'Pass the question and, optionally, a short list of options. The question is surfaced to the user; STOP after calling this and wait for their reply in their next message — do not guess an answer or continue as if they had answered. Use sparingly: prefer sensible defaults.',
+  toolset: 'agents',
+  risk: 'safe',
+  parameters: params(
+    { question: str('The single, specific question to ask the user'), options: arr(str('An option'), 'Optional list of suggested answers/choices') },
+    ['question'],
+  ),
+  async execute(a, ctx) {
+    const question = (a.question ?? '').trim();
+    if (!question) return { content: 'ERROR: ask_user requires a non-empty question.', isError: true };
+    const options = (a.options ?? []).map((o) => String(o).trim()).filter(Boolean);
+    const lines = [`❓ ${question}`];
+    if (options.length) {
+      lines.push('', 'Options:');
+      options.forEach((o, i) => lines.push(`  ${i + 1}. ${o}`));
+    }
+    lines.push('', 'Waiting for your answer — reply in your next message.');
+    // Elicitation: the question is returned as the tool result and relayed to the user; the agent
+    // must end its turn and await the user's next message (there is no synchronous free-text input
+    // channel into a tool, so this never fabricates an answer).
+    ctx.emit('ask_user', { question, options, platform: ctx.platform });
+    return { content: lines.join('\n'), data: { askUser: true, question, options } };
+  },
+});
+
 export const pairingStatus = defineTool<{ limit?: number }>({
   name: 'list_platforms',
   description: 'List messaging platforms that can be used with send_message.',
@@ -163,4 +192,4 @@ export const pairingStatus = defineTool<{ limit?: number }>({
   },
 });
 
-export const agentTools: AnyTool[] = [delegateTask, runWorkflow, listWorkflows, scheduleCreate, scheduleList, scheduleManage, sendMessage, pairingStatus];
+export const agentTools: AnyTool[] = [delegateTask, runWorkflow, listWorkflows, scheduleCreate, scheduleList, scheduleManage, sendMessage, pairingStatus, askUser];

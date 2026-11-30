@@ -28,6 +28,7 @@ import type { AttachmentStore } from '../attachments/store.js';
 import { MercuryError, errorMessage, extractJson, newId, nowIso, type Principal } from '../types/common.js';
 import type { Attachment, ChatMessage, DeltaHandler, TrustLevel } from '../types/messages.js';
 import { discoverContextFiles, renderContextFiles } from './context-files.js';
+import { mercuryHome } from '../config/load.js';
 import type { Breakpoints, DebugController } from './debug.js';
 import type { Guardrails } from './guardrails.js';
 import { runToolLoop, RunStoppedError, type LoopDeps } from './loop.js';
@@ -272,7 +273,7 @@ export class Agent {
 
   private async systemPrompt(opts: RunOptions, run: RunState, workdir: string, historyLength: number): Promise<string> {
     const d = this.deps;
-    const ctxFiles = run.depth === 0 ? renderContextFiles(discoverContextFiles(workdir)) : { instructions: '' };
+    const ctxFiles = run.depth === 0 ? renderContextFiles(discoverContextFiles(workdir, 6, d.config.dataDir || mercuryHome())) : { instructions: '' };
     const persona = ctxFiles.soul ?? d.personalities.get(opts.personality ?? d.config.agent.personality).prompt;
     const memory = run.depth === 0 ? await d.memory.buildContext(run.principal.userId, run.sessionId, opts.input) : '';
     const turns = Math.floor(historyLength / 2) + 1;

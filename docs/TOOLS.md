@@ -16,7 +16,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Toolset | Count |
 | --- | ---: |
-| Agents & workflows | 3 |
+| Agents & workflows | 4 |
 | Browser automation | 6 |
 | Code & sandbox | 1 |
 | Data | 8 |
@@ -35,12 +35,13 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **85** |
+| **Total** | **86** |
 
 ## Agents & workflows
 
 | Tool | Description |
 | --- | --- |
+| `ask_user` | Ask the user a question when you hit a genuinely blocking ambiguity that you cannot resolve from the conversation, files, or a reasonable default. Pass the question and, optionally, a short list of options; the question is surfaced to the user and the agent waits for their next message (no fabricated input). |
 | `delegate_task` | Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel (bounded by the max-subagents limit). Each subagent only returns its final summary. Give each goal full context: subagents cannot see this conversation. |
 | `list_workflows` | List available workflow definitions and template types. |
 | `run_workflow` | Run a multi-agent workflow (pipeline, coordinator-worker, debate, map-reduce, ...) by name, or "auto" to let the router pick one. |
