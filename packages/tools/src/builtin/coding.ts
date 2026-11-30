@@ -12,11 +12,12 @@
  *
  * Dependency-free: Node built-ins plus shelling out to the project's own toolchain (git/tsc/eslint/…).
  */
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
 import { runArgv } from '../terminal/backends.js';
-import { arr, bool, params, resolvePath, snapshot, str, strEnum } from '../util.js';
+import { arr, bool, num, params, resolvePath, snapshot, str, strEnum } from '../util.js';
+import { walk } from './files.js';
 import {
   assertAllowed,
   toWorkspaceRelative,
@@ -38,6 +39,10 @@ import {
   collectTsDiagnostics,
   formatDiagnostics,
   findTsc,
+  extractSignatures,
+  languageOf,
+  renderRepoMap,
+  type FileSignatures,
 } from '../coding/index.js';
 
 function errMsg(e: unknown): string {
@@ -480,4 +485,109 @@ export const checkpointRestore = defineTool<{ checkpoint_id: string; paths?: str
   },
 });
 
-export const codingTools: AnyTool[] = [multiEdit, applyPatch, runChecks, diagnostics, checkpointList, checkpointRestore];
+// ---------------------------------------------------------------------------
+// repo_map — compact structural overview of the workspace
+// ---------------------------------------------------------------------------
+
+/** Source extensions that get a filename-only entry when there is no dedicated signature extractor. */
+const OTHER_SOURCE_EXT = /\.(go|rs|java|kt|kts|c|h|cc|cpp|hpp|cs|rb|php|swift|scala|sh|lua|dart|ex|exs|clj|m|mm)$/i;
+/** Files larger than this are skipped to keep the map cheap and avoid minified/vendored blobs. */
+const REPO_MAP_MAX_FILE_BYTES = 512 * 1024;
+
+export const repoMap = defineTool<{ paths?: string[]; focus?: string; max_tokens?: number }>({
+  name: 'repo_map',
+  description:
+    'Produce a compact structural map of the workspace: for each source file, its top-level definitions ' +
+    '(classes, functions, exported consts, interfaces/types, and class methods). TypeScript/JavaScript and ' +
+    'Python get real signatures; other source files are listed by name. Respects the usual ignores ' +
+    '(node_modules, .git, dist, ...). Pass paths to scope it, focus to rank matching files first, and ' +
+    'max_tokens (default 2000) to bound the output. Use it to orient before editing an unfamiliar codebase.',
+  toolset: 'files',
+  risk: 'safe',
+  parameters: params(
+    {
+      paths: arr(str('path'), 'Limit the map to these files/directories (default: whole workspace)'),
+      focus: str('Rank files whose path contains this substring first'),
+      max_tokens: num('Approximate output budget in tokens (default 2000)'),
+    },
+    [],
+  ),
+  async execute(a, ctx) {
+    const workdir = resolvePath(ctx, '.');
+
+    // Resolve the roots to scan (confined by the path jail + deny-list).
+    const roots: string[] = [];
+    if (a.paths?.length) {
+      for (const p of a.paths) {
+        try {
+          roots.push(confine(ctx, p).abs);
+        } catch (e) {
+          return errorResult(errMsg(e));
+        }
+      }
+    } else {
+      roots.push(workdir);
+    }
+
+    // Gather candidate source files from each root (walk directories, keep individual files).
+    const seen = new Set<string>();
+    const candidates: string[] = [];
+    const pushFile = (abs: string): void => {
+      if (seen.has(abs)) return;
+      const lang = languageOf(abs);
+      if (lang === 'other' && !OTHER_SOURCE_EXT.test(abs)) return;
+      seen.add(abs);
+      candidates.push(abs);
+    };
+    for (const root of roots) {
+      let st;
+      try {
+        st = statSync(root);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) {
+        for (const f of walk(root)) pushFile(f);
+      } else {
+        pushFile(root);
+      }
+    }
+    if (candidates.length === 0) return ok('no source files found', 'Nothing to map under the given paths (all ignored or non-source).');
+
+    // Build per-file signatures, skipping unreadable/oversize files.
+    const files: FileSignatures[] = [];
+    for (const abs of candidates) {
+      try {
+        if (statSync(abs).size > REPO_MAP_MAX_FILE_BYTES) continue;
+      } catch {
+        continue;
+      }
+      let content: string;
+      try {
+        content = readFileSync(abs, 'utf8');
+      } catch {
+        continue;
+      }
+      files.push({ path: toWorkspaceRelative(workdir, abs), lang: languageOf(abs), signatures: extractSignatures(abs, content) });
+    }
+
+    // Rank: focus-matching files first, then alphabetical by path.
+    const focus = a.focus?.trim().toLowerCase();
+    files.sort((x, y) => {
+      if (focus) {
+        const fx = x.path.toLowerCase().includes(focus) ? 0 : 1;
+        const fy = y.path.toLowerCase().includes(focus) ? 0 : 1;
+        if (fx !== fy) return fx - fy;
+      }
+      return x.path.localeCompare(y.path);
+    });
+
+    const maxTokens = Number.isFinite(a.max_tokens) && (a.max_tokens as number) > 0 ? Math.floor(a.max_tokens as number) : 2000;
+    const maxChars = maxTokens * 4; // rough token→char approximation
+    const totalDefs = files.reduce((n, f) => n + f.signatures.length, 0);
+    const body = renderRepoMap(files, maxChars);
+    return ok(`${files.length} file(s), ~${totalDefs} definition(s)`, body);
+  },
+});
+
+export const codingTools: AnyTool[] = [multiEdit, applyPatch, runChecks, diagnostics, checkpointList, checkpointRestore, repoMap];

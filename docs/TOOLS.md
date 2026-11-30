@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **92 built-in tools**, registered automatically at startup
+Mercury ships **104 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -19,10 +19,12 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Agents & workflows | 4 |
 | Browser automation | 6 |
 | Code & sandbox | 1 |
+| Code hosting & CI | 7 |
 | Data | 8 |
 | Decisions & reasoning | 3 |
-| Files | 17 |
-| Git | 4 |
+| Documentation | 1 |
+| Files | 18 |
+| Git | 7 |
 | Media | 4 |
 | Memory | 7 |
 | Messaging | 2 |
@@ -35,14 +37,14 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **92** |
+| **Total** | **104** |
 
 ## Agents & workflows
 
 | Tool | Description |
 | --- | --- |
 | `ask_user` | Ask the user a question when you hit a genuinely blocking ambiguity that you cannot resolve from the conversation, files, or a reasonable default (e.g. a missing credential, an irreversible choice, which of several valid options to take).  |
-| `delegate_task` | Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel (bounded by the max-subagents limit). Each subagent only returns its final summary. Give each goal full context: subagents cannot see this conversation. |
+| `delegate_task` | Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel (bounded by the max-subagents limit).  |
 | `list_workflows` | List available workflow definitions and template types. |
 | `run_workflow` | Run a multi-agent workflow (pipeline, coordinator-worker, debate, map-reduce, ...) by name, or "auto" to let the router pick one. |
 
@@ -62,6 +64,18 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Tool | Description |
 | --- | --- |
 | `execute_code` | Run a Python or JavaScript script that can call other tools programmatically: Python `call_tool("web_search", query="x")`, JS `await callTool("read_file", {path: "a.txt"})`. Use it to batch many tool calls or process data. Print results to stdout. |
+
+## Code hosting & CI
+
+| Tool | Description |
+| --- | --- |
+| `ci_logs` | Show logs for a GitHub Actions workflow run. Pass run_id (from ci_status) and failed_only to limit to  |
+| `ci_status` | Show CI status (checks / workflow runs) for a git ref or a pull request. Pass ref (branch/sha, default:  |
+| `issue_view` | Show a GitHub issue: title, state, author, labels and body. Read-only. |
+| `pr_comments` | List review and issue comments on a GitHub pull request. Pass unresolved_only to show only review  |
+| `pr_create` | Open a GitHub pull request from the current branch. Requires approval. Does NOT merge anything.  |
+| `pr_reply` | Reply to a specific review comment on a GitHub pull request. Requires approval. Pass the PR number, the  |
+| `pr_view` | Show a GitHub pull request: title, state, author, branches and body. Pass number, or omit it to view  |
 
 ## Data
 
@@ -84,6 +98,12 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | `decide_noul` | Yes/no judgment with calibrated confidence (e.g. "Is this answer complete?"). |
 | `decide_score` | Grade something on an ordered scale. levels = ["poor", "ok", "good", "excellent"] (low → high). |
 
+## Documentation
+
+| Tool | Description |
+| --- | --- |
+| `docs_lookup` | Look up documentation for a library. Resolves the version pinned in the project lockfile when "version"  |
+
 ## Files
 
 | Tool | Description |
@@ -102,6 +122,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | `multi_edit` | Apply several exact-string edits to ONE file atomically (all-or-nothing). Edits are applied in order,  |
 | `offer_download` | Hand a file (or a whole directory) to the user as a REAL, clickable download link. Pass the path of a file  |
 | `read_file` | Read a text file. Optionally pass offset (1-based line) and limit (number of lines). |
+| `repo_map` | Produce a compact structural map of the workspace: for each source file, its top-level definitions  |
 | `run_checks` | Run the project's verification commands (typecheck / lint / test / build / format) and return normalised  |
 | `search_files` | Search file contents with a regular expression (like grep). Returns file:line: text. |
 | `write_file` | Create or overwrite a text file (or append with append=true). Creates parent folders.  |
@@ -110,10 +131,13 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
+| `git_blame` | Show per-line commit/author attribution for a line range of a file: each line is  |
+| `git_branch` | Manage git branches. action=list shows local branches (current marked with "*");  |
 | `git_commit` | Stage files (default: all changes) and create a commit. |
 | `git_diff` | Show the git diff of uncommitted (or staged) changes. |
-| `git_log` | Show recent commits. |
+| `git_log` | Show recent commits, one structured line each: "<hash>  <date>  <author>  <subject>".  |
 | `git_status` | Show git status (branch and changed files) of a repository. |
+| `git_worktree` | Manage git worktrees (checkouts of the same repo in separate directories). action=list shows existing  |
 
 ## Media
 

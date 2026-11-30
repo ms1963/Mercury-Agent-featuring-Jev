@@ -27,6 +27,8 @@ const TOOLSET_TITLES = {
   media: 'Media',
   decisions: 'Decisions & reasoning',
   git: 'Git',
+  forge: 'Code hosting & CI',
+  docs: 'Documentation',
   messaging: 'Messaging',
   process: 'Processes',
   schedule: 'Scheduler',

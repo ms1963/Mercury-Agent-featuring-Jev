@@ -31,6 +31,10 @@ export interface SubagentTask {
   model?: string;
   pattern?: string;
   name?: string;
+  /** Working directory for the subagent (confined by the parent's jail). */
+  workdir?: string;
+  /** Hard cap on the subagent's tool-loop iterations (a coarse task budget). */
+  maxIterations?: number;
 }
 
 export class Spawner {
@@ -75,6 +79,8 @@ export class Spawner {
         model: task.model,
         pattern: task.pattern,
         systemExtra: task.role ? `## Your role${task.name ? ` (${task.name})` : ''}\n${task.role}` : undefined,
+        workdir: task.workdir,
+        maxIterations: task.maxIterations,
         signal: parent.signal,
         reflect: false,
       });

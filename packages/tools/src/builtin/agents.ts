@@ -16,34 +16,114 @@ const parentOf = (ctx: ToolContext) => ({
   signal: ctx.signal,
 });
 
+/** A delegated task as accepted by the tool (role/tools/workdir/budget are resolved by expandTask). */
+interface TaskSpec {
+  goal: string;
+  context?: string;
+  toolsets?: string[];
+  tools?: string[];
+  role?: string;
+  workdir?: string;
+  budget?: number;
+}
+
 interface DelegateArgs {
   goal?: string;
   context?: string;
   toolsets?: string[];
-  tasks?: Array<{ goal: string; context?: string; toolsets?: string[]; role?: string }>;
+  tools?: string[];
+  role?: string;
+  workdir?: string;
+  budget?: number;
+  tasks?: TaskSpec[];
+}
+
+/**
+ * Built-in role presets (§6.2). Each maps a short role name to a system-prompt role description and a
+ * sensible default toolset restriction. Toolsets are coarse (the "files" set includes write_file), so
+ * read-oriented roles (explore/review) are steered by the prompt as well as the default toolsets — we
+ * do not claim hard per-tool read-only enforcement here.
+ */
+const ROLE_PRESETS: Record<string, { toolsets: string[]; prompt: string }> = {
+  explore: {
+    toolsets: ['files', 'git', 'docs', 'web'],
+    prompt:
+      'You are an EXPLORE subagent. Investigate and report findings only — read files, search, map the ' +
+      'codebase and summarise. Do NOT modify, create, or delete any files, and do NOT run mutating ' +
+      'commands. Return a concise, factual summary with concrete file paths and line references.',
+  },
+  implement: {
+    toolsets: ['files', 'git', 'code', 'terminal', 'docs'],
+    prompt:
+      'You are an IMPLEMENT subagent. Make the requested code changes, keep them minimal and focused, and ' +
+      'verify them (build/tests) where feasible. Report exactly what you changed, with paths.',
+  },
+  review: {
+    toolsets: ['files', 'git', 'forge', 'docs'],
+    prompt:
+      'You are a REVIEW subagent. Critically review the code/change for correctness, edge cases, security ' +
+      'and style. Do NOT modify files; produce a prioritised list of findings with file/line references ' +
+      'and concrete suggestions.',
+  },
+  'test-triage': {
+    toolsets: ['files', 'git', 'code', 'terminal'],
+    prompt:
+      'You are a TEST-TRIAGE subagent. Run the relevant tests, identify failures, and diagnose their root ' +
+      'cause. Report which tests fail, why, and the minimal fix — apply a fix only if explicitly asked.',
+  },
+};
+
+export { ROLE_PRESETS };
+
+/** Expand a task spec into the SubagentTask the spawner accepts, applying any role preset. */
+export function expandTask(t: TaskSpec): {
+  goal: string;
+  context?: string;
+  toolsets?: string[];
+  role?: string;
+  name?: string;
+  workdir?: string;
+  maxIterations?: number;
+} {
+  const preset = t.role ? ROLE_PRESETS[t.role] : undefined;
+  // tools is an alias for toolsets; an explicit restriction wins over the preset default.
+  const toolsets = t.toolsets ?? t.tools ?? preset?.toolsets;
+  const role = preset ? preset.prompt : t.role; // non-preset role strings pass through as free-text guidance
+  const budget = Number.isFinite(t.budget) && (t.budget as number) > 0 ? Math.floor(t.budget as number) : undefined;
+  return { goal: t.goal, context: t.context, toolsets, role, name: preset ? t.role : undefined, workdir: t.workdir, maxIterations: budget };
 }
 
 export const delegateTask = defineTool<DelegateArgs>({
   name: 'delegate_task',
   description:
-    'Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel (bounded by the max-subagents limit). Each subagent only returns its final summary. Give each goal full context: subagents cannot see this conversation.',
+    'Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel (bounded by the max-subagents limit). ' +
+    'role presets ("explore"|"implement"|"review"|"test-triage") set a role prompt and default toolsets ("explore"/"review" are read-oriented); any other role string is used as free-text guidance. ' +
+    'tools/toolsets restrict the subagent to those toolsets, workdir sets its working directory, and budget caps its tool-loop iterations. Each subagent only returns its final summary; give each goal full context.',
   toolset: 'agents',
   risk: 'moderate',
   parameters: params({
     goal: str('Task for a single subagent'),
     context: str('Background information the subagent needs'),
+    role: str('Role preset: explore | implement | review | test-triage (or free-text role guidance)'),
     toolsets: arr(str('toolset'), 'Restrict the subagent to these toolsets'),
-    tasks: arr(anyObj('{goal, context?, toolsets?, role?}'), 'Multiple tasks run in parallel'),
+    tools: arr(str('toolset'), 'Alias for toolsets'),
+    workdir: str('Working directory for the subagent (within the workspace)'),
+    budget: num('Max tool-loop iterations for the subagent'),
+    tasks: arr(anyObj('{goal, context?, role?, toolsets?, tools?, workdir?, budget?}'), 'Multiple tasks run in parallel'),
   }),
   async execute(a, ctx) {
     const spawner = ctx.services.spawner;
     if (!spawner) return { content: 'Subagents are not available in this context.', isError: true };
-    const tasks = a.tasks?.length ? a.tasks : a.goal ? [{ goal: a.goal, context: a.context, toolsets: a.toolsets }] : [];
-    if (!tasks.length) return { content: 'Provide goal or tasks.', isError: true };
+    const specs: TaskSpec[] = a.tasks?.length
+      ? a.tasks
+      : a.goal
+        ? [{ goal: a.goal, context: a.context, toolsets: a.toolsets, tools: a.tools, role: a.role, workdir: a.workdir, budget: a.budget }]
+        : [];
+    if (!specs.length) return { content: 'Provide goal or tasks.', isError: true };
     const parent = parentOf(ctx);
     if (!spawner.canSpawn(parent)) return { content: `Maximum delegation depth reached; do the task yourself.`, isError: true };
-    ctx.emit('subagent.spawn', { count: tasks.length });
-    const results = await spawner.spawnMany(parent, tasks.map((t) => ({ goal: t.goal, context: t.context, toolsets: t.toolsets, role: t.role })));
+    ctx.emit('subagent.spawn', { count: specs.length });
+    const results = await spawner.spawnMany(parent, specs.map(expandTask));
     return {
       content: results.map((r, i) => `### Subagent ${i + 1} (${r.status}${r.error ? `: ${r.error}` : ''})\n${r.output}`).join('\n\n'),
       data: results.map((r) => ({ runId: r.runId, status: r.status })),

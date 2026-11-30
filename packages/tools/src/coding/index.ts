@@ -14,3 +14,4 @@ export * from './result-format.js';
 export * from './edit-helpers.js';
 export * from './patch.js';
 export * from './diagnostics-helper.js';
+export * from './repo-map.js';

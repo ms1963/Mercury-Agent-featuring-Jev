@@ -928,6 +928,68 @@ self-checkpointed, unknown id, path confinement). SC-24 (`security-gaps-residual
 chokepoint (a per-session/per-run mode override API is deferred). git_branch/worktree/blame, repo_map and
 PR-CI tools remain deferred to later phases. Dependency-free (Node built-ins + the project's own toolchain).
 
+## 2s. Coding-agent code-hosting/CI, git, repo-map & docs tools — Phase 3 (new)
+
+**Context.** Phases 1–2 (§2q/§2r) gave the agent its reliability backbone and the core editing/verification
+tools. Phase 3 adds the remaining tools a self-contained coding agent needs to collaborate on a real
+repository: richer git operations, a cheap structural map to orient in an unfamiliar codebase, GitHub
+PR/CI/issue access, documentation lookup, and role presets for delegated subagents. All dependency-free
+(Node built-ins + shelling out to the already-present `git`/`gh`; GitHub REST via built-in `fetch`).
+
+**Fix.**
+
+- **Advanced git tools** (`packages/tools/src/builtin/git-tools.ts`, toolset `git`). `git_branch`
+  (create|switch|list|delete — refuses deleting the current branch, safe `-d` delete with guidance on
+  `-D`); `git_worktree` (add|remove|list, paths confined to the workspace); `git_log` MOVED here from
+  `code.ts` and ENHANCED to structured one-line-per-commit output (`hash date author subject` via a
+  `\u001f`-separated pretty format) with `paths`/`grep`/`limit` (default 20); `git_blame(path,
+  start_line, end_line)` via `--line-porcelain`, parsed by a pure `parseBlamePorcelain` into
+  `L<n> hash date author code`. The old `git_log` in `code.ts` was removed (reconciled, not duplicated).
+- **`repo_map(paths?, focus?, max_tokens?)`** (`coding/repo-map.ts`, wired as a tool in `coding.ts`,
+  toolset `files`). A lightweight, dependency-free signature extractor (regex/line-scan, NO tree-sitter):
+  real signatures for TypeScript/JavaScript (classes, functions, exported consts/types/interfaces/enums,
+  class methods) and Python (classes, defs, methods, module constants); every other source language
+  degrades to a filename-only entry. Respects the usual ignores via `walk` (node_modules/.git/dist/...),
+  skips files >512 KB, ranks `focus`-matching files first, and renders signatures only until the
+  `max_tokens` (default 2000, approximated as chars) budget is reached, then summarises the remainder.
+- **Code-hosting / CI tools** (`packages/tools/src/builtin/forge.ts`, new toolset `forge`): `pr_create`,
+  `pr_view`, `pr_comments` (`unresolved_only` via the GraphQL review-thread API under `gh`), `pr_reply`,
+  `ci_status`, `ci_logs` (`failed_only`), `issue_view`. Backend selection is a pure, testable
+  `chooseForgeBackend(hasGh, token)`: prefer the `gh` CLI when installed/authenticated, else the GitHub
+  REST API via built-in `fetch` with `GH_TOKEN`/`GITHUB_TOKEN`, else a clear ERROR (never throws). The
+  origin repo slug is parsed by a pure `parseRepoSlug` (https/ssh forms). `pr_create`/`pr_reply` are
+  classified as requiring approval (`needsApproval` returns a reason, `sensitive`+`hostAccess`); the read
+  tools are `risk:'safe'`. **PRs are NEVER merged by any tool.**
+- **`docs_lookup(library, version?, topic?)`** (`packages/tools/src/builtin/docs.ts`, new toolset `docs`).
+  Resolves the version pinned in the project (`package-lock.json` → `node_modules` → `package.json` range,
+  via pure `resolveLockedVersion`/`cleanVersion`) when `version` is omitted, then fetches npm registry
+  metadata via built-in `fetch` (description, homepage, repository/docs links, version count) and a
+  topic-focused README excerpt (`readmeExcerpt`). Returns a clear ERROR when offline.
+- **`delegate_task` role presets (§6.2).** EXTENDED (not duplicated): added `role`
+  (`explore`|`implement`|`review`|`test-triage`, or free-text), `tools` (alias for `toolsets`), `workdir`
+  and `budget` (→ subagent `maxIterations`). Presets set a role system-prompt and default toolsets;
+  read-oriented roles (explore/review) are steered by prompt + default toolsets (toolsets are coarse, so
+  no false claim of hard per-tool read-only enforcement). `SubagentTask`/`Spawner.spawn` gained
+  `workdir`+`maxIterations` passthrough (the agent already supported both run options).
+
+**Wiring.** `gitTools`/`forgeTools`/`docsTools` registered in `packages/tools/src/index.ts`; `repo_map`
+added to `codingTools`. `permission-modes.ts` READ_ONLY set gains `git_blame`, `repo_map`, `pr_view`,
+`pr_comments`, `ci_status`, `ci_logs`, `issue_view`, `docs_lookup` (so `plan` mode allows them); the
+mutating git/forge tools stay out of it. `scripts/gen-tools-doc.mjs` gained toolset titles for `forge`
+("Code hosting & CI") and `docs` ("Documentation"). Tool count 92 → 104.
+
+**Regression guard.** `tests/coding-phase3.test.ts`: pure logic (`parseRepoSlug`, `chooseForgeBackend`,
+`extractSignatures`/`languageOf`/`renderRepoMap` for TS/JS/Python + budget, `parseBlamePorcelain`,
+`cleanVersion`/`resolveLockedVersion`/`readmeExcerpt`, `delegate_task` role-preset expansion), git tools
+end-to-end against a temp git repo (branch list/create/switch/delete + refuse-current, structured log,
+blame), `repo_map` end-to-end on a temp tree, forge graceful-degradation (`MERCURY_DISABLE_GH=1` + no
+token → ERROR) and permission classification (pr_create/pr_reply need approval; read forge tools safe).
+SC-24 (`security-gaps-residual.test.ts`) is untouched.
+
+**Status: SHIPPED (Unreleased).** Dependency-free (Node built-ins + `git`/`gh` + GitHub REST via `fetch`).
+`repo_map` is a pragmatic regex extractor (not a full parser) by design; `docs_lookup` currently covers
+npm/JavaScript packages; subagent toolset restriction is coarse-grained (toolset-level, not per-tool).
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

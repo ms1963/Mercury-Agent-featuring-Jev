@@ -2,7 +2,7 @@
 import { defineTool, type AnyTool } from '@mercury/core';
 import { executeCode } from '../sandbox/execute-code.js';
 import { runArgv } from '../terminal/backends.js';
-import { arr, bool, num, params, resolvePath, str, strEnum, truncate } from '../util.js';
+import { arr, bool, params, resolvePath, str, strEnum, truncate } from '../util.js';
 
 export const executeCodeTool = defineTool<{ code: string; language?: 'python' | 'javascript' }>({
   name: 'execute_code',
@@ -45,15 +45,6 @@ export const gitDiff = defineTool<{ path?: string; staged?: boolean; file?: stri
   execute: (a, ctx) => git(['diff', ...(a.staged ? ['--staged'] : []), ...(a.file ? ['--', a.file] : [])], resolvePath(ctx, a.path)),
 });
 
-export const gitLog = defineTool<{ path?: string; limit?: number }>({
-  name: 'git_log',
-  description: 'Show recent commits.',
-  toolset: 'git',
-  risk: 'safe',
-  parameters: params({ path: str('Repository path'), limit: num('Number of commits (default 10)') }),
-  execute: (a, ctx) => git(['log', '--oneline', '--decorate', `-n${a.limit ?? 10}`], resolvePath(ctx, a.path)),
-});
-
 export const gitCommit = defineTool<{ path?: string; message: string; files?: string[] }>({
   name: 'git_commit',
   description: 'Stage files (default: all changes) and create a commit.',
@@ -69,4 +60,4 @@ export const gitCommit = defineTool<{ path?: string; message: string; files?: st
   },
 });
 
-export const codeTools: AnyTool[] = [executeCodeTool, gitStatus, gitDiff, gitLog, gitCommit];
+export const codeTools: AnyTool[] = [executeCodeTool, gitStatus, gitDiff, gitCommit];

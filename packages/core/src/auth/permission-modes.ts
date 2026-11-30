@@ -60,11 +60,20 @@ const READ_ONLY_TOOLS = new Set([
   'git_status',
   'git_diff',
   'git_log',
+  'git_blame',
+  'repo_map',
   'checkpoint_list',
   'diagnostics',
   'run_checks',
   'process_output',
   'process_list',
+  // Phase 3 read-only remote/analysis tools.
+  'pr_view',
+  'pr_comments',
+  'ci_status',
+  'ci_logs',
+  'issue_view',
+  'docs_lookup',
 ]);
 
 type ToolKind = 'read' | 'edit' | 'shell' | 'other';

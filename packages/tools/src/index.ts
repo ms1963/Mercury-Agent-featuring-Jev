@@ -9,6 +9,9 @@ import { terminalTools } from './builtin/terminal.js';
 import { webTools } from './builtin/web.js';
 import { browserTools } from './builtin/browser.js';
 import { codeTools } from './builtin/code.js';
+import { gitTools } from './builtin/git-tools.js';
+import { forgeTools } from './builtin/forge.js';
+import { docsTools } from './builtin/docs.js';
 import { utilityTools } from './builtin/utility.js';
 import { dataTools } from './builtin/data.js';
 import { memoryTools } from './builtin/memory.js';
@@ -27,6 +30,9 @@ export const BUILTIN_TOOLS: AnyTool[] = [
   ...webTools,
   ...browserTools,
   ...codeTools,
+  ...gitTools,
+  ...forgeTools,
+  ...docsTools,
   ...utilityTools,
   ...dataTools,
   ...memoryTools,
@@ -53,6 +59,10 @@ export * from './polyglot/runner.js';
 export * from './synthesis/runners.js';
 export { walk, globToRegExp } from './builtin/files.js';
 export { discoverChecks } from './builtin/coding.js';
+export { parseBlamePorcelain } from './builtin/git-tools.js';
+export { parseRepoSlug, chooseForgeBackend, forgeToken } from './builtin/forge.js';
+export { cleanVersion, resolveLockedVersion, readmeExcerpt } from './builtin/docs.js';
+export { expandTask, ROLE_PRESETS } from './builtin/agents.js';
 export { evaluate, convertUnit, lineDiff } from './builtin/utility.js';
 export { jsonPath, parseCsv } from './builtin/data.js';
 export { parseFeed, webSearch } from './builtin/web.js';
