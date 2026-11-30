@@ -7,6 +7,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.1.2] - 2026-11-30
+
+### Changed
+
+- **Revised traffic-light semantics + all three states now pulse — CLI & Web UI (GAPS §2v).** Refines the live
+  agent-status traffic-light shipped in v3.1.1 to match the clarified, user-specified three-anchor meaning. It is
+  a UI/feedback refinement — **not** a new LLM tool — so the built-in tool count is unchanged (**109**), and it
+  stays fully dependency-free.
+  - **New mapping** (`trafficLight(phase)` in core, mirrored by `trafficLightState(phase)` in the Web UI
+    helpers): **RED** = agent busy, actively processing a user instruction/workflow and NOT ready for input
+    (`thinking`/`streaming-response`/`calling-tool`/`waiting-for-tool`); **YELLOW** = has NOT completed
+    processing but needs data such as user input — paused mid-task waiting for the user (`awaiting-user-input`);
+    **GREEN** = completed all outstanding, previous activities and is ready to process a new user
+    instruction/workflow (`idle`/`ready`, and now also `done`/`error`). The only colour change vs. v3.1.1 is that
+    `done`/`error` moved from **RED** to **GREEN** — a finished or failed turn means the agent is free again.
+  - **All three states pulse/blink.** The Web UI opacity animation now applies to both the status text and the
+    traffic-light dot in every colour (previously green rested steady); the CLI already animates every live phase
+    via its spinner. The pulse still honours `prefers-reduced-motion` (animation disabled). The `styles.css`
+    asset query was bumped so browsers pick up the change.
+  - Labels are unchanged (green `Ready`, yellow `Waiting for you`, red `Busy`) and remain accurate; EN/DE i18n
+    parity preserved. Covered offline by `tests/agent-status.test.ts` (new mapping across all nine phases + the
+    core↔web agreement invariant).
+
 ## [3.1.1] - 2026-11-30
 
 ### Added
@@ -1053,7 +1076,8 @@ First stable major release, consolidating the five frontier-autonomy feature are
   audit log), observability (event traces, replay, Prometheus `/metrics`) and a no-build web UI.
 - MIT license.
 
-[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.1.1...HEAD
+[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.1.2...HEAD
+[3.1.2]: https://github.com/ms1963/mercury_agent/compare/v3.1.1...v3.1.2
 [3.1.1]: https://github.com/ms1963/mercury_agent/compare/v3.1.0...v3.1.1
 [3.1.0]: https://github.com/ms1963/mercury_agent/compare/v3.0.2...v3.1.0
 [3.0.2]: https://github.com/ms1963/mercury_agent/compare/v3.0.1...v3.0.2
