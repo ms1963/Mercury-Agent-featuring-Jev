@@ -229,7 +229,12 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const p = auth(req, 'memory.read');
     const q = (req.query as Body).q as string | undefined;
     if (q) return m.memory.searchSessions(p.userId, q, { limit: 20, summarize: false });
-    return { sessions: m.db.all('SELECT id, title, platform, model, created_at, updated_at FROM sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 200', p.userId) };
+    // Admins see every user's sessions (mirrors /api/approvals and /api/runs); regular users see only
+    // their own. Without this an admin's Sessions panel looked empty whenever their own runs were under
+    // a different principal (e.g. gateway/paired identities), which read as "I see no sessions".
+    return p.role === 'admin'
+      ? { sessions: m.db.all('SELECT id, title, platform, model, created_at, updated_at FROM sessions ORDER BY updated_at DESC LIMIT 200') }
+      : { sessions: m.db.all('SELECT id, title, platform, model, created_at, updated_at FROM sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 200', p.userId) };
   });
   app.get('/api/sessions/:id', async (req) => {
     const p = auth(req, 'memory.read');

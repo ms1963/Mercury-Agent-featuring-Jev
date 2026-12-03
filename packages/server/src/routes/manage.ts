@@ -567,6 +567,22 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     auth(req, 'audit.read');
     return m.chaos.status();
   });
+  // Adjust chaos fault-injection live. Only the known keys are accepted; each is written to the config
+  // FILE and applied to the LIVE `m.config.reliability.chaos` object the ChaosController reads through
+  // (its getters dereference config on every call), so the change takes effect immediately and the
+  // subsequent `m.chaos.status()` reflects it — no restart. Probabilities clamp to [0,1]. OFF by default.
+  app.post('/api/chaos', async (req) => {
+    auth(req, 'config.manage');
+    const b = (req.body as Body) ?? {};
+    const cc = m.config.reliability.chaos;
+    let file = m.configFile;
+    const clamp01 = (x: unknown) => Math.max(0, Math.min(1, Number(x)));
+    if (b.enabled !== undefined) { const v = Boolean(b.enabled); file = setConfigValue('reliability.chaos.enabled', v, m.configFile); cc.enabled = v; }
+    if (b.failureProbability !== undefined) { const v = clamp01(b.failureProbability); file = setConfigValue('reliability.chaos.failureProbability', v, m.configFile); cc.failureProbability = v; }
+    if (b.timeoutProbability !== undefined) { const v = clamp01(b.timeoutProbability); file = setConfigValue('reliability.chaos.timeoutProbability', v, m.configFile); cc.timeoutProbability = v; }
+    if (b.latencyMs !== undefined) { const v = Math.max(0, Math.round(Number(b.latencyMs))); file = setConfigValue('reliability.chaos.latencyMs', v, m.configFile); cc.latencyMs = v; }
+    return { ok: true, file, status: m.chaos.status() };
+  });
   app.get('/api/recordings', async (req) => {
     auth(req, 'audit.read');
     return { recordings: m.runRecorder.list() };
@@ -884,6 +900,20 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
       installed: m.bundles.list(),
     };
   });
+  // Adjust bundle policy live. Only the known booleans are accepted; each is written to the config FILE
+  // and applied to the LIVE `m.config.bundles` object the bundle service reads, so the change takes
+  // effect immediately and the subsequent GET reflects it — no restart. (Mirrors the §2z pattern.)
+  app.post('/api/bundles/config', async (req) => {
+    auth(req, 'config.manage');
+    const b = (req.body as Body) ?? {};
+    const bc = m.config.bundles;
+    let file = m.configFile;
+    if (b.enabled !== undefined) { const v = Boolean(b.enabled); file = setConfigValue('bundles.enabled', v, m.configFile); bc.enabled = v; }
+    if (b.requireSignature !== undefined) { const v = Boolean(b.requireSignature); file = setConfigValue('bundles.requireSignature', v, m.configFile); bc.requireSignature = v; }
+    if (b.autoApprovePolicy !== undefined) { const v = Boolean(b.autoApprovePolicy); file = setConfigValue('bundles.autoApprovePolicy', v, m.configFile); bc.autoApprovePolicy = v; }
+    if (b.autoApproveMcp !== undefined) { const v = Boolean(b.autoApproveMcp); file = setConfigValue('bundles.autoApproveMcp', v, m.configFile); bc.autoApproveMcp = v; }
+    return { ok: true, file, config: { enabled: bc.enabled, requireSignature: bc.requireSignature, autoApprovePolicy: bc.autoApprovePolicy, autoApproveMcp: bc.autoApproveMcp } };
+  });
   app.post('/api/bundles/export', async (req) => {
     auth(req, 'config.manage');
     const b = req.body as Body;
@@ -932,5 +962,44 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     const file = setConfigValue(String(b.key), b.value, m.configFile);
     m.audit.record(p.userId, 'config.set', String(b.key));
     return { ok: true, file, note: 'Saved. Restart Mercury to apply.' };
+  });
+
+  // ---- adapter & integration settings (editable in the Settings panel) --------------
+  // Mercury *adapters* (gateway platform adapters like telegram/discord/webchat) and MCP integration
+  // presets (slack, gmail, notion, …) keep their configurable options in `gateway.adapters.<name>` and
+  // `mcp.servers.<name>`. Secrets live in ~/.mercury/.env, so values are secret-redacted on the way out
+  // and redacted placeholders are never written back. GET exposes the editable config; POST persists the
+  // changed keys to the config FILE AND mutates the LIVE config object (so the next GET reflects them).
+  app.get('/api/adapters/settings', async (req) => {
+    auth(req, 'config.manage');
+    const presetMeta = new Map(mcpPresets().map((pr) => [pr.name, pr]));
+    const gateway = Object.entries(m.config.gateway.adapters).map(([name, cfg]) => ({ name, config: redactDeep(cfg) }));
+    const mcp = Object.entries(m.config.mcp.servers).map(([name, cfg]) => ({
+      name, config: redactDeep(cfg),
+      description: presetMeta.get(name)?.description, requiredEnv: presetMeta.get(name)?.requiredEnv ?? [],
+    }));
+    return { gateway, mcp };
+  });
+  app.post('/api/adapters/settings', async (req) => {
+    auth(req, 'config.manage');
+    const b = (req.body as Body) ?? {};
+    const scope = String(b.scope);
+    const name = String(b.name ?? '');
+    const settings = (b.settings as Record<string, unknown>) ?? {};
+    if (scope !== 'gateway' && scope !== 'mcp') throw new HttpError(400, 'scope must be "gateway" or "mcp"');
+    const base = scope === 'gateway' ? 'gateway.adapters' : 'mcp.servers';
+    const live = scope === 'gateway' ? m.config.gateway.adapters : m.config.mcp.servers;
+    const target = live[name] as Record<string, unknown> | undefined;
+    if (!target) throw new HttpError(404, `no configured ${scope === 'gateway' ? 'adapter' : 'integration'} "${name}"`);
+    let file = m.configFile;
+    const applied: string[] = [];
+    for (const [k, v] of Object.entries(settings)) {
+      // Never overwrite a secret with the masked placeholder the GET returned (secrets live in .env).
+      if (v === '[REDACTED]' || (typeof v === 'string' && v.includes('[REDACTED:'))) continue;
+      file = setConfigValue(`${base}.${name}.${k}`, v, m.configFile);
+      target[k] = v;
+      applied.push(k);
+    }
+    return { ok: true, file, scope, name, applied, note: 'Saved. Restart Mercury to reconnect an adapter with new settings.' };
   });
 }

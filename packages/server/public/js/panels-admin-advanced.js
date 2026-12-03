@@ -71,10 +71,26 @@ export const renderReliability = (view) => panel(view, t('reliability.title', 'R
       [t('reliability.escalations', 'Escalations'), (x) => x.escalations],
     ])) : null;
 
+  // Chaos is editable live (admins): toggle the master switch and tune failure/timeout probabilities.
+  // Each control persists via POST /api/chaos (writes the config file AND mutates the live config the
+  // ChaosController reads) — mirroring the §2z/§2aa live-config pattern. OFF (safe) by default.
+  const chaosToggle = (enable) => safe(async () => { await api('/api/chaos', { body: { enabled: enable } }); toast(enable ? t('reliability.chaosEnabled', 'Chaos ON — injecting failures') : t('reliability.chaosDisabled', 'Chaos off (safe)')); await reload(); });
+  const failProb = chaos ? field(t('reliability.failProb', 'fail prob'), { type: 'number', min: '0', max: '1', step: '0.05', value: String(chaos.failureProbability), style: 'width:5em' }) : null;
+  const timeoutProb = chaos ? field(t('reliability.timeoutProb', 'timeout prob'), { type: 'number', min: '0', max: '1', step: '0.05', value: String(chaos.timeoutProbability), style: 'width:5em' }) : null;
+  const latency = chaos ? field(t('reliability.latencyMs', 'latency ms'), { type: 'number', min: '0', step: '100', value: String(chaos.latencyMs), style: 'width:6em' }) : null;
+  const saveChaos = safe(async () => { await api('/api/chaos', { body: { failureProbability: Number(failProb.value), timeoutProbability: Number(timeoutProb.value), latencyMs: Number(latency.value) } }); toast(t('common.saved', 'Saved')); await reload(); });
   const chaosCard = chaos ? card(t('reliability.chaos', 'Chaos testing'),
     h('p.small.muted', {}, t('reliability.chaosIntro', 'Deliberately injects tool failures/timeouts to verify the agent recovers (retries, fallbacks). OFF by default.')),
     h('p', {}, t('common.status') + ': ', badge(!chaos.enabled, t('reliability.chaosOff', 'off (safe)'), t('reliability.chaosOn', 'ON — injecting failures')),
-      chaos.enabled ? h('span.small', {}, ` · fail ${Math.round(chaos.failureProbability * 100)}% · timeout ${Math.round(chaos.timeoutProbability * 100)}% · injected ${chaos.injections}`) : null)) : null;
+      chaos.enabled ? h('span.small', {}, ` · fail ${Math.round(chaos.failureProbability * 100)}% · timeout ${Math.round(chaos.timeoutProbability * 100)}% · injected ${chaos.injections}`) : null),
+    isAdmin() ? h('div.row', { style: 'flex-wrap:wrap;align-items:center' },
+      chaos.enabled
+        ? h('button.danger', { onclick: chaosToggle(false) }, t('reliability.chaosDisable', 'Disable chaos'))
+        : h('button.primary', { onclick: chaosToggle(true) }, t('reliability.chaosEnable', 'Enable chaos')),
+      h('label.small', {}, t('reliability.failProb', 'fail prob') + ': ', failProb),
+      h('label.small', {}, t('reliability.timeoutProb', 'timeout prob') + ': ', timeoutProb),
+      h('label.small', {}, t('reliability.latencyMs', 'latency ms') + ': ', latency),
+      h('button', { onclick: saveChaos }, t('common.save', 'Save'))) : null) : null;
 
   const recCard = card(t('reliability.recordings', 'Recorded runs (replay as regression)'),
     h('p.small.muted', {}, t('reliability.recIntro', 'Replay a recorded run and diff the outcome — a regression test for model/prompt/skill changes.')),
@@ -313,8 +329,31 @@ export const renderProactive = (view) => panel(view, t('proactive.title', 'Proac
  * revoking grants require config.manage (admin).
  */
 export const renderGovernance = (view) => panel(view, t('governance.title', 'Governance & security'), async (reload) => {
-  const [g, pol] = await Promise.all([api('/api/grants').catch(() => null), api('/api/policies').catch(() => null)]);
+  const [g, pol, appr] = await Promise.all([api('/api/grants').catch(() => null), api('/api/policies').catch(() => null), api('/api/approvals').catch(() => ({ approvals: [] }))]);
   const decisionBadge = (dec) => h(`span.badge.${dec === 'allow' ? 'on' : 'off'}`, {}, dec);
+
+  // ---- pending approvals (human-in-the-loop) ----
+  // A risky tool call awaiting a decision registers a pending approval; the owner (or an admin) resolves
+  // it here with Approve/Deny. Pending approvals are in-memory and short-lived (they exist only while a
+  // run blocks on them), so this queue is usually empty — that is the healthy state, not a bug.
+  const riskBadge = (r) => h(`span.badge.${r === 'high' ? 'off' : r === 'medium' ? '' : 'on'}`, {}, r || '—');
+  const resolveApproval = (id, approved) => safe(async () => {
+    const r = await api(`/api/approvals/${encodeURIComponent(id)}`, { body: { approved } });
+    toast(r.ok ? (approved ? t('governance.approved', 'Approved') : t('governance.denied', 'Denied')) : t('governance.approvalGone', 'This request is no longer pending'), { variant: r.ok ? 'success' : 'info' });
+    await reload();
+  });
+  const approvalsCard = card(t('governance.approvals', 'Pending approvals'),
+    h('p.small.muted', {}, t('governance.approvalsIntro', 'Risky actions pause for a human decision. Approve or deny the queued requests below — this is the queue the chat refers to when it says it is "waiting for approval".')),
+    table(appr.approvals || [], [
+      [t('governance.action', 'Action'), (x) => h('span', {}, h('b', {}, x.title || x.tool || x.id), x.detail ? h('div.small.muted', {}, String(x.detail).slice(0, 160)) : null)],
+      [t('governance.tool', 'Tool'), (x) => x.tool ? h('code.small', {}, x.tool) : '—'],
+      [t('governance.risk', 'Risk'), (x) => riskBadge(x.risk)],
+      [t('governance.requestedBy', 'User'), (x) => h('span.small', {}, x.userId || '')],
+      ['Time', (x) => when(x.createdAt)],
+      ['', (x) => h('span', {},
+        h('button.primary', { onclick: resolveApproval(x.id, true) }, t('governance.approve', 'Approve')),
+        h('button.danger', { onclick: resolveApproval(x.id, false) }, t('governance.deny', 'Deny')))],
+    ]));
 
   // ---- capability grants ----
   const gi = { capability: field(t('governance.capability', 'capability (e.g. payment.charge)')), taskId: field(t('governance.taskId', 'task/run id')), scope: field(t('governance.scope', 'scope (optional)')), ttlMs: field('ttl ms', { type: 'number' }), maxUses: field('max uses', { type: 'number' }) };
@@ -376,7 +415,7 @@ export const renderGovernance = (view) => panel(view, t('governance.title', 'Gov
     h('p.small.muted', {}, t('governance.traceIntro', 'Replay an ordered, human-readable trace of a run to answer "why did you do that?".')),
     h('div.row', {}, runId, h('button.primary', { onclick: showTrace }, t('governance.replay', 'Replay'))), traceOut);
 
-  return [grantsCard, policiesCard, traceCard];
+  return [approvalsCard, grantsCard, policiesCard, traceCard];
 });
 
 /**
@@ -416,6 +455,9 @@ export const renderReplay = (view) => panel(view, t('replay.title', 'Run Replay'
     h('ol.small', {}, trace.steps.map((s) => h(`li${s.seq === step ? '.active' : ''}`, {},
       h('a', { href: '#', onclick: safe(async (e) => { e.preventDefault(); state.replaySel = { ...sel, step: s.seq }; await reload(); }) },
         `${s.seq}. [${s.category}] ${s.summary}`)))));
+  // After "Open", the timeline/state/fork cards render below the runs table (often below the fold),
+  // so the user sees "nothing happens". Scroll the opened timeline into view once it is in the DOM.
+  requestAnimationFrame(() => { try { timeline.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* jsdom */ } });
 
   const stateCard = card(t('replay.state', 'Reconstructed state at step'),
     stateAt ? h('div', {},
@@ -575,10 +617,26 @@ export const renderBundles = (view) => panel(view, t('bundles.title', 'Agent Bun
   if (!data) return card(null, h('p.muted', {}, t('bundles.unavailable', 'bundles subsystem unavailable')));
   const SECTIONS = ['skills', 'workflows', 'personality', 'policy', 'mcp'];
 
+  // Editable bundle policy (admins): master switch + signature/auto-approve flags. Each persists via
+  // POST /api/bundles/config (writes the config file AND mutates the live config) — §2z/§2aa pattern.
+  const saveBundleCfg = (getBody) => safe(async () => { await api('/api/bundles/config', { body: getBody() }); toast(t('common.saved', 'Saved')); await reload(); });
+  const cbRequireSig = h('input', { type: 'checkbox', checked: !!data.config.requireSignature });
+  cbRequireSig.onchange = saveBundleCfg(() => ({ requireSignature: cbRequireSig.checked }));
+  const cbAutoPolicy = h('input', { type: 'checkbox', checked: !!data.config.autoApprovePolicy });
+  cbAutoPolicy.onchange = saveBundleCfg(() => ({ autoApprovePolicy: cbAutoPolicy.checked }));
+  const cbAutoMcp = h('input', { type: 'checkbox', checked: !!data.config.autoApproveMcp });
+  cbAutoMcp.onchange = saveBundleCfg(() => ({ autoApproveMcp: cbAutoMcp.checked }));
   const statusCard = card(t('bundles.status', 'Status'),
     h('p.small.muted', {}, t('bundles.intro', 'Package a Mercury configuration — skills, workflows, personality, policy and MCP presets — into one versioned, signed artifact you can share. Installing verifies the signature, checks version/compatibility, is idempotent (same digest = no-op), and routes governed sections (policy, MCP) through approval instead of applying them silently.')),
     h('p', {}, t('common.status') + ': ', badge(data.enabled, t('bundles.on', 'bundles ON'), t('bundles.off', 'off')),
-      h('span.small', {}, ` · ${t('bundles.requireSig', 'require signature')} ${data.config.requireSignature ? 'on' : 'off'} · ${t('bundles.autoPolicy', 'auto-approve policy')} ${data.config.autoApprovePolicy ? 'on' : 'off'} · ${t('bundles.autoMcp', 'auto-approve MCP')} ${data.config.autoApproveMcp ? 'on' : 'off'}`)));
+      h('span.small', {}, ` · ${t('bundles.requireSig', 'require signature')} ${data.config.requireSignature ? 'on' : 'off'} · ${t('bundles.autoPolicy', 'auto-approve policy')} ${data.config.autoApprovePolicy ? 'on' : 'off'} · ${t('bundles.autoMcp', 'auto-approve MCP')} ${data.config.autoApproveMcp ? 'on' : 'off'}`)),
+    isAdmin() ? h('div.row', { style: 'flex-wrap:wrap;align-items:center' },
+      data.enabled
+        ? h('button.danger', { onclick: saveBundleCfg(() => ({ enabled: false })) }, t('bundles.disable', 'Disable'))
+        : h('button.primary', { onclick: saveBundleCfg(() => ({ enabled: true })) }, t('bundles.enable', 'Enable')),
+      h('label.small', {}, cbRequireSig, ' ' + t('bundles.requireSig', 'require signature')),
+      h('label.small', {}, cbAutoPolicy, ' ' + t('bundles.autoPolicy', 'auto-approve policy')),
+      h('label.small', {}, cbAutoMcp, ' ' + t('bundles.autoMcp', 'auto-approve MCP'))) : null);
 
   // ---- export ----
   const ei = { name: field(t('bundles.name', 'pack name'), { className: 'grow' }), version: field(t('bundles.version', 'version e.g. 1.0.0')), description: field(t('common.description'), { className: 'grow' }), author: field(t('bundles.author', 'author (optional)')) };

@@ -249,4 +249,99 @@ describe('server', () => {
       else process.env.MERCURY_HOME = prevHome;
     }
   });
+
+  // ---- §2aa Web UI fixes ----
+  it('toggles chaos fault-injection and clamps probabilities live (§2aa #2: chaos was read-only)', async () => {
+    const prevHome = process.env.MERCURY_HOME;
+    process.env.MERCURY_HOME = ctx.dir;
+    try {
+      expect((await call('GET', '/api/chaos', adminToken)).json().enabled).toBe(false);
+      // Enable + out-of-range probabilities must clamp to [0,1] and latency must round & floor at 0.
+      const on = await call('POST', '/api/chaos', adminToken, { enabled: true, failureProbability: 2, timeoutProbability: -1, latencyMs: 250.7 });
+      expect(on.statusCode).toBe(200);
+      expect(on.json().status).toMatchObject({ enabled: true, failureProbability: 1, timeoutProbability: 0, latencyMs: 251 });
+      // Live config the ChaosController reads must reflect it, not just the file.
+      expect(ctx.m.config.reliability.chaos.enabled).toBe(true);
+      expect(ctx.m.config.reliability.chaos.failureProbability).toBe(1);
+      expect(ctx.m.config.reliability.chaos.timeoutProbability).toBe(0);
+      expect((await call('GET', '/api/chaos', adminToken)).json().enabled).toBe(true);
+      // Turn back off (safe default) and confirm the live gate flips.
+      expect((await call('POST', '/api/chaos', adminToken, { enabled: false })).json().status.enabled).toBe(false);
+      expect(ctx.m.config.reliability.chaos.enabled).toBe(false);
+      // A user without config.manage cannot touch chaos.
+      expect((await call('POST', '/api/chaos', userToken, { enabled: true })).statusCode).toBe(403);
+    } finally {
+      if (prevHome === undefined) delete process.env.MERCURY_HOME;
+      else process.env.MERCURY_HOME = prevHome;
+    }
+  });
+
+  it('edits bundle policy live (§2aa #5: bundle config was read-only)', async () => {
+    const prevHome = process.env.MERCURY_HOME;
+    process.env.MERCURY_HOME = ctx.dir;
+    try {
+      const get = () => (call('GET', '/api/bundles', adminToken) as Promise<{ json: () => { enabled: boolean; config: { requireSignature: boolean; autoApprovePolicy: boolean; autoApproveMcp: boolean } } }>).then((r) => r.json());
+      const before = await get();
+      const res = await call('POST', '/api/bundles/config', adminToken, { requireSignature: true, autoApprovePolicy: true, autoApproveMcp: true });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().config).toMatchObject({ requireSignature: true, autoApprovePolicy: true, autoApproveMcp: true });
+      // Live config is mutated so the very next GET reflects it.
+      expect(ctx.m.config.bundles.requireSignature).toBe(true);
+      expect(ctx.m.config.bundles.autoApprovePolicy).toBe(true);
+      expect((await get()).config.autoApproveMcp).toBe(true);
+      // Restore the prior policy so later assertions are unaffected.
+      await call('POST', '/api/bundles/config', adminToken, { requireSignature: before.config.requireSignature, autoApprovePolicy: before.config.autoApprovePolicy, autoApproveMcp: before.config.autoApproveMcp });
+      // A user without config.manage cannot edit the policy.
+      expect((await call('POST', '/api/bundles/config', userToken, { autoApproveMcp: true })).statusCode).toBe(403);
+    } finally {
+      if (prevHome === undefined) delete process.env.MERCURY_HOME;
+      else process.env.MERCURY_HOME = prevHome;
+    }
+  });
+
+  it('exposes and edits adapter & integration settings, masking secrets (§2aa #8)', async () => {
+    const prevHome = process.env.MERCURY_HOME;
+    process.env.MERCURY_HOME = ctx.dir;
+    try {
+      // A configured adapter with a secret-like field (apiKey, masked by KEY name) and a plain field.
+      const MASK = '[' + 'REDACTED' + ']';
+      ctx.m.config.gateway.adapters.settingschat = { type: 'webchat', enabled: false, apiKey: 'configured-value', greeting: 'hi' } as never;
+      const got = (await call('GET', '/api/adapters/settings', adminToken)).json();
+      const ad = got.gateway.find((a: { name: string }) => a.name === 'settingschat');
+      expect(ad).toBeTruthy();
+      expect(ad.config.apiKey).toBe(MASK); // secret masked on the way out (by key name)
+      expect(ad.config.greeting).toBe('hi');
+      expect(got.mcp.some((x: { name: string }) => x.name === 'playwright')).toBe(true); // MCP integrations listed too
+
+      // POST: change the plain field; attempt to overwrite the secret with its own mask (must be ignored).
+      const res = await call('POST', '/api/adapters/settings', adminToken, { scope: 'gateway', name: 'settingschat', settings: { greeting: 'hello', apiKey: MASK } });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().applied).toEqual(['greeting']); // the masked secret is skipped
+      expect(ctx.m.config.gateway.adapters.settingschat.greeting).toBe('hello'); // live config mutated
+      expect(ctx.m.config.gateway.adapters.settingschat.apiKey).toBe('configured-value'); // secret untouched
+
+      // Bad scope -> 400; unknown adapter -> 404.
+      expect((await call('POST', '/api/adapters/settings', adminToken, { scope: 'bogus', name: 'x', settings: {} })).statusCode).toBe(400);
+      expect((await call('POST', '/api/adapters/settings', adminToken, { scope: 'gateway', name: 'ghost', settings: { a: 1 } })).statusCode).toBe(404);
+      // Non-admins cannot read or write adapter settings.
+      expect((await call('GET', '/api/adapters/settings', userToken)).statusCode).toBe(403);
+      expect((await call('POST', '/api/adapters/settings', userToken, { scope: 'gateway', name: 'settingschat', settings: { greeting: 'x' } })).statusCode).toBe(403);
+    } finally {
+      delete ctx.m.config.gateway.adapters.settingschat;
+      if (prevHome === undefined) delete process.env.MERCURY_HOME;
+      else process.env.MERCURY_HOME = prevHome;
+    }
+  });
+
+  it('shows admins every session, scopes non-admins to their own (§2aa #6: admin Sessions panel looked empty)', async () => {
+    // eve (userToken) created a session earlier in this suite; root (adminToken) has none of their own.
+    const mine = (await call('GET', '/api/sessions', userToken)).json().sessions;
+    expect(mine.length).toBeGreaterThanOrEqual(1);
+    const all = (await call('GET', '/api/sessions', adminToken)).json().sessions;
+    // The admin list is no longer scoped to the admin's own user_id — it includes eve's session.
+    expect(all.some((s: { id: string }) => mine.some((m: { id: string }) => m.id === s.id))).toBe(true);
+    expect(all.length).toBeGreaterThanOrEqual(mine.length);
+    // Unauthenticated access is still rejected.
+    expect((await call('GET', '/api/sessions')).statusCode).toBe(401);
+  });
 });

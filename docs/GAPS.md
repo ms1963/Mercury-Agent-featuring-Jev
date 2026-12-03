@@ -1434,6 +1434,82 @@ the sole failure being SC-24, which fails *locally only* due to an untracked git
 on clean CI), plus the live in-browser verification above for the already-working toggles. Not verified on the
 user's Mac. This subtask does NOT bump versions, tag, or publish.
 
+## 2aa. Web UI: seven reported post-v3.2.1 problems + adapter settings made editable (fix)
+
+**Context.** After the v3.2.1 release a user reported seven concrete Web UI problems. Analysing each in
+source, three were genuine *read-only / missing-UI* gaps (no control existed at all), two *work in source*
+and only needed a UX improvement, one was a *scoping* bug, and one was a *new feature* request. Per-issue
+root cause (file:line) and the honest "broken vs. improved" classification:
+
+1. **Governance — "can't approve, it's read-only" (missing UI).** The approval endpoints already existed
+   (`GET`/`POST /api/approvals`, `packages/server/src/routes/core.ts` ~290/294) but `renderGovernance`
+   (`packages/server/public/js/panels-admin-advanced.js`) rendered **no** pending-approvals queue, so there
+   was nothing to act on. Added a **Pending approvals** card (`approvalsCard`, ~line 345) with risk badges and
+   **Approve/Deny** buttons wired to `POST /api/approvals/:id`. Honest note: pending approvals are in-memory
+   and exist only while a run blocks, so the queue is usually empty — that is the healthy state, not a bug.
+
+2. **Reliability / Chaos — "can't change the status" (confirmed read-only).** The chaos card showed status
+   text with no controls, and there was no write endpoint. Added `POST /api/chaos`
+   (`manage.ts:574`) which clamps probabilities to `[0,1]`, floors latency at 0, writes the config file **and**
+   mutates the live `m.config.reliability.chaos` object the `ChaosController` reads through its getters
+   (`packages/core/src/reliability/chaos.ts:90`) — so it takes effect with no restart. Client: admin
+   Enable/Disable + failure/timeout/latency inputs in `renderReliability` (`panels-admin-advanced.js:82`).
+
+3. **Run / Replay — "press Open, nothing happens" (works in source; UX improvement).** `renderReplay`'s
+   **Open** button *does* work — it sets `state.replaySel` and re-renders the timeline/state/fork cards, which
+   append **below** the traced-runs table, often below the fold, so a non-technical user sees no change. Not a
+   functional break. Improvement: after Open, the opened timeline is scrolled into view
+   (`timeline.scrollIntoView`, `panels-admin-advanced.js:460`).
+
+4. **Learning — "I CAN toggle this" (reference implementation).** Confirmed working; left untouched. It is the
+   pattern the other fixes follow.
+
+5. **Agent Bundles — "can't switch on/off" (confirmed read-only).** The status card printed
+   `requireSignature`/`autoApprovePolicy`/`autoApproveMcp` as read-only text with no write endpoint. Added
+   `POST /api/bundles/config` (`manage.ts:906`, file + live mutation of `m.config.bundles`) and made the status
+   card editable (policy checkboxes + admin Enable/Disable, `saveBundleCfg`, `panels-admin-advanced.js:619`).
+
+6. **Sessions — "I see no sessions" (scoping bug for admins).** `GET /api/sessions` always filtered
+   `WHERE user_id = <caller>`, so an **admin** whose own runs were under a different user saw an empty panel.
+   Fixed in `core.ts:233` — admins now get **all** sessions, non-admins stay scoped to their own. Honest note:
+   own-user sessions already worked, so this only changes the admin view.
+
+7. **Workflows — "the run happens but I can't see the results" (missing review UI).** A workflow run streams
+   into `renderWorkflows`' live/result panes, but that output is lost on navigation and there was no way to
+   review a past run. Workflow runs *are* persisted (`runs` table, `kind='workflow'`,
+   `packages/core/src/workflows/engine.ts:102`). Added a **Recent workflow runs** card (`pastCard`,
+   `panels-work.js:78`) that lists them from `GET /api/runs` and opens each run's recorded events via
+   `GET /api/runs/:id/events`.
+
+8. **Adapter & integration settings in Settings (new feature).** Every gateway adapter
+   (`gateway.adapters.<name>`) and MCP integration preset (`mcp.servers.<name>`) now exposes its configurable
+   options for editing in the Settings panel, following the §2z "editable + persisted" pattern.
+   `GET /api/adapters/settings` (`manage.ts:973`) returns the per-adapter/per-integration config with secrets
+   redacted (`redactDeep`, `packages/core/src/security/redact.ts`); `POST /api/adapters/settings`
+   (`manage.ts:983`) validates scope, rejects unknown names (404) and bad scope (400), **skips** any value that
+   is the `[REDACTED]` placeholder (so a secret is never overwritten by its own mask), writes each key to the
+   config file and mutates the live config. Client: an admin-only **Adapters & Integrations** editor in
+   `renderSettings` (`panels-settings.js`, `adapterEditor`/`settingInput` ~line 30) with typed inputs
+   (checkbox/number/text, JSON textarea for objects, disabled field for redacted secrets pointing at
+   `~/.mercury/.env`).
+
+**i18n.** All new UI strings were added to **both** `locales/en.json` and `locales/de.json` (31 keys each,
+full EN/DE parity preserved — `tests/i18n.test.ts` enforces equal key sets and non-empty German values).
+
+**Constraints honored.** Web UI stays dependency-free vanilla JS with no build step; `styles.css` was **not**
+touched (its `?v=` cache-bust is unchanged); built-in tool count unchanged (**109**).
+
+**Tests.** `tests/server.test.ts` gains four live-persistence endpoint tests (chaos toggle + probability
+clamp + 403; bundle policy edit + 403; adapter/integration GET+POST with secret-masking, redacted-skip, 400
+bad scope, 404 unknown name, 403 non-admin; admin-sees-all vs. user-scoped sessions).
+`tests/webui-interactions.test.ts` gains a `§2aa` block of source-level guards asserting each client control
+and its server endpoint are wired.
+
+**Honesty.** Classified above as *confirmed broken in source* (#1 missing UI, #2, #5, #6 scoping, #8 new) vs.
+*works in source, improved* (#3, #7) vs. *untouched reference* (#4) — the user's Mac also showed an unrelated
+stale/broken build (RESOLVE_FAILED `@mercury/core`, OpenRouter 401), which these source fixes do not address.
+Verified by the full unit suite locally. This subtask does NOT bump versions, tag, or publish.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

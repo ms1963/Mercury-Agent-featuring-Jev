@@ -58,6 +58,31 @@ export async function renderWorkflows(view) {
   const r = await api('/api/workflows');
   const out = h('div.events');
   const result = h('div');
+  // Recent workflow runs: a live run's output only lives in `result` above until the panel is left.
+  // This card lists persisted workflow runs (kind==='workflow') so their status and step-by-step
+  // results stay reviewable afterwards — click a run to load its recorded events.
+  const past = await api('/api/runs').catch(() => ({ runs: [] }));
+  const workflowRuns = (past.runs || []).filter((x) => x.kind === 'workflow');
+  const pastDetail = h('div');
+  const showWorkflowRun = (id) => safe(async () => {
+    pastDetail.replaceChildren(h('p.muted', {}, t('chat.thinking')));
+    const ev = await api(`/api/runs/${id}/events`);
+    pastDetail.replaceChildren(h('div.card', {},
+      h('h3', {}, `${t('runs.events')} — ${id}`),
+      table(ev.events, [
+        ['Time', (e) => new Date(e.ts).toLocaleTimeString()],
+        ['Type', (e) => h('code', {}, e.type)],
+        [t('common.output'), (e) => h('div.small', {}, JSON.stringify(e.data).slice(0, 300))],
+      ])));
+  });
+  const pastCard = h('div.card', {}, h('h3', {}, t('workflows.recentRuns', 'Recent workflow runs')),
+    h('p.small.muted', {}, t('workflows.recentRunsIntro', 'Previously executed workflow runs. Open one to review its status and step results.')),
+    table(workflowRuns, [
+      ['Workflow', (x) => h('span.small', {}, x.workflow || x.title || '—')],
+      [t('common.status'), (x) => badge(x.status === 'done' || x.status === 'completed', x.status, x.status)],
+      ['Started', (x) => when(x.started_at)],
+      [t('common.actions'), (x) => h('button', { onclick: showWorkflowRun(x.id) }, t('common.view', 'View'))],
+    ]), pastDetail);
   const run = (name) => safe(async () => {
     const input = await promptDialog(t('common.input'), { title: `${t('workflows.runWorkflow')}: ${name}`, multiline: true });
     if (input === null) return;
@@ -74,7 +99,8 @@ export async function renderWorkflows(view) {
     h('h2', {}, t('workflows.title')),
     h('div.card', {}, table(r.workflows, [[t('common.name'), (w) => w.name], ['Type', (w) => w.type], [t('common.description'), (w) => w.description], [t('common.actions'), (w) => h('button.primary', { onclick: run(w.name) }, t('common.run'))]])),
     h('div.card', {}, h('h3', {}, t('workflows.templates')), table(r.templates, [['Type', (x) => x.type], [t('common.description'), (x) => x.description]])),
-    h('div.card', {}, h('h3', {}, t('runs.live')), out), result);
+    h('div.card', {}, h('h3', {}, t('runs.live')), out), result,
+    pastCard);
 }
 
 export async function renderMemory(view) {

@@ -329,3 +329,70 @@ describe('enable/disable + editable feature settings are wired (§2z)', () => {
     expect(src).toContain("setConfigValue('selfExtension.allowFilesystem'");
   });
 });
+
+describe('§2aa Web UI fixes are wired (controls + endpoints)', () => {
+  const manage = () => readFileSync(join(here, '..', 'packages', 'server', 'src', 'routes', 'manage.ts'), 'utf8');
+  const core = () => readFileSync(join(here, '..', 'packages', 'server', 'src', 'routes', 'core.ts'), 'utf8');
+
+  it('#1 governance renders a pending-approvals queue with Approve/Deny', () => {
+    const src = read('panels-admin-advanced.js');
+    expect(src).toContain("api('/api/approvals')");
+    expect(src).toContain('resolveApproval');
+    expect(src).toContain("t('governance.approve', 'Approve')");
+    expect(src).toContain("t('governance.deny', 'Deny')");
+  });
+
+  it('#2 reliability renders a chaos toggle + probability controls, persisted live', () => {
+    const src = read('panels-admin-advanced.js');
+    expect(src).toContain('chaosToggle');
+    expect(src).toContain('saveChaos');
+    expect(src).toContain("api('/api/chaos'");
+    const srv = manage();
+    expect(srv).toContain("app.post('/api/chaos'");
+    expect(srv).toContain("setConfigValue('reliability.chaos.enabled'");
+    expect(srv).toContain('cc.enabled = v');
+  });
+
+  it('#3 replay scrolls the opened timeline into view', () => {
+    const src = read('panels-admin-advanced.js');
+    expect(src).toContain('timeline.scrollIntoView');
+  });
+
+  it('#5 bundles status card is editable (policy checkboxes + enable/disable), persisted live', () => {
+    const src = read('panels-admin-advanced.js');
+    expect(src).toContain('saveBundleCfg');
+    expect(src).toContain("api('/api/bundles/config'");
+    expect(src).toContain("t('bundles.enable', 'Enable')");
+    const srv = manage();
+    expect(srv).toContain("app.post('/api/bundles/config'");
+    expect(srv).toContain("setConfigValue('bundles.enabled'");
+    expect(srv).toContain('bc.requireSignature = v');
+  });
+
+  it('#6 server returns all sessions to admins, own sessions to users', () => {
+    const src = core();
+    expect(src).toContain("p.role === 'admin'");
+    expect(src).toContain('FROM sessions WHERE user_id = ? ORDER BY updated_at');
+  });
+
+  it('#7 workflows renders a recent-runs review card backed by /api/runs', () => {
+    const src = read('panels-work.js');
+    expect(src).toContain('workflowRuns');
+    expect(src).toContain("x.kind === 'workflow'");
+    expect(src).toContain('showWorkflowRun');
+    expect(src).toContain('pastCard');
+  });
+
+  it('#8 settings exposes an editable adapter/integration editor, persisted live', () => {
+    const src = read('panels-settings.js');
+    expect(src).toContain('adapterEditor');
+    expect(src).toContain("api('/api/adapters/settings'");
+    expect(src).toContain('isAdmin()');
+    expect(src).toContain('settingInput'); // typed inputs incl. redacted-secret handling
+    const srv = manage();
+    expect(srv).toContain("app.get('/api/adapters/settings'");
+    expect(srv).toContain("app.post('/api/adapters/settings'");
+    expect(srv).toContain('redactDeep');
+    expect(srv).toContain("scope must be \"gateway\" or \"mcp\"");
+  });
+});

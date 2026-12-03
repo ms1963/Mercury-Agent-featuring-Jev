@@ -69,7 +69,16 @@
     "pattern": "Pattern",
     "personality": "Personality",
     "default": "Default",
-    "saved": "Settings saved"
+    "saved": "Settings saved",
+    "secretHint": "Secret — set in ~/.mercury/.env",
+    "badJson": "Invalid JSON in field \"{k}\"",
+    "requiredEnv": "Secrets (set in ~/.mercury/.env): ",
+    "noOptions": "No configurable options.",
+    "adaptersTitle": "Adapters & Integrations",
+    "adaptersIntro": "Edit per-adapter and per-integration options. Secrets stay in ~/.mercury/.env. Restart Mercury to reconnect an adapter with new settings.",
+    "gatewayAdapters": "Gateway adapters",
+    "integrations": "Integrations (MCP)",
+    "noAdapters": "No adapters or integrations are configured yet. Enable one from the Integrations panel first."
   },
   "chat": {
     "placeholder": "Message Mercury… (Enter to send, Shift+Enter for newline, /help for commands)",
@@ -144,7 +153,8 @@
     "ok": "OK",
     "cancel": "Cancel",
     "undo": "Undo",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "view": "View"
   },
   "modal": {
     "confirmTitle": "Please confirm",
@@ -168,7 +178,9 @@
     "title": "Workflows",
     "templates": "Templates",
     "runWorkflow": "Run workflow",
-    "steps": "Steps"
+    "steps": "Steps",
+    "recentRuns": "Recent workflow runs",
+    "recentRunsIntro": "Previously executed workflow runs. Open one to review its status and step results."
   },
   "memory": {
     "title": "Memory",
@@ -275,7 +287,17 @@
     "runId": "Run id",
     "replay": "Replay",
     "category": "Category",
-    "step": "Step"
+    "step": "Step",
+    "approvals": "Pending approvals",
+    "approvalsIntro": "Risky actions pause for a human decision. Approve or deny the queued requests below — this is the queue the chat refers to when it says it is \"waiting for approval\".",
+    "approved": "Approved",
+    "denied": "Denied",
+    "approvalGone": "This request is no longer pending",
+    "action": "Action",
+    "risk": "Risk",
+    "requestedBy": "User",
+    "approve": "Approve",
+    "deny": "Deny"
   },
   "users": {
     "title": "Users",
@@ -352,7 +374,14 @@
     "diff": "Diff",
     "match": "match",
     "regression": "regression",
-    "replay": "Replay"
+    "replay": "Replay",
+    "chaosEnabled": "Chaos ON — injecting failures",
+    "chaosDisabled": "Chaos off (safe)",
+    "failProb": "fail prob",
+    "timeoutProb": "timeout prob",
+    "latencyMs": "latency ms",
+    "chaosDisable": "Disable chaos",
+    "chaosEnable": "Enable chaos"
   },
   "learning": {
     "title": "Learning",
@@ -566,7 +595,9 @@
     "digest": "Digest",
     "approve": "Approve",
     "approved": "Governed sections approved",
-    "noneInstalled": "No bundles installed yet."
+    "noneInstalled": "No bundles installed yet.",
+    "disable": "Disable",
+    "enable": "Enable"
   },
   "teams": {
     "title": "Teams",

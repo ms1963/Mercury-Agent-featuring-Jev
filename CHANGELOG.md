@@ -7,6 +7,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Web UI: seven reported post-v3.2.1 problems fixed + adapter settings made editable (§2aa).**
+  - **Governance** now shows a **Pending approvals** queue with Approve/Deny (the approval endpoints existed but
+    no UI surfaced them; `packages/server/public/js/panels-admin-advanced.js`).
+  - **Reliability / Chaos** is now adjustable — an admin Enable/Disable toggle plus failure/timeout/latency
+    inputs, persisted live via the new `POST /api/chaos` (`packages/server/src/routes/manage.ts`); was read-only.
+  - **Agent Bundles** policy (`requireSignature`, `autoApprovePolicy`, `autoApproveMcp`) and enable/disable are
+    now editable via the new `POST /api/bundles/config`; was read-only.
+  - **Sessions** now shows admins **all** sessions (non-admins stay scoped to their own), fixing an admin panel
+    that looked empty (`packages/server/src/routes/core.ts`).
+  - **Run Replay** scrolls the opened timeline into view (the Open button worked but rendered below the fold).
+  - **Workflows** gains a **Recent workflow runs** card so persisted runs and their step results stay reviewable
+    (`packages/server/public/js/panels-work.js`).
+  - **Settings** gains an admin-only **Adapters & Integrations** editor exposing every gateway adapter and MCP
+    integration's configurable options, persisted to `config.yaml` with secrets kept in `~/.mercury/.env`
+    (`GET`/`POST /api/adapters/settings`; `packages/server/public/js/panels-settings.js`).
+
+  All new UI strings added to both `locales/en.json` and `locales/de.json` (full EN/DE parity). Covered by new
+  tests in `tests/server.test.ts` and `tests/webui-interactions.test.ts`; `styles.css` untouched; built-in tool
+  count unchanged (109).
+
 ## [3.2.1] - 2026-12-03
 
 ### Fixed

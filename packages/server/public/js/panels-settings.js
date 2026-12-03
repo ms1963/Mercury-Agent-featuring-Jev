@@ -4,9 +4,47 @@
  *  is no duplicated state. */
 import { api, h, loadLocale, safe, state, t, toast , apiCached} from './core.js';
 import { applyTheme, settings } from './settings.js';
+import { isAdmin } from './panels-common.js';
 
 const card = (title, ...children) => h('div.card', {}, title ? h('h3', {}, title) : null, ...children);
 const fieldRow = (label, control) => h('label.settings-row', {}, h('span', {}, label), control);
+
+// Build a typed input for one adapter/integration config value. Returns the element plus a getter
+// and a `redacted` flag. Secret values come back masked ('[REDACTED]' / '…[REDACTED:name]…') — those
+// render disabled (they live in ~/.mercury/.env) and are never sent back so the mask can't overwrite them.
+function settingInput(val) {
+  const redacted = val === '[REDACTED]' || (typeof val === 'string' && val.includes('[REDACTED:'));
+  if (redacted) {
+    const el = h('input', { type: 'text', value: String(val), disabled: true, title: t('settings.secretHint', 'Secret — set in ~/.mercury/.env') });
+    return { el, get: () => val, redacted: true };
+  }
+  if (typeof val === 'boolean') { const el = h('input', { type: 'checkbox', checked: val }); return { el, get: () => el.checked, redacted: false }; }
+  if (typeof val === 'number') { const el = h('input', { type: 'number', value: String(val) }); return { el, get: () => Number(el.value), redacted: false }; }
+  if (val && typeof val === 'object') { const el = h('textarea', { rows: 3, value: JSON.stringify(val, null, 2) }); return { el, get: () => JSON.parse(el.value), redacted: false, json: true }; }
+  const el = h('input', { type: 'text', value: val == null ? '' : String(val) });
+  return { el, get: () => el.value, redacted: false };
+}
+
+// One editable card per configured adapter/integration. Only non-redacted, changed-able fields are
+// sent; the server writes them to config.yaml AND mutates the live config (POST /api/adapters/settings).
+function adapterEditor(scope, item) {
+  const controls = Object.entries(item.config || {}).map(([k, v]) => ({ k, c: settingInput(v) }));
+  const save = safe(async () => {
+    const payload = {};
+    for (const { k, c } of controls) {
+      if (c.redacted) continue;
+      try { payload[k] = c.get(); }
+      catch { toast(t('settings.badJson', 'Invalid JSON in field "{k}"').replace('{k}', k)); return; }
+    }
+    await api('/api/adapters/settings', { body: { scope, name: item.name, settings: payload } });
+    toast(t('common.saved', 'Saved'));
+  });
+  return card(item.name,
+    item.description ? h('p.small.muted', {}, item.description) : null,
+    (item.requiredEnv && item.requiredEnv.length) ? h('p.small.muted', {}, t('settings.requiredEnv', 'Secrets (set in ~/.mercury/.env): ') + item.requiredEnv.join(', ')) : null,
+    controls.length ? h('div', {}, controls.map(({ k, c }) => fieldRow(k, c.el))) : h('p.small.muted', {}, t('settings.noOptions', 'No configurable options.')),
+    h('button.primary', { onclick: save }, t('common.save', 'Save')));
+}
 
 export async function renderSettings(view) {
   // Appearance — theme reuses applyTheme (same key/handler as the sidebar foot toggle).
@@ -59,4 +97,27 @@ export async function renderSettings(view) {
       fieldRow(t('settings.model'), model),
       fieldRow(t('settings.pattern'), pattern),
       fieldRow(t('settings.personality'), personality)));
+
+  // Adapters & Integrations (admins) — every gateway adapter and MCP integration's configurable
+  // options, editable here and persisted to config.yaml. Previously these were only visible read-only
+  // elsewhere. Secrets stay masked and in ~/.mercury/.env. Only shown to admins (config.manage).
+  if (isAdmin()) {
+    const ad = await api('/api/adapters/settings').catch(() => null);
+    if (ad) {
+      const blocks = [h('h2', {}, t('settings.adaptersTitle', 'Adapters & Integrations')),
+        h('p.small.muted', {}, t('settings.adaptersIntro', 'Edit per-adapter and per-integration options. Secrets stay in ~/.mercury/.env. Restart Mercury to reconnect an adapter with new settings.'))];
+      if ((ad.gateway || []).length) {
+        blocks.push(h('h3', {}, t('settings.gatewayAdapters', 'Gateway adapters')));
+        blocks.push(h('div.grid2', {}, ad.gateway.map((it) => adapterEditor('gateway', it))));
+      }
+      if ((ad.mcp || []).length) {
+        blocks.push(h('h3', {}, t('settings.integrations', 'Integrations (MCP)')));
+        blocks.push(h('div.grid2', {}, ad.mcp.map((it) => adapterEditor('mcp', it))));
+      }
+      if (!(ad.gateway || []).length && !(ad.mcp || []).length) {
+        blocks.push(h('p.muted', {}, t('settings.noAdapters', 'No adapters or integrations are configured yet. Enable one from the Integrations panel first.')));
+      }
+      view.append(...blocks);
+    }
+  }
 }

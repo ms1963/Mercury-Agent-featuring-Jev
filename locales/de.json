@@ -69,7 +69,16 @@
     "pattern": "Muster",
     "personality": "Persönlichkeit",
     "default": "Standard",
-    "saved": "Einstellungen gespeichert"
+    "saved": "Einstellungen gespeichert",
+    "secretHint": "Geheimnis — in ~/.mercury/.env setzen",
+    "badJson": "Ungültiges JSON im Feld „{k}“",
+    "requiredEnv": "Geheimnisse (in ~/.mercury/.env setzen): ",
+    "noOptions": "Keine konfigurierbaren Optionen.",
+    "adaptersTitle": "Adapter & Integrationen",
+    "adaptersIntro": "Bearbeiten Sie Optionen pro Adapter und pro Integration. Geheimnisse bleiben in ~/.mercury/.env. Starten Sie Mercury neu, um einen Adapter mit neuen Einstellungen neu zu verbinden.",
+    "gatewayAdapters": "Gateway-Adapter",
+    "integrations": "Integrationen (MCP)",
+    "noAdapters": "Es sind noch keine Adapter oder Integrationen konfiguriert. Aktivieren Sie zuerst einen im Integrationen-Bereich."
   },
   "chat": {
     "placeholder": "Nachricht an Mercury… (Enter senden, Umschalt+Enter neue Zeile, /help für Befehle)",
@@ -144,7 +153,8 @@
     "ok": "OK",
     "cancel": "Abbrechen",
     "undo": "Rückgängig",
-    "loading": "Lädt…"
+    "loading": "Lädt…",
+    "view": "Ansehen"
   },
   "modal": {
     "confirmTitle": "Bitte bestätigen",
@@ -168,7 +178,9 @@
     "title": "Workflows",
     "templates": "Vorlagen",
     "runWorkflow": "Workflow ausführen",
-    "steps": "Schritte"
+    "steps": "Schritte",
+    "recentRuns": "Letzte Workflow-Läufe",
+    "recentRunsIntro": "Zuvor ausgeführte Workflow-Läufe. Öffnen Sie einen, um Status und Schrittergebnisse zu überprüfen."
   },
   "memory": {
     "title": "Gedächtnis",
@@ -326,7 +338,14 @@
     "diff": "Vergleich",
     "match": "Übereinstimmung",
     "regression": "Regression",
-    "replay": "Wiedergeben"
+    "replay": "Wiedergeben",
+    "chaosEnabled": "Chaos AN — Fehler werden injiziert",
+    "chaosDisabled": "Chaos aus (sicher)",
+    "failProb": "Fehlerwahrsch.",
+    "timeoutProb": "Timeout-Wahrsch.",
+    "latencyMs": "Latenz ms",
+    "chaosDisable": "Chaos deaktivieren",
+    "chaosEnable": "Chaos aktivieren"
   },
   "learning": {
     "title": "Lernen",
@@ -485,7 +504,9 @@
     "digest": "Digest",
     "approve": "Freigeben",
     "approved": "Regulierte Abschnitte freigegeben",
-    "noneInstalled": "Noch keine Bundles installiert."
+    "noneInstalled": "Noch keine Bundles installiert.",
+    "disable": "Deaktivieren",
+    "enable": "Aktivieren"
   },
   "distill": {
     "title": "Destillierte Skills",
@@ -582,7 +603,17 @@
     "runId": "Lauf-ID",
     "replay": "Wiedergeben",
     "category": "Kategorie",
-    "step": "Schritt"
+    "step": "Schritt",
+    "approvals": "Ausstehende Freigaben",
+    "approvalsIntro": "Riskante Aktionen pausieren für eine menschliche Entscheidung. Genehmigen oder verweigern Sie die anstehenden Anfragen unten — dies ist die Warteschlange, auf die sich der Chat bezieht, wenn er „wartet auf Freigabe“ meldet.",
+    "approved": "Genehmigt",
+    "denied": "Verweigert",
+    "approvalGone": "Diese Anfrage ist nicht mehr ausstehend",
+    "action": "Aktion",
+    "risk": "Risiko",
+    "requestedBy": "Benutzer",
+    "approve": "Genehmigen",
+    "deny": "Verweigern"
   },
   "cli": {
     "fallback": {
