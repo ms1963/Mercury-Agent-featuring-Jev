@@ -1371,6 +1371,69 @@ in-browser rendering on the VM in both light and dark themes (auth hero, gradien
 tokenized surfaces — no console errors). Not verified on the user's Mac. This subtask does NOT bump versions,
 tag, or publish — a later subtask cuts the v3.2.0 release.
 
+## 2z. Web UI: adapter enable/disable, self-extend toggle, and read-only feature settings made editable (fix)
+
+**Context.** A user running the Web UI reported three problems: (1) on the **Integrations** tab the enable/disable
+buttons for *adapters* did nothing; (2) the **Self-Extending Tools** Enable/Disable button did nothing when pressed;
+and (3) in several feature tabs (e.g. **Distill Skills**) settings shown as read-only status text — "status: off",
+"auto-approve: off" — could not be adjusted.
+
+**Deep analysis (per problem).**
+- **#2 (self-extend toggle) and the MCP-preset enable/disable on Integrations already work in the current source.**
+  Both were fixed earlier (§2w/§2x): the toggle persists `selfExtension.enabled` AND mutates the live config the
+  synthesizer reads, and §2x fixed the `toast()` ReferenceError that aborted the post-action `reload()`. Verified
+  live on the VM (server + browser, admin login): clicking Enable flipped self-extension ON with a "Setting saved"
+  toast that persisted across a hard refresh, and enabling the `playwright` MCP preset flipped its badge to
+  "enabled" and persisted. The user's lingering symptom is a **stale local build on their Mac**, not current source.
+  (The MCP preset Enable/Disable buttons also sit in a far-right, horizontally-overflowing table column, so they are
+  easy to miss without scrolling — a discoverability wrinkle, not a code break.)
+- **#1 (gateway adapters) was a genuine gap.** The Integrations "Platform adapters" card rendered a *status-only*
+  table with **no action column at all** — there was no client control and no server endpoint to enable/disable a
+  configured adapter (telegram, discord, …) live. Nothing to press.
+- **#3 (feature settings) was a genuine gap.** Distill had **no enable toggle at all** (only a read-only status
+  badge), and both Distill and Self-Extend showed their policy settings (auto-approve, capability grants, miss
+  threshold, match similarity) as read-only inline text with no way to change them from the UI.
+
+**What changed (reused the existing live-config pattern from §2w/§2x — persist to the config FILE *and* mutate the
+live config object the subsystem holds, so changes take effect without a restart).**
+- **Server (`packages/server/src/routes/manage.ts`).** Added `POST /api/gateway/adapters/:name/enable` and
+  `/disable` (persist `gateway.adapters.<name>.enabled`, mutate the live adapter config, then
+  `m.gateway.add(name,cfg)` / `m.gateway.remove(name)` to start/stop it live; enable returns `started`/`error` so
+  the UI can say "enabled but set its token/env, then restart" when a real adapter can't connect yet). Added
+  `POST /api/distilled-skills/toggle` (persist `skills.distill.enabled` + `m.distiller.start()/stop()`) and
+  `POST /api/distilled-skills/config` (auto-approve + match-min-similarity, clamped to [0,1]). Added
+  `POST /api/selfextend/config` (auto-approve, filesystem/network/shell grants, miss threshold). All require
+  `config.manage` (adapters require `gateway.manage`).
+- **Gateway (`packages/gateway/src/gateway.ts`).** Added `remove(name)` (stop + delete a running adapter), and
+  extended `status()` to include an `enabled` flag (reflecting persisted `gateway.adapters.<name>.enabled`, default
+  true) and to list **configured-but-disabled** adapters so an Enable button has a row to act on. The richer shape
+  is purely additive; the CLI (`gateway status`) just serializes it.
+- **Client (`panels-admin-core.js`).** The adapters card gains an admin-only action column with Enable/Disable
+  buttons (`toggleAdapter`) and a "disabled" status badge, mirroring the working MCP-preset `toggleInt` pattern.
+- **Client (`panels-admin-advanced.js`).** Distill's status card gains an admin-only Enable/Disable button and an
+  editable auto-approve checkbox. Self-Extend's status card gains editable auto-approve, fs/net/shell checkboxes and
+  a miss-threshold field with a Save button. All persist live via the new endpoints (handlers read control values
+  lazily so the posted body is never baked with the initial state).
+
+**i18n.** Added `integrations.adapterEnabled/adapterEnabledNoStart/adapterDisabled` and `distill.enable/disable/
+toggled` to **both** `locales/en.json` and `locales/de.json`; EN/DE leaf-key parity holds (verified). No empty DE
+values. `styles.css` was **not** touched, so its `?v=` cache-bust is unchanged.
+
+**Constraints honored.** Web UI stays dependency-free vanilla JS with no build step; traffic-light status mapping
+untouched; built-in tool count unchanged (**109**).
+
+**Tests.** `tests/server.test.ts` gains three live-persistence tests: gateway adapter enable/disable (using the
+in-process `webchat` adapter so it actually starts; asserts the config flip, the running-adapter Map, the GET
+reflecting it, and a 404 for an unknown adapter); distill toggle + config (asserts live config, GET reflection, and
+the [0,1] clamp); and self-extend config (asserts live config + GET reflection and a 403 for a non-admin).
+`tests/webui-interactions.test.ts` gains six source-level guards asserting the client buttons and the server
+endpoints are wired for all three fixes.
+
+**Honesty.** Verified by the full unit suite (**1498 passed / 2 skipped / 1 failed** — +9 over the 1489 baseline —
+the sole failure being SC-24, which fails *locally only* due to an untracked gitignored `deploy/*.conf` and passes
+on clean CI), plus the live in-browser verification above for the already-working toggles. Not verified on the
+user's Mac. This subtask does NOT bump versions, tag, or publish.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

@@ -225,6 +225,9 @@
     "review": "Human review queue",
     "respond": "Respond",
     "dismiss": "Dismiss",
+    "adapterEnabled": "Adapter enabled",
+    "adapterEnabledNoStart": "Enabled in config; set its token/env, then restart",
+    "adapterDisabled": "Adapter disabled",
     "identities": "Linked chat identities"
   },
   "models": {
@@ -396,6 +399,9 @@
     "retire": "Retire",
     "approved": "Skill approved",
     "retired": "Skill retired",
+    "enable": "Enable",
+    "disable": "Disable",
+    "toggled": "Setting saved",
     "empty": "No skills distilled yet. Run tasks with distilling enabled, or 👍 a good run."
   },
   "replay": {

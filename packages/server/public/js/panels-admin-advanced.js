@@ -140,10 +140,26 @@ export const renderDistill = (view) => panel(view, t('distill.title', 'Distilled
   const data = await api('/api/distilled-skills').catch(() => null);
   if (!data) return card(null, h('p.muted', {}, t('distill.unavailable', 'distilled-skills subsystem unavailable')));
 
+  // Live on/off toggle for the distiller (persists skills.distill.enabled + start/stop live).
+  const toggle = (enable) => safe(async () => {
+    await api('/api/distilled-skills/toggle', { body: { enabled: enable } });
+    toast(t('distill.toggled', 'Setting saved'));
+    reload();
+  });
+  // Editable auto-approve: persists skills.distill.autoApprove live via the config endpoint.
+  const autoApprove = h('input', { type: 'checkbox', checked: !!data.config.autoApprove });
+  autoApprove.onchange = safe(async () => {
+    await api('/api/distilled-skills/config', { body: { autoApprove: autoApprove.checked } });
+    toast(t('common.saved', 'Saved'));
+  });
   const statusCard = card(t('distill.status', 'Status'),
     h('p.small.muted', {}, t('distill.intro', 'Mercury distils reusable, parameterized skills from its own successful (or 👍-rated) runs: the proven tool sequence with concrete values generalized into parameters. New skills land in a review queue; once approved, the planner reuses a matching skill to run the proven path. Off by default.')),
     h('p', {}, t('common.status') + ': ', badge(data.enabled, t('distill.on', 'distilling ON'), t('distill.off', 'off (safe)')),
-      h('span.small', {}, ` · ${t('distill.autoApprove', 'auto-approve')} ${data.config.autoApprove ? 'on' : 'off'} · ${t('distill.matchMin', 'match ≥')} ${data.config.matchMinSimilarity} · ${t('distill.retireBelow', 'retire < ')} ${Math.round(data.config.retireBelowSuccessRate * 100)}% ${t('distill.overN', 'over')} ${data.config.minRunsBeforeRetire} ${t('distill.uses', 'uses')}`)));
+      h('span.small', {}, ` · ${t('distill.autoApprove', 'auto-approve')} ${data.config.autoApprove ? 'on' : 'off'} · ${t('distill.matchMin', 'match ≥')} ${data.config.matchMinSimilarity} · ${t('distill.retireBelow', 'retire < ')} ${Math.round(data.config.retireBelowSuccessRate * 100)}% ${t('distill.overN', 'over')} ${data.config.minRunsBeforeRetire} ${t('distill.uses', 'uses')}`)),
+    isAdmin() ? h('div.row', {}, data.enabled
+      ? h('button.danger', { onclick: toggle(false) }, t('distill.disable', 'Disable'))
+      : h('button.primary', { onclick: toggle(true) }, t('distill.enable', 'Enable')),
+      h('label.small', {}, autoApprove, ' ' + t('distill.autoApprove', 'auto-approve'))) : null);
 
   const statusBadge = (s) => h(`span.badge.${s === 'approved' ? 'on' : s === 'retired' ? 'off' : ''}`, {}, s);
   const steps = (x) => h('span.small', {}, (x.steps || []).map((st) => st.tool).join(' → ') || '—');
@@ -183,6 +199,21 @@ export const renderSelfExtend = (view) => panel(view, t('selfextend.title', 'Sel
     reload();
   });
   const grants = `${t('selfextend.capabilities', 'Capabilities')}: fs=${cfg.allowFilesystem} · net=${cfg.allowNetwork} · shell=${cfg.allowShell} · hosts=${(cfg.allowedHosts || []).join(', ') || '-'}`;
+  // Editable policy: auto-approve, capability grants and the miss threshold. Each persists live via
+  // /api/selfextend/config (writes the config file AND mutates the synthesizer's live policy object).
+  // saveCfg reads the current control values when the handler actually fires (lazy), so the body is
+  // never baked with the initial state.
+  const saveCfg = (getBody) => safe(async () => { await api('/api/selfextend/config', { body: getBody() }); toast(t('common.saved', 'Saved')); });
+  const cbAutoApprove = h('input', { type: 'checkbox', checked: !!cfg.autoApprove });
+  cbAutoApprove.onchange = saveCfg(() => ({ autoApprove: cbAutoApprove.checked }));
+  const cbFs = h('input', { type: 'checkbox', checked: !!cfg.allowFilesystem });
+  cbFs.onchange = saveCfg(() => ({ allowFilesystem: cbFs.checked }));
+  const cbNet = h('input', { type: 'checkbox', checked: !!cfg.allowNetwork });
+  cbNet.onchange = saveCfg(() => ({ allowNetwork: cbNet.checked }));
+  const cbShell = h('input', { type: 'checkbox', checked: !!cfg.allowShell });
+  cbShell.onchange = saveCfg(() => ({ allowShell: cbShell.checked }));
+  const threshold = field(t('selfextend.threshold', 'miss threshold'), { type: 'number', min: '1', value: String(cfg.missThreshold), style: 'width:5em' });
+  const saveThreshold = safe(async () => { await api('/api/selfextend/config', { body: { missThreshold: Number(threshold.value) } }); toast(t('common.saved', 'Saved')); });
   const statusCard = card(t('selfextend.status', 'Status'),
     h('p.small.muted', {}, t('selfextend.intro', 'When a capability is repeatedly needed but no registered tool provides it, Mercury can DRAFT a new tool.')),
     h('p', {}, t('common.status') + ': ', badge(data.enabled, t('selfextend.on', 'self-extension ON'), t('selfextend.off', 'off (safe)')),
@@ -190,7 +221,14 @@ export const renderSelfExtend = (view) => panel(view, t('selfextend.title', 'Sel
     data.enabled ? null : h('p.small.muted', {}, t('selfextend.disabledNote', 'Self-extending tools are disabled.')),
     isAdmin() ? h('div.row', {}, data.enabled
       ? h('button.danger', { onclick: toggle(false) }, t('selfextend.disable', 'Disable'))
-      : h('button.primary', { onclick: toggle(true) }, t('selfextend.enable', 'Enable'))) : null);
+      : h('button.primary', { onclick: toggle(true) }, t('selfextend.enable', 'Enable'))) : null,
+    isAdmin() ? h('div.row', { style: 'margin-top:.5em;flex-wrap:wrap;align-items:center' },
+      h('label.small', {}, cbAutoApprove, ' ' + t('selfextend.autoApprove', 'auto-approve')),
+      h('label.small', {}, cbFs, ' fs'),
+      h('label.small', {}, cbNet, ' net'),
+      h('label.small', {}, cbShell, ' shell'),
+      h('label.small', {}, t('selfextend.threshold', 'miss threshold') + ': ', threshold),
+      h('button', { onclick: saveThreshold }, t('common.save', 'Save'))) : null);
 
   const stateBadge = (s) => h(`span.badge.${s === 'approved' ? 'on' : s === 'denied' ? 'off' : ''}`, {}, s);
   const capsOf = (x) => { const c = x.draft.capabilities; return `fs=${c.filesystem} net=${c.network} shell=${c.shell}`; };

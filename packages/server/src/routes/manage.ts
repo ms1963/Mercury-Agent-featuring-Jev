@@ -341,6 +341,37 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     await m.gateway.resolveReview(param(req), (req.body as Body).action === 'respond' ? 'respond' : 'dismiss');
     return { ok: true };
   });
+  // Enable/disable a configured platform adapter. Persists `gateway.adapters.<name>.enabled` to the
+  // config FILE and mutates the LIVE config (same object the Gateway holds), then starts/stops the
+  // adapter so the change takes effect without a restart — mirroring the §2w self-extension and §2x
+  // integrations live-config pattern. Connecting may still need its env/token to be set.
+  app.post('/api/gateway/adapters/:name/enable', async (req) => {
+    auth(req, 'gateway.manage');
+    const name = param(req, 'name');
+    const cfg = m.config.gateway.adapters[name];
+    if (!cfg) throw new HttpError(404, `no configured adapter "${name}"`);
+    setConfigValue(`gateway.adapters.${name}.enabled`, true, m.configFile);
+    cfg.enabled = true;
+    let started = true;
+    let error: string | undefined;
+    try {
+      await m.gateway.add(name, cfg);
+    } catch (err) {
+      started = false;
+      error = String(err);
+    }
+    return { ok: true, name, enabled: true, started, error, note: started ? 'Adapter enabled and started.' : 'Enabled in config; could not start yet (set its token/env, then restart).' };
+  });
+  app.post('/api/gateway/adapters/:name/disable', async (req) => {
+    auth(req, 'gateway.manage');
+    const name = param(req, 'name');
+    const cfg = m.config.gateway.adapters[name];
+    if (!cfg) throw new HttpError(404, `no configured adapter "${name}"`);
+    setConfigValue(`gateway.adapters.${name}.enabled`, false, m.configFile);
+    cfg.enabled = false;
+    await m.gateway.remove(name);
+    return { ok: true, name, enabled: false };
+  });
 
   // ---- models, router, budgets, usage -------------------------------------------
   app.get('/api/models', async (req) => {
@@ -662,6 +693,28 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (!task) throw new HttpError(400, 'task is required');
     return { match: m.distiller.match(task) ?? null };
   });
+  // Toggle the distiller on/off live. Persists `skills.distill.enabled` to the file and mutates the
+  // LIVE config object the DistillerService reads (isEnabled()/match()/distil all read it in place),
+  // then start()/stop() the run.end subscription so the change takes effect without a restart.
+  app.post('/api/distilled-skills/toggle', async (req) => {
+    auth(req, 'config.manage');
+    const enabled = Boolean((req.body as Body).enabled);
+    const file = setConfigValue('skills.distill.enabled', enabled, m.configFile);
+    m.config.skills.distill.enabled = enabled;
+    if (enabled) m.distiller.start(); else m.distiller.stop();
+    return { ok: true, enabled, file };
+  });
+  // Adjust distiller settings live. Only the known keys are accepted; each is written to the file AND
+  // applied to the live config so the next GET (and the distiller itself) reflect it immediately.
+  app.post('/api/distilled-skills/config', async (req) => {
+    auth(req, 'config.manage');
+    const b = (req.body as Body) ?? {};
+    const dc = m.config.skills.distill;
+    let file = m.configFile;
+    if (b.autoApprove !== undefined) { const v = Boolean(b.autoApprove); file = setConfigValue('skills.distill.autoApprove', v, m.configFile); dc.autoApprove = v; }
+    if (b.matchMinSimilarity !== undefined) { const v = Math.max(0, Math.min(1, Number(b.matchMinSimilarity))); file = setConfigValue('skills.distill.matchMinSimilarity', v, m.configFile); dc.matchMinSimilarity = v; }
+    return { ok: true, file, config: { autoApprove: dc.autoApprove, matchMinSimilarity: dc.matchMinSimilarity } };
+  });
 
   // ---- self-extending tools: dynamic tool synthesis (DISABLED by default) -----------------------
   app.get('/api/selfextend', async (req) => {
@@ -695,6 +748,21 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     // the file, the re-read returned the stale in-memory value, and the UI button appeared to do nothing.
     m.config.selfExtension.enabled = enabled;
     return { ok: true, enabled, file };
+  });
+  // Adjust self-extension policy settings live. Only the known booleans / numbers are accepted; each is
+  // written to the config FILE and applied to the LIVE `m.config.selfExtension` object the synthesizer
+  // holds as its policy, so the change takes effect immediately and the subsequent GET reflects it.
+  app.post('/api/selfextend/config', async (req) => {
+    auth(req, 'config.manage');
+    const b = (req.body as Body) ?? {};
+    const sc = m.config.selfExtension;
+    let file = m.configFile;
+    if (b.autoApprove !== undefined) { const v = Boolean(b.autoApprove); file = setConfigValue('selfExtension.autoApprove', v, m.configFile); sc.autoApprove = v; }
+    if (b.allowFilesystem !== undefined) { const v = Boolean(b.allowFilesystem); file = setConfigValue('selfExtension.allowFilesystem', v, m.configFile); sc.allowFilesystem = v; }
+    if (b.allowNetwork !== undefined) { const v = Boolean(b.allowNetwork); file = setConfigValue('selfExtension.allowNetwork', v, m.configFile); sc.allowNetwork = v; }
+    if (b.allowShell !== undefined) { const v = Boolean(b.allowShell); file = setConfigValue('selfExtension.allowShell', v, m.configFile); sc.allowShell = v; }
+    if (b.missThreshold !== undefined) { const v = Math.max(1, Math.round(Number(b.missThreshold))); file = setConfigValue('selfExtension.missThreshold', v, m.configFile); sc.missThreshold = v; }
+    return { ok: true, file, config: { autoApprove: sc.autoApprove, allowFilesystem: sc.allowFilesystem, allowNetwork: sc.allowNetwork, allowShell: sc.allowShell, missThreshold: sc.missThreshold } };
   });
   app.post('/api/selfextend/:id/approve', async (req) => {
     auth(req, 'config.manage');

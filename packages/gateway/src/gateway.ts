@@ -106,9 +106,36 @@ export class Gateway {
     this.adapters.clear();
   }
 
-  status(): Array<{ name: string; type: string; status: AdapterStatus }> {
-    const list = [...this.adapters.values()].map((a) => ({ name: a.name, type: a.type, status: a.status() }));
-    for (const [name, error] of this.errors) list.push({ name, type: String(this.deps.config.gateway.adapters[name]?.type ?? name), status: { connected: false, error } });
+  /** Stop and remove a single running adapter (live disable). Safe/no-op if it is not running. */
+  async remove(name: string): Promise<void> {
+    const adapter = this.adapters.get(name);
+    if (adapter) {
+      await adapter.stop().catch(() => undefined);
+      this.adapters.delete(name);
+    }
+    this.errors.delete(name);
+  }
+
+  /**
+   * Snapshot of every adapter the UI should show: the live ones, the ones that failed to start, and
+   * — so an Enable button has something to act on — the ones configured but explicitly disabled. The
+   * `enabled` flag reflects the persisted `gateway.adapters.<name>.enabled` (default true), NOT live
+   * connectivity (that is `status.connected`).
+   */
+  status(): Array<{ name: string; type: string; enabled: boolean; status: AdapterStatus }> {
+    const configured = this.deps.config.gateway.adapters;
+    const list = [...this.adapters.values()].map((a) => ({ name: a.name, type: a.type, enabled: configured[a.name]?.enabled !== false, status: a.status() }));
+    const seen = new Set(list.map((e) => e.name));
+    for (const [name, error] of this.errors) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      list.push({ name, type: String(configured[name]?.type ?? name), enabled: configured[name]?.enabled !== false, status: { connected: false, error } });
+    }
+    for (const [name, raw] of Object.entries(configured)) {
+      if (seen.has(name) || raw.enabled !== false) continue;
+      seen.add(name);
+      list.push({ name, type: String(raw.type ?? name), enabled: false, status: { connected: false, detail: 'disabled' } });
+    }
     return list;
   }
 

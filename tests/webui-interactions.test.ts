@@ -274,3 +274,58 @@ describe('call sites route through the modal helper', () => {
     expect(manage).toContain('parameters: t.parameters');
   });
 });
+
+describe('enable/disable + editable feature settings are wired (§2z)', () => {
+  const manage = () => readFileSync(join(here, '..', 'packages', 'server', 'src', 'routes', 'manage.ts'), 'utf8');
+
+  it('gateway adapter enable/disable buttons call the adapter endpoints', () => {
+    const src = read('panels-admin-core.js');
+    // A toggle handler and admin-only Enable/Disable buttons on the adapters card.
+    expect(src).toContain('toggleAdapter');
+    expect(src).toContain('/api/gateway/adapters/');
+    expect(src).toContain("enable' : 'disable'");
+    // The adapters table renders an action column guarded by isAdmin().
+    expect(src).toContain("t('common.enable', 'Enable')");
+    expect(src).toContain("t('common.disable', 'Disable')");
+  });
+
+  it('the server persists adapter enable/disable live (config file + running adapter)', () => {
+    const src = manage();
+    expect(src).toContain("app.post('/api/gateway/adapters/:name/enable'");
+    expect(src).toContain("app.post('/api/gateway/adapters/:name/disable'");
+    expect(src).toContain('setConfigValue(`gateway.adapters.${name}.enabled`');
+    expect(src).toContain('m.gateway.add(name, cfg)');
+    expect(src).toContain('m.gateway.remove(name)');
+  });
+
+  it('distill status card has a live toggle and an editable auto-approve control', () => {
+    const src = read('panels-admin-advanced.js');
+    expect(src).toContain('/api/distilled-skills/toggle');
+    expect(src).toContain('/api/distilled-skills/config');
+    expect(src).toContain('autoApprove.onchange');
+    expect(src).toContain("t('distill.enable', 'Enable')");
+  });
+
+  it('the server persists distill toggle + config live', () => {
+    const src = manage();
+    expect(src).toContain("app.post('/api/distilled-skills/toggle'");
+    expect(src).toContain("app.post('/api/distilled-skills/config'");
+    expect(src).toContain('m.distiller.start()');
+    expect(src).toContain("setConfigValue('skills.distill.enabled'");
+  });
+
+  it('self-extend status card exposes editable policy controls', () => {
+    const src = read('panels-admin-advanced.js');
+    expect(src).toContain('/api/selfextend/config');
+    expect(src).toContain('cbAutoApprove.onchange');
+    expect(src).toContain('cbFs.onchange');
+    expect(src).toContain('saveThreshold');
+  });
+
+  it('the server persists self-extend policy edits live', () => {
+    const src = manage();
+    expect(src).toContain("app.post('/api/selfextend/config'");
+    expect(src).toContain("setConfigValue('selfExtension.autoApprove'");
+    expect(src).toContain("setConfigValue('selfExtension.allowFilesystem'");
+  });
+});

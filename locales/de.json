@@ -225,6 +225,9 @@
     "review": "Prüfwarteschlange",
     "respond": "Antworten",
     "dismiss": "Verwerfen",
+    "adapterEnabled": "Adapter aktiviert",
+    "adapterEnabledNoStart": "In der Konfiguration aktiviert; Token/Env setzen, dann neu starten",
+    "adapterDisabled": "Adapter deaktiviert",
     "identities": "Verknüpfte Chat-Identitäten"
   },
   "models": {
@@ -508,6 +511,9 @@
     "retire": "Ausmustern",
     "approved": "Skill freigegeben",
     "retired": "Skill ausgemustert",
+    "enable": "Aktivieren",
+    "disable": "Deaktivieren",
+    "toggled": "Einstellung gespeichert",
     "empty": "Noch keine Skills destilliert. Führe Aufgaben mit aktivierter Destillation aus oder bewerte einen guten Lauf mit 👍."
   },
   "replay": {

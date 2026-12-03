@@ -68,6 +68,13 @@ export const renderIntegrations = (view) => panel(view, t('integrations.title'),
     toast(enable ? t('integrations.enabled', 'Enabled — set any missing env vars in ~/.mercury/.env, then restart') : t('integrations.disabled', 'Disabled'));
     reload();
   });
+  // Enable/disable a configured gateway adapter (telegram, discord, …). Persists
+  // gateway.adapters.<name>.enabled and starts/stops the adapter live (server-side).
+  const toggleAdapter = (name, enable) => safe(async () => {
+    const res = await api(`/api/gateway/adapters/${encodeURIComponent(name)}/${enable ? 'enable' : 'disable'}`, { body: {} });
+    toast(enable ? (res && res.started ? t('integrations.adapterEnabled', 'Adapter enabled') : t('integrations.adapterEnabledNoStart', 'Enabled in config; set its token/env, then restart')) : t('integrations.adapterDisabled', 'Adapter disabled'));
+    reload();
+  });
   return [
     card(t('integrations.mcp', 'MCP integrations'),
       h('p.small.muted', {}, t('integrations.mcpIntro', 'Optional connectors (Slack, Notion, Postgres, Playwright, …). All OFF by default. Toggling writes the preset into your config; secrets are NOT entered here — set the listed env vars in ~/.mercury/.env, then restart to connect.')),
@@ -82,7 +89,12 @@ export const renderIntegrations = (view) => panel(view, t('integrations.title'),
           : h('button.primary', { onclick: toggleInt(p.name, true) }, t('common.enable', 'Enable'))) : null],
       ])),
     card(t('integrations.adapters'), r.enabled ? null : h('p.muted', {}, 'gateway.enabled = false — set it in config to start adapters.'),
-      table(r.adapters, [[t('common.name'), (a) => a.name], ['Type', (a) => a.type], [t('common.status'), (a) => badge(a.status.connected, 'connected', 'offline')], ['Detail', (a) => h('span.small', {}, a.status.error || a.status.detail || '')], ['Last activity', (a) => when(a.status.lastActivity)]]),
+      table(r.adapters, [[t('common.name'), (a) => a.name], ['Type', (a) => a.type],
+        [t('common.status'), (a) => badge(a.status.connected, 'connected', a.enabled === false ? 'disabled' : 'offline')],
+        ['Detail', (a) => h('span.small', {}, a.status.error || a.status.detail || '')], ['Last activity', (a) => when(a.status.lastActivity)],
+        ['', (a) => isAdmin() ? (a.enabled === false
+          ? h('button.primary', { onclick: toggleAdapter(a.name, true) }, t('common.enable', 'Enable'))
+          : h('button.danger', { onclick: toggleAdapter(a.name, false) }, t('common.disable', 'Disable'))) : null]]),
       h('p.small.muted', {}, 'Webhook URL pattern: ', h('code', {}, `${location.origin}/webhooks/<adapter>`))),
     card(t('integrations.pairCode'), h('div.row', {}, code, h('button.primary', { onclick: safe(async () => (await api(`/api/gateway/pair/${code.value.trim()}`, { body: {} }), toast(t('common.saved')), reload())) }, t('integrations.pairCode')))),
     card(t('integrations.identities'), table(r.identities, [['Platform', (i) => i.platform], ['External id', (i) => i.externalId ?? i.external_id], ['Name', (i) => i.displayName ?? i.display_name]])),

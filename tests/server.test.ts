@@ -159,4 +159,94 @@ describe('server', () => {
       else process.env.MERCURY_HOME = prevHome;
     }
   });
+
+  it('enables/disables a configured gateway adapter live (regression: adapter buttons did nothing)', async () => {
+    // Keep setConfigValue's file write inside the isolated temp dir, not the real ~/.mercury.
+    const prevHome = process.env.MERCURY_HOME;
+    process.env.MERCURY_HOME = ctx.dir;
+    try {
+      // webchat is an in-process adapter (no network / credentials), so enabling it actually starts.
+      ctx.m.config.gateway.adapters.testchat = { type: 'webchat', enabled: false };
+      const statusOf = (name: string) =>
+        (call('GET', '/api/gateway', adminToken) as Promise<{ json: () => { adapters: Array<{ name: string; enabled: boolean; status: { connected: boolean } }> } }>)
+          .then((r) => r.json().adapters.find((a) => a.name === name));
+      // The disabled-but-configured adapter is listed so Enable has something to act on.
+      expect((await statusOf('testchat'))?.enabled).toBe(false);
+
+      // Enable must persist the config flip AND start the adapter without a restart.
+      const on = await call('POST', '/api/gateway/adapters/testchat/enable', adminToken, {});
+      expect(on.statusCode).toBe(200);
+      expect(on.json()).toMatchObject({ ok: true, name: 'testchat', enabled: true, started: true });
+      expect(ctx.m.config.gateway.adapters.testchat.enabled).toBe(true);
+      expect(ctx.m.gateway.adapters.has('testchat')).toBe(true);
+      expect((await statusOf('testchat'))?.enabled).toBe(true);
+
+      // Disable must flip it back and stop the running adapter.
+      const off = await call('POST', '/api/gateway/adapters/testchat/disable', adminToken, {});
+      expect(off.json()).toMatchObject({ ok: true, name: 'testchat', enabled: false });
+      expect(ctx.m.config.gateway.adapters.testchat.enabled).toBe(false);
+      expect(ctx.m.gateway.adapters.has('testchat')).toBe(false);
+      expect((await statusOf('testchat'))?.enabled).toBe(false);
+
+      // Unknown adapter name is a 404, not a silent no-op.
+      expect((await call('POST', '/api/gateway/adapters/nope/enable', adminToken, {})).statusCode).toBe(404);
+    } finally {
+      delete ctx.m.config.gateway.adapters.testchat;
+      if (prevHome === undefined) delete process.env.MERCURY_HOME;
+      else process.env.MERCURY_HOME = prevHome;
+    }
+  });
+
+  it('toggles the distiller and edits its settings live (regression: read-only status)', async () => {
+    const prevHome = process.env.MERCURY_HOME;
+    process.env.MERCURY_HOME = ctx.dir;
+    try {
+      const get = () => (call('GET', '/api/distilled-skills', adminToken) as Promise<{ json: () => { enabled: boolean; config: { autoApprove: boolean; matchMinSimilarity: number } } }>).then((r) => r.json());
+      expect((await get()).enabled).toBe(false);
+
+      // Toggle on: persists skills.distill.enabled AND flips the live config the distiller reads.
+      const on = await call('POST', '/api/distilled-skills/toggle', adminToken, { enabled: true });
+      expect(on.json()).toMatchObject({ ok: true, enabled: true });
+      expect(ctx.m.config.skills.distill.enabled).toBe(true);
+      expect((await get()).enabled).toBe(true);
+
+      // Editable settings: auto-approve + match threshold persist and clamp to [0,1].
+      const cfg = await call('POST', '/api/distilled-skills/config', adminToken, { autoApprove: true, matchMinSimilarity: 1.5 });
+      expect(cfg.json()).toMatchObject({ ok: true, config: { autoApprove: true, matchMinSimilarity: 1 } });
+      expect(ctx.m.config.skills.distill.autoApprove).toBe(true);
+      expect(ctx.m.config.skills.distill.matchMinSimilarity).toBe(1);
+      expect((await get()).config.autoApprove).toBe(true);
+
+      expect((await call('POST', '/api/distilled-skills/toggle', adminToken, { enabled: false })).json().enabled).toBe(false);
+      expect(ctx.m.config.skills.distill.enabled).toBe(false);
+    } finally {
+      if (prevHome === undefined) delete process.env.MERCURY_HOME;
+      else process.env.MERCURY_HOME = prevHome;
+    }
+  });
+
+  it('edits self-extension policy settings live (regression: read-only grants)', async () => {
+    const prevHome = process.env.MERCURY_HOME;
+    process.env.MERCURY_HOME = ctx.dir;
+    try {
+      const get = () => (call('GET', '/api/selfextend', adminToken) as Promise<{ json: () => { config: { autoApprove: boolean; allowNetwork: boolean; missThreshold: number } } }>).then((r) => r.json());
+      expect((await get()).config.autoApprove).toBe(false);
+
+      const res = await call('POST', '/api/selfextend/config', adminToken, { autoApprove: true, allowNetwork: true, missThreshold: 7 });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toMatchObject({ ok: true, config: { autoApprove: true, allowNetwork: true, missThreshold: 7 } });
+      expect(ctx.m.config.selfExtension.autoApprove).toBe(true);
+      expect(ctx.m.config.selfExtension.allowNetwork).toBe(true);
+      expect(ctx.m.config.selfExtension.missThreshold).toBe(7);
+      const after = await get();
+      expect(after.config.autoApprove).toBe(true);
+      expect(after.config.missThreshold).toBe(7);
+
+      // A user without config.manage cannot edit the policy.
+      expect((await call('POST', '/api/selfextend/config', userToken, { autoApprove: false })).statusCode).toBe(403);
+    } finally {
+      if (prevHome === undefined) delete process.env.MERCURY_HOME;
+      else process.env.MERCURY_HOME = prevHome;
+    }
+  });
 });
