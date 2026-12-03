@@ -6,7 +6,7 @@
   <title>Mercury</title>
   <link rel="icon" type="image/png" href="/mercury_agent.png" />
   <link rel="apple-touch-icon" href="/mercury_agent.png" />
-  <link rel="stylesheet" href="/styles.css?v=tl3" />
+  <link rel="stylesheet" href="/styles.css?v=v320" />
 </head>
 <body>
   <a href="#view" class="skip-link" data-i18n="a11y.skipToContent">Skip to content</a>
@@ -15,11 +15,11 @@
       <h1><img src="/mercury_agent.png" alt="" class="logo" /> <span data-i18n="app.name">Mercury</span></h1>
       <p class="muted" data-i18n="app.tagline">Agentic AI platform</p>
       <p id="auth-hint" class="hint hidden" data-i18n="auth.firstUser"></p>
-      <label><span data-i18n="auth.username">Username</span><input name="username" autocomplete="username" required /></label>
+      <label><span data-i18n="auth.username">Username</span><input name="username" autocomplete="username" autofocus required /></label>
       <label><span data-i18n="auth.password">Password</span><input name="password" type="password" autocomplete="current-password" required /></label>
       <button type="submit" id="auth-submit" class="primary" data-i18n="auth.login">Log in</button>
       <a href="#" id="auth-switch" data-i18n="auth.switchToRegister">Register</a>
-      <p id="auth-error" class="error"></p>
+      <p id="auth-error" class="error" role="alert" aria-live="assertive"></p>
     </form>
   </div>
 

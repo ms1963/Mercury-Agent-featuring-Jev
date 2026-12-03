@@ -1317,6 +1317,60 @@ dependency-free vanilla JS (no build step).
 **Honesty.** Both fixes verified in a live browser on the VM (self-extend and integrations toggles now update
 immediately, no console errors) and by the two VM unit tests. NOT verified on the user's Mac.
 
+## 2y. Web UI design-system overhaul — tokens, elevation, polished components (refactor)
+
+**Context.** The user asked for the Web UI to be made "stunning, easy to comprehend, efficient, effective,
+comprehensive." A review (`UI_REVIEW_v3.2.0.md`, kept out of the repo) found the architecture sound
+(dependency-free vanilla JS, `h()` hyperscript, lazy panels, grouped nav, dark/light theming, a11y skip-link +
+focus management, i18n) but the *presentation layer* dated and internally inconsistent: a single 261-line
+`styles.css` that had accreted across four "phases" with **duplicated and conflicting declarations** (`--muted`
+declared 3×, `.empty-state` defined twice with conflicting rules, `.composer textarea` declared twice), a flat
+one-accent palette with almost no shadow, an inconsistent spacing/radius rhythm, and visually generic components.
+
+**What changed (CSS-first, additive — no JS/behavior changes).** `packages/server/public/styles.css` was rebuilt
+into one coherent design system:
+- **Token foundation (Phase A).** One authoritative `:root` / `[data-theme="dark"]` block per theme: layered
+  neutral surfaces (`--bg` page / `--panel` / `--elev` elevated), a refined indigo→violet brand
+  (`--accent`, `--accent-2`, `--accent-grad`, `--accent-soft`), one spacing scale (`--space-1..6`), one radius
+  scale (`--radius-sm/md/lg/pill`), a 3-tier elevation scale (`--shadow-1/2/3`), and a type scale (`--fs-1..5`).
+  All duplicate/conflicting declarations removed — `--muted` now declared exactly once per theme, `.empty-state`
+  and `.composer textarea` each a single base rule.
+- **Core components (Phase B).** Primary gradient buttons with hover/active/press feedback, ghost + danger
+  variants; inputs/selects/textarea with a consistent accent focus ring; cards with elevation + hover; cleaner
+  tables with accent-soft row hover and the density toggle; unified badges; elevated toast + modal surfaces.
+- **Shell & navigation (Phase C).** Auth hero (radial-gradient backdrop + elevated card), a modern
+  **active-pill** nav state (accent-soft fill + inset accent edge, replacing the bare 3px left border), refined
+  group headers, topbar/mobile-drawer polish.
+- **Chat surface (Phase D).** Polished message bubbles with a CSS-only role glyph (`.msg::before`, needs no
+  i18n), an elevated composer, refined activity trace / model pill / popovers, and a single empty-state hero +
+  example cards.
+
+The **fixed-width agent-status pill** (commit `9f8e6d4`) is preserved exactly: the pill keeps its 230px reserved
+slot so the traffic-light dot never moves, and `.status-text` keeps its ellipsis overflow. The status mapping
+(`packages/core/src/agent/status.ts`) is untouched. `index.html` bumps the cache-bust `styles.css?v=tl3` →
+`?v=v320` and adds two no-string a11y touches (`autofocus` on the username field; `role="alert"`/`aria-live` on
+the auth error). Every DOM id and every JS-toggled / test-referenced class is preserved; the
+`prefers-reduced-motion` block was extended to neutralize the new hover-lift / press micro-interactions.
+
+**Constraints honored.** No new dependencies, no build step, system font stack only, no remote `@import`/CDN.
+EN/DE i18n parity holds (no new user-facing strings added). Built-in tool count unchanged (**109**).
+
+**Regression guards.** New `tests/webui-styles.test.ts` (17 tests) asserts the design-system invariants with
+regex/count matchers (robust to whitespace): the cache-bust was bumped to `?v=v320` and `?v=tl3` is gone;
+`--muted` is declared exactly twice (once per theme); `.empty-state` and `.composer textarea` each have exactly
+one base rule; the token scales (`--shadow-1..3`, `--radius-*`, `--space-*`, `--accent-grad`/`--accent-soft`,
+layered surfaces) exist; and every critical preserved selector is still present (fixed-width `.agent-status`
++ `.status-text` ellipsis, traffic-light states, grouped nav + `nav a.active`, `.badge.on/.off/.running/.queued/
+.failed`, toast/modal/chat surfaces, skeletons, layout helpers, the reduced-motion block and `:focus-visible`).
+The existing Web UI source-level guards (`webui-interactions`, `webui-navigation`, `webui-chat`, `webui-polish`)
+stay green.
+
+**Honesty.** Verified by the full unit suite (**1489 passed / 2 skipped / 1 failed**, the sole failure being
+SC-24 which fails *locally only* due to an untracked gitignored `deploy/*.conf` and passes on clean CI) and by
+in-browser rendering on the VM in both light and dark themes (auth hero, gradient primary button, elevated card,
+tokenized surfaces — no console errors). Not verified on the user's Mac. This subtask does NOT bump versions,
+tag, or publish — a later subtask cuts the v3.2.0 release.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

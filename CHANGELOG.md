@@ -7,6 +7,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Web UI: design-system overhaul — "stunning, coherent" redesign of the browser SPA (GAPS §2y).** The
+  dependency-free vanilla-CSS stylesheet (`packages/server/public/styles.css`) was rebuilt from an accreted,
+  internally-inconsistent 261-line sheet into one coherent **Mercury design system**, CSS-first and additive
+  (no JS/behavior changes, no new dependencies, no build step):
+  - **Token foundation.** A single authoritative token block per theme: layered neutral surfaces (page / panel /
+    elevated), a refined indigo→violet brand with a subtle gradient and accent-soft fill, and one each of a
+    spacing scale, radius scale, 3-tier elevation/shadow scale and type scale — applied consistently everywhere.
+    All duplicate/conflicting declarations were removed (`--muted` was declared 3×, `.empty-state` twice with
+    conflicting rules, `.composer textarea` twice).
+  - **Components.** Primary gradient buttons with hover/active/press feedback, consistent input focus rings,
+    elevated cards with hover, cleaner tables, unified badges, and elevated toast/modal surfaces.
+  - **Shell & chat.** An auth hero (gradient backdrop + elevated card), a modern active-**pill** sidebar nav
+    state (replacing the bare left border), and a polished chat surface with a CSS-only role glyph, elevated
+    composer, and empty-state hero + example cards.
+  - The fixed-width agent-status traffic-light pill (reserved slot, commit `9f8e6d4`) and the status mapping are
+    preserved unchanged; every DOM id and JS/test-referenced class is kept; `prefers-reduced-motion` now also
+    neutralizes the new micro-interactions. The stylesheet cache-bust was bumped (`?v=tl3` → `?v=v320`), and the
+    auth form gained two no-string a11y touches (`autofocus`, `role="alert"`). EN/DE i18n parity holds (no new
+    strings); built-in tool count unchanged (109). New `tests/webui-styles.test.ts` guards the design-system
+    invariants.
+
 ## [3.1.5] - 2026-11-30
 
 ### Fixed
