@@ -8,7 +8,7 @@ A self-hosted, extensible **agentic AI platform** in TypeScript.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v3.2.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v3.2.1-6f42c1.svg)
 
 ---
 

@@ -7,6 +7,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-03
+
+### Fixed
+
+- **Web UI: Integrations platform-adapter enable/disable now works end-to-end (§2z).** The Integrations panel's
+  per-adapter **Enable**/**Disable** actions now persist and immediately reflect in the live config. The server
+  routes (`packages/server/src/routes/manage.ts`) toggle the gateway adapter state and the gateway
+  (`packages/gateway/src/gateway.ts`) honors the updated enabled flag, so the badge updates without a manual
+  refresh.
+- **Web UI: feature settings are now editable from the browser (§2z).** Previously read-only feature toggles are
+  now editable in the admin panels (`packages/server/public/js/panels-admin-advanced.js`,
+  `panels-admin-core.js`): **Distill Skills** (enable + auto-approve) and **Self-Extend** (auto-approve,
+  per-tool grants, and miss-threshold) can be changed from the UI and are persisted via the manage routes.
+- **Web UI: the Self-Extend enable/disable toggle now takes effect (§2z).** Confirmed the Self-Extending Tools
+  toggle flips the live config and is reflected on the next fetch, closing out the remaining §2z regression.
+
+  Covered by new regression guards in `tests/server.test.ts` and `tests/webui-interactions.test.ts`. No tool or
+  i18n surface changes beyond the two new EN/DE strings; built-in tool count unchanged (109).
+
 ## [3.2.0] - 2026-12-03
 
 ### Changed
