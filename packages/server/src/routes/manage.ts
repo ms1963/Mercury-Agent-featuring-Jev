@@ -428,7 +428,13 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     const events = m.recorder.replay(param(req));
     if (!canSeeRun(p, param(req), events)) throw new HttpError(404, 'run not found');
     const children = m.db.all('SELECT id, kind, status, depth FROM runs WHERE parent_run_id = ?', param(req));
-    return { events, children };
+    // Include the run row so the UI can show the run's input (task) and final output/result —
+    // not just the intermediate event stream — for any run, including drilled-into subagents.
+    const run = m.db.get(
+      'SELECT id, kind, status, parent_run_id, model, workflow, pattern, input, output, started_at, ended_at FROM runs WHERE id = ?',
+      param(req),
+    );
+    return { events, children, run };
   });
   app.get('/api/events', async (req, reply) => {
     const p = auth(req);

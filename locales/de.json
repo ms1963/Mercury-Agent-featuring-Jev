@@ -172,7 +172,11 @@
     "title": "Agentenläufe",
     "events": "Ereignisverlauf",
     "children": "Subagenten",
-    "live": "Live-Ereignisse"
+    "live": "Live-Ereignisse",
+    "workflow": "Workflow",
+    "input": "Eingabe / Aufgabe",
+    "result": "Endergebnis",
+    "flow": "Ereignisablauf"
   },
   "workflows": {
     "title": "Workflows",

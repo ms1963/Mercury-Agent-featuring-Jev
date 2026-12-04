@@ -396,3 +396,69 @@ describe('§2aa Web UI fixes are wired (controls + endpoints)', () => {
     expect(srv).toContain("scope must be \"gateway\" or \"mcp\"");
   });
 });
+
+
+describe('§2ab Runs panel: status light + clickable run detail with results', () => {
+  const manage = () => readFileSync(join(here, '..', 'packages', 'server', 'src', 'routes', 'manage.ts'), 'utf8');
+
+  it('#1 a runLight() helper maps status → traffic-light colour (red/green/yellow)', () => {
+    const src = read('panels-work.js');
+    expect(src).toContain('function runLight(status)');
+    expect(src).toContain('const RUN_LIGHT');
+    // running = red, completed = green, error = yellow (user spec)
+    expect(src).toMatch(/running:\s*'red'/);
+    expect(src).toMatch(/completed:\s*'green'/);
+    expect(src).toMatch(/error:\s*'yellow'/);
+    // only the "running" (red) light blinks
+    expect(src).toContain(".pulsing");
+    expect(src).toContain("color === 'red'");
+  });
+
+  it('#2 the Runs table shows the status light and keeps the Run id clickable', () => {
+    const src = read('panels-work.js');
+    expect(src).toContain('renderRuns');
+    expect(src).toContain("[t('common.status'), (x) => runLight(x.status)]");
+    expect(src).toContain('safe(showRun)(x.id)');
+  });
+
+  it('#3 clicking a run opens a separate detail box with input, final result and event flow', () => {
+    const src = read('panels-work.js');
+    expect(src).toContain('run-detail');
+    expect(src).toContain("h('h4', {}, t('runs.result'))"); // final result heading
+    expect(src).toContain("t('runs.flow')"); // intermediate event flow
+    expect(src).toContain('run.input'); // input / task shown
+    expect(src).toContain('run.output'); // final output shown
+    expect(src).toContain('detail.scrollIntoView'); // detail is scrolled into view on open
+    expect(src).toContain("t('common.close')"); // closeable box
+  });
+
+  it('#4 drill-down into child agents/subagents stays clickable from the detail box', () => {
+    const src = read('panels-work.js');
+    expect(src).toContain("t('runs.children')");
+    expect(src).toContain('safe(showRun)(c.id)');
+  });
+
+  it('#5 /api/runs/:id/events also returns the run row (input + final output)', () => {
+    const srv = manage();
+    expect(srv).toContain("app.get('/api/runs/:id/events'");
+    expect(srv).toContain('SELECT id, kind, status, parent_run_id, model, workflow, pattern, input, output, started_at, ended_at FROM runs WHERE id = ?');
+    expect(srv).toContain('return { events, children, run };');
+  });
+
+  it('#6 workflow recent-runs card uses the same status light and shows the final result', () => {
+    const src = read('panels-work.js');
+    expect(src).toContain("[t('common.status'), (x) => runLight(x.status)]");
+    expect(src).toContain('showWorkflowRun');
+    expect(src).toContain('wr.output');
+  });
+
+  it('#7 runs i18n keys exist in both EN and DE catalogs', () => {
+    const locale = (l: string) => JSON.parse(readFileSync(join(here, '..', 'locales', `${l}.json`), 'utf8'));
+    const en = locale('en');
+    const de = locale('de');
+    for (const k of ['workflow', 'input', 'result', 'flow']) {
+      expect(en.runs[k], `en runs.${k}`).toBeTruthy();
+      expect(de.runs[k], `de runs.${k}`).toBeTruthy();
+    }
+  });
+});

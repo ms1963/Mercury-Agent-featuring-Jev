@@ -172,7 +172,11 @@
     "title": "Agent runs",
     "events": "Event trace",
     "children": "Subagents",
-    "live": "Live events"
+    "live": "Live events",
+    "workflow": "Workflow",
+    "input": "Input / task",
+    "result": "Final result",
+    "flow": "Event flow"
   },
   "workflows": {
     "title": "Workflows",

@@ -7,6 +7,24 @@ const field = (placeholder, attrs = {}) => h('input', { placeholder, ...attrs })
 const refreshBtn = (fn) => h('button', { onclick: safe(fn) }, t('common.refresh'));
 
 /**
+ * Traffic-light indicator for a run's status (Runs table + run detail). Per the UI spec:
+ * red + blinking = running, green = completed, yellow = error/blocked, grey = stopped/unknown.
+ * Reuses the agent-status strip colours and the `tl-blink` keyframes from styles.css.
+ */
+const RUN_LIGHT = {
+  running: 'red', 'in-progress': 'red', in_progress: 'red', active: 'red', streaming: 'red',
+  completed: 'green', done: 'green', ok: 'green', success: 'green',
+  error: 'yellow', failed: 'yellow', failure: 'yellow', blocked: 'yellow',
+  stopped: 'grey', cancelled: 'grey', canceled: 'grey',
+};
+function runLight(status) {
+  const s = String(status ?? '').toLowerCase();
+  const color = RUN_LIGHT[s] || 'grey';
+  const cls = `span.run-light.${color}${color === 'red' ? '.pulsing' : ''}`;
+  return h(cls, { title: status ?? '' }, h('span.rl-dot'), h('span.rl-label', {}, status ?? '—'));
+}
+
+/**
  * Soft-undo delete: there is no session-restore endpoint, so we hold the (committed) DELETE for a
  * few seconds behind an Undo toast. Clicking Undo cancels before anything is sent to the server.
  */
@@ -38,18 +56,36 @@ export async function renderSessions(view, go) {
 }
 
 export async function renderRuns(view) {
-  const detail = h('div');
+  // Separate detail box below the table: clicking a run (or a child subagent) renders the run's
+  // status, input/task, FINAL result and the full intermediate event flow here, and scrolls to it.
+  const detail = h('div.run-detail');
   const showRun = async (id) => {
     const r = await api(`/api/runs/${id}/events`);
-    detail.replaceChildren(h('div.card', {},
-      h('h3', {}, `${t('runs.events')} — ${id}`),
-      r.children.length ? h('p', {}, `${t('runs.children')}: `, r.children.map((c) => h('a', { href: '#', onclick: (e) => (e.preventDefault(), safe(showRun)(c.id)) }, `${c.id} (${c.kind}, ${c.status}) `))) : null,
+    const run = r.run || {};
+    const meta = [
+      run.kind ? h('span.badge', {}, run.kind) : null,
+      run.model ? h('span.small.muted', {}, run.model) : null,
+      run.workflow ? h('span.small.muted', {}, `${t('runs.workflow')}: ${run.workflow}`) : null,
+      run.started_at ? h('span.small.muted', {}, `${when(run.started_at)}${run.ended_at ? ` → ${when(run.ended_at)}` : ''}`) : null,
+    ].filter(Boolean);
+    detail.replaceChildren(h('div.card.run-detail-card', {},
+      h('div.row.run-detail-head', {},
+        h('h3', {}, `${t('runs.events')} — ${id}`),
+        run.status ? runLight(run.status) : null,
+        h('button.ghost.run-detail-close', { onclick: () => detail.replaceChildren() }, t('common.close'))),
+      meta.length ? h('div.row.run-detail-meta', {}, meta) : null,
+      run.input ? h('details.run-io', {}, h('summary', {}, t('runs.input')), json(run.input)) : null,
+      run.output ? h('div.run-result', {}, h('h4', {}, t('runs.result')), json(run.output)) : null,
+      r.children.length ? h('p.run-children', {}, `${t('runs.children')}: `, r.children.map((c) => h('a', { href: '#', onclick: (e) => (e.preventDefault(), safe(showRun)(c.id)) }, `${c.id} (${c.kind}, ${c.status}) `))) : null,
+      h('h4', {}, t('runs.flow')),
       table(r.events, [['Time', (e) => new Date(e.ts).toLocaleTimeString()], ['Type', (e) => h('code', {}, e.type)], ['Data', (e) => h('div.small', {}, JSON.stringify(e.data).slice(0, 300))]])));
+    detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const r = await api('/api/runs');
   view.append(h('h2', {}, t('runs.title')), h('div.card', {}, table(r.runs, [
+    [t('common.status'), (x) => runLight(x.status)],
     ['Run', (x) => h('a', { href: '#', onclick: (e) => (e.preventDefault(), safe(showRun)(x.id)) }, x.id)],
-    ['Kind', (x) => x.kind], ['Parent', (x) => x.parent_run_id], [t('common.status'), (x) => x.status],
+    ['Kind', (x) => x.kind], ['Parent', (x) => x.parent_run_id],
     ['Model', (x) => x.model], ['Started', (x) => when(x.started_at)],
   ])), detail);
 }
@@ -67,19 +103,26 @@ export async function renderWorkflows(view) {
   const showWorkflowRun = (id) => safe(async () => {
     pastDetail.replaceChildren(h('p.muted', {}, t('chat.thinking')));
     const ev = await api(`/api/runs/${id}/events`);
-    pastDetail.replaceChildren(h('div.card', {},
-      h('h3', {}, `${t('runs.events')} — ${id}`),
+    const wr = ev.run || {};
+    pastDetail.replaceChildren(h('div.card.run-detail-card', {},
+      h('div.row.run-detail-head', {},
+        h('h3', {}, `${t('runs.events')} — ${id}`),
+        wr.status ? runLight(wr.status) : null,
+        h('button.ghost.run-detail-close', { onclick: () => pastDetail.replaceChildren() }, t('common.close'))),
+      wr.output ? h('div.run-result', {}, h('h4', {}, t('runs.result')), json(wr.output)) : null,
+      h('h4', {}, t('runs.flow')),
       table(ev.events, [
         ['Time', (e) => new Date(e.ts).toLocaleTimeString()],
         ['Type', (e) => h('code', {}, e.type)],
         [t('common.output'), (e) => h('div.small', {}, JSON.stringify(e.data).slice(0, 300))],
       ])));
+    pastDetail.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   const pastCard = h('div.card', {}, h('h3', {}, t('workflows.recentRuns', 'Recent workflow runs')),
     h('p.small.muted', {}, t('workflows.recentRunsIntro', 'Previously executed workflow runs. Open one to review its status and step results.')),
     table(workflowRuns, [
       ['Workflow', (x) => h('span.small', {}, x.workflow || x.title || '—')],
-      [t('common.status'), (x) => badge(x.status === 'done' || x.status === 'completed', x.status, x.status)],
+      [t('common.status'), (x) => runLight(x.status)],
       ['Started', (x) => when(x.started_at)],
       [t('common.actions'), (x) => h('button', { onclick: showWorkflowRun(x.id) }, t('common.view', 'View'))],
     ]), pastDetail);

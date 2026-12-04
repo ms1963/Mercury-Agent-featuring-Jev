@@ -7,6 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Web UI: blinking run status light + clickable run detail with intermediate & final results (§2ab).**
+  - The **Runs** table now shows a per-row **status light** that signals run state at a glance: a pulsing
+    **red** dot while a run is *running*, **green** when *completed*, **yellow** on *error* (grey when
+    stopped/cancelled). The same light is used in the Workflows panel's recent-runs card
+    (`packages/server/public/js/panels-work.js`, `packages/server/public/styles.css`).
+  - The **Run ID** is now **clickable** and opens a run detail box showing the run's status, workflow,
+    input/task, **final result**, links to child agent/subagent runs, and the full **event flow** —
+    so the outcome of a workflow execution and what happened inside its agents/subagents is visible
+    without leaving the panel. The `/api/runs/:id/events` endpoint now also returns the run row
+    (`packages/server/src/routes/manage.ts`).
+
 ## [3.2.2] - 2026-12-04
 
 ### Fixed

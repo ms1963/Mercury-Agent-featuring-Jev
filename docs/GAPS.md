@@ -1510,6 +1510,56 @@ and its server endpoint are wired.
 stale/broken build (RESOLVE_FAILED `@mercury/core`, OpenRouter 401), which these source fixes do not address.
 Verified by the full unit suite locally. This subtask does NOT bump versions, tag, or publish.
 
+## 2ab. Runs panel: blinking status light + clickable run detail with intermediate & final results (fix)
+
+**Reported.** *"When I run a workflow, the associated agents are displayed in the panel Runs. Signal
+running workflows with a blinking light (red when running, green when completed, yellow on error). Let
+me click the ID of the agent or subagent to see the flow of events and the intermediate AND final
+results in a separate box. Otherwise I'll never know the result of a workflow execution."*
+
+**Two parts.**
+
+1. **Status light.** The Runs table printed `status` as plain text. Added a reusable `runLight(status)`
+   helper (`panels-work.js:20`) that renders a traffic-light dot + label and maps the recorder's run
+   statuses to colours per the user's spec: `running` → **red (blinking)**, `completed` → **green**,
+   `error`/`blocked` → **yellow**, `stopped`/unknown → grey. Only the red (running) light pulses, via
+   the existing `tl-blink` keyframes. The light replaces the plain status column in both the **Runs**
+   table (`renderRuns`) and the **Recent workflow runs** card (`renderWorkflows`, previously a plain
+   on/off badge). CSS: new `.run-light` block in `styles.css:472` reusing the agent-status colours and
+   honouring `prefers-reduced-motion`; cache-bust bumped `v320` → `v321`.
+
+2. **Clickable run detail with results.** Clicking a Run id already opened a detail card with the event
+   table and clickable child-subagent links, but it showed only the raw event stream — never the run's
+   **input** or **final result** — and rendered below the fold with no scroll (same class of issue as
+   §2aa #3/#7). The run's final output lives in `runs.output` and its task in `runs.input`, but
+   `GET /api/runs/:id/events` returned only `{ events, children }`. Server: the endpoint now also
+   returns the **run row** (`SELECT ... input, output, started_at, ended_at ... FROM runs`,
+   `manage.ts:433`) so the detail box can show the task and final result for *any* run, including a
+   drilled-into subagent. Client (`showRun`, `panels-work.js:62`): the detail box now shows a header
+   with the run's status light + a **Close** button, run metadata (kind/model/workflow/timing), the
+   **input/task** (collapsible), the **final result** prominently, the clickable **subagent** links,
+   and the full intermediate **event flow** table — and `scrollIntoView`s itself on open. The workflow
+   recent-runs detail (`showWorkflowRun`) got the same final-result + status-light + scroll treatment.
+
+**i18n.** Four new keys (`runs.workflow`, `runs.input`, `runs.result`, `runs.flow`) added to **both**
+`locales/en.json` and `locales/de.json`, EN/DE parity preserved (`tests/i18n.test.ts`).
+
+**Constraints honored.** Web UI stays dependency-free vanilla JS, no build step; built-in tool count
+unchanged (**109**); core `trafficLight` mapping (`packages/core/src/agent/status.ts`) left untouched —
+the error → yellow mapping is a UI-panel-local decision per the user's explicit spec and does not alter
+the core agent-status semantics.
+
+**Tests.** `tests/webui-interactions.test.ts` gains a `§2ab` block of seven source-level guards
+(runLight colour map, status column + clickable id, detail box with input/result/flow/scroll/close,
+subagent drill-down, the endpoint returning the run row, the workflow card reusing the light, EN/DE key
+parity). `tests/webui-styles.test.ts` cache-bust pin updated to `v321`.
+
+**Honesty.** The detail box, clickable ids and child navigation already existed; this enriches them
+(adds input + final result + status light + scroll-into-view) rather than building from nothing.
+Verified by the full unit suite locally (only the pre-existing SC-24 local-only failure remains, which
+passes on clean CI). New client controls are covered by source-level guard tests + a clean build — not
+by live-browser verification. This subtask does NOT bump versions, tag, or publish.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
