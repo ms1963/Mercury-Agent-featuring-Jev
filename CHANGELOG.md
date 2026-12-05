@@ -7,6 +7,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-05
+
+### Added
+
+- **Web UI: running version shown beside the app name (§2ae).**
+  - The brand "Mercury" in the sidebar heading (top-left), the mobile top-bar, and the pre-login auth
+    screen now always renders with the running version, e.g. **"Mercury 3.6.0"**.
+  - The version is read from the public, unauthenticated `GET /health` endpoint (so it shows before
+    login) and is placed in a `translate()`-safe sibling `[data-app-version]` span — never inside the
+    `data-i18n="app.name"` span, which `translate()` overwrites. New dependency-free module
+    `packages/server/public/js/brand-version.js`; wired after `translate()` in `app.js`. Fails
+    gracefully (brand stays "Mercury") if `/health` is unavailable — boot is never broken.
+
+### Fixed
+
+- **Web UI: version-based JS cache-busting so UI updates reach browsers on a normal reload (§2ae).**
+  - The platform CDN cached the UI's JS for hours with no version query, so after a release users kept
+    running **stale** dynamically-imported panel code on a normal reload (why the v3.5.0 workflow
+    "Use template" / "New workflow" buttons did not appear for users).
+  - `index.html` now loads `/js/app.js?v=<appVersion>` (never CDN-cached, so a fresh page always fetches
+    the new app.js), and `app.js` reads that version from `import.meta.url` and appends it to every
+    dynamic panel import — one single source of truth. A plain reload after a release now runs fresh
+    panel code. The `index.html /js/app.js?v=` bump joins the release checklist.
+  - Front-end only; web UI stays dependency-free vanilla JS with no build step; no CSS change
+    (`styles.css?v=` stays `v321`); built-in tool count unchanged (109). New tests in
+    `tests/webui-brand-version.test.ts` (19 tests).
+
 ## [3.5.0] - 2026-12-05
 
 ### Added
@@ -1263,7 +1290,8 @@ First stable major release, consolidating the five frontier-autonomy feature are
   audit log), observability (event traces, replay, Prometheus `/metrics`) and a no-build web UI.
 - MIT license.
 
-[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.5.0...HEAD
+[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.6.0...HEAD
+[3.6.0]: https://github.com/ms1963/mercury_agent/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/ms1963/mercury_agent/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/ms1963/mercury_agent/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/ms1963/mercury_agent/compare/v3.2.2...v3.3.0

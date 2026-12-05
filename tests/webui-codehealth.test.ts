@@ -115,7 +115,9 @@ describe('source guards: split + lazy-load + cache wiring', () => {
   it('app.js lazy-loads panels via dynamic import() and no longer statically imports them', () => {
     const app = readJs('app.js');
     expect(app).toContain('loadPanelModule');
-    expect(app).toContain('import(path)');
+    // §2ae cache-bust: the dynamic import now goes through versionedPath(path) so the app version
+    // query busts the CDN cache; it is still a dynamic import() of a runtime path, not a static import.
+    expect(app).toContain('import(versionedPath(path))');
     expect(app).not.toContain("from './panels-admin.js'");
     expect(app).not.toContain("from './panels-work.js'");
   });

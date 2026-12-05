@@ -1672,6 +1672,67 @@ which passes on clean CI) and a clean `npm run build` (exit 0). New client contr
 source-level guard tests, not by live-browser verification. This subtask does NOT bump versions, tag,
 or publish.
 
+## 2ae. Web UI: version shown beside the app name + version-based JS cache-busting (new/fix)
+
+**Context.** Two related Web UI issues shipped together in v3.6.0.
+
+**A) Version shown beside the app name (new).** The brand "Mercury" in the UI (the sidebar heading
+top-left, the mobile top-bar `brand-sm`, and the pre-login auth-screen heading) now always renders
+with the running version, e.g. **"Mercury 3.6.0"**. The version is read from the public,
+unauthenticated `GET /health` endpoint (`{ ok, version, uptimeSec }`, version sourced from
+`packages/server/package.json` in `core.ts`), so it shows on the auth screen before login too, and it
+equals the GitHub release tag / `package.json` version.
+
+The version cannot live inside the `[data-i18n="app.name"]` span, because `core.js` `translate(root)`
+overwrites every `[data-i18n]` element's `textContent` on boot and on every locale change, which would
+clobber it. Instead each brand spot gains a SEPARATE translate()-safe sibling
+`<span class="app-version muted" data-app-version></span>` (no `data-i18n`), and a new dependency-free
+module `packages/server/public/js/brand-version.js` fetches `/health` and populates every
+`[data-app-version]` element AFTER `translate()` runs in `app.js` `init()`. The fetch never throws:
+on any failure (network, non-OK, missing/`"unknown"` version) the brand simply stays "Mercury", so
+boot is never broken. The module is intentionally DOM-free (its functions take an injectable `fetch`
+and any root with `querySelectorAll`) so it is unit-testable under the plain Node env like the other
+web-UI helpers. No CSS change — styling reuses the existing `muted` class, so the `styles.css?v=`
+token stays at `v321`.
+
+**B) Version-based JS cache-busting (fix).** CRITICAL bug: the platform CDN serves the UI's static
+JS to browsers with a multi-hour cache and no version query, so after every release users kept running
+STALE dynamically-imported panel code on a normal reload (this is why the v3.5.0 workflow-template
+"Use template" / "New workflow" buttons did not appear for users). Because `index.html` itself is
+never CDN-cached, versioning the JS URLs it references makes a plain browser reload fetch fresh code.
+
+Implemented with a single source of truth tied to the app version: `index.html` loads the entry module
+as `<script type="module" src="/js/app.js?v=3.6.0">` (this `?v=` is bumped every release, same spirit
+as `styles.css?v=`). `app.js` reads its OWN version query from `import.meta.url`
+(`new URL(import.meta.url).searchParams.get('v')`) and appends it to every DYNAMIC panel import via a
+`versionedPath(path)` helper (preserving any existing query; importing the bare path when no version
+is present). So one release-time edit versions app.js (via the script tag) AND all lazily-imported
+panels (`panels-work.js`, etc.) from the same source. The static ES imports at the top of app.js
+(`./core.js`, `./modal.js`, `./brand-version.js`, …) resolve relative to app.js without inheriting the
+query and remain unversioned — acceptable, since the reported bug is in a dynamically-imported panel
+and a fragile per-specifier rewrite was explicitly avoided. The release checklist gains the
+`index.html /js/app.js?v=` bump.
+
+**Tests.** New `tests/webui-brand-version.test.ts` (19 tests): the pure `fetchVersion` (healthy
+response, non-OK, rejecting fetch, missing/`"unknown"` → ''), `setBrandVersion` (populates every
+`[data-app-version]`, never touches the app.name span), `applyBrandVersion` end-to-end (brand reads
+exactly "Mercury 3.6.0"; stays "Mercury" when /health is down), plus source-level guards: the three
+brand spots each carry the version sibling with a single space, the version span never has
+`data-i18n`, app.js imports and calls `applyBrandVersion(document)` after `translate(document)`,
+brand-version.js reads `/health` (not an `/api` path), the index.html app.js script tag carries a
+`?v=` query, and app.js versions its dynamic import through `versionedPath` (plus unit coverage of the
+path-building rule: plain path, existing-query path, null version).
+
+**Constraints honored.** Front-end only — no new server route (`/health` already existed); web UI
+stays dependency-free vanilla JS, no build step; built-in tool count unchanged (**109**); no CSS
+change (`styles.css?v=` stays `v321`).
+
+**Honesty.** The `/health` endpoint already existed; this subtask adds the client wiring and the
+cache-bust query only. Verified by the targeted tests + the full unit suite locally (only the
+pre-existing SC-24 local-only failure remains, which passes on clean CI) and a clean `npm run build`
+(exit 0). The end-to-end "fresh reload runs new panel code" behaviour is reasoned from the URL/cache
+model and covered by source-level guards, not by a live cross-browser cache test.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

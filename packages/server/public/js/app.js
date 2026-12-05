@@ -4,6 +4,7 @@ import { ADMIN_ONLY, PANEL_NAMES, panelSpec } from './panel-registry.js';
 import { applyTheme } from './settings.js';
 import { ADMIN_GROUP, buildNavModel, isGroupCollapsed, setGroupCollapsed } from './nav-groups.js';
 import { focusTarget, normalizeDensity, skeletonSpec } from './ui-helpers.js';
+import { applyBrandVersion } from './brand-version.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -11,9 +12,24 @@ function go(name) {
   location.hash = name;
 }
 
+// §2ae cache-bust: the platform CDN serves our JS to browsers with a multi-hour cache and no
+// version query, so after a release a normal reload kept running STALE dynamically-imported panels.
+// index.html is never CDN-cached, so it loads this module as `/js/app.js?v=<appVersion>` — a new URL
+// every release → a guaranteed cache miss → fresh app.js. We read that same `v` from our OWN module
+// URL (import.meta.url) and append it to every dynamic panel import, so the panels bust from the one
+// single source of truth (the index.html ?v=). Static ES imports above resolve relative to app.js
+// WITHOUT inheriting the query and stay unversioned — acceptable; the reported bug is in a panel.
+const APP_VERSION = new URL(import.meta.url).searchParams.get('v');
+/** Append the app version query to a panel import specifier, preserving any existing query. Returns
+ *  the path unchanged when no version is known (e.g. app.js loaded without a ?v=). */
+function versionedPath(path, version = APP_VERSION) {
+  if (!version) return path;
+  return path + (path.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(version);
+}
+
 const moduleCache = new Map();
 function loadPanelModule(path) {
-  if (!moduleCache.has(path)) moduleCache.set(path, import(path));
+  if (!moduleCache.has(path)) moduleCache.set(path, import(versionedPath(path)));
   return moduleCache.get(path);
 }
 let adminCoreMod = null; // set once a core-admin panel (incl. debug) has been lazy-loaded
@@ -141,6 +157,10 @@ async function init() {
   };
   await loadLocale(locales.includes(state.locale) ? state.locale : 'en');
   translate(document);
+  // Show the running version beside the app name (e.g. "Mercury 3.6.0"). Public /health, so it works
+  // pre-auth too. Must run AFTER translate() (which sets the app.name span) — the version lives in a
+  // separate [data-app-version] sibling translate() never touches. Never throws → boot is safe.
+  await applyBrandVersion(document);
   $('logout').onclick = () => (setToken(''), location.reload());
   window.addEventListener('hashchange', route);
   if (state.token) {
