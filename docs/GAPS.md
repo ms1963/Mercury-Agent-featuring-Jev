@@ -1560,6 +1560,61 @@ Verified by the full unit suite locally (only the pre-existing SC-24 local-only 
 passes on clean CI). New client controls are covered by source-level guard tests + a clean build — not
 by live-browser verification. This subtask does NOT bump versions, tag, or publish.
 
+## 2ac. Web UI: admin Learning / Evaluations on-off toggles + empty-state sweep (new)
+
+**Context.** Two admin panels showed a live on/off status badge but gave no way to flip it from the
+Web UI — `renderLearning` (`GET /api/learning`) printed `badge(data.enabled, 'learning ON', 'off
+(safe)')` and the `evals` panel (`GET /api/evals`) printed suites/cases/scores/tunes — mirroring the
+gap previously closed for the Self-Extend and Distill panels (§2w/§2z). This gap wires both to real
+toggle endpoints following that established pattern exactly, and audits every panel renderer for
+blank-when-empty lists.
+
+**A) Learning on/off toggle.** New `POST /api/learning/toggle` (`manage.ts`, after
+`/api/learning/hint`): auth `config.manage`, persists via `setConfigValue('learning.enabled', enabled,
+m.configFile)`, updates the live `m.config.learning.enabled`, and starts/stops the background learning
+loop (`m.learning.start()` / `m.learning.stop()` — both idempotent), returning `{ ok, enabled, file }`.
+`renderLearning` (`panels-admin-advanced.js`) is now `async (reload)` and renders an admin-only
+Enable/Disable button in its status card that POSTs the flipped value and reloads the panel.
+
+**B) Evaluations on/off toggle.** New `POST /api/evals/toggle` (`manage.ts`, after `GET /api/evals`):
+same auth + `setConfigValue('evals.enabled', ...)` + live `m.config.evals.enabled` update. The
+`EvalService` is passive (it reads config live via its `cfg` getter, has no background loop), so there
+is deliberately **no** start/stop call. `renderEvals` gains the matching admin-only Enable/Disable
+button in its status card.
+
+**C) Empty-state sweep (audit — 0 additions needed).** Audited every list/table/section renderer in
+`panels-admin-advanced.js`, `panels-admin-core.js`, `panels-admin.js`, `panels-work.js`,
+`panels-settings.js` and `panels-common.js`. **Finding: every panel already has an empty-state.** The
+shared `table()` helper (`core.js`) universally emits `h('p.muted', {}, t('common.empty'))` for an
+empty row array, so every table-based list is covered automatically; the remaining non-table lists
+already carry explicit custom empty-states (`distill.empty`, `selfextend.emptyTools/emptyGaps`,
+`replay.empty`, `evals.noSuites/noCases/noScores/noTunes`, `bundles.noneInstalled`,
+`teams.none/noRuns`, `settings.noAdapters/noOptions`). The only remaining `.map()` renders are either
+never-empty (help topics, fixed `<select>` options) or per-row cells inside a table row (verification
+checks, reflection lessons) with inline `|| '—'` handling — not panel-level blank lists. Per the brief
+("do not invent empty-states for things never empty; do not change panels that already have one"), **no
+empty-state code was added** — the sweep confirmed the panels are already fully covered.
+
+**i18n.** Six new keys added to **both** `locales/en.json` and `locales/de.json` (EN/DE parity
+preserved, `tests/i18n.test.ts`): `learning.enable`/`learning.disable`/`learning.toggled` and
+`evals.enable`/`evals.disable`/`evals.toggled` (EN "Enable"/"Disable"/"Setting saved"; DE
+"Aktivieren"/"Deaktivieren"/"Einstellung gespeichert").
+
+**Constraints honored.** Web UI stays dependency-free vanilla JS, no build step; built-in tool count
+unchanged (**109**); no CSS change, so the `styles.css?v=` cache-bust token is left at `v321`.
+
+**Tests.** `tests/server.test.ts` gains two endpoint tests (learning toggle: default `false` →
+enable → disable, GET reflects it, `userToken` gets 403; evals toggle: default `true` → disable →
+re-enable, 403 for non-admin). `tests/webui-interactions.test.ts` gains four source-level guards in the
+`§2z` block for the two new toggle buttons and their server persistence.
+
+**Honesty.** The status badges and panel data already existed; this adds the admin toggle controls +
+backing routes (mirroring the proven Self-Extend/Distill toggle pattern) and verifies the
+empty-state coverage rather than building from nothing. Verified by the targeted tests + the full unit
+suite locally (only the pre-existing SC-24 local-only failure remains, which passes on clean CI) and a
+clean `npm run build` (exit 0). New client controls are covered by source-level guard tests, not by
+live-browser verification. This subtask does NOT bump versions, tag, or publish.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

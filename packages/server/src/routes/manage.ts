@@ -665,6 +665,19 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (!task) throw new HttpError(400, 'task is required');
     return { hint: m.learning.hintFor(task, p.userId) ?? null };
   });
+  // Toggle the learning subsystem on/off live. Persists `learning.enabled` to the file and mutates
+  // the LIVE config object the LearningService reads (isEnabled()/recordOutcome()/hintFor() all read
+  // `this.config.learning` in place), then start()/stop() its `run.end` subscription so the change
+  // takes effect without a restart. start()/stop() are idempotent (start no-ops if already
+  // subscribed; stop no-ops if not), so repeated toggles are safe.
+  app.post('/api/learning/toggle', async (req) => {
+    auth(req, 'config.manage');
+    const enabled = Boolean((req.body as Body).enabled);
+    const file = setConfigValue('learning.enabled', enabled, m.configFile);
+    m.config.learning.enabled = enabled;
+    if (enabled) m.learning.start(); else m.learning.stop();
+    return { ok: true, enabled, file };
+  });
 
   // ---- distilled skills: reusable parameterized skills distilled from winning run traces --------
   app.get('/api/distilled-skills', async (req) => {
@@ -813,6 +826,18 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
       },
       suites: m.evals.listSuites(),
     };
+  });
+  // Toggle the evals subsystem on/off live. Persists `evals.enabled` to the file and mutates the LIVE
+  // config object the EvalService reads (it reads `this.config.evals` in place via its `cfg` getter),
+  // so the change takes effect immediately and the subsequent GET reflects it. Unlike learning, the
+  // EvalService has no background subscription to start/stop — it is passive and gated purely on the
+  // live config — so persisting + mutating in place is sufficient (mirrors the selfextend pattern).
+  app.post('/api/evals/toggle', async (req) => {
+    auth(req, 'config.manage');
+    const enabled = Boolean((req.body as Body).enabled);
+    const file = setConfigValue('evals.enabled', enabled, m.configFile);
+    m.config.evals.enabled = enabled;
+    return { ok: true, enabled, file };
   });
   app.get('/api/evals/suites/:id', async (req) => {
     auth(req, 'audit.read');

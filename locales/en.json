@@ -406,7 +406,10 @@
     "error": "Error",
     "remediation": "Remediation",
     "occurrences": "Seen",
-    "resolved": "Resolved"
+    "resolved": "Resolved",
+    "enable": "Enable",
+    "disable": "Disable",
+    "toggled": "Setting saved"
   },
   "distill": {
     "title": "Distilled Skills",
@@ -551,7 +554,10 @@
     "reverted": "reverted",
     "revert": "Revert",
     "tuneReverted": "Tune reverted",
-    "noTunes": "No tunes accepted yet."
+    "noTunes": "No tunes accepted yet.",
+    "enable": "Enable",
+    "disable": "Disable",
+    "toggled": "Setting saved"
   },
   "bundles": {
     "title": "Agent Bundles",

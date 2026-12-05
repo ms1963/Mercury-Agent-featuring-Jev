@@ -225,6 +225,60 @@ describe('server', () => {
     }
   });
 
+  it('toggles the learning subsystem live (new: Enable/Disable toggle)', async () => {
+    const prevHome = process.env.MERCURY_HOME;
+    process.env.MERCURY_HOME = ctx.dir;
+    try {
+      // Off by default; the GET reflects the live config.
+      expect((await call('GET', '/api/learning', adminToken)).json().enabled).toBe(false);
+
+      // Enabling flips BOTH the live config the LearningService reads and the next GET.
+      const on = await call('POST', '/api/learning/toggle', adminToken, { enabled: true });
+      expect(on.statusCode).toBe(200);
+      expect(on.json()).toMatchObject({ ok: true, enabled: true });
+      expect(ctx.m.config.learning.enabled).toBe(true);
+      expect((await call('GET', '/api/learning', adminToken)).json().enabled).toBe(true);
+
+      // Disabling flips it back the same way (start/stop are idempotent).
+      expect((await call('POST', '/api/learning/toggle', adminToken, { enabled: false })).json().enabled).toBe(false);
+      expect(ctx.m.config.learning.enabled).toBe(false);
+      expect((await call('GET', '/api/learning', adminToken)).json().enabled).toBe(false);
+
+      // Requires config.manage — a plain user is rejected.
+      expect((await call('POST', '/api/learning/toggle', userToken, { enabled: true })).statusCode).toBe(403);
+    } finally {
+      if (prevHome === undefined) delete process.env.MERCURY_HOME;
+      else process.env.MERCURY_HOME = prevHome;
+    }
+  });
+
+  it('toggles the evals subsystem live (new: Enable/Disable toggle)', async () => {
+    const prevHome = process.env.MERCURY_HOME;
+    process.env.MERCURY_HOME = ctx.dir;
+    try {
+      // On by default (evals.enabled defaults to true); the GET reflects the live config.
+      expect((await call('GET', '/api/evals', adminToken)).json().enabled).toBe(true);
+
+      // Disabling flips BOTH the live config the EvalService reads and the next GET.
+      const off = await call('POST', '/api/evals/toggle', adminToken, { enabled: false });
+      expect(off.statusCode).toBe(200);
+      expect(off.json()).toMatchObject({ ok: true, enabled: false });
+      expect(ctx.m.config.evals.enabled).toBe(false);
+      expect((await call('GET', '/api/evals', adminToken)).json().enabled).toBe(false);
+
+      // Re-enabling flips it back the same way.
+      expect((await call('POST', '/api/evals/toggle', adminToken, { enabled: true })).json().enabled).toBe(true);
+      expect(ctx.m.config.evals.enabled).toBe(true);
+      expect((await call('GET', '/api/evals', adminToken)).json().enabled).toBe(true);
+
+      // Requires config.manage — a plain user is rejected.
+      expect((await call('POST', '/api/evals/toggle', userToken, { enabled: false })).statusCode).toBe(403);
+    } finally {
+      if (prevHome === undefined) delete process.env.MERCURY_HOME;
+      else process.env.MERCURY_HOME = prevHome;
+    }
+  });
+
   it('edits self-extension policy settings live (regression: read-only grants)', async () => {
     const prevHome = process.env.MERCURY_HOME;
     process.env.MERCURY_HOME = ctx.dir;

@@ -370,7 +370,10 @@
     "error": "Fehler",
     "remediation": "Behebung",
     "occurrences": "Gesehen",
-    "resolved": "Behoben"
+    "resolved": "Behoben",
+    "enable": "Aktivieren",
+    "disable": "Deaktivieren",
+    "toggled": "Einstellung gespeichert"
   },
   "proactive": {
     "title": "Proaktiv",
@@ -460,7 +463,10 @@
     "reverted": "rückgängig gemacht",
     "revert": "Rückgängig",
     "tuneReverted": "Anpassung rückgängig gemacht",
-    "noTunes": "Noch keine Anpassungen übernommen."
+    "noTunes": "Noch keine Anpassungen übernommen.",
+    "enable": "Aktivieren",
+    "disable": "Deaktivieren",
+    "toggled": "Einstellung gespeichert"
   },
   "bundles": {
     "title": "Agenten-Bundles",

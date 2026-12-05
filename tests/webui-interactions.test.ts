@@ -328,6 +328,39 @@ describe('enable/disable + editable feature settings are wired (§2z)', () => {
     expect(src).toContain("setConfigValue('selfExtension.autoApprove'");
     expect(src).toContain("setConfigValue('selfExtension.allowFilesystem'");
   });
+
+  it('learning status card has an admin-only Enable/Disable toggle', () => {
+    const src = read('panels-admin-advanced.js');
+    expect(src).toContain('/api/learning/toggle');
+    expect(src).toContain("t('learning.enable', 'Enable')");
+    expect(src).toContain("t('learning.disable', 'Disable')");
+    // Mirrors the selfextend/distill pattern: admin-gated toggle buttons.
+    expect(src).toMatch(/isAdmin\(\) \? h\('div\.row', \{\}, data\.enabled[\s\S]*learning\.disable[\s\S]*learning\.enable/);
+  });
+
+  it('the server persists the learning toggle live (+ start/stop)', () => {
+    const src = manage();
+    expect(src).toContain("app.post('/api/learning/toggle'");
+    expect(src).toContain("setConfigValue('learning.enabled'");
+    expect(src).toContain('m.config.learning.enabled = enabled');
+    expect(src).toContain('m.learning.start()');
+    expect(src).toContain('m.learning.stop()');
+  });
+
+  it('evals status card has an admin-only Enable/Disable toggle', () => {
+    const src = read('panels-admin-advanced.js');
+    expect(src).toContain('/api/evals/toggle');
+    expect(src).toContain("t('evals.enable', 'Enable')");
+    expect(src).toContain("t('evals.disable', 'Disable')");
+    expect(src).toMatch(/isAdmin\(\) \? h\('div\.row', \{\}, data\.enabled[\s\S]*evals\.disable[\s\S]*evals\.enable/);
+  });
+
+  it('the server persists the evals toggle live', () => {
+    const src = manage();
+    expect(src).toContain("app.post('/api/evals/toggle'");
+    expect(src).toContain("setConfigValue('evals.enabled'");
+    expect(src).toContain('m.config.evals.enabled = enabled');
+  });
 });
 
 describe('§2aa Web UI fixes are wired (controls + endpoints)', () => {

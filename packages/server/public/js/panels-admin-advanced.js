@@ -114,14 +114,23 @@ export const renderReliability = (view) => panel(view, t('reliability.title', 'R
  * stats fed back to the router per (difficulty bucket, model), and failure playbooks. Read-only
  * — the learning service tunes itself from run history. OFF by default (config.learning.enabled).
  */
-export const renderLearning = (view) => panel(view, t('learning.title', 'Learning'), async () => {
+export const renderLearning = (view) => panel(view, t('learning.title', 'Learning'), async (reload) => {
   const data = await api('/api/learning').catch(() => null);
   if (!data) return card(null, h('p.muted', {}, t('learning.unavailable', 'learning subsystem unavailable')));
 
+  // Live on/off toggle for the learning subsystem (persists learning.enabled + start/stop live).
+  const toggle = (enable) => safe(async () => {
+    await api('/api/learning/toggle', { body: { enabled: enable } });
+    toast(t('learning.toggled', 'Setting saved'));
+    reload();
+  });
   const statusCard = card(t('learning.status', 'Status'),
     h('p.small.muted', {}, t('learning.intro', 'Mercury learns from completed runs: it injects hints from similar past successes, tunes model routing per difficulty bucket from observed success rates, and records failure playbooks. Everything is off by default and falls back gracefully when there is not enough data.')),
     h('p', {}, t('common.status') + ': ', badge(data.enabled, t('learning.on', 'learning ON'), t('learning.off', 'off (safe)')),
-      h('span.small', {}, ` · hints ${data.config.hints ? 'on' : 'off'} · routing ${data.config.routing ? 'on' : 'off'} · playbooks ${data.config.playbooks ? 'on' : 'off'}`)));
+      h('span.small', {}, ` · hints ${data.config.hints ? 'on' : 'off'} · routing ${data.config.routing ? 'on' : 'off'} · playbooks ${data.config.playbooks ? 'on' : 'off'}`)),
+    isAdmin() ? h('div.row', {}, data.enabled
+      ? h('button.danger', { onclick: toggle(false) }, t('learning.disable', 'Disable'))
+      : h('button.primary', { onclick: toggle(true) }, t('learning.enable', 'Enable'))) : null);
 
   const statsCard = card(t('learning.routeStats', 'Auto-tuned routing (per difficulty bucket / model)'),
     h('p.small.muted', {}, t('learning.routeIntro', 'Observed success rates per difficulty bucket and model, fed back to the router. The router prefers a model only once there are enough samples; otherwise it falls back to economics.')),
@@ -495,11 +504,20 @@ export const renderEvals = (view) => panel(view, t('evals.title', 'Evaluations &
   const sel = state.evalSel || {};
   const pct = (x) => `${Math.round((x || 0) * 100)}%`;
 
+  // Live on/off toggle for the evals subsystem (persists evals.enabled live).
+  const toggle = (enable) => safe(async () => {
+    await api('/api/evals/toggle', { body: { enabled: enable } });
+    toast(t('evals.toggled', 'Setting saved'));
+    reload();
+  });
   const at = data.config.autotune || {};
   const statusCard = card(t('evals.status', 'Status'),
     h('p.small.muted', {}, t('evals.intro', 'Promote real (or 👍-rated) runs into labeled eval cases, replay a suite for a single blended score (pass-rate, cost-per-task, intervention-rate, output-similarity), and let the governed auto-tuner propose, test and keep only changes that improve the score — never breaking governance or the per-task budget. Accepted tunes are versioned and reversible.')),
     h('p', {}, t('common.status') + ': ', badge(data.enabled, t('evals.on', 'evals ON'), t('evals.off', 'off')),
-      h('span.small', {}, ` · ${t('evals.autotune', 'auto-tune')} ${at.enabled ? t('evals.autotuneOn', 'ON') : t('evals.autotuneOff', 'off (safe)')} · ${t('evals.autoApply', 'auto-apply')} ${at.autoApply ? 'on' : 'off'} · ${t('evals.minImprovement', 'min improvement')} ${pct(at.minImprovement)} · ${t('evals.costCeiling', 'cost ceiling $')}${data.config.costCeiling}`)));
+      h('span.small', {}, ` · ${t('evals.autotune', 'auto-tune')} ${at.enabled ? t('evals.autotuneOn', 'ON') : t('evals.autotuneOff', 'off (safe)')} · ${t('evals.autoApply', 'auto-apply')} ${at.autoApply ? 'on' : 'off'} · ${t('evals.minImprovement', 'min improvement')} ${pct(at.minImprovement)} · ${t('evals.costCeiling', 'cost ceiling $')}${data.config.costCeiling}`)),
+    isAdmin() ? h('div.row', {}, data.enabled
+      ? h('button.danger', { onclick: toggle(false) }, t('evals.disable', 'Disable'))
+      : h('button.primary', { onclick: toggle(true) }, t('evals.enable', 'Enable'))) : null);
 
   // ---- create suite (admin) ----
   const si = { name: field(t('evals.suiteName', 'suite name'), { className: 'grow' }), agent: field(t('evals.agent', 'agent (default)')), description: field(t('common.description'), { className: 'grow' }) };
