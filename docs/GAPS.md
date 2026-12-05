@@ -1829,6 +1829,33 @@ outputs are updated.
 (**109**), no CSS change (`styles.css?v=` stays `v321`), and no locale strings were touched (EN/DE
 parity unaffected). The tests added in §2af and §2ag continue to cover the shipped functionality.
 
+### §2ai — Ready-to-use example config with a concrete default LLM (OpenRouter + Qwen)
+
+The user reported there was "no default LLM defined" in a usable config file: the committed template
+`mercury.example.yaml` ships `defaultModel: auto` (router picks) with every provider/model line
+**commented out**, so it documents the knobs but does not, by itself, give a working concrete default —
+and there was no fully-active example file in the repo to copy as-is.
+
+**Fix (new example file — no runtime/source change).** Added `examples/config.openrouter-qwen.yaml`, a
+fully active config users copy to `~/.mercury/config.yaml`: default LLM = OpenRouter model
+`qwen/qwen4-35b-a3b` (`llm.defaultModel: openrouter/qwen/qwen4-35b-a3b`), an `llm.fallback` chain with
+Ollama `gemma4:12b`, and `decision.provider: jev` running over OpenRouter's alpha endpoint. API keys are
+never in the YAML — only the env-var *name* `OPENROUTER_API_KEY` is referenced (the key belongs in
+`~/.mercury/.env`), and the header comments state where the file goes and which model slugs to adjust to
+match the provider catalog. The file parses clean against the live `ConfigSchema`. Note: a default model
+is "usable" at route time once the `openrouter` provider is enabled and `OPENROUTER_API_KEY` resolves;
+an incorrect model slug surfaces at *call* time as model-not-found (which hands off to the fallback
+chain), not as "no default LLM defined".
+
+**Tests.** New `tests/config-example-openrouter-qwen.test.ts` (6 tests) guards the file: it parses
+against `ConfigSchema`, defines a CONCRETE non-`auto` default via OpenRouter, enables the OpenRouter
+provider keyed from `OPENROUTER_API_KEY` with no inline key, carries an Ollama `llm.fallback` entry,
+forces the Jev decision engine over OpenRouter, and embeds no raw API-key value.
+
+**Constraints honored.** New example file + test only; no source/runtime change, so the built-in tool
+count is unchanged (**109**), no CSS change (`styles.css?v=` stays `v321`), and no locale strings were
+touched (EN/DE parity unaffected). No secret values written.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

@@ -1,0 +1,66 @@
+# Mercury configuration — your requested setup
+# ---------------------------------------------------------------------------
+#  • Default LLM provider : OpenRouter, model qwen4-35b-a3b (Qwen)
+#  • Fallback LLM provider: Ollama,     model gemma4:12b
+#  • Jev decision engine  : OpenRouter
+# ---------------------------------------------------------------------------
+# WHERE THIS FILE GOES:  ~/.mercury/config.yaml   (create the ~/.mercury folder
+#   if it does not exist, then copy this file there and rename it config.yaml).
+# API KEYS GO IN A SEPARATE FILE:  ~/.mercury/.env  — never in this YAML.
+#   OPENROUTER_API_KEY=<your-openrouter-key-here>   # used by both the default model AND Jev
+# Ollama needs no key (it is local); make sure `ollama serve` is running and you
+# have pulled the model:  ollama pull gemma4:12b
+# ---------------------------------------------------------------------------
+
+locale: en
+logLevel: info
+
+server:
+  host: 0.0.0.0
+  port: 3000
+
+# ---------------------------------------------------------------------------
+# LLM providers and model selection
+# ---------------------------------------------------------------------------
+llm:
+  # DEFAULT MODEL — OpenRouter + Qwen. Mercury model ids are "<provider>/<model>";
+  # for OpenRouter the <model> part is OpenRouter's own slug (vendor/model).
+  defaultModel: openrouter/qwen/qwen4-35b-a3b
+
+  providers:
+    # OpenRouter auto-enables when OPENROUTER_API_KEY is present in ~/.mercury/.env,
+    # so this block is only here to be explicit / override defaults.
+    openrouter:
+      type: openrouter
+      baseUrl: https://openrouter.ai/api/v1   # default; shown for clarity
+      apiKeyEnv: OPENROUTER_API_KEY
+      enabled: true
+
+    # Local fallback provider — no API key needed.
+    ollama:
+      type: ollama
+      baseUrl: http://localhost:11434/v1       # default Ollama OpenAI-compatible endpoint
+      enabled: true
+
+  # FALLBACK CHAIN — tried, in order, when the default model is UNAVAILABLE
+  # (model-not-found, missing/bad key, connection refused, rate-limit/overload).
+  fallback:
+    - provider: ollama
+      model: gemma4:12b
+      baseUrl: http://localhost:11434/v1       # optional; forward-compat
+
+router:
+  enabled: true
+
+# ---------------------------------------------------------------------------
+# Jev decision engine — forced to run via OpenRouter.
+# 'jev' forces Jev (vs 'auto', which only uses Jev when OPENROUTER_API_KEY is set).
+# The key is read from the env var named below — put OPENROUTER_API_KEY in .env.
+# ---------------------------------------------------------------------------
+decision:
+  provider: jev
+  jev:
+    model: typesafe/jev-1.13                   # the Jev model id (default)
+    baseUrl: https://openrouter.ai/api/alpha   # OpenRouter alpha endpoint
+    apiKeyEnv: OPENROUTER_API_KEY
+    timeoutMs: 20000
