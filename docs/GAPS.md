@@ -1785,6 +1785,37 @@ tolerates a null `latest`). The three message branches and the offline fallback 
 through the pure functions; the DOM click wiring is covered by source-level guards rather than a live
 browser test.
 
+### §2ag — Config template was missing the Jev model and the LLM fallback chain
+
+The committed config template `mercury.example.yaml` (referenced from `README.md`, `docs/GUIDE.md`,
+`docs/PROVIDERS.md` as the file users copy to `~/.mercury/config.yaml`) documented the LLM
+`providers`/`defaultModel` block but **omitted** the two knobs the user went looking for and could not
+find: the **Jev decision provider/model** (`decision.jev.model` / `baseUrl` / `apiKeyEnv` / `timeoutMs`)
+and the **automatic fallback LLM provider/model chain** (`llm.fallback` — the ordered list of
+`{provider, model, baseUrl?}` pairs tried when the primary model is unavailable). The only "fallback"
+shown was a commented `router.fallback` (model-id strings), a *different* mechanism, which made the
+template look like it covered fallback when it did not.
+
+**Fix (docs/template only — no runtime behavior change).** `mercury.example.yaml` now carries worked,
+commented examples for: (1) `llm.fallback` — an ordered provider/model chain with a note that it is
+managed by `mercury fallback …` and is distinct from `router.fallback`; (2) `llm.routing` — the
+optional criteria-based model selection (`mercury route …`); and (3) the full `decision.jev` block
+(default `model: typesafe/jev-1.13`, `baseUrl: https://openrouter.ai/api/alpha`,
+`apiKeyEnv: OPENROUTER_API_KEY`, `timeoutMs`) plus `decision.llmModel`. The `router.fallback` comment
+now explicitly states it differs from `llm.fallback`. API keys are still never placed in the file
+(only the env-var *name* is referenced; the key belongs in `~/.mercury/.env`).
+
+**Tests.** New `tests/config-example.test.ts` (5 tests) guards the template so these knobs cannot be
+dropped again: the active (uncommented) settings parse valid against the live `ConfigSchema` (empty
+commented sections normalized to defaults), and the file is asserted to document an LLM
+provider/`defaultModel`, the `llm.fallback` provider/model chain, the `decision.jev` model
+(`typesafe/jev-1.13`), and the explicit "DIFFERENT from `llm.fallback`" distinction for
+`router.fallback`.
+
+**Constraints honored.** Template + test only; no source/runtime change, so the built-in tool count is
+unchanged (**109**), no CSS change (`styles.css?v=` stays `v321`), and no locale strings were touched
+(EN/DE parity unaffected). No secret values written.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

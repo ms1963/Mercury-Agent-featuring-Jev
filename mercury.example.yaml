@@ -54,16 +54,59 @@ llm:
   # ChatLLM, OpenRouter and the OPENAI/ANTHROPIC cloud providers auto-enable
   # when their API key is present in the environment — no entry needed above.
 
+  # --- Fallback LLM provider/model chain (OPTIONAL) -------------------------
+  # An ORDERED list of (provider, model) pairs tried, in order, when the primary
+  # model is UNAVAILABLE (model-not-found, missing/bad API key, connection
+  # refused, rate-limit/overload). Leave empty ([]) to disable. Each referenced
+  # provider must be configured/auto-enabled above. Manage at runtime with
+  # `mercury fallback list|add|remove|clear`.
+  # fallback:
+  #   - provider: openai                 # first choice if the primary is down
+  #     model: gpt-4o-mini
+  #   - provider: anthropic
+  #     model: claude-3-5-sonnet
+  #   - provider: ollama                 # last resort: local, always reachable
+  #     model: llama3.1
+  #     baseUrl: http://localhost:11434/v1   # optional, forward-compat
+
+  # --- Criteria-based routing (OPTIONAL) -----------------------------------
+  # Pick a (provider, model) per request by task criteria (tags: general, code,
+  # reasoning, fast, cheap, vision, local, private). The most specific matching
+  # entry wins; empty criteria or ['default'] is the catch-all. The selected
+  # model still benefits from the `fallback` chain above.
+  # Manage with `mercury route list|add|remove|clear`.
+  # routing:
+  #   - provider: openai
+  #     model: gpt-4o
+  #     criteria: [reasoning, code]
+  #   - provider: ollama
+  #     model: llama3.1
+  #     criteria: [default]
+
 router:
   enabled: true            # pick the best model per task
-  # fallback: [ollama/llama3.1]   # models tried if the chosen one is unavailable
+  # Simple score-based fallback (model-id strings). NOTE: this is the router's own
+  # list and is DIFFERENT from `llm.fallback` above, which is the provider/model
+  # chain tried on provider UNAVAILABILITY. Most users want `llm.fallback`.
+  # fallback: [ollama/llama3.1]
 
 # ---------------------------------------------------------------------------
-# Jev decision engine — OPTIONAL. 'auto' uses Jev only when OPENROUTER_API_KEY
-# is set, else your LLM, else a safe heuristic. Set 'llm' to never use Jev.
+# Jev decision engine — OPTIONAL. Jev is a typed decision/judgment model used for
+# routing, injection classification, tool-approval, triage, retry and reflection.
+# 'auto' uses Jev only when OPENROUTER_API_KEY is set, else your LLM, else a safe
+# heuristic. Set 'llm' to never use Jev, 'jev' to force it, 'mock' for tests.
 # ---------------------------------------------------------------------------
 decision:
   provider: auto           # auto | jev | llm | mock
+  # Jev provider/model wiring. Jev runs via OpenRouter; the key is read from the
+  # env var named below (put OPENROUTER_API_KEY in ~/.mercury/.env — never here).
+  # jev:
+  #   model: typesafe/jev-1.13                 # the Jev model id (default)
+  #   baseUrl: https://openrouter.ai/api/alpha # OpenRouter alpha endpoint (default)
+  #   apiKeyEnv: OPENROUTER_API_KEY           # env var holding the key (default)
+  #   timeoutMs: 20000
+  # When provider is 'llm', this model makes the decisions instead of Jev:
+  # llmModel: auto                             # auto | "<provider>/<model>"
 
 budgets:
   enabled: true            # per-user / per-model token & cost caps
