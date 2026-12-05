@@ -7,6 +7,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-05
+
+### Added
+
+- **Web UI: create a workflow from a template (Workflows panel) (§2ad).**
+  - The Workflows panel's **Templates** card now carries a per-template **"Use template"** action and a
+    general **"New workflow"** button; both open a create-workflow form (name, description, type prefilled
+    from the chosen template, agents).
+  - The form POSTs a `WorkflowSpec` to the existing `POST /api/workflows` and reloads the panel so the newly
+    created workflow appears in the list and can be run immediately.
+  - Client-side **name validation** (`/^[\w-]{1,64}$/`) plus server-side validation; an admin-only overwrite
+    `403` is surfaced inline in the form.
+  - Front-end only (`packages/server/public/js/panels-work.js`); 8 new EN/DE strings in both
+    `locales/en.json` and `locales/de.json` (full EN/DE parity); new source-level guards in
+    `tests/webui-interactions.test.ts`. Built-in tool count unchanged (109); the web UI stays
+    dependency-free with no build step and no CSS change.
+
 ## [3.4.0] - 2026-12-05
 
 ### Added
@@ -1246,7 +1263,8 @@ First stable major release, consolidating the five frontier-autonomy feature are
   audit log), observability (event traces, replay, Prometheus `/metrics`) and a no-build web UI.
 - MIT license.
 
-[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.4.0...HEAD
+[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.5.0...HEAD
+[3.5.0]: https://github.com/ms1963/mercury_agent/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/ms1963/mercury_agent/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/ms1963/mercury_agent/compare/v3.2.2...v3.3.0
 [3.2.2]: https://github.com/ms1963/mercury_agent/compare/v3.2.1...v3.2.2
