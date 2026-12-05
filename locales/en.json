@@ -184,7 +184,15 @@
     "runWorkflow": "Run workflow",
     "steps": "Steps",
     "recentRuns": "Recent workflow runs",
-    "recentRunsIntro": "Previously executed workflow runs. Open one to review its status and step results."
+    "recentRunsIntro": "Previously executed workflow runs. Open one to review its status and step results.",
+    "newWorkflow": "New workflow",
+    "useTemplate": "Use template",
+    "createTitle": "Create workflow",
+    "createIntro": "Create a runnable workflow from a template. Give it a name, pick a coordination type and list its agents.",
+    "nameHint": "Letters, digits, hyphen or underscore (max 64).",
+    "agents": "Agents",
+    "agentsHint": "One agent per line as \"name\" or \"name: role\". At least one is required.",
+    "created": "Workflow created"
   },
   "memory": {
     "title": "Memory",

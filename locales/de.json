@@ -184,7 +184,15 @@
     "runWorkflow": "Workflow ausführen",
     "steps": "Schritte",
     "recentRuns": "Letzte Workflow-Läufe",
-    "recentRunsIntro": "Zuvor ausgeführte Workflow-Läufe. Öffnen Sie einen, um Status und Schrittergebnisse zu überprüfen."
+    "recentRunsIntro": "Zuvor ausgeführte Workflow-Läufe. Öffnen Sie einen, um Status und Schrittergebnisse zu überprüfen.",
+    "newWorkflow": "Neuer Workflow",
+    "useTemplate": "Vorlage verwenden",
+    "createTitle": "Workflow erstellen",
+    "createIntro": "Erstellen Sie einen ausführbaren Workflow aus einer Vorlage. Vergeben Sie einen Namen, wählen Sie einen Koordinationstyp und listen Sie die Agenten auf.",
+    "nameHint": "Buchstaben, Ziffern, Bindestrich oder Unterstrich (max. 64).",
+    "agents": "Agenten",
+    "agentsHint": "Ein Agent pro Zeile als \"Name\" oder \"Name: Rolle\". Mindestens einer ist erforderlich.",
+    "created": "Workflow erstellt"
   },
   "memory": {
     "title": "Gedächtnis",

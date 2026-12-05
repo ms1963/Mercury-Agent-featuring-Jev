@@ -1,6 +1,6 @@
 /** Panels: sessions, runs (agent/subagent viewer), workflows, memory, skills, tools & MCP. */
 import { api, badge, h, json, safe, stream, t, table, toast, when , apiCached} from './core.js';
-import { confirmDialog, promptDialog, dangerConfirm, runToolForm } from './modal.js';
+import { confirmDialog, promptDialog, dangerConfirm, runToolForm, modal } from './modal.js';
 import { openSession } from './chat.js';
 
 const field = (placeholder, attrs = {}) => h('input', { placeholder, ...attrs });
@@ -90,7 +90,71 @@ export async function renderRuns(view) {
   ])), detail);
 }
 
+/**
+ * Create-workflow form (§2ad). The Templates card is now leverageable: each template row and a
+ * general "New workflow" button open this modal, prefilled with a coordination `type`. On submit it
+ * POSTs a WorkflowSpec to the existing `POST /api/workflows` and, on success, reloads the panel so
+ * the new workflow shows in the workflows table (where it can be Run). Dependency-free; built with
+ * the shared `modal()` helper. Agents are entered as one-per-line `name` or `name: role` (a single
+ * default agent "agent" is prefilled so a minimal valid workflow saves in one click). `name` is
+ * validated client-side against the server's /^[\w-]{1,64}$/ shape before POSTing; server-side
+ * validation (and the admin-only overwrite 403) is surfaced via the toast error path.
+ */
+const NAME_RE = /^[\w-]{1,64}$/;
+function parseAgents(text) {
+  return String(text || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => {
+      const i = l.indexOf(':');
+      if (i === -1) return { name: l };
+      const name = l.slice(0, i).trim();
+      const role = l.slice(i + 1).trim();
+      return role ? { name, role } : { name };
+    })
+    .filter((a) => a.name);
+}
+function openWorkflowForm(types, defaultType, reload) {
+  return modal((done) => {
+    const err = h('p.error.modal-error');
+    const name = h('input.modal-input', { placeholder: 'my-workflow', autocomplete: 'off' });
+    const desc = h('input.modal-input', { placeholder: t('common.description') });
+    const typeSel = h('select.modal-input', {}, (types || []).map((ty) => h('option', { value: ty.type, selected: ty.type === defaultType || undefined }, ty.type)));
+    const agents = h('textarea.modal-input', { rows: 4 }, 'agent');
+    agents.value = 'agent';
+    const submit = safe(async () => {
+      err.textContent = '';
+      const nm = name.value.trim();
+      if (!NAME_RE.test(nm)) { err.textContent = t('workflows.nameHint'); return; }
+      const spec = { name: nm, description: desc.value.trim() || undefined, type: typeSel.value, agents: parseAgents(agents.value) };
+      try {
+        await api('/api/workflows', { body: spec });
+        toast(t('workflows.created'), { variant: 'success' });
+        done(true);
+        reload();
+      } catch (e) {
+        err.textContent = e.message || String(e);
+      }
+    });
+    const row = h('div.modal-actions', {},
+      h('button.ghost', { onclick: () => done(null) }, t('common.cancel', 'Cancel')),
+      h('button.primary', { onclick: submit }, t('common.create')));
+    return [
+      h('p.modal-body', {}, t('workflows.createIntro')),
+      h('label.modal-field', {}, h('span.modal-label', {}, `${t('common.name')} *`), h('span.modal-hint.small', {}, t('workflows.nameHint')), name),
+      h('label.modal-field', {}, h('span.modal-label', {}, t('common.description')), desc),
+      h('label.modal-field', {}, h('span.modal-label', {}, 'Type'), typeSel),
+      h('label.modal-field', {}, h('span.modal-label', {}, t('workflows.agents')), h('span.modal-hint.small', {}, t('workflows.agentsHint')), agents),
+      err,
+      row,
+    ];
+  }, { title: t('workflows.createTitle'), cancelValue: null });
+}
+
 export async function renderWorkflows(view) {
+  view.replaceChildren();
+  const reload = () => safe(() => renderWorkflows(view))();
   const r = await api('/api/workflows');
   const out = h('div.events');
   const result = h('div');
@@ -138,10 +202,16 @@ export async function renderWorkflows(view) {
       out.scrollTop = out.scrollHeight;
     });
   });
+  // Create a workflow from a template (or from scratch, defaulting to `single`). Both entry points
+  // reuse openWorkflowForm; on success it reloads this panel so the new workflow appears below.
+  const useTemplate = (type) => safe(async () => { await openWorkflowForm(r.templates, type, reload); });
+  const newWorkflow = safe(async () => { await openWorkflowForm(r.templates, 'single', reload); });
   view.append(
     h('h2', {}, t('workflows.title')),
-    h('div.card', {}, table(r.workflows, [[t('common.name'), (w) => w.name], ['Type', (w) => w.type], [t('common.description'), (w) => w.description], [t('common.actions'), (w) => h('button.primary', { onclick: run(w.name) }, t('common.run'))]])),
-    h('div.card', {}, h('h3', {}, t('workflows.templates')), table(r.templates, [['Type', (x) => x.type], [t('common.description'), (x) => x.description]])),
+    h('div.card', {},
+      h('div.row', {}, h('button.primary', { onclick: newWorkflow }, t('workflows.newWorkflow'))),
+      table(r.workflows, [[t('common.name'), (w) => w.name], ['Type', (w) => w.type], [t('common.description'), (w) => w.description], [t('common.actions'), (w) => h('button.primary', { onclick: run(w.name) }, t('common.run'))]])),
+    h('div.card', {}, h('h3', {}, t('workflows.templates')), table(r.templates, [['Type', (x) => x.type], [t('common.description'), (x) => x.description], [t('common.actions'), (x) => h('button', { onclick: useTemplate(x.type) }, t('workflows.useTemplate'))]])),
     h('div.card', {}, h('h3', {}, t('runs.live')), out), result,
     pastCard);
 }

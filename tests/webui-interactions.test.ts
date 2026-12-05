@@ -495,3 +495,59 @@ describe('§2ab Runs panel: status light + clickable run detail with results', (
     }
   });
 });
+
+describe('§2ad Workflows panel: create-workflow from templates', () => {
+  const read2ad = (f: string) => readFileSync(join(publicJs, f), 'utf8');
+
+  it('#1 imports the modal() helper to build the create-workflow form', () => {
+    const src = read2ad('panels-work.js');
+    expect(src).toContain("import { confirmDialog, promptDialog, dangerConfirm, runToolForm, modal } from './modal.js'");
+    expect(src).toContain('function openWorkflowForm(');
+  });
+
+  it('#2 renderWorkflows is reload-able and reloads after a successful create', () => {
+    const src = read2ad('panels-work.js');
+    expect(src).toContain('view.replaceChildren();');
+    expect(src).toContain('const reload = () => safe(() => renderWorkflows(view))();');
+  });
+
+  it('#3 the Templates card has a per-template "Use template" action', () => {
+    const src = read2ad('panels-work.js');
+    expect(src).toContain("t('workflows.useTemplate')");
+    expect(src).toContain('const useTemplate = (type) =>');
+    expect(src).toContain('openWorkflowForm(r.templates, type, reload)');
+  });
+
+  it('#4 a general "New workflow" button opens the same form defaulting to type single', () => {
+    const src = read2ad('panels-work.js');
+    expect(src).toContain("t('workflows.newWorkflow')");
+    expect(src).toContain("openWorkflowForm(r.templates, 'single', reload)");
+  });
+
+  it('#5 the form POSTs a WorkflowSpec to /api/workflows and validates the name shape', () => {
+    const src = read2ad('panels-work.js');
+    expect(src).toContain("await api('/api/workflows', { body: spec })");
+    expect(src).toContain('const NAME_RE = /^[\\w-]{1,64}$/;');
+    expect(src).toContain('NAME_RE.test(nm)');
+    // assembled spec carries name/type/agents, prefilled default agent "agent"
+    expect(src).toContain('type: typeSel.value');
+    expect(src).toContain('agents: parseAgents(agents.value)');
+    expect(src).toContain('function parseAgents(');
+  });
+
+  it('#6 surfaces server validation / 403-overwrite errors inline and toasts success', () => {
+    const src = read2ad('panels-work.js');
+    expect(src).toContain('err.textContent = e.message');
+    expect(src).toContain("toast(t('workflows.created'), { variant: 'success' })");
+  });
+
+  it('#7 workflows create i18n keys exist in both EN and DE catalogs', () => {
+    const locale = (l: string) => JSON.parse(readFileSync(join(here, '..', 'locales', `${l}.json`), 'utf8'));
+    const en = locale('en');
+    const de = locale('de');
+    for (const k of ['newWorkflow', 'useTemplate', 'createTitle', 'createIntro', 'nameHint', 'agents', 'agentsHint', 'created']) {
+      expect(en.workflows[k], `en workflows.${k}`).toBeTruthy();
+      expect(de.workflows[k], `de workflows.${k}`).toBeTruthy();
+    }
+  });
+});

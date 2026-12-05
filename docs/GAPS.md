@@ -1615,6 +1615,63 @@ suite locally (only the pre-existing SC-24 local-only failure remains, which pas
 clean `npm run build` (exit 0). New client controls are covered by source-level guard tests, not by
 live-browser verification. This subtask does NOT bump versions, tag, or publish.
 
+## 2ad. Web UI: make workflow Templates leverageable — create a workflow from a template (new)
+
+**Context.** The Workflows panel's **Templates** card was a read-only table (Type, Description). A
+user correctly assumed templates should be leveraged to create a new runnable workflow — that IS the
+intended model (a `WorkflowTemplate` is a coordination strategy; a saved `WorkflowSpec` picks a
+template `type` plus agents), and the `POST /api/workflows` endpoint already exists
+(`manage.ts`, auth `workflow.run`; admin required only to overwrite an existing/bundled workflow).
+But nothing in the browser UI ever called it, so there was no way to create a workflow — from a
+template or otherwise — from the Web UI. This gap wires the existing endpoint into the panel.
+
+**A) Per-template "Use template" action.** The Templates card gains an **Actions** column with a
+button per row (`workflows.useTemplate`). Clicking it opens a create-workflow modal prefilled with
+that template's `type`.
+
+**B) General "New workflow" button.** A `workflows.newWorkflow` button above the workflows table opens
+the same form with the type defaulting to `single`, so creating a workflow is discoverable without
+first picking a template. Both entry points reuse one `openWorkflowForm(types, defaultType, reload)`.
+
+**C) The create form.** Built with the shared dependency-free `modal()` helper
+(`panels-work.js`): collects **name** (required; validated client-side against the server's
+`/^[\w-]{1,64}$/` shape with the `workflows.nameHint` message before POSTing), **description**
+(optional), **type** (a `<select>` of the known template types, defaulted to the chosen template),
+and **agents** (a one-per-line textarea parsed as `name` or `name: role`, prefilled with a single
+default agent `agent` so a minimal valid workflow saves in one click). On submit it POSTs the
+assembled `WorkflowSpec` to `POST /api/workflows` via the existing `api()` helper.
+
+**D) Reload after create.** `renderWorkflows` is now reload-able — it clears its view and exposes a
+`reload` closure that re-renders the panel. On a successful create it toasts success
+(`workflows.created`), closes the modal, and reloads so the new workflow appears in the workflows
+table immediately (where it can be **Run**). Server-side validation errors — and the admin-only
+overwrite **403** (`workflow "…" already exists; only an admin may overwrite it`) — are surfaced
+inline in the modal via the `api()` error path; no client-side special-casing beyond showing the
+message.
+
+**i18n.** Eight new keys added to **both** `locales/en.json` and `locales/de.json` (EN/DE parity
+preserved, `tests/i18n.test.ts`): `workflows.newWorkflow`/`useTemplate`/`createTitle`/`createIntro`/
+`nameHint`/`agents`/`agentsHint`/`created` (e.g. EN "New workflow"/"Use template"/"Create workflow";
+DE "Neuer Workflow"/"Vorlage verwenden"/"Workflow erstellen").
+
+**Constraints honored.** Front-end only — no new server route (the endpoint already existed); web UI
+stays dependency-free vanilla JS, no build step; built-in tool count unchanged (**109**); no CSS
+change, so the `styles.css?v=` cache-bust token is left at `v321` (the form reuses existing
+`card`/`row`/`modal-*`/`button` classes).
+
+**Tests.** `tests/webui-interactions.test.ts` gains a `§2ad` block of seven source-level guards: the
+`modal()` import + `openWorkflowForm`, the reload-able `renderWorkflows`, the per-template
+"Use template" action, the "New workflow" button defaulting to `single`, the `POST /api/workflows`
+call with client-side name validation and agent parsing, the inline-error + success-toast paths, and
+EN/DE parity of the eight new keys.
+
+**Honesty.** The `POST /api/workflows` endpoint and server-side validation already existed; this
+subtask adds only the client wiring (actions, form, reload) that leverages it. Verified by the
+targeted tests + the full unit suite locally (only the pre-existing SC-24 local-only failure remains,
+which passes on clean CI) and a clean `npm run build` (exit 0). New client controls are covered by
+source-level guard tests, not by live-browser verification. This subtask does NOT bump versions, tag,
+or publish.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
