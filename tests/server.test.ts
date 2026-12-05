@@ -99,6 +99,18 @@ describe('server', () => {
     expect(fails.entries.every((e: { action: string }) => e.action === 'auth.login_failed')).toBe(true);
   });
 
+  it('exposes the update check (§2af): 401 without a token, 200 shape with one', async () => {
+    expect((await call('GET', '/api/version/latest')).statusCode).toBe(401);
+    const r = await call('GET', '/api/version/latest', userToken);
+    expect(r.statusCode).toBe(200);
+    const body = r.json();
+    expect(typeof body.current).toBe('string');
+    expect(typeof body.url).toBe('string');
+    // latest may be null (CI may have no network); upToDate is boolean-or-null.
+    expect(body.upToDate === null || typeof body.upToDate === 'boolean').toBe(true);
+    expect(body.latest === null || typeof body.latest === 'string').toBe(true);
+  });
+
   it('publishes Prometheus metrics', async () => {
     const r = await call('GET', '/metrics');
     expect(r.statusCode).toBe(200);

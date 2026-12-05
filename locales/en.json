@@ -78,7 +78,14 @@
     "adaptersIntro": "Edit per-adapter and per-integration options. Secrets stay in ~/.mercury/.env. Restart Mercury to reconnect an adapter with new settings.",
     "gatewayAdapters": "Gateway adapters",
     "integrations": "Integrations (MCP)",
-    "noAdapters": "No adapters or integrations are configured yet. Enable one from the Integrations panel first."
+    "noAdapters": "No adapters or integrations are configured yet. Enable one from the Integrations panel first.",
+    "updates": "Updates",
+    "updateIntro": "Check whether the latest released version of Mercury is running.",
+    "checkUpdate": "Check for updates",
+    "updateChecking": "Checking…",
+    "updateLatest": "You're running the latest Mercury ({version}).",
+    "updateAvailable": "Update available: {latest} — you're running {current}.",
+    "updateUnavailable": "Couldn't check for updates right now. Please try again later."
   },
   "chat": {
     "placeholder": "Message Mercury… (Enter to send, Shift+Enter for newline, /help for commands)",

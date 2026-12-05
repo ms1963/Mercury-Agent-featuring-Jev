@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { SCOPES, type Attachment, type MercuryEvent } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
+import { checkForUpdate } from '../update-check.js';
 
 type Body = Record<string, unknown>;
 const str = (v: unknown, name: string): string => {
@@ -39,6 +40,13 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
   };
 
   app.get('/health', async () => ({ ok: true, version: VERSION, uptimeSec: Math.round((Date.now() - m.startedAt.getTime()) / 1000) }));
+
+  // Update check (§2af): compare the running version to the latest GitHub release. Authenticated
+  // (any logged-in user); never throws — on any failure `latest`/`upToDate` come back null.
+  app.get('/api/version/latest', async (req) => {
+    auth(req);
+    return checkForUpdate(VERSION);
+  });
 
   // ---- auth ---------------------------------------------------------------
   app.get('/api/auth/status', async () => ({ users: m.users.count(), allowRegistration: m.config.auth.allowRegistration || m.users.count() === 0 }));

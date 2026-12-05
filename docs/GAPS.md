@@ -1733,6 +1733,58 @@ pre-existing SC-24 local-only failure remains, which passes on clean CI) and a c
 (exit 0). The end-to-end "fresh reload runs new panel code" behaviour is reasoned from the URL/cache
 model and covered by source-level guards, not by a live cross-browser cache test.
 
+### §2af — "Check for updates" button (is the running version the latest release?)
+
+The user asked for a button that reassures them the latest Mercury version is running. A new Settings
+card, **Updates**, carries a "Check for updates" button that reports one of three outcomes: "You're
+running the latest Mercury (X.Y.Z).", "Update available: A.B.C — you're running X.Y.Z." (with a link
+to the release page), or a graceful "Couldn't check for updates right now." when the lookup cannot
+run.
+
+The button calls a new authenticated server route, `GET /api/version/latest` (any logged-in user),
+registered beside `/health` in `packages/server/src/routes/core.ts`. The route delegates to a small,
+DOM-free, dependency-free module `packages/server/src/update-check.ts`. `compareSemver(a, b)` is a
+pure numeric major.minor.patch comparison that tolerates a leading `v`, missing parts, and
+pre-release/build metadata. `checkForUpdate(current, opts?)` fetches the newest release tag from
+`https://api.github.com/repos/ms1963/Mercury-Agent-featuring-Jev/releases/latest` (via an injectable
+`fetchFn`, sending a `User-Agent` and the GitHub `Accept` header), strips a leading `v` to get
+`latest`, and sets `upToDate = compareSemver(current, latest) >= 0`. On ANY failure — network error,
+non-OK status, GitHub rate limit, or a payload missing `tag_name` — it returns
+`{ current, latest: null, upToDate: null, url }` without throwing. A module-level in-memory cache
+(keyed on repo, driven by an injectable `now` clock) caches a SUCCESSFUL result for 10 minutes and
+never caches a failure, so repeated clicks don't hammer the GitHub API but a transient outage is
+retried immediately. The client mirror `packages/server/public/js/update-check.js` keeps the browser
+logic equally pure: `fetchUpdateStatus(apiFn)` calls the route through the injected authenticated
+`api` helper and never throws (safe default on error), and `formatUpdateMessage(status, t)` composes
+the localized message with its own `{var}` substitution.
+
+**Tests.** `tests/update-check.test.ts` unit-tests `compareSemver` (equality, `a<b`, `a>b`, leading
+`v`, missing patch, `3.9.0`/`3.10.0`, pre-release metadata) and `checkForUpdate` with a stub
+`fetchFn`: newer release → `upToDate:false`; equal → `upToDate:true`; running ahead → `upToDate:true`;
+fetch rejects → null/no-throw; non-OK status → null; missing `tag_name` → null; plus caching (a second
+call within 10 min does not re-fetch, a call after the TTL does; failures are never cached, asserted by
+call count via an injected clock). `tests/webui-update-check.test.ts` unit-tests `fetchUpdateStatus`
+(success shape; throwing/`null` apiFn → safe default) and `formatUpdateMessage` for all three branches
+with a fake `t`, plus source-level guards: panels-settings.js imports both helpers from
+`./update-check.js` and references `fetchUpdateStatus(api)`, `formatUpdateMessage` and the
+`settings.checkUpdate` key; update-check.js calls `/api/version/latest` (not `/health`); core.ts
+registers `/api/version/latest` with `auth(req)`. `tests/server.test.ts` adds a case: the route returns
+401 without a token and 200 with a user token, with a string `current`, a string `url`, and
+`upToDate`/`latest` that are boolean-or-null / string-or-null (the live GitHub value is not asserted —
+CI may be offline).
+
+**Constraints honored.** Front end plus ONE new authenticated server route; the web UI stays
+dependency-free vanilla JS with no build step; no CSS change, so `styles.css?v=` stays `v321` (the
+card reuses existing classes `card`, `button.primary`, `small`, `muted`); the built-in tool count is
+unchanged (**109** — no agent tool added); EN/DE i18n parity is preserved (seven new `settings.*`
+keys added to both catalogs).
+
+**Honesty.** The server-side GitHub fetch is covered by unit tests with a stub `fetchFn` and an
+injected clock; the live network call to GitHub is deliberately NOT asserted in CI (the server test
+tolerates a null `latest`). The three message branches and the offline fallback are exercised directly
+through the pure functions; the DOM click wiring is covered by source-level guards rather than a live
+browser test.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

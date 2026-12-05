@@ -78,7 +78,14 @@
     "adaptersIntro": "Bearbeiten Sie Optionen pro Adapter und pro Integration. Geheimnisse bleiben in ~/.mercury/.env. Starten Sie Mercury neu, um einen Adapter mit neuen Einstellungen neu zu verbinden.",
     "gatewayAdapters": "Gateway-Adapter",
     "integrations": "Integrationen (MCP)",
-    "noAdapters": "Es sind noch keine Adapter oder Integrationen konfiguriert. Aktivieren Sie zuerst einen im Integrationen-Bereich."
+    "noAdapters": "Es sind noch keine Adapter oder Integrationen konfiguriert. Aktivieren Sie zuerst einen im Integrationen-Bereich.",
+    "updates": "Updates",
+    "updateIntro": "Prüfen Sie, ob die neueste veröffentlichte Version von Mercury läuft.",
+    "checkUpdate": "Nach Updates suchen",
+    "updateChecking": "Wird geprüft…",
+    "updateLatest": "Sie verwenden das neueste Mercury ({version}).",
+    "updateAvailable": "Update verfügbar: {latest} — Sie verwenden {current}.",
+    "updateUnavailable": "Nach Updates konnte derzeit nicht gesucht werden. Bitte versuchen Sie es später erneut."
   },
   "chat": {
     "placeholder": "Nachricht an Mercury… (Enter senden, Umschalt+Enter neue Zeile, /help für Befehle)",

@@ -5,6 +5,7 @@
 import { api, h, loadLocale, safe, state, t, toast , apiCached} from './core.js';
 import { applyTheme, settings } from './settings.js';
 import { isAdmin } from './panels-common.js';
+import { fetchUpdateStatus, formatUpdateMessage } from './update-check.js';
 
 const card = (title, ...children) => h('div.card', {}, title ? h('h3', {}, title) : null, ...children);
 const fieldRow = (label, control) => h('label.settings-row', {}, h('span', {}, label), control);
@@ -84,6 +85,27 @@ export async function renderSettings(view) {
   const pattern = defSelect(models.patterns || [], 'pattern');
   const personality = defSelect(models.personalities || [], 'personality');
 
+  // Updates — check whether the running version is the latest released version (§2af). The button
+  // asks the authenticated /api/version/latest route and renders a human message; when an update is
+  // available it also links to the release page.
+  const updateResult = h('p.small.muted', {}, '');
+  const updateLink = h('div', {});
+  const checkUpdate = h('button.primary', {}, t('settings.checkUpdate', 'Check for updates'));
+  checkUpdate.onclick = safe(async () => {
+    updateResult.textContent = t('settings.updateChecking', 'Checking…');
+    updateLink.replaceChildren();
+    const status = await fetchUpdateStatus(api);
+    updateResult.textContent = formatUpdateMessage(status, t);
+    if (status && status.upToDate === false && status.url) {
+      updateLink.append(h('a', { href: status.url, target: '_blank', rel: 'noopener' }, status.url));
+    }
+  });
+  const updatesCard = card(t('settings.updates', 'Updates'),
+    h('p.small.muted', {}, t('settings.updateIntro', 'Check whether the latest released version of Mercury is running.')),
+    checkUpdate,
+    updateResult,
+    updateLink);
+
   view.append(
     h('h2', {}, t('settings.title')),
     h('div.grid2', {},
@@ -93,10 +115,12 @@ export async function renderSettings(view) {
       card(t('settings.voice'),
         fieldRow(t('settings.readAloud'), autospeak),
         fieldRow(t('settings.autoSend'), autosend))),
-    card(t('settings.defaults'),
-      fieldRow(t('settings.model'), model),
-      fieldRow(t('settings.pattern'), pattern),
-      fieldRow(t('settings.personality'), personality)));
+    h('div.grid2', {},
+      card(t('settings.defaults'),
+        fieldRow(t('settings.model'), model),
+        fieldRow(t('settings.pattern'), pattern),
+        fieldRow(t('settings.personality'), personality)),
+      updatesCard));
 
   // Adapters & Integrations (admins) — every gateway adapter and MCP integration's configurable
   // options, editable here and persisted to config.yaml. Previously these were only visible read-only
