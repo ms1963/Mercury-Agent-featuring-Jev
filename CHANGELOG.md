@@ -7,6 +7,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-05
+
+### Added
+
+- **Web UI: "Check for updates" button in Settings (§2af).** A new "Updates" card in the Settings
+  panel compares the running version against the latest GitHub release. Server-side
+  `packages/server/src/update-check.ts` and `GET /api/version/latest`; client-side
+  `js/update-check.js` wired into `panels-settings.js`, with EN/DE i18n keys. Tests in
+  `tests/update-check.test.ts`, `tests/webui-update-check.test.ts`, and `tests/server.test.ts`.
+- **`scripts/mercury-wipe-all.sh` — uninstall helper (§local).** Removes one or multiple prior Mercury
+  installs: stops supervisors first (launchd/pm2/systemd), kills leftovers, frees the port, removes the
+  global CLI package and PATH links, and (optionally) data dirs and clones. Dry-run by default; `--run`
+  to execute. Validated with `bash -n` and shellcheck.
+
+### Changed
+
+- **Config template `mercury.example.yaml` documents Jev model + the `llm.fallback` chain (§2ag).** Added
+  commented `llm.fallback` (ordered `{provider, model, baseUrl?}`), `llm.routing` (criteria-based), and a
+  full `decision.jev` block (`model`, `baseUrl`, `apiKeyEnv`, `timeoutMs`) plus `decision.llmModel`. The
+  `router.fallback` comment now clarifies it is distinct from `llm.fallback`. New
+  `tests/config-example.test.ts` validates the active settings against `ConfigSchema`.
+
 ## [3.6.0] - 2026-12-05
 
 ### Added

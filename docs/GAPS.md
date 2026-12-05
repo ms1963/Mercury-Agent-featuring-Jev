@@ -1816,6 +1816,19 @@ provider/`defaultModel`, the `llm.fallback` provider/model chain, the `decision.
 unchanged (**109**), no CSS change (`styles.css?v=` stays `v321`), and no locale strings were touched
 (EN/DE parity unaffected). No secret values written.
 
+### §2ah — Release v3.6.1 (patch rollup)
+
+Minimum version bump cutting a patch release that rolls up the work landed since v3.6.0: the
+**"Check for updates" button** (§2af), the **config template documenting the Jev model and the
+`llm.fallback` chain** (§2ag), and the `scripts/mercury-wipe-all.sh` uninstall helper. All eight
+workspace `package.json` files and `package-lock.json` move `3.6.0` → `3.6.1`; `CHANGELOG.md` gains a
+`[3.6.1]` section; `README.md`, `docs/GUIDE.md` and `docs/HANDBOOK.md` version assertions and example
+outputs are updated.
+
+**Constraints honored.** No source/runtime change in this bump, so the built-in tool count is unchanged
+(**109**), no CSS change (`styles.css?v=` stays `v321`), and no locale strings were touched (EN/DE
+parity unaffected). The tests added in §2af and §2ag continue to cover the shipped functionality.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
