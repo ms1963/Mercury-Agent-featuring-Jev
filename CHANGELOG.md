@@ -7,6 +7,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-05
+
+### Added
+
+- **Web UI: admin Enable/Disable toggles for the Learning and Evaluations subsystems (§2ac).**
+  - **Learning toggle.** A new admin-only Enable/Disable button in the Learning panel backed by
+    `POST /api/learning/toggle` (auth `config.manage`): it persists `learning.enabled`, live-updates
+    the in-memory config, and starts/stops the background learning loop
+    (`packages/server/src/routes/manage.ts`, `packages/server/public/js/panels-admin-advanced.js`).
+  - **Evaluations toggle.** A new admin-only Enable/Disable button in the Evaluations panel backed by
+    `POST /api/evals/toggle` (auth `config.manage`): it persists `evals.enabled` and live-updates the
+    in-memory config. `EvalService` is passive (reads config live), so there is no start/stop call.
+  - **Empty-state sweep.** Audited every panel renderer; all lists already carry an empty-state (the
+    shared `table()` helper plus existing custom ones), so no additions were needed.
+  - New EN/DE strings in both `locales/en.json` and `locales/de.json` (full EN/DE parity). Covered by
+    new tests in `tests/server.test.ts` (including 403 non-admin checks) and
+    `tests/webui-interactions.test.ts`. Built-in tool count unchanged (109); the web UI stays
+    dependency-free with no build step.
+
 ## [3.3.0] - 2026-12-04
 
 ### Added
@@ -1227,7 +1246,8 @@ First stable major release, consolidating the five frontier-autonomy feature are
   audit log), observability (event traces, replay, Prometheus `/metrics`) and a no-build web UI.
 - MIT license.
 
-[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.3.0...HEAD
+[Unreleased]: https://github.com/ms1963/mercury_agent/compare/v3.4.0...HEAD
+[3.4.0]: https://github.com/ms1963/mercury_agent/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/ms1963/mercury_agent/compare/v3.2.2...v3.3.0
 [3.2.2]: https://github.com/ms1963/mercury_agent/compare/v3.2.1...v3.2.2
 [3.2.0]: https://github.com/ms1963/mercury_agent/compare/v3.1.5...v3.2.0
