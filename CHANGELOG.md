@@ -7,6 +7,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-08
+
+### Added
+
+- **Web UI: per-answer read-aloud / voice output (§2aj).** When the user speaks to Mercury via the
+  microphone, the agent's answer can now be read back aloud. A per-answer loudspeaker (play/stop)
+  control appears in the message meta row beneath each agent answer. It is shown only when the
+  global loudspeaker (top-right, `settings.autospeak`) is on **and** the turn originated from voice
+  input (a transcription that was auto-sent or dropped into the composer); it is hidden for
+  manually-typed turns and for replies loaded from history (whose origin is unknown). Toggling the
+  global loudspeaker refreshes the controls live and stops any playback when turned off. Playback uses
+  the browser's built-in Web Speech API (`speechSynthesis`), symmetric with the existing browser-based
+  voice input; the server `/api/voice/speak` route is retained as a fallback. New pure
+  `replyPlaybackEligible()` gate and an `onEnd` callback on `createSpeaker` in `js/voice.js`.
+  Tests: `tests/voice-web.test.ts`, `tests/webui-chat.test.ts`, `tests/webui-styles.test.ts`.
+  EN/DE i18n key `chat.playReply`.
+- **`examples/config.openrouter-qwen.yaml` — ready-to-use OpenRouter/Qwen config.** A concrete example
+  config wiring a default LLM through OpenRouter (`openrouter/qwen/qwen4-35b-a3b`), validated against
+  `ConfigSchema` by `tests/config-example-openrouter-qwen.test.ts`.
+
 ## [3.6.1] - 2026-12-05
 
 ### Added
