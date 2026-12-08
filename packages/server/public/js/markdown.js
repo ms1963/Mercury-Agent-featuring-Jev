@@ -16,15 +16,37 @@
  * module emits only a fixed, escaped set of media elements (figure/img/iframe/audio) from whitelisted
  * sources — no raw HTML from the model ever reaches innerHTML through it either.
  */
-import { mediaFenceToHtml } from './media-embed.js';
+import { mediaFenceToHtml, isAllowedImageUrl } from './media-embed.js';
 
 /** Escape the five HTML-significant characters. */
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-/** Inline formatting applied to an ALREADY-ESCAPED string: code, bold, italics, links. */
+/**
+ * Strip a bogus `sandbox:` / `file:` scheme that some models prepend to a real same-origin attachment
+ * path (e.g. `sandbox:/api/attachments/att_123` → `/api/attachments/att_123`). ONLY a scheme that
+ * directly precedes a `/api/attachments/` path is stripped; every other URL is returned unchanged, so
+ * genuinely unsafe schemes (javascript:, data:, file: to arbitrary paths) are never rehabilitated.
+ */
+export function normalizeAttachmentUrl(url) {
+  const s = String(url ?? '').trim();
+  const m = /^(?:sandbox|file):(?:\/\/)?(\/api\/attachments\/[A-Za-z0-9_.-]+(?:\?[\w%=&.-]*)?)$/i.exec(s);
+  return m ? m[1] : s;
+}
+
+/** Inline formatting applied to an ALREADY-ESCAPED string: images, code, bold, italics, links. */
 function inline(escaped) {
   return escaped
+    // Images FIRST (before links): `![alt](url)` whose url — after stripping a bogus sandbox:/file:
+    // prefix — is a renderable image (same-origin /api/attachments/<id> or a whitelisted https image
+    // host) becomes an <img>. The same-origin attachment itself is loaded by the authenticated blob
+    // hydrator in chat.js (an <img> cannot send the bearer token). Any other image URL is left as the
+    // original text so the link rule / escaping below handles it exactly as before (no img injected).
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, rawUrl) => {
+      const url = normalizeAttachmentUrl(rawUrl);
+      if (!isAllowedImageUrl(url)) return m;
+      return `<img src="${url}" alt="${alt}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" />`;
+    })
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|\s)\*([^*]+)\*/g, '$1<em>$2</em>')

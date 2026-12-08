@@ -7,6 +7,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-08
+
+### Fixed
+
+- **Attachment/molecule images never rendered in the Web UI (§2am).** Images produced by tools
+  (`show_molecule`'s PubChem structure image, `show_image`, proxied audio, and chat upload
+  thumbnails) point at the same-origin `/api/attachments/<id>` endpoint, which requires an
+  `Authorization: Bearer` header. A plain `<img>`/`<audio>` tag cannot send that header, so the
+  browser received a `401` and the media stayed blank. In addition, the model sometimes emitted a
+  markdown image whose URL carried a bogus `sandbox:`/`file:` scheme prefix on the attachment path.
+  - Added an authenticated bearer-token blob loader (`hydrateAttachments` in `chat.js`) that fetches
+    each `/api/attachments/<id>` with the session token and swaps in an object-URL blob. It is wired
+    into the streaming delta/done paths, history load, and upload thumbnails.
+  - Added `normalizeAttachmentUrl` in `markdown.js`, which strips any `sandbox:`/`file:` prefix
+    before `/api/attachments` and renders a real `<img>` for same-origin attachments and
+    whitelisted `https` image hosts.
+
 ## [4.0.0] - 2026-12-08
 
 ### Added

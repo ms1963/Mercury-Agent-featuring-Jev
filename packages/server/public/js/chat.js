@@ -47,6 +47,47 @@ export const openSession = (id) => setSession(id);
 /** Render reply/user markdown and inject copy-code buttons into fenced blocks (safe HTML only). */
 const renderBody = (text) => wrapCodeBlocks(markdown(text), t('chat.copyCode'));
 
+// Object URLs keyed by attachment path, so the frequent re-renders during streaming (innerHTML is
+// rebuilt on every delta) reuse one blob per attachment instead of leaking a new object URL each time.
+const attachmentBlobs = new Map();
+
+/** True for a same-origin `/api/attachments/<id>` URL (resolved against the current origin). */
+function isSameOriginAttachmentUrl(raw) {
+  try {
+    const u = new URL(raw, location.href);
+    return u.origin === location.origin && /^\/api\/attachments\/[A-Za-z0-9_.-]+$/.test(u.pathname);
+  } catch { return false; }
+}
+
+/**
+ * Load same-origin attachment media inside freshly rendered HTML. A browser <img>/<audio>/<source>
+ * cannot send the `Authorization: Bearer` header the /api/attachments endpoint requires, so those
+ * requests 401 and nothing renders. Here we re-fetch each same-origin attachment with the bearer
+ * token (like core.js's api()), turn the response into an object URL and swap it into the element.
+ * Strictly limited to same-origin /api/attachments URLs — whitelisted direct https image hosts and
+ * every other src are left untouched (loaded directly by the browser).
+ */
+async function hydrateAttachments(root) {
+  if (!root?.querySelectorAll) return;
+  const els = root.querySelectorAll('img[src], audio[src], source[src]');
+  for (const el of els) {
+    const raw = el.getAttribute('src');
+    if (!raw || raw.startsWith('blob:') || raw.startsWith('data:') || !isSameOriginAttachmentUrl(raw)) continue;
+    const u = new URL(raw, location.href);
+    const key = u.pathname + u.search;
+    try {
+      let obj = attachmentBlobs.get(key);
+      if (!obj) {
+        const res = await fetch(key, { headers: state.token ? { authorization: `Bearer ${state.token}` } : {} });
+        if (!res.ok) continue; // leave the (broken) element rather than reloading the page on 401
+        obj = URL.createObjectURL(await res.blob());
+        attachmentBlobs.set(key, obj);
+      }
+      if (el.getAttribute('src') !== obj) el.src = obj;
+    } catch { /* network error → leave element as-is (degraded, not fatal) */ }
+  }
+}
+
 /** Render a control-command output (help/tools/queue/…): monospace card or formatted help markdown. */
 const renderCommand = (text) => renderCommandOutput(text, t('chat.copyCode'));
 
@@ -262,6 +303,7 @@ async function send(ui, text, fromVoice = false) {
         out += d.text;
         b.raw = out;
         b.body.innerHTML = renderBody(out);
+        hydrateAttachments(b.body);
       } else if (type === 'event') {
         if (d.type === 'run.start' && !rootRun) chat.running.runId = rootRun = d.runId;
         if (d.type === 'agent.status') ui.statusStrip.update(d.data || {});
@@ -273,6 +315,7 @@ async function send(ui, text, fromVoice = false) {
         // in the alignment-preserving command card. /retry and /<skill> set d.runId → normal markdown.
         const isCmd = !!d.command && !d.runId;
         b.body.innerHTML = isCmd ? renderCommand(b.raw) : renderBody(b.raw);
+        hydrateAttachments(b.body);
         if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
         b.meta.append(playButton(b.raw, fromVoice));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));
@@ -297,6 +340,7 @@ async function loadHistory(ui) {
   ui.messages.replaceChildren();
   for (const m of r.messages) {
     const b = bubble(m.role, m.content);
+    hydrateAttachments(b.body); // media in restored history needs the authenticated blob swap too
     if (m.role === 'assistant') {
       b.meta.append(playButton(m.content));
       fillAssistantActions(b, ui);
@@ -519,13 +563,16 @@ export async function renderChat(view) {
   ui.renderAutoSend();
 
   // ---- Attachments (with image thumbnails + sizes) -------------------------
-  ui.renderAttachments = () => ui.attachList.replaceChildren(...chat.attachments.map((a, i) => {
-    const isImg = a.kind === 'image' || /^image\//.test(a.mime || '');
-    const thumb = isImg ? h('img.attach-thumb', { src: `/api/attachments/${a.id}`, alt: a.name }) : h('span.attach-icon', {}, '📎');
-    const meta = h('span.attach-meta', {}, h('span.attach-name', { title: a.name }, a.name), a.size ? h('span.small.muted', {}, formatBytes(a.size)) : null);
-    const rm = h('button.ghost', { title: t('common.delete'), onclick: () => (chat.attachments.splice(i, 1), ui.renderAttachments()) }, '×');
-    return h('span.attach-chip', {}, thumb, meta, rm);
-  }));
+  ui.renderAttachments = () => {
+    ui.attachList.replaceChildren(...chat.attachments.map((a, i) => {
+      const isImg = a.kind === 'image' || /^image\//.test(a.mime || '');
+      const thumb = isImg ? h('img.attach-thumb', { src: `/api/attachments/${a.id}`, alt: a.name }) : h('span.attach-icon', {}, '📎');
+      const meta = h('span.attach-meta', {}, h('span.attach-name', { title: a.name }, a.name), a.size ? h('span.small.muted', {}, formatBytes(a.size)) : null);
+      const rm = h('button.ghost', { title: t('common.delete'), onclick: () => (chat.attachments.splice(i, 1), ui.renderAttachments()) }, '×');
+      return h('span.attach-chip', {}, thumb, meta, rm);
+    }));
+    hydrateAttachments(ui.attachList); // swap thumbnail <img> srcs for authenticated blobs
+  };
   ui.file.onchange = safe(async () => {
     for (const f of ui.file.files) chat.attachments.push(await api(`/api/attachments?name=${encodeURIComponent(f.name)}`, { body: f }));
     ui.file.value = '';

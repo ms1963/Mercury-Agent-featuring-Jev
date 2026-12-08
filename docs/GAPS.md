@@ -1978,6 +1978,57 @@ to drop the old cached bundle; after that the version shows and stays correct ac
 **Constraints honored.** Test added/strengthened; docs updated here; no new UI strings so EN/DE parity is
 unaffected; `styles.css` unchanged so its `v323` pin is untouched.
 
+### §2am — Fix: proxied/molecule images never rendered in the browser (attachment auth + `sandbox:` markdown)
+
+**Symptom.** Asking Mercury to show something (e.g. "show me a water molecule") produced a correct textual
+reply — the lead sentence and the PubChem description — but **no image rendered** in the Web UI. The reply
+often looked like `![Water (2D structure)](sandbox:/api/attachments/att_63cd…)` followed by the description.
+This affected `show_molecule`, `show_image`, proxied `play_audio`, and upload thumbnails. The v4.0.0
+rich-media feature was never exercised in a real logged-in browser, which is exactly how this slipped CI.
+
+**Root cause (two compounding problems).**
+1. **A browser `<img>`/`<audio>` cannot send the bearer token.** Media tools proxy images into *same-origin*
+   attachments and reference them as `/api/attachments/<id>`. But `GET /api/attachments/:id` calls
+   `auth(req)`, which requires an `Authorization: Bearer <token>` header; `http.ts` only honours `?token=`
+   for the SSE stream. The Web UI keeps its token in `localStorage` and attaches it via the `api()` fetch
+   helper — but a plain `<img src="/api/attachments/…">` tag issues an unauthenticated request, gets **401**,
+   and renders nothing. So *every* proxied image/audio and every upload thumbnail failed to load in a real
+   browser.
+2. **The model reshaped the URL into a `sandbox:` markdown image.** Instead of emitting the ` ```media `
+   fenced block the renderer understands, the model wrapped the real attachment URL in a markdown image with
+   a bogus `sandbox:` scheme. The markdown renderer had no image rule at all, so it rendered as dead,
+   escaped text (and even if it had, it would have hit problem 1).
+
+**Fix.**
+- **Authenticated blob loader** (`packages/server/public/js/chat.js`): after every message render (stream
+  delta, `done`, restored history, upload thumbnails) `hydrateAttachments(root)` finds `<img>/<audio>/<source>`
+  elements whose `src` is a **same-origin** `/api/attachments/<id>` URL, re-fetches each with the bearer token
+  (`fetch(..., { authorization: Bearer <token> })`), turns the response into an `URL.createObjectURL()` blob
+  and swaps it into the element. Object URLs are cached per attachment path so the frequent streaming
+  re-renders reuse one blob instead of leaking. It is strictly limited to same-origin attachment URLs —
+  whitelisted direct https image hosts (e.g. `pubchem.ncbi.nlm.nih.gov`) and all other `src`s load directly.
+- **`sandbox:`/`file:` normalization** (`packages/server/public/js/markdown.js`): a new `normalizeAttachmentUrl()`
+  strips a bogus `sandbox:`/`file:` scheme **only** when it directly precedes a `/api/attachments/<id>` path,
+  and the markdown renderer now has an image rule (`![alt](url)`) that emits an `<img>` **only** for a
+  renderable image (a same-origin attachment after normalization, or a whitelisted https image host). Every
+  other image URL — foreign hosts, `javascript:`, `data:`, `file:`/`sandbox:` to arbitrary paths — is left
+  inert exactly as before. The normalized attachment `<img>` then flows through the blob loader above.
+- The ` ```media ` fenced-block path (`media-embed.js`) is unchanged and still works; `show_molecule` still
+  returns a valid `kind:"image"`, `url:"/api/attachments/<id>"` media block.
+
+**Tests.** `tests/webui-media.test.ts` gains coverage for `normalizeAttachmentUrl` (strips the scheme only
+in front of `/api/attachments`, leaves unsafe/non-attachment URLs untouched), markdown image rendering of
+`sandbox:`/plain attachment and whitelisted-host images, rejection of non-whitelisted/unsafe image URLs, and
+source-level guards that `chat.js` defines the same-origin-restricted bearer blob loader and calls it after
+every render.
+
+**User action.** The changed files (`chat.js`, `markdown.js`) are unversioned static ES imports, so returning
+users must do **one hard refresh (Ctrl/Cmd+Shift+R)** to pick them up; afterwards, re-ask Mercury to show the
+water molecule and the image renders inline.
+
+**Constraints honored.** Tests added; docs updated here; no new UI strings so EN/DE parity is unaffected;
+`styles.css` unchanged so its `v323` pin is untouched.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

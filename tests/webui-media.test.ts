@@ -18,8 +18,14 @@ import {
   MEDIA_EMBED_HOSTS,
   // @ts-expect-error — plain ES module (not a typed package), imported by relative path.
 } from '../packages/server/public/js/media-embed.js';
-// @ts-expect-error — plain ES module imported by relative path.
-import { markdown } from '../packages/server/public/js/markdown.js';
+import {
+  markdown,
+  normalizeAttachmentUrl,
+  // @ts-expect-error — plain ES module imported by relative path.
+} from '../packages/server/public/js/markdown.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 
 describe('source whitelists', () => {
   it('accepts youtube / youtube-nocookie /embed/ URLs only', () => {
@@ -126,5 +132,71 @@ describe('```media fence wiring in markdown()', () => {
   });
   it('regular (non-media) fenced code is unaffected', () => {
     expect(markdown('```js\nconst x = 1;\n```')).toContain('<pre><code>');
+  });
+});
+
+describe('markdown image attachments — sandbox:/file: normalization (GAPS §2am)', () => {
+  it('normalizeAttachmentUrl strips a bogus scheme only in front of /api/attachments', () => {
+    expect(normalizeAttachmentUrl('sandbox:/api/attachments/att_abc')).toBe('/api/attachments/att_abc');
+    expect(normalizeAttachmentUrl('file:/api/attachments/att_abc')).toBe('/api/attachments/att_abc');
+    expect(normalizeAttachmentUrl('file:///api/attachments/att_abc')).toBe('/api/attachments/att_abc');
+    expect(normalizeAttachmentUrl('/api/attachments/att_abc')).toBe('/api/attachments/att_abc');
+    // Non-attachment or unsafe targets are returned unchanged (never rehabilitated).
+    expect(normalizeAttachmentUrl('sandbox:/etc/passwd')).toBe('sandbox:/etc/passwd');
+    expect(normalizeAttachmentUrl('javascript:alert(1)')).toBe('javascript:alert(1)');
+    expect(normalizeAttachmentUrl('file:///home/ubuntu/secret')).toBe('file:///home/ubuntu/secret');
+  });
+
+  it('renders a model markdown image with a sandbox: attachment URL as a same-origin <img>', () => {
+    const reply = '![Water (2D structure)](sandbox:/api/attachments/att_63cd59b9a78a48058219)';
+    const html = markdown(reply);
+    expect(html).toContain('<img');
+    expect(html).toContain('src="/api/attachments/att_63cd59b9a78a48058219"');
+    expect(html).not.toContain('sandbox:');
+    expect(html).toContain('alt="Water (2D structure)"');
+  });
+
+  it('renders a plain /api/attachments markdown image and whitelisted https image host', () => {
+    expect(markdown('![x](/api/attachments/att_1)')).toContain('src="/api/attachments/att_1"');
+    expect(markdown('![c](https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/caffeine/PNG)')).toContain('<img');
+  });
+
+  it('does NOT turn a non-whitelisted or unsafe image URL into an <img>', () => {
+    // A non-whitelisted https host → not an attachment image; must not emit <img> for it.
+    expect(markdown('![e](https://evil.example.com/a.png)')).not.toContain('<img');
+    // javascript: and bogus schemes on a non-attachment path stay inert: never an <img>, and never
+    // placed into an href/src attribute (they remain plain escaped text inside the paragraph).
+    const js = markdown('![e](javascript:alert(1))');
+    expect(js).not.toContain('<img');
+    expect(js).not.toContain('src="javascript:');
+    expect(js).not.toContain('href="javascript:');
+    expect(markdown('![e](sandbox:/etc/passwd)')).not.toContain('<img');
+  });
+
+  it('leaves ordinary links and escaping intact', () => {
+    expect(markdown('[site](https://example.com)')).toContain('<a href="https://example.com"');
+    expect(markdown('<script>alert(1)</script>')).not.toContain('<script>');
+  });
+});
+
+describe('chat.js authenticated attachment blob loader (source guard)', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const chatJs = readFileSync(join(here, '..', 'packages', 'server', 'public', 'js', 'chat.js'), 'utf8');
+
+  it('defines a hydrateAttachments loader that fetches same-origin attachments with the bearer token', () => {
+    expect(chatJs).toContain('function hydrateAttachments');
+    expect(chatJs).toContain('isSameOriginAttachmentUrl');
+    expect(chatJs).toContain('URL.createObjectURL');
+    expect(chatJs).toContain('authorization: `Bearer ${state.token}`');
+  });
+
+  it('restricts the loader to same-origin /api/attachments URLs', () => {
+    expect(chatJs).toContain('/^\\/api\\/attachments\\/[A-Za-z0-9_.-]+$/.test(u.pathname)');
+    expect(chatJs).toContain('u.origin === location.origin');
+  });
+
+  it('calls the loader after every rendered message (stream delta, done, history)', () => {
+    // hydrateAttachments must run on each innerHTML render so proxied media actually loads.
+    expect(chatJs.match(/hydrateAttachments\(/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
   });
 });
