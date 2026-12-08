@@ -147,6 +147,16 @@ describe('cache-bust: index.html app.js script tag (§2ae)', () => {
     expect(m).not.toBeNull();
     expect(m?.[1]).toBeTruthy();
   });
+
+  // Regression guard (§2al): the ?v= query MUST equal the shipped package version. It drifted to a
+  // stale 3.6.0 through the 3.7.0 and 4.0.0 releases, so returning browsers ran the cached old bundle
+  // and never showed the new version on the console. Pinning it to package.json keeps every release
+  // self-busting.
+  it('pins the app.js ?v= query to the current package version', () => {
+    const pkg = JSON.parse(readFileSync(join(here, '..', 'package.json'), 'utf8')) as { version: string };
+    const m = html.match(/<script type="module" src="\/js\/app\.js\?v=([^"]+)"><\/script>/);
+    expect(m?.[1]).toBe(pkg.version);
+  });
 });
 
 describe('cache-bust: app.js versions its dynamic panel imports (§2ae)', () => {

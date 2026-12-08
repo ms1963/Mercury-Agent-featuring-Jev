@@ -1952,6 +1952,32 @@ markdown wiring).
 four built-in tools, so the documented count moves **109 → 113** (`docs/TOOLS.md` regenerated). Headline
 of the **v4.0.0** major release.
 
+### §2al — Fix: console did not show the new version (stale JS cache-bust token)
+
+**Symptom.** After the 3.7.0 and 4.0.0 releases, the Web UI console still did not show "Mercury 4.0.0"
+beside the app name for returning visitors, even though the live `GET /health` correctly reported
+`4.0.0`.
+
+**Root cause.** The whole SPA module graph busts off a *single* source of truth — the `?v=` query on the
+`<script type="module" src="/js/app.js?v=…">` tag in `index.html` (app.js carries that same token onto
+every static and dynamic import). That token was still pinned to `3.6.0`: it was never bumped when
+3.7.0 and 4.0.0 shipped. Because `index.html` is never CDN-cached but `/js/app.js?v=3.6.0` is an unchanged
+URL, returning browsers kept serving the cached 3.6.0 bundle (which predates the brand-version wiring),
+so the version never rendered. This is exactly the standing rule "bump the cache-bust query whenever a
+static asset changes" being missed across two releases.
+
+**Fix.** Bumped `index.html` `/js/app.js?v=3.6.0` → `?v=4.0.0`, so a plain reload fetches the current
+bundle and the version appears. The existing cache-bust test only asserted the `?v=` query was *present
+and truthy* — which is why the drift passed CI — so it is strengthened: a new regression guard in
+`tests/webui-brand-version.test.ts` asserts the `?v=` query **equals the root `package.json` version**,
+making every future release self-busting by construction.
+
+**User action.** Returning users on a previously-loaded tab must do one hard refresh (Ctrl/Cmd+Shift+R)
+to drop the old cached bundle; after that the version shows and stays correct across normal reloads.
+
+**Constraints honored.** Test added/strengthened; docs updated here; no new UI strings so EN/DE parity is
+unaffected; `styles.css` unchanged so its `v323` pin is untouched.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
