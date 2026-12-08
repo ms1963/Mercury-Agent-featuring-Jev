@@ -2029,6 +2029,54 @@ water molecule and the image renders inline.
 **Constraints honored.** Tests added; docs updated here; no new UI strings so EN/DE parity is unaffected;
 `styles.css` unchanged so its `v323` pin is untouched.
 
+### §2an — Fix: static assets now revalidate on every load (ETag + `no-cache` + 304) so updates deliver fresh JS
+
+**Symptom.** After updating Mercury to v4.0.1 the molecule image was *still* blank (and the raw markdown text
+had disappeared), even though the fix in §2am was correct and the server+attachment were fine. On the live VM
+with a cache-cleared browser the image rendered perfectly — so the remaining fault was purely cache freshness,
+not logic.
+
+**Root cause.** The Web UI is a no-build-step SPA. `index.html` loads `app.js` with a `?v=<version>` query, but
+`app.js` imports `./core.js`, `./chat.js`, … with **no** version query, and `chat.js → markdown.js →
+media-embed.js` are likewise unversioned. The static file handler in `packages/server/src/http.ts` served every
+file with **only** a `Content-Type` header — **no `Cache-Control`, no `ETag`, no `Last-Modified`** (confirmed by
+`curl -D -`: `/js/chat.js` and `/js/markdown.js` returned `200` with no caching headers at all). With no explicit
+freshness directive, the browser applies **heuristic caching** and serves an unpredictable mix of stale and fresh
+ES modules after an update. The §2am image fix spans `markdown.js` + `media-embed.js` + `chat.js`
+(`hydrateAttachments`); when `chat.js` is served stale, the `<img>` is created but never hydrated → the molecule
+image stays blank. Hence the user's report of "updated but still blank", only fixable by a manual hard refresh.
+
+**Fix** (`packages/server/src/http.ts`, static `app.get('/*')` handler only). Every served static file now carries:
+- `Cache-Control: no-cache` — the browser *may* store the file but **must revalidate** before each use (this is
+  not `no-store`: we still want cheap conditional requests).
+- A strong `ETag` derived cheaply from the file stat — `"<mtimeMs base36>-<size base36>"` — so large files are
+  never read or hashed just to produce a validator.
+- `Last-Modified` from the file mtime.
+- A `304 Not Modified` short-circuit: if the request's `If-None-Match` matches the computed ETag (or, absent
+  `If-None-Match`, `If-Modified-Since` is at or after the file mtime at second precision), the handler returns
+  `304` with the same validator headers and no body.
+
+All existing behavior is preserved: the `PUBLIC_DIR` path-traversal guard, directory/missing → `index.html`
+fallback, truly-missing → `404`, and the MIME content-type map. `index.html` itself is served `no-cache` +
+revalidated too, so the SPA shell can never be stale. API routes keep their separate `cache-control: no-store`
+hook (unchanged). No new dependencies — only Node's built-in `fs` stat already imported in the module.
+
+**Net effect.** After any Mercury update the browser revalidates each module and receives fresh bytes whenever the
+file changed (and a cheap `304` when it did not), eliminating the mixed stale/fresh ES-module state that broke image
+rendering — **without** needing to add a `?v=` query to every import, and **without** requiring users to hard-refresh.
+
+**Verification (curl against `127.0.0.1:3000`).** `/js/chat.js`, `/js/markdown.js`, `/js/media-embed.js` and `/`
+each return `200` with `cache-control: no-cache` + an `ETag` + `Last-Modified`; re-requesting with the captured
+`If-None-Match` returns `304 Not Modified`.
+
+**Tests.** `tests/server.test.ts` gains four cases (Fastify `inject`): a static JS asset carries
+`Cache-Control: no-cache` + a quoted `ETag` + `Last-Modified`; a matching `If-None-Match` yields `304` with an
+empty body and the same validator; `index.html` itself revalidates and 304s; and a non-matching ETag correctly
+falls through to a fresh `200`.
+
+**Constraints honored.** Tests added; docs updated here; no UI strings touched (EN/DE parity unaffected);
+`tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure); passes `npx eslint .`.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

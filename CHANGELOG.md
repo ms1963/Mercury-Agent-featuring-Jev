@@ -7,6 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Static web-UI assets now revalidate on every load so updates reliably deliver fresh JS/CSS/HTML
+  (§2an).** The SPA's ES modules import each other without a `?v=` query, and the static handler sent
+  no caching headers at all, so browsers applied heuristic caching and served a mixed stale/fresh set
+  of modules after a Mercury update — which left the v4.0.1 image-render path (`chat.js` +
+  `markdown.js` + `media-embed.js`) broken (molecule image blank) until a manual hard refresh. The
+  static `app.get('/*')` handler in `packages/server/src/http.ts` now sends `Cache-Control: no-cache`
+  plus a cheap strong `ETag` (`mtimeMs`+`size`) and `Last-Modified` on every file, and answers
+  conditional requests (`If-None-Match` / `If-Modified-Since`) with a bodyless `304 Not Modified`.
+  `index.html` itself is revalidated too. The browser now gets fresh bytes whenever a file changed and
+  a cheap 304 when it did not — no per-import version query and no hard refresh required.
+
 ## [4.0.1] - 2026-12-08
 
 ### Fixed

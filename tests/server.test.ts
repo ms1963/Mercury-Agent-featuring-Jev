@@ -410,4 +410,41 @@ describe('server', () => {
     // Unauthenticated access is still rejected.
     expect((await call('GET', '/api/sessions')).statusCode).toBe(401);
   });
+
+  // §2am: static assets must revalidate on every load so a Mercury update never serves a mixed
+  // stale/fresh set of unversioned ES modules (which broke the inline image-render path). Each
+  // served file carries Cache-Control: no-cache + a strong ETag (+ Last-Modified), and a matching
+  // If-None-Match yields a cheap 304.
+  it('serves static JS with Cache-Control: no-cache and an ETag (§2am)', async () => {
+    const res = await call('GET', '/js/chat.js');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-cache');
+    expect(res.headers.etag).toMatch(/^"[^"]+"$/);
+    expect(res.headers['last-modified']).toBeTruthy();
+  });
+
+  it('answers a matching If-None-Match with 304 and no body (§2am)', async () => {
+    const first = await call('GET', '/js/markdown.js');
+    const etag = first.headers.etag as string;
+    expect(etag).toMatch(/^"[^"]+"$/);
+    const second = await app.inject({ method: 'GET', url: '/js/markdown.js', headers: { 'if-none-match': etag } });
+    expect(second.statusCode).toBe(304);
+    expect(second.body).toBe('');
+    expect(second.headers.etag).toBe(etag);
+    expect(second.headers['cache-control']).toBe('no-cache');
+  });
+
+  it('revalidates index.html itself too, so the SPA shell is never stale (§2am)', async () => {
+    const res = await call('GET', '/');
+    expect(res.headers['cache-control']).toBe('no-cache');
+    expect(res.headers.etag).toMatch(/^"[^"]+"$/);
+    const notMod = await app.inject({ method: 'GET', url: '/', headers: { 'if-none-match': res.headers.etag as string } });
+    expect(notMod.statusCode).toBe(304);
+  });
+
+  it('does not 304 when the ETag no longer matches (stale validator → fresh 200) (§2am)', async () => {
+    const res = await app.inject({ method: 'GET', url: '/js/chat.js', headers: { 'if-none-match': '"stale-nomatch"' } });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-cache');
+  });
 });

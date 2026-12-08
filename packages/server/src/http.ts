@@ -147,11 +147,30 @@ export async function createServer(m: Mercury): Promise<FastifyInstance> {
   registerIntegrationRoutes(app, ctx);
 
   // Static single-page app (no build step).
+  //
+  // Cache freshness (§2am): the SPA's ES modules import each other WITHOUT a ?v= query, so if the
+  // browser were allowed to cache them heuristically it would serve a mixed stale/fresh set after a
+  // Mercury update — which left the image-render path (chat.js/markdown.js/media-embed.js) broken.
+  // We therefore make every served static file revalidate on each load: `Cache-Control: no-cache`
+  // (store is fine, but MUST revalidate before use), a strong `ETag` + `Last-Modified` validator
+  // derived cheaply from the file stat (mtimeMs + size, no read/hash of large files), and a `304 Not
+  // Modified` short-circuit for conditional requests. This guarantees the browser gets fresh bytes
+  // when a file changed and a cheap 304 when it did not — no per-import version query needed.
   app.get('/*', async (req, reply) => {
     const rel = normalize(decodeURIComponent(req.url.split('?')[0]!)).replace(/^(\.\.[/\\])+/, '');
     let file = join(PUBLIC_DIR, rel);
     if (!file.startsWith(PUBLIC_DIR) || !existsSync(file) || statSync(file).isDirectory()) file = join(PUBLIC_DIR, 'index.html');
     if (!existsSync(file)) return reply.code(404).send({ error: 'web UI not found' });
+    const st = statSync(file);
+    const etag = `"${Math.round(st.mtimeMs).toString(36)}-${st.size.toString(36)}"`;
+    const lastModified = new Date(st.mtimeMs).toUTCString();
+    reply.header('cache-control', 'no-cache').header('etag', etag).header('last-modified', lastModified);
+    const inm = req.headers['if-none-match'];
+    const ims = req.headers['if-modified-since'];
+    const notModified =
+      (typeof inm === 'string' && inm.split(',').some((t) => t.trim() === etag)) ||
+      (!inm && typeof ims === 'string' && !Number.isNaN(Date.parse(ims)) && Math.floor(st.mtimeMs / 1000) <= Math.floor(Date.parse(ims) / 1000));
+    if (notModified) return reply.code(304).send();
     return reply.type(MIME[extname(file)] ?? 'application/octet-stream').send(readFileSync(file));
   });
   return app;
