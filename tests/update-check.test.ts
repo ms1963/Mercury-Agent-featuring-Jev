@@ -103,7 +103,7 @@ describe('checkForUpdate (§2af)', () => {
 
   it('never caches a failure (each failed call retries)', async () => {
     const fetchFn = vi.fn(async () => { throw new Error('down'); }) as unknown as typeof fetch;
-    let clock = 2_000_000;
+    const clock = 2_000_000;
     const now = () => clock;
     await checkForUpdate('3.6.0', { fetchFn, repo: REPO, now });
     await checkForUpdate('3.6.0', { fetchFn, repo: REPO, now });
