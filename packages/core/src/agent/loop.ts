@@ -37,10 +37,51 @@ export class RunStoppedError extends MercuryError {
   }
 }
 
+/**
+ * A media reference produced by a media tool this turn (show_molecule / show_image / play_* ).
+ * `marker` is the identifying substring (same-origin attachment URL, direct image URL, or embed URL)
+ * that MUST appear in the final reply for the browser to render the media.
+ */
+export interface ProducedMedia {
+  marker: string;
+  ref: Record<string, unknown>;
+}
+
+const MEDIA_KINDS = new Set(['image', 'animation', 'audio', 'video']);
+
+/** If a tool returned a renderable media reference, capture it so we can guarantee it reaches the UI. */
+export function captureMedia(data: unknown, into: ProducedMedia[]): void {
+  if (!data || typeof data !== 'object') return;
+  const ref = data as Record<string, unknown>;
+  if (typeof ref.kind !== 'string' || !MEDIA_KINDS.has(ref.kind)) return;
+  const marker = typeof ref.url === 'string' ? ref.url : typeof ref.embedUrl === 'string' ? ref.embedUrl : undefined;
+  if (!marker) return;
+  if (!into.some((m) => m.marker === marker)) into.push({ marker, ref });
+}
+
+/**
+ * Guarantee that every media reference a tool produced this turn actually renders in the reply.
+ *
+ * The media tools return a ```media fenced block with the real attachment/embed URL and instruct the
+ * model to include it verbatim. Some models instead emit their own `![alt](sandbox:/api/attachments/…)`
+ * markdown with a hallucinated or malformed id — which the browser cannot resolve, leaving a silent
+ * blank where the image should be. Here we detect any produced media whose identifying URL is missing
+ * from the final text and append the correct ```media block, so the image/player renders regardless of
+ * how the model formatted its prose. Media already referenced correctly is left untouched (no dupes).
+ */
+export function reconcileMedia(content: string, produced: ProducedMedia[]): string {
+  if (!produced.length) return content;
+  const missing = produced.filter((m) => !content.includes(m.marker));
+  if (!missing.length) return content;
+  const blocks = missing.map((m) => '```media\n' + JSON.stringify(m.ref) + '\n```').join('\n\n');
+  return content.trim() ? `${content.trimEnd()}\n\n${blocks}` : blocks;
+}
+
 export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMessage[], opts: LoopOptions = {}): Promise<LoopResult> {
   const max = opts.maxIterations ?? deps.config.agent.maxIterations;
   let messages = [...input];
   const newMessages: ChatMessage[] = [];
+  const producedMedia: ProducedMedia[] = [];
   let toolCalls = 0;
   const specs = opts.tools === false ? [] : deps.tools.specs(run.platform, run.allowedToolsets);
 
@@ -66,9 +107,10 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
     run.addUsage(res);
 
     if (!res.toolCalls.length) {
-      const final: ChatMessage = { role: 'assistant', content: res.content };
+      const output = reconcileMedia(res.content, producedMedia);
+      const final: ChatMessage = { role: 'assistant', content: output };
       newMessages.push(final);
-      return { output: res.content, newMessages, toolCalls, iterations: i + 1, exhausted: false };
+      return { output, newMessages, toolCalls, iterations: i + 1, exhausted: false };
     }
 
     const assistant: ChatMessage = { role: 'assistant', content: res.content, toolCalls: res.toolCalls };
@@ -90,6 +132,7 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
         run.toolCalls++;
         run.toolNames.push(call.name);
         if (call.name === 'skill_view' && typeof args.name === 'string') run.skillsUsed.add(args.name);
+        if (ex.ok) captureMedia(ex.result?.data, producedMedia);
         toolMsg = { role: 'tool', toolCallId: call.id, name: call.name, content: ex.modelContent, untrusted: ex.modelContent.includes('<untrusted_content') };
       }
       messages.push(toolMsg);
@@ -101,8 +144,9 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
   const closing: ChatMessage = { role: 'user', content: 'You have reached the step limit. Give your best final answer now based on the information gathered, and say what remains undone.' };
   const res = await deps.llm.chat({ principal: run.principal, messages: [...messages, closing], model: run.model, onDelta: run.onDelta, signal: run.signal, runId: run.runId, sessionId: run.sessionId });
   run.addUsage(res);
-  newMessages.push({ role: 'assistant', content: res.content });
-  return { output: res.content, newMessages, toolCalls, iterations: max, exhausted: true };
+  const output = reconcileMedia(res.content, producedMedia);
+  newMessages.push({ role: 'assistant', content: output });
+  return { output, newMessages, toolCalls, iterations: max, exhausted: true };
 }
 
 async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessage[]): Promise<ChatMessage[]> {

@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.0.3] - 2026-12-08
+
+### Fixed
+
+- **Media produced by a media tool now always renders, even when the model mis-references it
+  (§2ao).** `show_molecule` / `show_image` / `play_video` / `play_audio` save a real attachment and
+  return a ```` ```media ```` block carrying the real `/api/attachments/<id>` URL for the model to
+  echo verbatim. Some models instead emitted their own `![alt](sandbox:/api/attachments/att_…)`
+  markdown with a hallucinated or malformed id, which the browser could not resolve — producing a
+  silent blank where the image (e.g. a water molecule) should appear. The tool loop
+  (`packages/core/src/agent/loop.ts`) now captures the real media reference each media tool produces
+  (`captureMedia`) and, at every final-answer exit, reconciles the reply (`reconcileMedia`): if the
+  real reference is missing from the final text it appends the correct ```` ```media ```` block, and
+  if the model already referenced it correctly it leaves the reply untouched (no duplicate). The fix
+  updates both the streamed `done` output and the persisted assistant message, so the image renders in
+  the live stream, on history reload, and regardless of how the model formatted its own text. Covered
+  by `tests/media-reconcile.test.ts`.
+
 ## [4.0.2] - 2026-12-08
 
 ### Fixed

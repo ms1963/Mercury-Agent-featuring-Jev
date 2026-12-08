@@ -2077,6 +2077,40 @@ falls through to a fresh `200`.
 **Constraints honored.** Tests added; docs updated here; no UI strings touched (EN/DE parity unaffected);
 `tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure); passes `npx eslint .`.
 
+### §2ao — Fix: media produced by a tool now always renders, even when the model mis-references the attachment id
+
+**Symptom.** Asking Mercury to "display a water molecule" showed the intro text and description but a **blank space**
+where the image should be — persisting across v4.0.0/v4.0.1/v4.0.2 and a hard refresh.
+
+**Root cause (upstream of the render path — the render path itself is correct).** `show_molecule` (and the other
+media tools) save a *real* PubChem attachment and return a ```` ```media ```` block carrying the real
+`/api/attachments/<id>` URL, instructing the model to echo that block verbatim. Some models instead synthesize their
+*own* `![alt](sandbox:/api/attachments/att_…)` markdown with a **hallucinated or malformed id**. The browser then
+requests an attachment that does not exist → `404` → the `<img>` is created but never hydrates → silent blank. Proven
+in a real browser on v4.0.2: injecting the **real** id into `sandbox:` markdown renders correctly, so the defect is
+purely the model emitting a non-resolvable id, not the renderer.
+
+**Fix** (`packages/core/src/agent/loop.ts`). The tool loop now reconciles media server-side so the reply never
+depends on the model quoting the id correctly:
+- `captureMedia(data, into)` — after each successful tool execution, if the tool's `result.data` is a renderable
+  `MediaRef` (`kind` ∈ {image, animation, audio, video} with a `url`/`embedUrl`), its `{marker, ref}` is recorded
+  (deduped by marker).
+- `reconcileMedia(content, produced)` — at **both** final-answer exits (normal completion and step-limit
+  exhaustion), for every produced media whose marker is **absent** from the final text, the correct
+  ```` ```media ```` block (real URL) is appended. If the marker is already present (model referenced it correctly,
+  even as `sandbox:` markdown), the reply is left untouched — no duplicate. Empty content returns just the block(s).
+- Both the streamed `done` output (`r.output`, which `chat.js` already prefers via `b.raw = d.output || out`) and the
+  persisted assistant message content are set to the reconciled value, so the image renders in the live stream, on
+  history reload, and regardless of the model's own formatting.
+
+**Tests.** `tests/media-reconcile.test.ts` — 10 cases: `captureMedia` records image refs / ignores non-media /
+dedupes; `reconcileMedia` appends on hallucinated id, malformed id and omitted reference, is a no-op when the real
+reference (or real-id `sandbox:` markdown) is already present, returns only the block for empty content, and is a
+no-op when no media was produced.
+
+**Constraints honored.** Tests added; docs updated here; no UI strings touched (EN/DE parity unaffected);
+`tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure); passes `npx eslint .`.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
