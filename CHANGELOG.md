@@ -7,6 +7,55 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-09
+
+### Added
+
+- **Delete user skills from the Skills panel and CLI (§3a).** The Skills panel now shows a Delete
+  action for every **user-created** skill, behind a type-the-name confirmation; built-in
+  (bundled/external) skills show a read-only "built-in" marker instead. A new authorised
+  `DELETE /api/skills/:name` endpoint (scope `skills.manage`, author-or-admin like edit) calls the new
+  `SkillRegistry.remove()`, which deletes **only** `source === 'user'` skills and refuses bundled or
+  external ones. CLI parity: `mercury skills remove <name>`. New UI strings are internationalised
+  (EN/DE). Covered by `tests/skills-manage.test.ts`.
+- **Every skill is stored and validated in AgentSkills.io SKILL.md format (§3b).** A new strict
+  validator — `validateSkillText()` / `isSkillCompliant()` / `formatSkillIssues()` in
+  `packages/core/src/skills/parser.ts` — checks that a SKILL.md has `--- … ---` YAML frontmatter with a
+  non-empty, well-formed `name` and a non-empty `description`, followed by a non-empty Markdown body,
+  and reports every problem found. `SkillRegistry.create()` now validates the serialized skill before
+  writing it, so a skill is never persisted in a non-compliant shape.
+- **Compliance check before installing skills (§3c).** `installSkills()` now validates **every**
+  candidate SKILL.md against the AgentSkills.io format **before** copying any of them. A non-compliant
+  source is rejected with a clear, actionable error that lists exactly what is wrong (per skill and
+  field); a multi-skill pack is all-or-nothing, so a bad skill never half-installs. Covered (compliant
+  and non-compliant sources) by `tests/skills-manage.test.ts`.
+- **Distilling made easy and documented (§3d).** Self-distilling skills can now be enabled from the
+  CLI: `mercury skills distill on|off|status` persists `skills.distill.enabled` (joining the existing
+  config key and the Distilled Skills panel toggle). New help documentation `docs/help/distilling.md`
+  (EN) and `docs/help/de/distilling.md` (DE) explains what distilling is, the exact config keys, and
+  the precise steps to enable it and run tasks with it.
+
+### Fixed
+
+- **Help topics now always show their detail when selected (§3e).** Workflows, Tools, Teams and other
+  topics have real content, but the Help panel used a single `.grid2` row whose height was driven by
+  the long, alphabetical topics list, so a topic's content card rendered at the top of the row —
+  scrolled out of view — and looked empty. The panel now uses a two-pane `.help-layout` whose topics
+  list and content pane **scroll independently**, resets the content pane to the top on selection,
+  scrolls it into view, and highlights the active topic. The genuinely thin stub topics (`aborted`,
+  `auth`, `debugging`, `extending`) were also expanded with real, useful detail, EN/DE parity.
+- **Both the navigation and the content panel scroll smoothly and independently (§3f).** The shell
+  grid children (`.sidebar`, `.view`) lacked `min-height: 0`, so their `overflow` never engaged and the
+  whole page scrolled, clipping content below the viewport. Adding `min-height: 0` (and `overflow-y`)
+  lets the left nav and the right content pane each scroll on their own; the Help panel's two panes are
+  likewise bounded and independently scrollable, collapsing to a single stacked column on narrow
+  screens.
+
+### Changed
+
+- **Version bumped to 4.1.0** across all workspace packages; `package-lock.json` regenerated and the
+  web UI cache-bust tokens (`app.js`, `styles.css`) bumped so the new assets deliver immediately.
+
 ## [4.0.3] - 2026-12-08
 
 ### Fixed

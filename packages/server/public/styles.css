@@ -252,7 +252,11 @@ tbody tr:hover { background: var(--accent-soft); }
 .shell { display: grid; grid-template-columns: 232px 1fr; height: 100vh; }
 .sidebar {
   background: var(--panel); border-right: 1px solid var(--border);
-  display: flex; flex-direction: column; overflow: auto;
+  display: flex; flex-direction: column; overflow-y: auto;
+  /* min-height:0 lets this grid cell shrink below its content so overflow-y actually scrolls the
+     sidebar independently (grid/flex items default to min-height:auto, which would push the whole
+     page to scroll instead). */
+  min-height: 0;
 }
 .brand {
   font-weight: 700; font-size: var(--fs-4); padding: var(--space-4);
@@ -303,11 +307,21 @@ nav a.active {
 .backdrop { position: fixed; inset: 0; background: rgba(10, 12, 20, .5); z-index: 40; backdrop-filter: blur(1px); }
 
 /* Main view */
-.view { overflow: auto; padding: var(--space-5) var(--space-6); }
+/* overflow-y:auto + min-height:0 make the main content pane scroll on its own (independently of the
+   sidebar), instead of the page body scrolling and clipping content below the viewport. */
+.view { overflow-y: auto; min-height: 0; padding: var(--space-5) var(--space-6); }
 .view h2 { margin: 0 0 var(--space-4); outline: none; }
 .row { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-2); }
 .grow { flex: 1; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+
+/* Help panel: two panes (topics list | content) that scroll INDEPENDENTLY. Each is bounded to the
+   viewport height so a long topics list and a long article never clip or push each other off-screen. */
+.help-layout { display: grid; grid-template-columns: 280px 1fr; gap: var(--space-4); align-items: start; }
+.help-layout .help-topics,
+.help-layout .help-content { max-height: calc(100vh - 150px); overflow-y: auto; }
+.help-layout .help-topics ul { margin: 0; padding-left: var(--space-4); }
+.help-layout .help-topics a.active { color: var(--accent); font-weight: 600; }
 
 .events { max-height: 420px; overflow: auto; font-family: ui-monospace, monospace; font-size: var(--fs-1); }
 .settings-row {
@@ -502,6 +516,9 @@ button.voice-reply-btn.speaking { color: var(--accent); animation: mic-pulse 1.2
   .sidebar.open { transform: none; box-shadow: var(--shadow-3); }
   .view { height: calc(100vh - 49px); padding: var(--space-4); }
   .grid2 { grid-template-columns: 1fr; }
+  /* On narrow screens the help panes stack and scroll with the page rather than each other. */
+  .help-layout { grid-template-columns: 1fr; }
+  .help-layout .help-topics, .help-layout .help-content { max-height: none; }
   .chat { height: calc(100vh - 89px); }
   .examples { grid-template-columns: 1fr; }
 }

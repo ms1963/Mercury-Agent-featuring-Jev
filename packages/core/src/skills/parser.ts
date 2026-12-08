@@ -63,6 +63,63 @@ export function serializeSkill(meta: SkillMeta, body: string): string {
   return `---\n${YAML.stringify(front).trim()}\n---\n\n${body.trim()}\n`;
 }
 
+/** A single reason a SKILL.md file is not in the required AgentSkills.io format. */
+export interface SkillValidationIssue {
+  field: 'frontmatter' | 'name' | 'description' | 'body';
+  message: string;
+}
+
+/**
+ * Validate that `text` is a compliant AgentSkills.io SKILL.md: YAML frontmatter delimited by
+ * `--- … ---` that carries a non-empty, well-formed `name` and a non-empty `description`, followed
+ * by a non-empty Markdown instructions body. Returns every problem found (empty array ⇒ compliant),
+ * so callers can surface one clear, actionable error. Unlike `parseSkill` (which is deliberately
+ * lenient and fills in fallbacks), this is the strict gate used on skill creation and install.
+ */
+export function validateSkillText(text: string): SkillValidationIssue[] {
+  const issues: SkillValidationIssue[] = [];
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text ?? '');
+  if (!m) {
+    issues.push({ field: 'frontmatter', message: 'missing YAML frontmatter — a skill must begin with a "---" line, the name/description fields, and a closing "---" line' });
+    return issues;
+  }
+  let raw: Record<string, unknown> = {};
+  try {
+    raw = (YAML.parse(m[1]!) as Record<string, unknown>) ?? {};
+  } catch (err) {
+    issues.push({ field: 'frontmatter', message: `invalid YAML frontmatter: ${err instanceof Error ? err.message : String(err)}` });
+    return issues;
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    issues.push({ field: 'frontmatter', message: 'frontmatter must be a YAML mapping of fields (name, description, …)' });
+    return issues;
+  }
+  const name = raw.name;
+  if (name === undefined || name === null || String(name).trim() === '') {
+    issues.push({ field: 'name', message: 'frontmatter must include a non-empty "name"' });
+  } else if (!SKILL_NAME_RE.test(String(name).trim())) {
+    issues.push({ field: 'name', message: `"name" must be lowercase letters, digits and hyphens only (max 64 chars), e.g. "pdf-report" — got "${String(name).trim()}"` });
+  }
+  const description = raw.description;
+  if (description === undefined || description === null || String(description).trim() === '') {
+    issues.push({ field: 'description', message: 'frontmatter must include a non-empty "description" (one line saying what the skill does and when to use it)' });
+  }
+  if (!(m[2] ?? '').trim()) {
+    issues.push({ field: 'body', message: 'the Markdown instructions body (everything after the closing "---") must not be empty' });
+  }
+  return issues;
+}
+
+/** True when `text` is a compliant AgentSkills.io SKILL.md. */
+export function isSkillCompliant(text: string): boolean {
+  return validateSkillText(text).length === 0;
+}
+
+/** Human-readable, multi-line rendering of validation issues for error messages. */
+export function formatSkillIssues(issues: SkillValidationIssue[]): string {
+  return issues.map((i) => `  • [${i.field}] ${i.message}`).join('\n');
+}
+
 /** Turn arbitrary text into a valid skill name. */
 export function slugify(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'skill';

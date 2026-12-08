@@ -9,11 +9,11 @@
  * Skills are discovered from (later dirs override earlier ones):
  *   <assets>/skills  (bundled)  →  config.skills.dirs  →  <dataDir>/skills (user/agent-created)
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { Db } from '../db/db.js';
 import { NotFoundError, MercuryError, nowIso } from '../types/common.js';
-import { parseSkill, serializeSkill, SKILL_NAME_RE, slugify, type SkillMeta } from './parser.js';
+import { formatSkillIssues, parseSkill, serializeSkill, SKILL_NAME_RE, slugify, validateSkillText, type SkillMeta } from './parser.js';
 
 export interface Skill {
   meta: SkillMeta;
@@ -158,13 +158,33 @@ export class SkillRegistry {
     const name = slugify(input.name);
     if (!SKILL_NAME_RE.test(name)) throw new MercuryError(`Invalid skill name "${input.name}"`, 'invalid_skill', 'skills');
     if (this.skills.get(name)?.source === 'user') throw new MercuryError(`Skill "${name}" already exists — use update instead`, 'skill_exists', 'skills');
+    const meta: SkillMeta = { name, description: input.description, tags: input.tags, author: input.author ?? 'mercury', version: 1, allowedTools: input.allowedTools };
+    // Everything we persist must be valid AgentSkills.io format. Validate the serialized SKILL.md
+    // BEFORE writing anything, so a skill with an empty description/body is rejected with a clear
+    // message rather than written in a non-compliant shape.
+    const text = serializeSkill(meta, input.body);
+    const issues = validateSkillText(text);
+    if (issues.length) throw new MercuryError(`Cannot create skill "${name}" — not valid AgentSkills.io format:\n${formatSkillIssues(issues)}`, 'invalid_skill', 'skills');
     const dir = join(this.dirs.user, name);
     mkdirSync(dir, { recursive: true });
-    const meta: SkillMeta = { name, description: input.description, tags: input.tags, author: input.author ?? 'mercury', version: 1, allowedTools: input.allowedTools };
-    writeFileSync(join(dir, 'SKILL.md'), serializeSkill(meta, input.body));
+    writeFileSync(join(dir, 'SKILL.md'), text);
     this.db.run('INSERT INTO skill_stats (name, created_by) VALUES (?, ?) ON CONFLICT(name) DO NOTHING', name, input.author ?? 'mercury');
     this.reload();
     return this.get(name)!;
+  }
+
+  /**
+   * Delete a user-created skill (used by `mercury skills remove` and the web UI delete button).
+   * Only skills from the user dir (`source === 'user'`) may be removed; bundled and external skills
+   * are refused so the built-in library and operator-provisioned packs stay intact.
+   */
+  remove(name: string): void {
+    const skill = this.get(name);
+    if (!skill) throw new NotFoundError(`Skill "${name}" not found`, 'skills');
+    if (skill.source !== 'user') throw new MercuryError(`Cannot delete the built-in skill "${skill.meta.name}" — only user-created skills can be deleted`, 'skill_readonly', 'skills');
+    rmSync(skill.dir, { recursive: true, force: true });
+    this.db.run('DELETE FROM skill_stats WHERE name = ?', skill.meta.name);
+    this.reload();
   }
 
   /**

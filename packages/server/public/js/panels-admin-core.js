@@ -198,13 +198,25 @@ export const renderReflections = (view) => panel(view, t('reflections.title'), a
 });
 
 export async function renderHelp(view) {
-  const content = h('div.card');
+  // Two-pane layout with INDEPENDENT scrolling: the (long, alphabetical) topics list and the
+  // selected topic's content each scroll on their own (.help-topics / .help-content in styles.css).
+  // Without this, picking a topic near the bottom of the list rendered its content at the top of the
+  // row — scrolled out of view — so it looked like "no detail shown". On open we also reset the
+  // content pane to the top and scroll it into view so the detail is always visible immediately.
+  const content = h('div.card.help-content');
+  let links = [];
   const open = safe(async (name) => {
     const r = await api(`/api/help?topic=${encodeURIComponent(name)}&locale=${state.locale}`);
     content.innerHTML = markdown(r.content);
+    content.scrollTop = 0;
+    links.forEach((a) => a.classList.toggle('active', a.dataset.topic === name));
+    content.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
   const r = await api('/api/help');
-  view.append(h('h2', {}, t('help.title')), h('div.grid2', {}, card(t('help.topics'), h('ul', {}, r.topics.map((x) => h('li', {}, h('a', { href: '#', onclick: (e) => (e.preventDefault(), open(x.name)) }, x.title), h('div.small.muted', {}, x.summary))))), content));
+  links = r.topics.map((x) => h('a', { href: '#', 'data-topic': x.name, onclick: (e) => (e.preventDefault(), open(x.name)) }, x.title));
+  const topics = card(t('help.topics'), h('ul', {}, r.topics.map((x, i) => h('li', {}, links[i], h('div.small.muted', {}, x.summary)))));
+  topics.classList.add('help-topics');
+  view.append(h('h2', {}, t('help.title')), h('div.help-layout', {}, topics, content));
   open('getting-started');
 }
 

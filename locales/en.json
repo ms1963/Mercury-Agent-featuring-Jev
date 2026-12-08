@@ -226,7 +226,10 @@
     "title": "Skills",
     "install": "Install from path or URL",
     "new": "New skill",
-    "body": "Instructions (Markdown)"
+    "body": "Instructions (Markdown)",
+    "confirmDelete": "Delete this skill? This cannot be undone.",
+    "deleted": "Skill deleted",
+    "builtin": "built-in"
   },
   "tools": {
     "title": "Tools",

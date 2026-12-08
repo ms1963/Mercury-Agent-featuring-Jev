@@ -285,6 +285,18 @@ export async function renderSkills(view) {
     list.replaceChildren(table(r.skills, [
       [t('common.name'), (s) => h('a', { href: '#', onclick: (e) => (e.preventDefault(), safe(open)(s.name)) }, s.name)],
       [t('common.description'), (s) => s.description], ['Source', (s) => s.source], ['Uses', (s) => s.stats?.uses ?? ''],
+      // Delete is offered only for user-created skills; built-in (bundled/external) skills are
+      // read-only and the server also refuses to delete them.
+      [t('common.actions'), (s) => s.source === 'user'
+        ? h('button.danger', { onclick: safe(async () => {
+            if (await dangerConfirm(t('skills.confirmDelete', 'Delete this skill? This cannot be undone.'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) {
+              await api(`/api/skills/${encodeURIComponent(s.name)}`, { method: 'DELETE' });
+              toast(t('skills.deleted', 'Skill deleted'), { variant: 'success' });
+              detail.replaceChildren();
+              load();
+            }
+          }) }, t('common.delete'))
+        : h('span.small.muted', {}, t('skills.builtin', 'built-in'))],
     ]));
   };
   const open = async (name) => {

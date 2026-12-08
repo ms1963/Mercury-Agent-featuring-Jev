@@ -119,6 +119,15 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (existing && p.role !== 'admin' && existing.meta.author !== p.username) throw new HttpError(403, 'only the skill author or an admin may edit this skill');
     return m.skills.update(param(req, 'name'), { body: b.body as string | undefined, description: b.description as string | undefined }).meta;
   });
+  app.delete('/api/skills/:name', async (req) => {
+    const p = auth(req, 'skills.manage');
+    // Only user-created skills are deletable (registry.remove refuses bundled/external); and like PUT,
+    // only the skill's author or an admin may delete it.
+    const existing = m.skills.get(param(req, 'name'));
+    if (existing && p.role !== 'admin' && existing.meta.author !== p.username) throw new HttpError(403, 'only the skill author or an admin may delete this skill');
+    m.skills.remove(param(req, 'name'));
+    return { ok: true };
+  });
 
   // ---- memory ---------------------------------------------------------------
   app.get('/api/memory', async (req) => {

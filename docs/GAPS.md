@@ -2111,6 +2111,63 @@ no-op when no media was produced.
 **Constraints honored.** Tests added; docs updated here; no UI strings touched (EN/DE parity unaffected);
 `tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure); passes `npx eslint .`.
 
+## 2ap. Release v4.1.0 — skill lifecycle (delete + compliance), easy distilling, help detail & scrolling
+
+Grouped release covering skill-management safety, discoverability of distilling, help-content completeness, and
+web-UI scrolling ergonomics. All user-facing strings and help content shipped with EN+DE parity.
+
+**(1) Delete user skills (authorised).** A new `MercurySkills.remove(name)` (`packages/core/src/skills/registry.ts`)
+deletes a skill's directory and its `skill_stats` row, then reloads the registry — but **refuses** any skill whose
+`source !== 'user'` (bundled/external built-ins) with `MercuryError(..., 'skill_readonly', 'skills')`. Exposed as
+`DELETE /api/skills/:name` (`packages/server/src/routes/manage.ts`), gated by the `skills.manage` permission with the
+same author-or-admin ownership check as the existing PUT. The Web UI (`panels-work.js` `renderSkills`) adds an
+**Actions** column: user skills get a destructive **DELETE** button behind a typed `dangerConfirm` (must type the
+skill name) that toasts `skills.deleted` and reloads; non-user skills show a muted `skills.builtin` label instead.
+CLI parity: `mercury skills remove|delete <name>`. i18n keys `skills.confirmDelete|deleted|builtin` added to
+`locales/en.json` + `locales/de.json`.
+
+**(2) AgentSkills.io format validation on create.** New pure validators in `packages/core/src/skills/parser.ts`:
+`validateSkillText(text)` → `SkillValidationIssue[]` (checks frontmatter presence, required `name`+`description`,
+slug-valid name, non-empty body), `isSkillCompliant(text)`, and `formatSkillIssues(issues)` for actionable messages.
+`MercurySkills.create()` now validates the serialized skill text **before writing** and throws `invalid_skill` if
+non-compliant, so a malformed skill can never be persisted.
+
+**(3) Compliance check BEFORE install.** `installSkills` (`packages/core/src/skills/installer.ts`) now reads every
+candidate `SKILL.md` and validates it **before any file is copied**; if any source is non-compliant it throws a clear
+`install_failed` error naming the offending skill and the AgentSkills.io requirement, and installs **nothing**
+(all-or-nothing — a non-compliant member of a multi-skill source aborts the whole install). Covered by
+`tests/skills-manage.test.ts` (compliant install succeeds; non-compliant install rejected with nothing written;
+multi-skill all-or-nothing).
+
+**(4) Distilling — easy & documented.** Distilling is governed by the `skills.distill.*` config section
+(`enabled`, `autoApprove`, `minToolCalls`, `matchMinSimilarity`, …). Three discoverable ways to enable it now exist:
+the config file, a new **CLI** verb `mercury skills distill on|off|status` (persists `skills.distill.enabled` via
+`setConfigValue`), and the existing Distilled-Skills Web UI panel toggle. Full help docs added in EN
+(`docs/help/distilling.md`) and DE (`docs/help/de/distilling.md`) explaining what distilling is and the exact enable
+steps.
+
+**(5) Help topics now show real detail.** Stub/empty help topics were filled with real content at EN/DE parity:
+`aborted`, `auth`, `debugging`, `extending` (and the new `distilling`). Workflows/Tools/Teams already carried content
+and were verified.
+
+**(6) Easy independent scrolling (left nav + right content).** `packages/server/public/styles.css` gained
+`min-height: 0` on `.sidebar` and `.view` (so their `overflow-y: auto` actually engages inside the flex/grid shell),
+and a new `.help-layout` two-pane grid whose topics list and content pane each scroll independently
+(`max-height: calc(100vh - 150px); overflow-y: auto`), collapsing to a single column under 760px. `renderHelp`
+(`panels-admin-core.js`) was rewritten to the two-pane layout with active-topic highlighting and scroll-to-top on
+topic switch. The `index.html` cache-bust tokens were bumped (`app.js?v=4.1.0`, `styles.css?v=v410`).
+
+**Release mechanics.** Version bumped 4.0.3 → 4.1.0 across all 8 `package.json` files; `package-lock.json`
+regenerated; `CHANGELOG.md` gained a `## [4.1.0]` section.
+
+**Tests.** `tests/skills-manage.test.ts` — 11 cases covering validation (compliant / missing frontmatter / missing
+name+description / invalid name / empty body), create+remove of a user skill, rejected empty-body create, refusal to
+delete an external/built-in skill, compliant install, rejected non-compliant install (nothing written), and the
+multi-skill all-or-nothing install guarantee.
+
+**Constraints honored.** Tests added; this subsection documents the work; new UI strings + help content ship EN/DE;
+`tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure); passes `npx eslint .`.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

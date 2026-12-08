@@ -226,7 +226,10 @@
     "title": "Skills",
     "install": "Von Pfad oder URL installieren",
     "new": "Neuer Skill",
-    "body": "Anleitung (Markdown)"
+    "body": "Anleitung (Markdown)",
+    "confirmDelete": "Diesen Skill löschen? Dies kann nicht rückgängig gemacht werden.",
+    "deleted": "Skill gelöscht",
+    "builtin": "integriert"
   },
   "tools": {
     "title": "Werkzeuge",

@@ -33,7 +33,8 @@ Usage: mercury <command> [options]
                             add --user <id|*> --model <glob|*> --period daily|monthly [--max-tokens N]
                             [--max-cost USD]; remove <id> --force; usage [--user id] [--days N]  (--json)
   tools [list|toolsets|enable|disable <name>]
-  skills [list|view|install <src>]
+  skills [list|view <name>|install <src>|remove <name>|distill [status|on|off]]
+                            distill on = enable self-distilling skills (learns reusable skills from winning runs)
   learn [stats [bucket]|hints <task>|playbooks]   What the agent learned from its runs (routing, hints, playbooks)
   schedule [list|add|pause|resume|delete|run]   e.g. schedule add --when "every day at 9am" Summarise news
   workflow [list|run <name> <input>]

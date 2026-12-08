@@ -101,6 +101,21 @@ export async function skillsCmd(m: Mercury, a: Args): Promise<void> {
   const [, sub = 'list', arg] = a._;
   if (sub === 'view') return out(m.skills.view(need(arg, 'mercury skills view <name>')));
   if (sub === 'install') return out(`installed: ${installSkills(m.skills, need(arg, 'mercury skills install <folder|git-url>')).join(', ')}`);
+  if (sub === 'remove' || sub === 'delete') {
+    m.skills.remove(need(arg, 'mercury skills remove <name>'));
+    return out(`removed skill: ${arg}`);
+  }
+  // Distilling (self-distilling skills) on/off/status — the easy, documented way to enable it from
+  // the CLI. `on`/`off` persist skills.distill.enabled to the config file; `status` reports it.
+  if (sub === 'distill') {
+    const dc = m.config.skills.distill;
+    if (arg === 'on' || arg === 'enable') { const file = setConfigValue('skills.distill.enabled', true, m.configFile); return out(`distilling enabled (saved to ${file}). Run any task normally; skills are distilled from winning multi-tool runs.`); }
+    if (arg === 'off' || arg === 'disable') { const file = setConfigValue('skills.distill.enabled', false, m.configFile); return out(`distilling disabled (saved to ${file}).`); }
+    if (arg && arg !== 'status') throw new Error('mercury skills distill [status|on|off]');
+    return out(a.flags.json
+      ? { enabled: dc.enabled, autoApprove: dc.autoApprove, matchMinSimilarity: dc.matchMinSimilarity, minToolCalls: dc.minToolCalls }
+      : `distilling: ${dc.enabled ? 'ON' : 'off'}\n  autoApprove:        ${dc.autoApprove}\n  matchMinSimilarity: ${dc.matchMinSimilarity}\n  minToolCalls:       ${dc.minToolCalls}\nEnable with:  mercury skills distill on`);
+  }
   return out(m.skills.list().map((s) => `${s.meta.name.padEnd(24)} ${s.meta.description}`).join('\n') || '(no skills)');
 }
 

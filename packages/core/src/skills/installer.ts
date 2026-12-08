@@ -7,7 +7,7 @@ import { cpSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, isAbsolute } from 'node:path';
 import { MercuryError } from '../types/common.js';
-import { parseSkill, slugify } from './parser.js';
+import { formatSkillIssues, parseSkill, slugify, validateSkillText } from './parser.js';
 import type { SkillRegistry } from './registry.js';
 
 export function isGitUrl(source: string): boolean {
@@ -53,9 +53,24 @@ export function installSkills(registry: SkillRegistry, source: string, opts: { s
       ? [root]
       : readdirSync(root).map((e) => join(root, e)).filter((d) => existsSync(join(d, 'SKILL.md')));
     if (!candidates.length) throw new MercuryError('No SKILL.md found in source', 'install_failed', 'skills');
+    // Compliance gate (AgentSkills.io format): validate EVERY candidate's SKILL.md BEFORE copying any
+    // of them. If any skill is non-compliant the whole install is rejected with a clear, actionable
+    // error — so a bad pack never half-installs.
+    const texts = candidates.map((dir) => ({ dir, text: readFileSync(join(dir, 'SKILL.md'), 'utf8') }));
+    const bad = texts
+      .map(({ dir, text }) => ({ dir, issues: validateSkillText(text) }))
+      .filter((x) => x.issues.length);
+    if (bad.length) {
+      const detail = bad.map((b) => `${b.dir.split('/').pop()} (${join(b.dir, 'SKILL.md')}):\n${formatSkillIssues(b.issues)}`).join('\n');
+      throw new MercuryError(
+        `Refusing to install: ${bad.length} skill(s) are not in the required AgentSkills.io SKILL.md format:\n${detail}\n\nFix the SKILL.md frontmatter/body and try again.`,
+        'install_failed',
+        'skills',
+      );
+    }
     const installed: string[] = [];
-    for (const dir of candidates) {
-      const { meta } = parseSkill(readFileSync(join(dir, 'SKILL.md'), 'utf8'), slugify(dir.split('/').pop() ?? 'skill'));
+    for (const { dir, text } of texts) {
+      const { meta } = parseSkill(text, slugify(dir.split('/').pop() ?? 'skill'));
       const name = slugify(meta.name);
       cpSync(dir, join(registry.userDir, name), { recursive: true, filter: (p) => !p.includes('/.git') && !lstatSync(p).isSymbolicLink() });
       installed.push(name);
