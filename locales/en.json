@@ -96,6 +96,7 @@
     "stopRecording": "Stop recording",
     "newSession": "New session",
     "speak": "Play audio",
+    "playReply": "Read answer aloud",
     "thinking": "Working…",
     "transcribing": "Transcribing…",
     "model": "Model",

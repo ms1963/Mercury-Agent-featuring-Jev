@@ -1856,6 +1856,52 @@ forces the Jev decision engine over OpenRouter, and embeds no raw API-key value.
 count is unchanged (**109**), no CSS change (`styles.css?v=` stays `v321`), and no locale strings were
 touched (EN/DE parity unaffected). No secret values written.
 
+### §2aj — Voice output: read an answer aloud (per-answer loudspeaker, gated to voice turns)
+
+The web UI already had voice **input** (click the mic, speak, Web Speech recognition transcribes it) and
+a global top-right loudspeaker toggle (`chat.readAloud` → `settings.autospeak`) that auto-speaks *every*
+reply when ON. What was missing was an explicit, per-answer voice **output** control: a loudspeaker the
+user clicks under a specific answer to have Mercury read *that* answer aloud, scoped to the natural
+hands-free flow (you spoke to Mercury, so Mercury answers back by voice).
+
+**Fix (client-only; no new agent tool, no server route).** The per-answer loudspeaker button under each
+agent reply (in the message meta row, below the answer text) is now **gated** and a **play/stop toggle**:
+
+- **Gate** — a new pure helper `replyPlaybackEligible(globalVoiceOn, fromVoice)` in
+  `packages/server/public/js/voice.js` returns true only when BOTH (a) the global top-right loudspeaker
+  setting is ON *and* (b) the answer was produced in response to a **voice (microphone)** request.
+- **Voice-origin tracking** — a turn is marked voice-origin when the transcription is auto-sent
+  (`submit(ui, clean, true)`) or when a transcript is dropped into the composer (`chat.voiceComposed`,
+  which manual typing clears). `send()` threads this `fromVoice` flag into the rendered answer; the button
+  carries it in `dataset.fromVoice`.
+- **Hidden when ineligible** — when either condition fails the button is **hidden** (`btn.hidden`), not
+  greyed out. Decision: this matches the existing UI, which hides irrelevant voice affordances rather than
+  showing disabled controls. Flipping the global loudspeaker re-evaluates every rendered button live via
+  `refreshReplyPlaybackButtons()`; turning global voice off also stops any in-progress playback. History
+  replies loaded from the server have unknown origin → treated as non-voice → hidden (no server/schema
+  change, so the built-in tool count stays **109**).
+- **Playback** — uses the browser **Web Speech API** (`speechSynthesis` / `SpeechSynthesisUtterance`) via
+  the existing `createSpeaker`, symmetric with the browser-based STT input, with the server
+  `/api/voice/speak` endpoint as the pre-existing fallback. No external API or key, no cost. `createSpeaker`
+  gained an `onEnd` callback so the toggle resets its icon (🔊 ↔ ⏹) when playback finishes, errors, or is
+  stopped. Clicking again (or clicking another answer's button) stops the current playback. Markup is
+  stripped by the existing `speakableText()` before synthesis.
+
+**UI strings.** New i18n key `chat.playReply` added to `locales/en.json` ("Read answer aloud") and
+`locales/de.json` ("Antwort vorlesen") — EN/DE parity preserved (enforced by `tests/i18n.test.ts`).
+
+**Styles.** Added `button.voice-reply-btn.speaking` (pulses while speaking) and bumped the cache-bust
+token `styles.css?v=v321` → `v322`.
+
+**Tests.** `tests/voice-web.test.ts` gains a `replyPlaybackEligible` block (both-on / each-off /
+nullish-coercion cases) and a `createSpeaker onEnd` block (fires on finish, on error, and immediately for
+empty/markdown-only text). `tests/webui-chat.test.ts` gains source-level guards for the new chat.js wiring
+(gate call, `fromVoice` threading, voice-origin marking, play/stop toggle, `chat.playReply` label) and a
+locale-parity check for `chat.playReply`. `tests/webui-styles.test.ts` updated to assert `v=v322`.
+
+**Constraints honored.** Client-only UI feature: no new agent tool (built-in tool count unchanged at
+**109**), no server route or DB change. EN/DE parity maintained; no secret values written.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

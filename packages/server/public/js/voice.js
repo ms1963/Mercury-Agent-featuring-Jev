@@ -72,6 +72,17 @@ export function pickVoice(voices, lang) {
   return list.find((v) => v.default) ?? list[0];
 }
 
+/**
+ * Gate for the per-answer "read aloud" (loudspeaker) button under an agent reply.
+ * The button is eligible ONLY when BOTH hold:
+ *   (a) the global top-right loudspeaker voice setting is ON, and
+ *   (b) the answer was produced in response to a VOICE (microphone) input.
+ * Pure + injectable so the gating can be unit-tested without a DOM.
+ */
+export function replyPlaybackEligible(globalVoiceOn, fromVoice) {
+  return !!globalVoiceOn && !!fromVoice;
+}
+
 // ---- capability detection ---------------------------------------------------
 
 export function supportsSpeechSynthesis(win = globalThis) {
@@ -121,10 +132,13 @@ export function chooseListenPath(win = globalThis, hasServerFallback = true) {
 export function createSpeaker({ win = globalThis, serverSpeak, localeOf } = {}) {
   const current = { audio: null };
   return {
-    /** Speak `text`. Cancels any in-progress speech first. */
-    async speak(text, { lang } = {}) {
+    /**
+     * Speak `text`. Cancels any in-progress speech first. `onEnd` (optional) fires once when
+     * playback finishes or errors — used by the per-answer toggle button to reset its icon.
+     */
+    async speak(text, { lang, onEnd } = {}) {
       const clean = speakableText(text);
-      if (!clean) return;
+      if (!clean) { if (onEnd) onEnd(); return; }
       const speechLang = lang || resolveSpeechLang(localeOf ? localeOf() : undefined);
       if (supportsSpeechSynthesis(win)) {
         win.speechSynthesis.cancel();
@@ -133,12 +147,16 @@ export function createSpeaker({ win = globalThis, serverSpeak, localeOf } = {}) 
         const voices = win.speechSynthesis.getVoices ? win.speechSynthesis.getVoices() : [];
         const v = pickVoice(voices, speechLang);
         if (v) u.voice = v;
+        if (onEnd) { u.onend = () => onEnd(); u.onerror = () => onEnd(); }
         win.speechSynthesis.speak(u);
         return;
       }
       if (serverSpeak) {
         this.cancel();
         current.audio = await serverSpeak(clean);
+        if (onEnd && current.audio) current.audio.onended = () => onEnd();
+      } else if (onEnd) {
+        onEnd();
       }
     },
     /** Stop any in-progress speech (browser utterance or fallback audio). */

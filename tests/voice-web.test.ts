@@ -17,6 +17,7 @@ import {
   chooseListenPath,
   createSpeaker,
   createRecognitionListener,
+  replyPlaybackEligible,
   // @ts-expect-error — plain ES module (not a typed package), imported by relative path.
 } from '../packages/server/public/js/voice.js';
 
@@ -154,6 +155,71 @@ describe('createSpeaker', () => {
     const speaker = createSpeaker({ win: f.win as never });
     speaker.cancel();
     expect(f.cancelledCount()).toBe(1);
+  });
+});
+
+describe('replyPlaybackEligible (per-answer loudspeaker gate)', () => {
+  it('is eligible ONLY when global voice is ON *and* the answer came from voice input', () => {
+    expect(replyPlaybackEligible(true, true)).toBe(true);
+  });
+  it('is NOT eligible when global voice is OFF (even for a voice-origin answer)', () => {
+    expect(replyPlaybackEligible(false, true)).toBe(false);
+  });
+  it('is NOT eligible when the answer did not come from voice input (even with voice ON)', () => {
+    expect(replyPlaybackEligible(true, false)).toBe(false);
+  });
+  it('is NOT eligible when both conditions are off', () => {
+    expect(replyPlaybackEligible(false, false)).toBe(false);
+  });
+  it('coerces falsy/nullish inputs to a boolean false', () => {
+    expect(replyPlaybackEligible(undefined, undefined)).toBe(false);
+    expect(replyPlaybackEligible(null, 1)).toBe(false);
+    expect(replyPlaybackEligible(1, 0)).toBe(false);
+  });
+});
+
+describe('createSpeaker onEnd (per-answer play/stop toggle support)', () => {
+  function fakeSynth() {
+    let lastUtter: { onend?: () => void; onerror?: () => void } | null = null;
+    const win = {
+      speechSynthesis: {
+        cancel: () => {},
+        getVoices: () => [{ lang: 'en-US', default: true }],
+        speak: (u: { onend?: () => void }) => { lastUtter = u; },
+      },
+      SpeechSynthesisUtterance: class {
+        text: string; lang = ''; voice: unknown; onend?: () => void; onerror?: () => void;
+        constructor(t: string) { this.text = t; }
+      },
+    };
+    return { win, fireEnd: () => lastUtter?.onend?.(), fireError: () => lastUtter?.onerror?.() };
+  }
+
+  it('invokes onEnd when browser speech finishes', async () => {
+    const f = fakeSynth();
+    const speaker = createSpeaker({ win: f.win as never });
+    const onEnd = vi.fn();
+    await speaker.speak('Hello world', { onEnd });
+    expect(onEnd).not.toHaveBeenCalled();
+    f.fireEnd();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('invokes onEnd when browser speech errors', async () => {
+    const f = fakeSynth();
+    const speaker = createSpeaker({ win: f.win as never });
+    const onEnd = vi.fn();
+    await speaker.speak('Hello world', { onEnd });
+    f.fireError();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('invokes onEnd immediately for empty/markdown-only text (nothing to play)', async () => {
+    const f = fakeSynth();
+    const speaker = createSpeaker({ win: f.win as never });
+    const onEnd = vi.fn();
+    await speaker.speak('``` ```', { onEnd });
+    expect(onEnd).toHaveBeenCalledTimes(1);
   });
 });
 

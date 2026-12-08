@@ -318,3 +318,52 @@ describe('chat.js wiring (source-level guards for DOM-bound code)', () => {
     expect(chatJs).toContain('feedbackButtons');
   });
 });
+
+describe('chat.js — per-answer voice output (read answer aloud) wiring', () => {
+  const chatJs = readFileSync(join(publicJs, 'chat.js'), 'utf8');
+
+  it('imports the pure gate helper from voice.js', () => {
+    expect(chatJs).toContain('replyPlaybackEligible');
+    expect(chatJs).toMatch(/replyPlaybackEligible[\s\S]*from '\.\/voice\.js'/);
+  });
+
+  it('gates the per-answer loudspeaker on global voice AND voice-origin', () => {
+    // The button hidden-flag is computed from replyPlaybackEligible(autospeak, fromVoice).
+    expect(chatJs).toMatch(/replyPlaybackEligible\(voicePrefs\.autospeak,\s*fromVoice\)/);
+    expect(chatJs).toContain('voice-reply-btn');
+    expect(chatJs).toContain('dataset.fromVoice');
+  });
+
+  it('threads the voice-origin flag from the user turn into the rendered answer', () => {
+    expect(chatJs).toMatch(/function send\(ui,\s*text,\s*fromVoice/);
+    expect(chatJs).toContain('playButton(b.raw, fromVoice)');
+    // Auto-send of a transcription is voice-origin; dropping a transcript into the composer marks it too.
+    expect(chatJs).toContain('submit(ui, clean, true)');
+    expect(chatJs).toContain('chat.voiceComposed = true');
+    // Manual typing clears the voice-origin flag.
+    expect(chatJs).toContain('chat.voiceComposed = false');
+  });
+
+  it('makes the per-answer button a play/stop toggle and reacts to the global toggle', () => {
+    expect(chatJs).toContain('function stopReplyPlayback');
+    expect(chatJs).toContain('chat.speakingBtn');
+    expect(chatJs).toContain('onEnd:');
+    expect(chatJs).toContain('refreshReplyPlaybackButtons');
+  });
+
+  it('labels the button via the i18n key chat.playReply', () => {
+    expect(chatJs).toContain("t('chat.playReply')");
+  });
+});
+
+describe('locales — chat.playReply EN/DE parity', () => {
+  const root = join(publicJs, '..', '..', '..', '..', 'locales');
+  const en = JSON.parse(readFileSync(join(root, 'en.json'), 'utf8'));
+  const de = JSON.parse(readFileSync(join(root, 'de.json'), 'utf8'));
+  it('defines chat.playReply in both locales', () => {
+    expect(typeof en.chat.playReply).toBe('string');
+    expect(en.chat.playReply.length).toBeGreaterThan(0);
+    expect(typeof de.chat.playReply).toBe('string');
+    expect(de.chat.playReply.length).toBeGreaterThan(0);
+  });
+});

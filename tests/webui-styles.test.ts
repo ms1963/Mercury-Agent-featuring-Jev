@@ -18,9 +18,9 @@ const css = readFileSync(join(pub, 'styles.css'), 'utf8');
 const html = readFileSync(join(pub, 'index.html'), 'utf8');
 
 describe('cache-bust', () => {
-  it('bumps the stylesheet version to v=v321 and drops the old v=v320', () => {
-    expect(html).toMatch(/styles\.css\?v=v321/);
-    expect(html).not.toMatch(/styles\.css\?v=v320/);
+  it('bumps the stylesheet version to v=v322 and drops the old v=v321', () => {
+    expect(html).toMatch(/styles\.css\?v=v322/);
+    expect(html).not.toMatch(/styles\.css\?v=v321/);
   });
 });
 

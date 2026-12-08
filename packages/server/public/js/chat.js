@@ -2,7 +2,7 @@
  *  trace, run-settings popover, attachments, mic, audio playback, feedback. Dependency-free. */
 import { api, esc, h, markdown, safe, state, stream, t, toast, when , apiCached} from './core.js';
 import { confirmDialog, promptDialog } from './modal.js';
-import { createRecognitionListener, createSpeaker, supportsSpeechRecognition } from './voice.js';
+import { createRecognitionListener, createSpeaker, replyPlaybackEligible, supportsSpeechRecognition } from './voice.js';
 import { settings } from './settings.js';
 import {
   EXAMPLE_PROMPT_KEYS,
@@ -20,7 +20,7 @@ import {
   wrapCodeBlocks,
 } from './chat-helpers.js';
 
-const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, recorder: null, listener: null, lastUser: '' };
+const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, recorder: null, listener: null, lastUser: '', voiceComposed: false, speakingBtn: null };
 
 // Hands-free voice state, persisted via the shared settings store so the Settings panel and the
 // chat voice toggles read/write the SAME localStorage keys (no duplicated state).
@@ -76,11 +76,44 @@ function bubble(role, text) {
   return { el, body, meta, extra, activity, actions, events: [], raw: text };
 }
 
-function playButton(text) {
-  return h('button.ghost', {
-    title: t('chat.speak'),
-    onclick: safe(() => speaker.speak(text)),
-  }, '🔊');
+/** Stop the per-answer read-aloud (if any) and reset the speaking button's icon/state. */
+function stopReplyPlayback() {
+  speaker.cancel();
+  if (chat.speakingBtn) {
+    chat.speakingBtn.textContent = '🔊';
+    chat.speakingBtn.classList.remove('speaking');
+    chat.speakingBtn = null;
+  }
+}
+
+/**
+ * Per-answer loudspeaker button, placed under the answer text (in the message meta row).
+ * GATED: visible/active ONLY when the global top-right voice setting is ON *and* the answer
+ * came from a VOICE (microphone) request — see replyPlaybackEligible(). When ineligible the
+ * button is HIDDEN (chosen over "disabled" to match the existing UI, which hides irrelevant
+ * voice affordances rather than greying them out). Clicking toggles play ↔ stop.
+ */
+function playButton(text, fromVoice = false) {
+  const btn = h('button.ghost.voice-reply-btn', { title: t('chat.playReply') }, '🔊');
+  btn.dataset.fromVoice = fromVoice ? '1' : '0';
+  btn.hidden = !replyPlaybackEligible(voicePrefs.autospeak, fromVoice);
+  btn.onclick = safe(() => {
+    if (chat.speakingBtn === btn) { stopReplyPlayback(); return; }
+    stopReplyPlayback();
+    chat.speakingBtn = btn;
+    btn.textContent = '⏹';
+    btn.classList.add('speaking');
+    speaker.speak(text, { onEnd: () => { if (chat.speakingBtn === btn) stopReplyPlayback(); } });
+  });
+  return btn;
+}
+
+/** Re-evaluate every rendered per-answer loudspeaker's visibility when the global voice toggle flips. */
+function refreshReplyPlaybackButtons() {
+  document.querySelectorAll('.voice-reply-btn').forEach((btn) => {
+    btn.hidden = !replyPlaybackEligible(voicePrefs.autospeak, btn.dataset.fromVoice === '1');
+  });
+  if (!voicePrefs.autospeak) stopReplyPlayback();
 }
 
 function feedbackButtons(runId) {
@@ -203,10 +236,11 @@ function showEvent(b, e, rootRun) {
   renderActivity(b, rootRun);
 }
 
-async function send(ui, text) {
+async function send(ui, text, fromVoice = false) {
   if (!text.trim() || chat.running) return;
   ui.clearEmpty();
   chat.lastUser = text;
+  chat.voiceComposed = false;
   const opts = Object.fromEntries(['model', 'pattern', 'personality'].map((k) => [k, ui[k].value || undefined]));
   const userB = bubble('user', text);
   if (chat.attachments.length) userB.meta.append(...chat.attachments.map((a) => h('span.chip', {}, `📎 ${a.name}`)));
@@ -240,7 +274,7 @@ async function send(ui, text) {
         const isCmd = !!d.command && !d.runId;
         b.body.innerHTML = isCmd ? renderCommand(b.raw) : renderBody(b.raw);
         if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
-        b.meta.append(playButton(b.raw));
+        b.meta.append(playButton(b.raw, fromVoice));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));
         fillAssistantActions(b, ui);
         if (voicePrefs.autospeak) safe(() => speaker.speak(b.raw))();
@@ -275,12 +309,12 @@ async function loadHistory(ui) {
 }
 
 /** Submit a message through the same path the Send button uses (so auto-send is identical to a click). */
-function submit(ui, text) {
+function submit(ui, text, fromVoice = false) {
   if (!text || !text.trim() || chat.running) return;
   ui.input.value = '';
   autoGrow(ui.input);
   updateCharHint(ui);
-  send(ui, text);
+  send(ui, text, fromVoice);
 }
 
 /** Handle a finished transcription: drop into the input, and auto-send hands-free when enabled. */
@@ -288,9 +322,12 @@ function onTranscript(ui, text) {
   const clean = (text || '').trim();
   if (!clean) return;
   if (voicePrefs.autosend) {
-    submit(ui, clean);
+    submit(ui, clean, true);
   } else {
+    // Transcript dropped into the composer: mark this turn as voice-composed so the answer
+    // stays eligible for read-aloud when the user later presses Send/Enter manually.
     ui.input.value = (ui.input.value ? ui.input.value + ' ' : '') + clean;
+    chat.voiceComposed = true;
     autoGrow(ui.input);
     updateCharHint(ui);
     ui.input.focus();
@@ -468,6 +505,8 @@ export async function renderChat(view) {
     voicePrefs.autospeak = !voicePrefs.autospeak;
     if (!voicePrefs.autospeak) speaker.cancel();
     ui.renderReadAloud();
+    // Flipping the global voice setting shows/hides every rendered per-answer loudspeaker.
+    refreshReplyPlaybackButtons();
   };
   ui.renderReadAloud();
   ui.renderAutoSend = () => {
@@ -495,13 +534,14 @@ export async function renderChat(view) {
 
   // ---- Composer wiring -----------------------------------------------------
   ui.mic.onclick = safe(() => micClick(ui));
-  ui.input.oninput = () => { autoGrow(ui.input); updateCharHint(ui); };
+  ui.input.oninput = () => { chat.voiceComposed = false; autoGrow(ui.input); updateCharHint(ui); };
   ui.sendBtn.onclick = () => {
     const text = ui.input.value;
+    const fromVoice = chat.voiceComposed;
     ui.input.value = '';
     autoGrow(ui.input);
     updateCharHint(ui);
-    send(ui, text);
+    send(ui, text, fromVoice);
   };
   ui.stopBtn.onclick = safe(async () => {
     const r = chat.running;
