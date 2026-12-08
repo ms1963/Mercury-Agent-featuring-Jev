@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.0.2] - 2026-12-08
+
 ### Fixed
 
 - **Static web-UI assets now revalidate on every load so updates reliably deliver fresh JS/CSS/HTML
