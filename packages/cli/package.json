@@ -1,6 +1,6 @@
 {
   "name": "@mercury/cli",
-  "version": "3.7.0",
+  "version": "4.0.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,9 +11,9 @@
     }
   },
   "dependencies": {
-    "@mercury/core": "^3.7.0",
-    "@mercury/runtime": "^3.7.0",
-    "@mercury/server": "^3.7.0",
-    "@mercury/mcp": "^3.7.0"
+    "@mercury/core": "^4.0.0",
+    "@mercury/runtime": "^4.0.0",
+    "@mercury/server": "^4.0.0",
+    "@mercury/mcp": "^4.0.0"
   }
 }

@@ -1902,6 +1902,56 @@ locale-parity check for `chat.playReply`. `tests/webui-styles.test.ts` updated t
 **Constraints honored.** Client-only UI feature: no new agent tool (built-in tool count unchanged at
 **109**), no server route or DB change. EN/DE parity maintained; no secret values written.
 
+### §2ak — Rich media playback: show/play media found on the web, inline in the Web UI
+
+The agent could already *generate* media (`image_generate`, `text_to_speech`) and *read/transcribe*
+uploaded attachments (`describe_image`, `speech_to_text`), but it could not **find existing media on the
+web and show or play it inline** when a user explicitly asks to *see* or *hear* something ("show me a
+picture of a red panda", "play Satisfaction by The Rolling Stones", "play the latest Matthew Berman
+episode", "show me the structure of caffeine"). The answer was text/links only.
+
+**Fix (four new `safe` built-in tools in the `media` toolset + a client-only inline render path).**
+
+- **New tools** (`packages/tools/src/builtin/media.ts`, all `risk: safe`, `untrustedOutput: true`):
+  - `show_molecule` — resolves a molecule *name* to a PubChem CID and shows its real 2D/3D structure
+    image from `pubchem.ncbi.nlm.nih.gov` (NIH, public domain), with an optional short description.
+  - `show_image` — finds a real photo/picture via the existing Brave image search, **proxies the bytes
+    server-side** into a same-origin `/api/attachments/<id>` (via `ctx.services.attachments.save`), and
+    shows it as an `<img>`. Proxying keeps `img-src 'self'` intact — no external image hotlinking.
+  - `play_video` — finds a video and embeds a **YouTube `/embed/` player** inline.
+  - `play_audio` — finds a song/track and embeds a **player** (YouTube `/embed/`), never a raw byte
+    stream of copyrighted audio. Legal-by-construction: Mercury embeds the hosting platform's own player
+    rather than re-serving protected content.
+- **Transport.** The `done` SSE event carries no attachment list the web UI renders inline, so each tool
+  emits a fenced ```` ```media ```` block (a small JSON media-reference) in its reply body. This travels
+  the normal reply→`renderBody`→`markdown()` path; `markdown.js` routes the fence to a new pure,
+  import-free renderer `packages/server/public/js/media-embed.js`.
+- **Whitelist / sanitization (security core).** `media-embed.js` renders only from a strict whitelist and
+  escapes every field: iframes only for `youtube(-nocookie).com/embed/`; `<img>` only for a same-origin
+  `/api/attachments/<id>` **or** `https://pubchem.ncbi.nlm.nih.gov`; `<audio>` only same-origin. Anything
+  else degrades to a safe escaped external link ("media source not whitelisted") — never an unsanitized
+  `src`. The app CSP (`packages/server/src/http.ts`) gains `frame-src` for the YouTube embed hosts; the
+  live nginx vhost sends the matching header.
+
+**UI strings.** The renderer emits no new `t()`-routed UI strings (the handful of baked fallback labels
+live in the pure, dependency-free render module, which does not import the i18n layer) — so EN/DE locale
+parity is unaffected.
+
+**Styles.** Added `.media-embed` / `.media-image` / `.media-frame` / `.media-video` / `.media-audio` /
+`.media-audio-embed` / `.media-cap` / `.media-desc` / `.media-blocked` / `.media-note` rules and bumped
+the cache-bust token `styles.css?v=v322` → `v323` (pin updated in `tests/webui-styles.test.ts`).
+
+**Tests.** `tests/media-tools.test.ts` (PubChem URL construction, `youtubeId`/embed-URL parsing,
+media-reference shape, that a copyrighted-audio request resolves to an *embed* and not a raw byte stream,
+and registration in `BUILTIN_TOOLS`) and `tests/webui-media.test.ts` (whitelist accept/reject for
+iframe/img/audio sources, `normalizeMediaRef`, `renderMediaEmbed` escaping, and the ```` ```media ````
+markdown wiring).
+
+**Constraints honored.** Front-end stays dependency-free vanilla JS; images are proxied same-origin so
+`img-src 'self'` holds; audio is always an embedded player, never re-served copyrighted bytes. This adds
+four built-in tools, so the documented count moves **109 → 113** (`docs/TOOLS.md` regenerated). Headline
+of the **v4.0.0** major release.
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

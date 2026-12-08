@@ -10,7 +10,13 @@
  * inserted, so raw HTML in model/user content can never be injected. Only the fixed tag set this
  * module emits (p, br, strong, em, code, pre, a, ul, li, table, thead, tbody, tr, th, td) ever
  * reaches innerHTML, and link hrefs are restricted to http(s).
+ *
+ * The one apparent exception is the ```media fenced block (v4.0.0 rich-media playback): it is handed
+ * to mediaFenceToHtml(), the dedicated, source-whitelisted media renderer in media-embed.js. That
+ * module emits only a fixed, escaped set of media elements (figure/img/iframe/audio) from whitelisted
+ * sources — no raw HTML from the model ever reaches innerHTML through it either.
  */
+import { mediaFenceToHtml } from './media-embed.js';
 
 /** Escape the five HTML-significant characters. */
 export const esc = (s) =>
@@ -97,7 +103,12 @@ export function markdown(src) {
   const parts = String(src ?? '').split(/```/);
   return parts
     .map((part, i) => {
-      if (i % 2) return `<pre><code>${esc(part.replace(/^\w*\n/, ''))}</code></pre>`;
+      if (i % 2) {
+        // A ```media fence carries a single JSON media reference → dedicated whitelisted renderer.
+        const media = /^media[ \t]*\r?\n/.exec(part);
+        if (media) return mediaFenceToHtml(part.slice(media[0].length));
+        return `<pre><code>${esc(part.replace(/^\w*\n/, ''))}</code></pre>`;
+      }
       return part.split(/\n{2,}/).map(renderBlock).join('');
     })
     .join('');

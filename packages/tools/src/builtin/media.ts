@@ -5,7 +5,105 @@
  */
 import { readFileSync } from 'node:fs';
 import { defineTool, safeFetch, type AnyTool, type ToolContext } from '@mercury/core';
-import { params, str, strEnum } from '../util.js';
+import { bool, num, params, str, strEnum } from '../util.js';
+import { webSearch } from './web.js';
+
+/**
+ * Rich-media playback (v4.0.0): tools that FIND existing media on the web and return a reference the
+ * Web UI renders/plays inline. They are distinct from the generate/transcribe tools above.
+ *
+ * The browser renders a single fenced ```media block carrying one JSON media reference; the renderer
+ * (packages/server/public/js/media-embed.js) whitelists the source. These tools therefore return that
+ * exact block as their content so the model can include it verbatim, plus the structured `data`.
+ *
+ * Legality: audio/video of copyrighted works is NEVER streamed as raw bytes — the official track is
+ * located and an embedded player (YouTube) is returned for the user to press play.
+ */
+
+/** A media reference the Web UI knows how to render. Mirrors media-embed.js's normalizeMediaRef. */
+export interface MediaRef {
+  kind: 'image' | 'animation' | 'audio' | 'video';
+  /** Same-origin attachment URL (proxied image/audio) OR a direct whitelisted https image URL. */
+  url?: string;
+  /** Whitelisted player embed URL (youtube(-nocookie) /embed/<id>). */
+  embedUrl?: string;
+  title?: string;
+  source?: string;
+  caption?: string;
+  thumbnail?: string;
+}
+
+/** Wrap a media reference as the ```media fenced block the Web UI renders, plus optional lead text. */
+export function mediaBlock(ref: MediaRef, lead?: string): string {
+  const fence = '```media\n' + JSON.stringify(ref) + '\n```';
+  return (lead ? `${lead.trim()}\n\n` : '') + fence;
+}
+
+/** Extract a YouTube video id from a watch / youtu.be / embed / shorts URL. */
+export function youtubeId(raw: string): string | null {
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') return /^\/([A-Za-z0-9_-]{11})/.exec(u.pathname)?.[1] ?? null;
+    if (host === 'youtube.com' || host === 'youtube-nocookie.com' || host === 'm.youtube.com') {
+      const v = u.searchParams.get('v');
+      if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+      const m = /^\/(?:embed|shorts|v)\/([A-Za-z0-9_-]{11})/.exec(u.pathname);
+      if (m) return m[1]!;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Build the privacy-preserving youtube-nocookie embed URL (optionally seeking to `startSec`). */
+export function youtubeEmbedUrl(id: string, startSec?: number): string {
+  const base = `https://www.youtube-nocookie.com/embed/${id}`;
+  return startSec && startSec > 0 ? `${base}?start=${Math.floor(startSec)}` : base;
+}
+
+/** Resolve a free-text query to the first YouTube video via the configured web search. */
+async function resolveYouTube(ctx: ToolContext, query: string): Promise<{ id: string; title: string; url: string } | null> {
+  const hits = await webSearch(ctx, `${query} site:youtube.com`, 8);
+  for (const h of hits) {
+    const id = youtubeId(h.url);
+    if (id) return { id, title: h.title || query, url: h.url };
+  }
+  // Second pass without the site: filter (some providers drop operators).
+  for (const h of await webSearch(ctx, `${query} youtube`, 8)) {
+    const id = youtubeId(h.url);
+    if (id) return { id, title: h.title || query, url: h.url };
+  }
+  return null;
+}
+
+/** Fetch remote image bytes through safeFetch (SSRF-guarded) and save them as a same-origin attachment. */
+async function proxyImage(ctx: ToolContext, url: string, name: string): Promise<{ attUrl: string; id: string }> {
+  const res = await safeFetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Mercury agent)' } });
+  if (!res.ok) throw new Error(`image fetch failed (HTTP ${res.status})`);
+  const mime = (res.headers.get('content-type') || 'image/png').split(';')[0]!.trim();
+  if (!/^image\//.test(mime)) throw new Error(`not an image (content-type ${mime})`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.byteLength === 0) throw new Error('image fetch returned no data');
+  const att = await ctx.services.attachments.save(ctx.principal.userId, name, buf, mime);
+  return { attUrl: `/api/attachments/${att.id}`, id: att.id };
+}
+
+/** Brave image search → first usable image URL. Requires BRAVE_API_KEY. */
+async function braveImage(query: string): Promise<{ url: string; title: string } | null> {
+  const key = process.env.BRAVE_API_KEY;
+  if (!key) throw new Error('image search needs a web search key: set BRAVE_API_KEY (Brave image search) and restart.');
+  const res = await safeFetch(`https://api.search.brave.com/res/v1/images/search?q=${encodeURIComponent(query)}&count=5&safesearch=strict`, {
+    headers: { 'X-Subscription-Token': key, Accept: 'application/json' },
+  });
+  const data = (await res.json()) as { results?: Array<{ title?: string; url?: string; properties?: { url?: string }; thumbnail?: { src?: string } }> };
+  for (const r of data.results ?? []) {
+    const url = r.properties?.url || r.thumbnail?.src;
+    if (url && /^https:\/\//.test(url)) return { url, title: r.title || query };
+  }
+  return null;
+}
 
 async function generateImage(ctx: ToolContext, prompt: string, size: string): Promise<Buffer> {
   const cfg = ctx.services.config.tools.image;
@@ -86,4 +184,124 @@ export const describeImage = defineTool<{ attachment_id: string; question?: stri
   },
 });
 
-export const mediaTools: AnyTool[] = [imageGenerate, textToSpeech, speechToText, describeImage];
+// --- Rich-media playback tools (find existing media and render/play it inline) -------------------
+
+const PUBCHEM = 'https://pubchem.ncbi.nlm.nih.gov/rest/pug';
+
+/** PubChem PUG REST: name → 2D structure PNG URL. No key required. */
+export function pubchemImageUrl(name: string, is3d = false): string {
+  const n = encodeURIComponent(name.trim());
+  return `${PUBCHEM}/compound/name/${n}/PNG${is3d ? '?record_type=3d' : ''}`;
+}
+
+/** PubChem PUG REST: name → CID lookup URL (used to confirm the compound exists). */
+export function pubchemCidUrl(name: string): string {
+  return `${PUBCHEM}/compound/name/${encodeURIComponent(name.trim())}/cids/JSON`;
+}
+
+/** PubChem PUG REST: name → compound description URL (short prose about the molecule). */
+export function pubchemDescriptionUrl(name: string): string {
+  return `${PUBCHEM}/compound/name/${encodeURIComponent(name.trim())}/description/JSON`;
+}
+
+async function pubchemDescription(name: string): Promise<string | undefined> {
+  try {
+    const res = await safeFetch(pubchemDescriptionUrl(name));
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { InformationList?: { Information?: Array<{ Description?: string }> } };
+    for (const info of data.InformationList?.Information ?? []) if (info.Description) return info.Description;
+  } catch {
+    /* description is best-effort */
+  }
+  return undefined;
+}
+
+export const showMolecule = defineTool<{ name: string; dimension?: string }>({
+  name: 'show_molecule',
+  description:
+    'Show the chemical structure of a molecule by name (e.g. "caffeine", "aspirin"). Fetches a real 2D (or 3D) ' +
+    'structure image from PubChem and a short description. Use this when the user asks to SEE a molecule/compound. ' +
+    'Include the returned ```media block verbatim in your reply so the structure renders inline.',
+  toolset: 'media',
+  risk: 'safe',
+  untrustedOutput: true,
+  parameters: params({ name: str('Compound name, e.g. "caffeine"'), dimension: strEnum(['2d', '3d'], 'Structure view (default 2d)') }, ['name']),
+  async execute(a, ctx) {
+    const name = a.name.trim();
+    if (!name) return { content: 'No compound name given.', isError: true };
+    // Confirm the compound exists first (clear error for typos instead of a broken image).
+    const cidRes = await safeFetch(pubchemCidUrl(name)).catch(() => null);
+    if (!cidRes || !cidRes.ok) return { content: `PubChem has no compound named "${name}".`, isError: true };
+    const is3d = a.dimension === '3d';
+    const { attUrl } = await proxyImage(ctx, pubchemImageUrl(name, is3d), `molecule-${name.replace(/[^a-z0-9]+/gi, '_')}.png`);
+    const description = await pubchemDescription(name);
+    const title = `${name} (${is3d ? '3D' : '2D'} structure)`;
+    const ref: MediaRef = { kind: 'image', url: attUrl, title, source: 'PubChem', caption: description };
+    const lead = description ? `**${name}** — ${description}` : `Structure of **${name}** (source: PubChem).`;
+    return { content: mediaBlock(ref, lead), data: ref };
+  },
+});
+
+export const showImage = defineTool<{ query: string; animated?: boolean }>({
+  name: 'show_image',
+  description:
+    'Find a real image on the web and show it inline. Use this when the user explicitly asks to SEE a picture/photo ' +
+    'of something (set animated=true for a GIF/animation). For chemical structures use show_molecule instead. ' +
+    'The image is proxied and attached; include the returned ```media block verbatim in your reply.',
+  toolset: 'media',
+  risk: 'safe',
+  untrustedOutput: true,
+  parameters: params({ query: str('What to show, e.g. "red panda"'), animated: bool('Prefer an animated GIF') }, ['query']),
+  async execute(a, ctx) {
+    const query = a.query.trim();
+    if (!query) return { content: 'No image query given.', isError: true };
+    const hit = await braveImage(a.animated ? `${query} animated gif` : query);
+    if (!hit) return { content: `No image found for "${query}".`, isError: true };
+    const { attUrl } = await proxyImage(ctx, hit.url, `image-${query.replace(/[^a-z0-9]+/gi, '_').slice(0, 40)}`);
+    const ref: MediaRef = { kind: a.animated ? 'animation' : 'image', url: attUrl, title: hit.title || query, source: 'Web image search' };
+    return { content: mediaBlock(ref, `Here is an image of **${query}**.`), data: ref };
+  },
+});
+
+export const playVideo = defineTool<{ query: string }>({
+  name: 'play_video',
+  description:
+    'Find a video on the web (e.g. "latest Matthew Berman episode") and embed a YouTube player inline. Use this when ' +
+    'the user explicitly asks to WATCH/play a video. Include the returned ```media block verbatim in your reply.',
+  toolset: 'media',
+  risk: 'safe',
+  untrustedOutput: true,
+  parameters: params({ query: str('What to play, e.g. "latest Matthew Berman video"') }, ['query']),
+  async execute(a, ctx) {
+    const query = a.query.trim();
+    if (!query) return { content: 'No video query given.', isError: true };
+    const vid = await resolveYouTube(ctx, query);
+    if (!vid) return { content: `No video found for "${query}".`, isError: true };
+    const ref: MediaRef = { kind: 'video', embedUrl: youtubeEmbedUrl(vid.id), title: vid.title, source: 'YouTube' };
+    return { content: mediaBlock(ref, `Playing **${vid.title}**.`), data: ref };
+  },
+});
+
+export const playAudio = defineTool<{ query: string; start_seconds?: number }>({
+  name: 'play_audio',
+  description:
+    'Find a song/track or other audio (e.g. "Satisfaction by The Rolling Stones") and embed a playable player inline, ' +
+    'optionally starting at start_seconds. Use this when the user asks to HEAR/play audio or music. Mercury never ' +
+    'streams raw copyrighted audio — it locates the official track and returns an embedded player to press play. ' +
+    'Include the returned ```media block verbatim in your reply.',
+  toolset: 'media',
+  risk: 'safe',
+  untrustedOutput: true,
+  parameters: params({ query: str('What to play, e.g. "Satisfaction Rolling Stones"'), start_seconds: num('Start offset in seconds') }, ['query']),
+  async execute(a, ctx) {
+    const query = a.query.trim();
+    if (!query) return { content: 'No audio query given.', isError: true };
+    const vid = await resolveYouTube(ctx, `${query} official audio`);
+    if (!vid) return { content: `No playable source found for "${query}".`, isError: true };
+    const ref: MediaRef = { kind: 'audio', embedUrl: youtubeEmbedUrl(vid.id, a.start_seconds), title: vid.title, source: 'YouTube' };
+    const at = a.start_seconds && a.start_seconds > 0 ? ` (from ${Math.floor(a.start_seconds)}s)` : '';
+    return { content: mediaBlock(ref, `Play **${vid.title}**${at}. Press play in the embedded player below.`), data: ref };
+  },
+});
+
+export const mediaTools: AnyTool[] = [imageGenerate, textToSpeech, speechToText, describeImage, showMolecule, showImage, playVideo, playAudio];

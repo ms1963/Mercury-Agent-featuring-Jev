@@ -90,4 +90,6 @@ export { expandTask, ROLE_PRESETS } from './builtin/agents.js';
 export { evaluate, convertUnit, lineDiff } from './builtin/utility.js';
 export { jsonPath, parseCsv } from './builtin/data.js';
 export { parseFeed, webSearch } from './builtin/web.js';
+export { mediaBlock, youtubeId, youtubeEmbedUrl, pubchemImageUrl, pubchemCidUrl, pubchemDescriptionUrl } from './builtin/media.js';
+export type { MediaRef } from './builtin/media.js';
 export { terminalOf, processesOf } from './builtin/terminal.js';

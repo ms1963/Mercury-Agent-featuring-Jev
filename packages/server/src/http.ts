@@ -59,6 +59,9 @@ export const CSP = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
+  // Rich-media playback (v4.0.0): allow embedding whitelisted YouTube player iframes (video/audio).
+  // Images and direct audio are proxied to same-origin attachments, so img-src/media-src stay 'self'.
+  "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com",
   "frame-ancestors 'none'",
 ].join('; ');
 

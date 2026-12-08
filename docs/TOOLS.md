@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **109 built-in tools**, registered automatically at startup
+Mercury ships **113 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -26,7 +26,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Documentation | 2 |
 | Files | 18 |
 | Git | 7 |
-| Media | 5 |
+| Media | 9 |
 | Memory | 7 |
 | Messaging | 2 |
 | Notebooks | 2 |
@@ -39,7 +39,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **109** |
+| **Total** | **113** |
 
 ## Agents & workflows
 
@@ -154,6 +154,10 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | --- | --- |
 | `describe_image` | Ask a vision-capable model about an uploaded image attachment. |
 | `image_generate` | Generate an image from a text prompt. The image is attached to the reply. |
+| `play_audio` | Find a song/track or other audio (e.g. "Satisfaction by The Rolling Stones") and embed a playable player inline,  |
+| `play_video` | Find a video on the web (e.g. "latest Matthew Berman episode") and embed a YouTube player inline. Use this when  |
+| `show_image` | Find a real image on the web and show it inline. Use this when the user explicitly asks to SEE a picture/photo  |
+| `show_molecule` | Show the chemical structure of a molecule by name (e.g. "caffeine", "aspirin"). Fetches a real 2D (or 3D)  |
 | `speech_to_text` | Transcribe an uploaded audio attachment. |
 | `text_to_speech` | Convert text to speech audio and attach it (voice reply). |
 | `view_image` | Read a local image file (inside the workspace) and make it available to the model. If the active model  |

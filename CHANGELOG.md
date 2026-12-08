@@ -7,6 +7,47 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-08
+
+### Added
+
+- **Rich media playback: show/play media found on the web, inline in the Web UI (§2ak).** When the
+  user explicitly asks to *see* or *hear* something, Mercury now finds the media on the web and
+  shows/plays it **inline** in the answer, with optional explanatory text. Four new `safe` built-in
+  tools join the `media` toolset (built-in tool count **109 → 113**):
+  - **`show_molecule`** — resolves a molecule *name* to a PubChem CID and shows its real 2D/3D
+    chemical-structure image from `pubchem.ncbi.nlm.nih.gov` (NIH, public domain), with an optional
+    short description.
+  - **`show_image`** — finds a real photo via the existing Brave image search, **proxies the bytes
+    server-side** into a same-origin `/api/attachments/<id>`, and shows it as an `<img>` (keeps
+    `img-src 'self'` intact — no external hotlinking).
+  - **`play_video`** — finds a video and embeds a **YouTube `/embed/` player** inline.
+  - **`play_audio`** — finds a song/track and embeds a **player** (YouTube `/embed/`), never a raw
+    byte stream of copyrighted audio (Mercury embeds the hosting platform's own player).
+- **Inline media render path (client-only).** Each tool emits a fenced ```` ```media ```` JSON block in
+  its reply body; `markdown.js` routes it to a new pure, dependency-free renderer
+  `packages/server/public/js/media-embed.js`. The renderer enforces a strict **domain whitelist** and
+  escapes every field: iframes only for `youtube(-nocookie).com/embed/`; `<img>` only for a same-origin
+  `/api/attachments/<id>` or `https://pubchem.ncbi.nlm.nih.gov`; `<audio>` only same-origin. Any other
+  source degrades to a safe escaped external link. The app CSP (`packages/server/src/http.ts`) gains
+  `frame-src` for the YouTube embed hosts.
+- Tests: `tests/media-tools.test.ts` (PubChem URL construction, YouTube id/embed parsing,
+  media-reference shape, copyrighted-audio-resolves-to-an-embed, `BUILTIN_TOOLS` registration) and
+  `tests/webui-media.test.ts` (whitelist accept/reject, `normalizeMediaRef`, `renderMediaEmbed`
+  escaping, markdown ```` ```media ```` wiring).
+
+### Changed
+
+- **MAJOR version bump to 4.0.0** across all workspace packages. Headline feature: rich media playback.
+- `styles.css?v=` bumped `v322` → `v323` (new `.media-*` rules); pin updated in
+  `tests/webui-styles.test.ts`.
+- `docs/TOOLS.md` regenerated: Media toolset count `5 → 9`, Total `109 → 113`.
+
+### Note
+
+- Real end-to-end YouTube playback in a browser cannot be verified in the build/CI environment; the
+  whitelist, CSP and render path are covered by unit/source tests.
+
 ## [3.7.0] - 2026-12-08
 
 ### Added

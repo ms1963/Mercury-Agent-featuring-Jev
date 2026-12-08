@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v3.7.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v4.0.0
 
 ---
 
@@ -17,9 +17,11 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v3.7.0
+## What's new in v4.0.0
 
-This edition of the handbook documents **Mercury Agent v3.7.0**, a minor release whose headline is **per-answer read-aloud (voice output)** in the Web UI (GAPS §2aj). When the user speaks to Mercury via the microphone, the agent's answer can now be read back aloud: a per-answer loudspeaker (play/stop) control appears in the message meta row beneath each agent answer, shown only when the global loudspeaker (top-right, `settings.autospeak`) is on **and** the turn originated from voice input, and hidden for manually-typed turns and for history replies whose origin is unknown. Toggling the global loudspeaker refreshes the controls live and stops playback when turned off. Playback uses the browser's built-in Web Speech API (`speechSynthesis`), symmetric with the existing browser-based voice input; the server `/api/voice/speak` route is retained as a fallback (`packages/server/public/js/voice.js` gains a pure `replyPlaybackEligible()` gate and a `createSpeaker` `onEnd` callback; `js/chat.js` renders and gates the control; `styles.css` adds the speaking pulse). This is a CSS change, so `styles.css?v=` moves to `v322`; the web UI stays dependency-free, EN/DE i18n parity holds (new key `chat.playReply`), and the built-in tool count is unchanged (109). New tests in `tests/voice-web.test.ts`, `tests/webui-chat.test.ts`, and `tests/webui-styles.test.ts`. v3.7.0 also ships a ready-to-use `examples/config.openrouter-qwen.yaml` (OpenRouter/Qwen default LLM, validated by `tests/config-example-openrouter-qwen.test.ts`). v3.7.0 builds directly on v3.6.1.
+This edition of the handbook documents **Mercury Agent v4.0.0**, a **major** release whose headline is **rich media playback** in the Web UI (GAPS §2ak). When the user explicitly asks to *see* or *hear* something, Mercury now finds the media on the web and shows/plays it **inline** in the answer, with optional explanatory text. Four new `safe` built-in tools join the `media` toolset: **`show_molecule`** (real 2D/3D chemical structures from PubChem, NIH public domain), **`show_image`** (a real photo found via Brave image search, proxied server-side into a same-origin attachment so `img-src 'self'` holds — no external hotlinking), **`play_video`** (an inline YouTube `/embed/` player), and **`play_audio`** (a legal embedded player for a song/track — Mercury embeds the hosting platform's own player, never a raw byte stream of copyrighted audio). Each tool emits a fenced ```` ```media ```` JSON block in its reply body which the normal `renderBody`→`markdown()` path routes to a new pure, dependency-free renderer `packages/server/public/js/media-embed.js`. That renderer enforces a strict **domain whitelist** and escapes every field: iframes only for `youtube(-nocookie).com/embed/`, `<img>` only for a same-origin `/api/attachments/<id>` or `https://pubchem.ncbi.nlm.nih.gov`, `<audio>` only same-origin; anything else degrades to a safe escaped external link. The app CSP gains `frame-src` for the YouTube embed hosts. This is a CSS change, so `styles.css?v=` moves to `v323`; the web UI stays dependency-free, EN/DE i18n parity is unaffected (the renderer adds no `t()`-routed strings), and the built-in tool count rises **109 → 113**. New tests in `tests/media-tools.test.ts` and `tests/webui-media.test.ts` (and the `v323` pin in `tests/webui-styles.test.ts`). v4.0.0 builds directly on v3.7.0. Real end-to-end YouTube playback in a browser cannot be verified in the build/CI environment.
+
+The previous edition documented **Mercury Agent v3.7.0**, a minor release whose headline was **per-answer read-aloud (voice output)** in the Web UI (GAPS §2aj). When the user speaks to Mercury via the microphone, the agent's answer can now be read back aloud: a per-answer loudspeaker (play/stop) control appears in the message meta row beneath each agent answer, shown only when the global loudspeaker (top-right, `settings.autospeak`) is on **and** the turn originated from voice input, and hidden for manually-typed turns and for history replies whose origin is unknown. Toggling the global loudspeaker refreshes the controls live and stops playback when turned off. Playback uses the browser's built-in Web Speech API (`speechSynthesis`), symmetric with the existing browser-based voice input; the server `/api/voice/speak` route is retained as a fallback (`packages/server/public/js/voice.js` gains a pure `replyPlaybackEligible()` gate and a `createSpeaker` `onEnd` callback; `js/chat.js` renders and gates the control; `styles.css` adds the speaking pulse). This is a CSS change, so `styles.css?v=` moves to `v322`; the web UI stays dependency-free, EN/DE i18n parity holds (new key `chat.playReply`), and the built-in tool count is unchanged (109). New tests in `tests/voice-web.test.ts`, `tests/webui-chat.test.ts`, and `tests/webui-styles.test.ts`. v3.7.0 also ships a ready-to-use `examples/config.openrouter-qwen.yaml` (OpenRouter/Qwen default LLM, validated by `tests/config-example-openrouter-qwen.test.ts`). v3.7.0 builds directly on v3.6.1.
 
 v3.6.1 was a patch release that rolled up the changes made since v3.6.0: a **"Check for updates" button** in the Settings panel that compares the running version against the latest GitHub release (GAPS §2af; server `packages/server/src/update-check.ts` + `GET /api/version/latest`, client `js/update-check.js`), the config template **`mercury.example.yaml` now documenting the Jev model and the `llm.fallback` chain** (GAPS §2ag), and an uninstall helper `scripts/mercury-wipe-all.sh`. Front-end stays dependency-free, no CSS change (`styles.css?v=` stays `v321`), built-in tool count unchanged (109); new tests in `tests/update-check.test.ts`, `tests/webui-update-check.test.ts`, and `tests/config-example.test.ts`. v3.6.1 builds directly on v3.6.0, a minor release with two linked Web UI changes (GAPS §2ae).
 
@@ -27,6 +29,7 @@ v3.6.0 was a minor release with two linked Web UI changes (GAPS §2ae). First, t
 
 | Version | Headline change | Where it lives in this book |
 |---|---|---|
+| **v4.0.0** | **Rich media playback (GAPS §2ak)** — a **major** release. When the user explicitly asks to see/hear something, Mercury finds the media on the web and shows/plays it **inline**. Four new `safe` `media` tools: `show_molecule` (PubChem 2D/3D structures), `show_image` (Brave image search proxied same-origin), `play_video` (YouTube `/embed/` player), `play_audio` (legal embedded player — never raw copyrighted bytes). New pure renderer `js/media-embed.js` with a strict domain whitelist (youtube `/embed/` iframes; same-origin or PubChem images; same-origin audio) and full output escaping; app CSP gains `frame-src`. CSS change (`styles.css?v=` → `v323`), dependency-free, EN/DE parity unaffected, **tool count 109 → 113**; new `tests/media-tools.test.ts`, `tests/webui-media.test.ts`, `v323` pin in `tests/webui-styles.test.ts`. | [`docs/GAPS.md`](./GAPS.md) §2ak |
 | **v3.7.0** | **Per-answer read-aloud / voice output (GAPS §2aj)** — a minor release. When a turn originated from the microphone, the agent's answer can be read back aloud via a per-answer loudspeaker (play/stop) control under the answer, shown only when the global loudspeaker (`settings.autospeak`) is on and the turn came from voice input (hidden for typed turns and history replies). Browser Web Speech API (`speechSynthesis`), symmetric with voice input; `/api/voice/speak` retained as fallback. CSS change (`styles.css?v=` → `v322`), dependency-free, EN/DE parity (`chat.playReply`), tool count unchanged (109); new `tests/voice-web.test.ts`, `tests/webui-chat.test.ts`, `tests/webui-styles.test.ts`. Also ships `examples/config.openrouter-qwen.yaml`. | [`docs/GAPS.md`](./GAPS.md) §2aj |
 | **v3.6.1** | **Patch rollup since v3.6.0.** A **"Check for updates" button** in Settings that compares the running version to the latest GitHub release (GAPS §2af; `packages/server/src/update-check.ts` + `GET /api/version/latest`, client `js/update-check.js`); the config template **`mercury.example.yaml` documents the Jev model and the `llm.fallback` chain** (GAPS §2ag); and an uninstall helper `scripts/mercury-wipe-all.sh`. Front-end dependency-free, no CSS change (`styles.css?v=` stays `v321`), tool count unchanged (109); new `tests/update-check.test.ts`, `tests/webui-update-check.test.ts`, `tests/config-example.test.ts`. | [`docs/GAPS.md`](./GAPS.md) §2af, §2ag |
 | **v3.6.0** | **Version shown beside the app name + JS cache-busting (GAPS §2ae)** — a minor release. The brand "Mercury" now always renders with the running version (e.g. **"Mercury 3.6.0"**), read from the public `GET /health` and placed in a `translate()`-safe sibling span (new `packages/server/public/js/brand-version.js`, wired after `translate()` in `app.js`; graceful fallback to "Mercury"). A **version-based JS cache-bust** fixes stale panels after a release: `index.html` loads `/js/app.js?v=3.6.0` and `app.js` carries that version onto every dynamic panel import, so a normal reload runs fresh code. Front-end only, dependency-free, no CSS change (`styles.css?v=` stays `v321`), tool count unchanged (109); new `tests/webui-brand-version.test.ts`. | [`docs/GAPS.md`](./GAPS.md) §2ae |
@@ -217,7 +220,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 3.7.0"
+node packages/cli/dist/bin.js version      # → "mercury 4.0.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -1799,11 +1802,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Self-update the installation | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 3.7.0**) | — |
+| `version`, `-v` | Print the version (**mercury 4.0.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v3.7.0** release (every workspace
-> `package.json` is `3.7.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 3.7.0** and tracks the release automatically.
+> **Version note.** This handbook documents the **Mercury Agent v4.0.0** release (every workspace
+> `package.json` is `4.0.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 4.0.0** and tracks the release automatically.
 
 ## Appendix B — Data directory layout
 
