@@ -417,15 +417,140 @@ details.activity[open] > summary::before { content: '▾ '; }
 details.activity-raw { margin-top: 6px; }
 details.activity-raw > summary { cursor: pointer; color: var(--muted); font-size: 11px; }
 
-/* Tools panel — expandable category with per-tool toggles */
-details.tool-cat { border: 1px solid var(--border); border-radius: var(--radius-md); margin: 6px 0; padding: 2px 8px; }
-details.tool-cat > summary { cursor: pointer; padding: 6px 2px; list-style: none; user-select: none; }
-details.tool-cat > summary::before { content: '▸ '; color: var(--muted); }
-details.tool-cat[open] > summary::before { content: '▾ '; }
-details.tool-cat > summary::-webkit-details-marker { display: none; }
-details.tool-cat > .row { border-top: 1px solid var(--border); padding: 5px 2px 5px 18px; }
 .badge.on { background: var(--ok, #1f7a4d); color: #fff; }
 .badge.off { background: var(--danger); color: #fff; }
+
+/* ======================================================================== *
+ *  Tools & MCP panel (v4.2.1 visual redesign)                              *
+ *  Hero header with live stats, elegant expandable category cards with a   *
+ *  fill-meter + pill toggle, refined per-tool rows, distinct "dangerous"   *
+ *  styling, and a polished MCP section. Purely visual — all enable/disable  *
+ *  and MCP handlers are unchanged.                                          *
+ * ======================================================================== */
+.tools-panel { display: flex; flex-direction: column; gap: var(--space-4); }
+.tools-panel .card { margin-bottom: 0; }
+
+/* ---- Hero header -------------------------------------------------------- */
+.tools-head { position: relative; overflow: hidden; padding: var(--space-5); }
+.tools-head::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .9;
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 55%),
+    radial-gradient(90% 120% at 0% 100%, color-mix(in srgb, var(--accent-2) 12%, transparent) 0%, transparent 50%);
+}
+.tools-head > * { position: relative; }
+.tools-head-top { display: flex; gap: var(--space-4); align-items: center; margin-bottom: var(--space-4); }
+.tools-head-icon {
+  flex: 0 0 auto; width: 54px; height: 54px; border-radius: var(--radius-md);
+  display: grid; place-items: center; background: var(--accent-grad);
+  box-shadow: var(--shadow-2), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.thi-glyph {
+  font-weight: 800; font-size: 30px; line-height: 1; color: #fff;
+  background: linear-gradient(180deg, #ffffff 0%, #c7d0ea 100%);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  text-shadow: 0 1px 1px rgba(0,0,0,.18); letter-spacing: -1px;
+}
+.tools-head-text h3 { margin: 0 0 2px; font-size: var(--fs-4); }
+.tools-head-sub { margin: 0; color: var(--muted); font-size: var(--fs-2); max-width: 60ch; }
+.tools-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3); }
+.tool-stat {
+  display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4);
+  background: color-mix(in srgb, var(--elev) 70%, transparent); border: 1px solid var(--border);
+  border-radius: var(--radius-md); transition: border-color .18s ease, transform .18s ease;
+}
+.tool-stat:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+.tool-stat-n {
+  font-size: var(--fs-5); font-weight: 800; line-height: 1;
+  background: var(--accent-grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.tool-stat-l { font-size: var(--fs-1); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+
+/* ---- Category cards ----------------------------------------------------- */
+.tools-cats { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
+details.tool-cat {
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--elev);
+  overflow: hidden; transition: border-color .18s ease, box-shadow .18s ease;
+}
+details.tool-cat:hover { border-color: var(--border-strong); box-shadow: var(--shadow-1); }
+details.tool-cat[open] { box-shadow: var(--shadow-2); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+details.tool-cat.cat-off { opacity: .92; }
+.cat-summary {
+  cursor: pointer; list-style: none; user-select: none;
+  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4);
+}
+.cat-summary::-webkit-details-marker { display: none; }
+.cat-summary::before {
+  content: ''; width: 8px; height: 8px; flex: 0 0 auto; border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .2s ease; margin-right: 2px;
+}
+details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
+.cat-main { display: flex; align-items: center; gap: var(--space-3); min-width: 0; flex: 1 1 auto; }
+.cat-light {
+  width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; background: var(--muted);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--muted) 18%, transparent); transition: background .18s ease, box-shadow .18s ease;
+}
+.cat-on .cat-light { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 28%, transparent); }
+.cat-off .cat-light { background: var(--border-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--border-strong) 24%, transparent); }
+.cat-name { font-weight: 700; font-size: var(--fs-3); text-transform: capitalize; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-flag { color: var(--danger); font-size: var(--fs-2); line-height: 1; }
+.cat-side { display: flex; align-items: center; gap: var(--space-3); flex: 0 0 auto; }
+.cat-count { font-variant-numeric: tabular-nums; font-size: var(--fs-2); white-space: nowrap; }
+.cat-count-n { font-weight: 800; color: var(--text); }
+.cat-count-d { color: var(--muted); }
+.cat-meter { width: 72px; height: 6px; border-radius: var(--radius-pill); background: var(--code); overflow: hidden; flex: 0 0 auto; }
+.cat-meter-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent-grad); transition: width .4s cubic-bezier(.4,0,.2,1); }
+.cat-off .cat-meter-fill { background: var(--border-strong); }
+.cat-toggle { font-size: var(--fs-1); padding: 5px 12px; }
+
+/* ---- Per-tool rows ------------------------------------------------------ */
+.cat-body { border-top: 1px solid var(--border); padding: var(--space-2) var(--space-2) var(--space-3); display: flex; flex-direction: column; }
+.tool-item {
+  display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3);
+  border-radius: var(--radius-sm); transition: background .14s ease;
+}
+.tool-item + .tool-item { border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.tool-item:hover { background: var(--accent-soft); }
+.tool-dot {
+  width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; background: var(--border-strong);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--border-strong) 22%, transparent);
+}
+.tool-item.is-on .tool-dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 26%, transparent); }
+.tool-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tool-headline { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.tool-name { font-size: var(--fs-2); font-weight: 600; background: var(--code); padding: 2px 8px; border-radius: var(--radius-sm); }
+.tool-item.is-off .tool-name { color: var(--muted); }
+.tool-desc { font-size: var(--fs-1); color: var(--muted); line-height: 1.45; }
+.tool-actions { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+.tool-actions button { font-size: var(--fs-1); padding: 5px 12px; }
+
+/* Risk chips */
+.risk-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: var(--radius-pill);
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; line-height: 1.6;
+  border: 1px solid transparent;
+}
+.risk-chip.risk-safe { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+.risk-chip.risk-moderate { background: color-mix(in srgb, #e2a500 18%, transparent); color: #a97700; border-color: color-mix(in srgb, #e2a500 36%, transparent); }
+[data-theme="dark"] .risk-chip.risk-moderate { color: #f1c352; }
+.risk-chip.risk-dangerous { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 42%, transparent); }
+.risk-ic { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 9px; font-weight: 900; line-height: 1; }
+
+/* Dangerous tools: a left accent bar so destructive capabilities stand out */
+.tool-item.is-danger { box-shadow: inset 3px 0 0 var(--danger); padding-left: calc(var(--space-3) + 3px); }
+.tool-item.is-danger.is-on { background: color-mix(in srgb, var(--danger) 6%, transparent); }
+.tool-item.is-danger:hover { background: color-mix(in srgb, var(--danger) 11%, transparent); }
+
+/* ---- MCP section -------------------------------------------------------- */
+.mcp-card .mcp-endpoint { margin: 0 0 var(--space-3); }
+.mcp-card .mcp-connect { margin-top: var(--space-3); }
+
+@media (max-width: 720px) {
+  .tools-stats { grid-template-columns: repeat(2, 1fr); }
+  .cat-meter { display: none; }
+  .tool-item { flex-wrap: wrap; }
+  .tool-actions { width: 100%; justify-content: flex-end; }
+}
 
 /* Compact model pill + run-settings / switcher popovers */
 .model-pill { font-size: var(--fs-1); padding: 3px 11px; border-radius: var(--radius-pill); background: var(--code); color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

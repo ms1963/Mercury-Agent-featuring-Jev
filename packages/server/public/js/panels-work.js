@@ -316,8 +316,22 @@ export async function renderSkills(view) {
   await load();
 }
 
+/**
+ * Risk chip for a tool. `dangerous` tools (shell/exec/file-write class) get a distinct, high-contrast
+ * treatment so a destructive capability is unmistakable at a glance; `moderate`/`safe` are calmer.
+ */
+const riskChip = (risk) => {
+  const r = String(risk || '').toLowerCase();
+  if (!r) return null;
+  const label = r === 'dangerous' ? t('tools.riskDangerous', 'dangerous')
+    : r === 'moderate' ? t('tools.riskModerate', 'moderate')
+      : t('tools.riskSafe', 'safe');
+  return h(`span.risk-chip.risk-${r}`, { title: `${t('tools.risk', 'Risk')}: ${label}` },
+    r === 'dangerous' ? h('span.risk-ic', { 'aria-hidden': 'true' }, '!') : null, label);
+};
+
 export async function renderTools(view) {
-  const body = h('div');
+  const body = h('div.tools-panel');
   const load = async () => {
     const [r, mcp] = await Promise.all([apiCached('/api/tools'), api('/api/mcp')]);
     const toggle = (payload) => safe(async () => (await api('/api/tools/toggle', { body: payload }), load()));
@@ -346,29 +360,57 @@ export async function renderTools(view) {
     const toolRow = (x) => {
       const mark = x.via === 'tool-on' ? h('span.badge.on', { title: 'enabled despite its category being off' }, 'tool-on')
         : x.via === 'tool-off' ? h('span.badge.off', { title: 'disabled despite its category being on' }, 'tool-off') : null;
-      return h('div.row', { style: 'align-items:center;gap:.5rem;flex-wrap:wrap' },
-        badge(x.enabled), h('code', {}, x.name), mark,
-        h('span.small.muted', {}, `${x.risk ?? ''}`),
-        h('span.small', { style: 'flex:1 1 12rem' }, x.description),
-        h('button', { onclick: toggle({ tool: x.name, enabled: !x.enabled }) }, x.enabled ? t('common.disable') : t('common.enable')),
-        h('button', { onclick: runTool(x) }, t('common.run')));
+      const danger = String(x.risk || '').toLowerCase() === 'dangerous';
+      return h(`div.tool-item.${x.enabled ? 'is-on' : 'is-off'}${danger ? '.is-danger' : ''}`, {},
+        h('span.tool-dot', { title: x.enabled ? t('common.enabled', 'enabled') : t('common.disabled', 'disabled') }),
+        h('div.tool-info', {},
+          h('div.tool-headline', {},
+            h('code.tool-name', {}, x.name), mark, riskChip(x.risk)),
+          x.description ? h('div.tool-desc', {}, x.description) : null),
+        h('div.tool-actions', {},
+          h(`button.tool-toggle.${x.enabled ? 'ghost' : 'primary'}`, { onclick: toggle({ tool: x.name, enabled: !x.enabled }) }, x.enabled ? t('common.disable') : t('common.enable')),
+          h('button.tool-run', { onclick: runTool(x) }, t('common.run'))));
     };
-    const categoryCard = h('div.card', {}, h('h3', {}, t('tools.toolsets')),
-      h('p.small.muted', {}, t('tools.perToolHint', 'Expand a category to enable/disable individual tools. A tool can be on even when its category is off, and vice-versa.')),
-      ...[...byCat.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([cat, tools]) => {
-        const on = setEnabled.get(cat) !== false;
-        const onCount = tools.filter((x) => x.enabled).length;
-        return h('details.tool-cat', {},
-          h('summary', {}, h('span', { style: 'display:inline-flex;align-items:center;gap:.5rem' },
-            badge(on), h('strong', {}, cat), h('span.small.muted', {}, `${onCount}/${tools.length} on`),
-            h('button', { onclick: (e) => { e.preventDefault(); toggle({ toolset: cat, enabled: !on })(); } }, on ? t('common.disable') : t('common.enable')))),
-          ...tools.sort((a, b) => a.name.localeCompare(b.name)).map(toolRow));
-      }));
-    body.replaceChildren(
-      categoryCard,
-      h('div.card', {}, h('h3', {}, t('tools.mcpServers')), mcp.serverEndpoint ? h('p.small', {}, 'Mercury MCP endpoint: ', h('code', {}, location.origin + mcp.serverEndpoint)) : null,
-        table(mcp.servers, [[t('common.name'), (s) => s.name], [t('common.status'), (s) => badge(s.connected)], ['Tools', (s) => h('span.small', { title: s.error ?? '' }, s.error ? `error: ${s.error}` : s.tools.length)], ['', (s) => h('button.danger', { onclick: safe(async () => { if (await dangerConfirm(t('tools.deleteServer', 'Disconnect and remove this MCP server?'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) (await api(`/api/mcp/${s.name}`, { method: 'DELETE' }), load()); }) }, '×')]]),
-        h('div.row', {}, mName, transport, target, h('button.primary', { onclick: connect }, t('tools.connect')))));
+    const cats = [...byCat.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    const catSections = cats.map(([cat, tools]) => {
+      const on = setEnabled.get(cat) !== false;
+      const onCount = tools.filter((x) => x.enabled).length;
+      const pct = tools.length ? Math.round((onCount / tools.length) * 100) : 0;
+      const hasDanger = tools.some((x) => String(x.risk || '').toLowerCase() === 'dangerous');
+      return h(`details.tool-cat.${on ? 'cat-on' : 'cat-off'}`, {},
+        h('summary.cat-summary', {},
+          h('span.cat-main', {},
+            h('span.cat-light', { 'aria-hidden': 'true' }),
+            h('span.cat-name', {}, cat),
+            hasDanger ? h('span.cat-flag', { title: t('tools.catHasDanger', 'contains dangerous tools') }, '⚠') : null),
+          h('span.cat-side', {},
+            h('span.cat-count', { title: `${onCount}/${tools.length} ${t('tools.onLabel', 'on')}` },
+              h('span.cat-count-n', {}, String(onCount)), h('span.cat-count-d', {}, `/${tools.length}`)),
+            h('span.cat-meter', { 'aria-hidden': 'true' }, h('span.cat-meter-fill', { style: `width:${pct}%` })),
+            h(`button.cat-toggle.${on ? 'ghost' : 'primary'}`, { onclick: (e) => { e.preventDefault(); toggle({ toolset: cat, enabled: !on })(); } }, on ? t('common.disable') : t('common.enable')))),
+        h('div.cat-body', {}, ...tools.sort((a, b) => a.name.localeCompare(b.name)).map(toolRow)));
+    });
+    const totalOn = r.tools.filter((x) => x.enabled).length;
+    const mcpOn = (mcp.servers || []).filter((s) => s.connected).length;
+    const stat = (value, label) => h('div.tool-stat', {}, h('span.tool-stat-n', {}, String(value)), h('span.tool-stat-l', {}, label));
+    const head = h('div.card.tools-head', {},
+      h('div.tools-head-top', {},
+        h('span.tools-head-icon', { 'aria-hidden': 'true' }, h('span.thi-glyph', {}, 'M')),
+        h('div.tools-head-text', {},
+          h('h3', {}, t('tools.toolsets')),
+          h('p.tools-head-sub', {}, t('tools.perToolHint', 'Expand a category to enable or disable individual tools. A tool can be on even when its category is off, and vice-versa.')))),
+      h('div.tools-stats', {},
+        stat(totalOn, t('tools.statEnabled', 'Enabled')),
+        stat(r.tools.length, t('tools.statTotal', 'Tools')),
+        stat(cats.length, t('tools.statCategories', 'Categories')),
+        stat(mcpOn, t('tools.statServers', 'MCP'))));
+    const catsCard = h('div.card.tools-cats', {}, ...catSections);
+    const mcpCard = h('div.card.mcp-card', {},
+      h('h3', {}, t('tools.mcpServers')),
+      mcp.serverEndpoint ? h('p.mcp-endpoint.small', {}, h('span.muted', {}, 'Mercury MCP endpoint: '), h('code', {}, location.origin + mcp.serverEndpoint)) : null,
+      h('div.table-wrap', {}, table(mcp.servers, [[t('common.name'), (s) => s.name], [t('common.status'), (s) => badge(s.connected)], ['Tools', (s) => h('span.small', { title: s.error ?? '' }, s.error ? `error: ${s.error}` : s.tools.length)], ['', (s) => h('button.danger', { onclick: safe(async () => { if (await dangerConfirm(t('tools.deleteServer', 'Disconnect and remove this MCP server?'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) (await api(`/api/mcp/${s.name}`, { method: 'DELETE' }), load()); }) }, '×')]])),
+      h('div.row.mcp-connect', {}, mName, transport, target, h('button.primary', { onclick: connect }, t('tools.connect'))));
+    body.replaceChildren(head, catsCard, mcpCard);
   };
   view.append(h('h2', {}, t('nav.tools')), body);
   await load();

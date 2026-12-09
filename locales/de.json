@@ -162,7 +162,9 @@
     "cancel": "Abbrechen",
     "undo": "Rückgängig",
     "loading": "Lädt…",
-    "view": "Ansehen"
+    "view": "Ansehen",
+    "enabled": "aktiv",
+    "disabled": "inaktiv"
   },
   "modal": {
     "confirmTitle": "Bitte bestätigen",
@@ -242,7 +244,16 @@
     "risk": "Risiko",
     "noSchemaHint": "Dieses Werkzeug hat kein Parameterschema – Argumente als JSON eingeben.",
     "noArgs": "Dieses Werkzeug benötigt keine Argumente.",
-    "deleteServer": "Diesen MCP-Server trennen und entfernen?"
+    "deleteServer": "Diesen MCP-Server trennen und entfernen?",
+    "riskSafe": "sicher",
+    "riskModerate": "mittel",
+    "riskDangerous": "gefährlich",
+    "catHasDanger": "enthält gefährliche Werkzeuge",
+    "onLabel": "an",
+    "statEnabled": "Aktiv",
+    "statTotal": "Werkzeuge",
+    "statCategories": "Kategorien",
+    "statServers": "MCP"
   },
   "scheduler": {
     "title": "Geplante Aufgaben",

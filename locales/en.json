@@ -162,7 +162,9 @@
     "cancel": "Cancel",
     "undo": "Undo",
     "loading": "Loading…",
-    "view": "View"
+    "view": "View",
+    "enabled": "enabled",
+    "disabled": "disabled"
   },
   "modal": {
     "confirmTitle": "Please confirm",
@@ -242,7 +244,16 @@
     "risk": "Risk",
     "noSchemaHint": "This tool has no parameter schema — enter arguments as JSON.",
     "noArgs": "This tool takes no arguments.",
-    "deleteServer": "Disconnect and remove this MCP server?"
+    "deleteServer": "Disconnect and remove this MCP server?",
+    "riskSafe": "safe",
+    "riskModerate": "moderate",
+    "riskDangerous": "dangerous",
+    "catHasDanger": "contains dangerous tools",
+    "onLabel": "on",
+    "statEnabled": "Enabled",
+    "statTotal": "Tools",
+    "statCategories": "Categories",
+    "statServers": "MCP"
   },
   "scheduler": {
     "title": "Scheduled tasks",

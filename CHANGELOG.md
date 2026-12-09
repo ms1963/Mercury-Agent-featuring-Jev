@@ -7,6 +7,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.2.1] - 2026-12-09
+
+### Changed
+
+- **Tools & MCP panel visual redesign (§2ar).** The Web UI "Tools & MCP" panel was restyled into a
+  polished, modern surface while preserving every existing control and the underlying API:
+  - A **hero header** with the brand mark and four live stat tiles — enabled tools, total tools,
+    categories, and connected MCP servers — rendered with the app's accent gradient.
+  - Each **category** is now an elegant expandable card showing a status light (on/off), the
+    capitalized name, an `N/M` count, an animated **fill-meter** of the on-fraction, and a pill
+    toggle. Categories that contain dangerous tools carry a ⚠ flag.
+  - **Per-tool rows** were reworked with a status dot, a chip-styled tool name, the `tool-on`/
+    `tool-off` override badges, a colour-coded **risk chip** (safe / moderate / dangerous), the
+    description, and the enable/disable + run actions. **Dangerous** (exec-class) tools get a
+    distinct red left-accent and tint so destructive capabilities are unmistakable.
+  - A refined **MCP servers** section (endpoint line, status badges, connect form).
+  - Fully themed for light and dark, responsive (stat grid and tool rows reflow on narrow
+    viewports), and accessible (focus rings, high-contrast risk states, decorative glyphs marked
+    `aria-hidden`). No change to tool-enablement logic, the category/tool toggle handlers, the run
+    flow, or the MCP connect/remove flow.
+- Cache-bust tokens bumped so returning browsers load the redesign: `styles.css?v=v421` and
+  `app.js?v=4.2.1` (app.js propagates its `?v=` to the dynamically-imported `panels-work.js`).
+- New `tools.*` / `common.*` i18n keys added in both English and German (risk labels, stat-tile
+  labels, category flags) to keep EN/DE catalog parity.
+
 ## [4.2.0] - 2026-12-09
 
 ### Added

@@ -2222,6 +2222,35 @@ refusal, bad extension, missing file) and media (open local image, reject non-im
 
 ---
 
+### §2ar — Release v4.2.1: Tools & MCP panel visual redesign
+
+**Context.** The per-tool/per-category control surface shipped in v4.2.0 (§2aq) was functional but plain
+(flat `details`/rows, text-only `badge` + "N/M on"). The user asked for the Tools & MCP page to "look
+nice and stunning". v4.2.1 is a **visual/UX-only** overhaul of `panels-work.js` `renderTools` + the
+Tools styles in `styles.css`; no enablement logic, route, or API changed.
+
+**What changed.**
+
+- **Hero header** (`.tools-head`): brand-gradient mark + four live stat tiles (enabled / total tools /
+  categories / connected MCP servers) derived from the same `/api/tools` and `/api/mcp` payloads.
+- **Category cards** (`details.tool-cat`): status light (on/off), capitalized name, `N/M` count, an
+  animated on-fraction **fill-meter**, and a pill toggle; a ⚠ flag when a category contains dangerous
+  tools. Expand/collapse, the category toggle, and the count all behave exactly as before.
+- **Per-tool rows** (`.tool-item`): status dot, chip-styled name, the existing `tool-on`/`tool-off`
+  override badges, a colour-coded **risk chip** (safe/moderate/dangerous), description, and the same
+  enable/disable + run buttons. **Dangerous** (exec-class, `risk === 'dangerous'`) tools get a red
+  left-accent + tint to make destructive capability unmistakable.
+- **MCP section** (`.mcp-card`): endpoint line, status badges, and the unchanged connect/remove flow.
+- Light + dark themed via existing tokens; responsive (`@media (max-width:720px)` reflows the stat grid
+  and tool rows); accessible (focus rings preserved, decorative glyphs `aria-hidden`). Cache-bust bumped
+  (`styles.css?v=v421`, `app.js?v=4.2.1`). New `tools.*`/`common.*` keys added in EN **and** DE.
+
+**Constraints honored.** Scrolling fix (`min-height:0` on `.sidebar`/`.view`) untouched; `apiCached('/api/tools')`
+preserved; `tests/webui-styles.test.ts` updated for the new token; `tests/security-gaps-residual.test.ts`
+untouched (SC-24 remains the sole expected failure); passes `npm run build` + `npx eslint .`.
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
