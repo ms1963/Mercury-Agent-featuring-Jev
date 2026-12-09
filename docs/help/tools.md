@@ -37,6 +37,27 @@ default. An explicit per-tool setting always beats the category, and `disabled` 
 "N/M on" count. Expand it to see every tool, each with its own enable/disable button and a
 `tool-on`/`tool-off` badge showing any per-tool override.
 
+## Connecting an MCP server with credentials (Web UI, 4.2.2)
+
+**Web UI → Tools & MCP → connect form.** Besides a server name, transport (`stdio` / `http` / `sse`)
+and the command/URL, you can now supply the credentials or extra info a server needs:
+
+- **Environment variables** (when transport is `stdio`) or **Headers** (when transport is `http`/`sse`)
+  — add as many **key/value rows** as you need with **+ Add**, and remove any with **×**. The section
+  label switches automatically with the selected transport. Env rows populate `config.env` (e.g.
+  `CALDAV_USERNAME` / `CALDAV_PASSWORD`, `API_TOKEN`); header rows populate `config.headers` (e.g.
+  `Authorization` / `Bearer …`).
+- **Masked values.** Each value field is hidden by default; use the per-row **show/hide** toggle to
+  reveal it while typing.
+- **Secret references.** Instead of pasting a plaintext secret you can enter a `${SECRET:key}`
+  reference (optionally with a backend prefix). It is stored as-is and resolved — and masked in logs —
+  by Mercury on the server when it connects, so the plaintext is never persisted in the config. The
+  browser does not resolve or validate the reference.
+- **Trust.** Choose `untrusted` (default) or `trusted` for the server; this sets `config.trust`.
+
+These map to the same `McpServerConfig` fields the CLI/config use, so a server connected from the Web
+UI behaves identically to one defined in `config`.
+
 ## New tools (4.2.0)
 
 - **Documents** (`documents` toolset): `document_read` (read + analyse + outline a

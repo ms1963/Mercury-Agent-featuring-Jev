@@ -543,13 +543,50 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 
 /* ---- MCP section -------------------------------------------------------- */
 .mcp-card .mcp-endpoint { margin: 0 0 var(--space-3); }
-.mcp-card .mcp-connect { margin-top: var(--space-3); }
+
+/* Connect form (v4.2.2): credential/extra-info inputs — env rows for stdio,
+   header rows for http/sse, masked values with show/hide, and a trust selector. */
+.mcp-connect {
+  margin-top: var(--space-3); padding: var(--space-3);
+  background: var(--elev); border: 1px solid var(--border); border-radius: var(--radius-md);
+  display: flex; flex-direction: column; gap: var(--space-3);
+}
+.mcp-connect-top { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.mcp-field { display: flex; flex-direction: column; gap: 4px; min-width: 150px; }
+.mcp-field-grow { flex: 1 1 240px; }
+.mcp-field-label { color: var(--muted); font-weight: 600; }
+.mcp-field > input, .mcp-field > select { width: 100%; }
+
+.cred-section { display: flex; flex-direction: column; gap: var(--space-2); }
+.cred-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.cred-label { font-weight: 600; font-size: var(--fs-2); }
+.cred-hint { margin: 0; color: var(--muted); line-height: 1.45; }
+.cred-add { font-size: var(--fs-1); padding: 4px 11px; flex: 0 0 auto; }
+
+.cred-rows { display: flex; flex-direction: column; gap: var(--space-2); }
+.cred-row { display: flex; align-items: center; gap: var(--space-2); }
+.cred-key { flex: 0 0 34%; min-width: 120px; font-family: var(--mono, ui-monospace, monospace); }
+.cred-val-wrap { position: relative; flex: 1 1 auto; display: flex; align-items: center; }
+.cred-val { width: 100%; padding-right: 58px; font-family: var(--mono, ui-monospace, monospace); }
+.cred-eye {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  font-size: 11px; padding: 2px 8px; line-height: 1.6; color: var(--muted);
+}
+.cred-del { flex: 0 0 auto; padding: 4px 10px; color: var(--muted); font-size: var(--fs-2); line-height: 1; }
+.cred-del:hover { color: var(--danger); }
+
+.mcp-connect-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
+.mcp-connect-foot .mcp-field { min-width: 160px; }
+.mcp-connect-btn { flex: 0 0 auto; }
 
 @media (max-width: 720px) {
   .tools-stats { grid-template-columns: repeat(2, 1fr); }
   .cat-meter { display: none; }
   .tool-item { flex-wrap: wrap; }
   .tool-actions { width: 100%; justify-content: flex-end; }
+  .mcp-field, .mcp-field-grow { flex: 1 1 100%; width: 100%; }
+  .cred-key { flex-basis: 40%; }
+  .mcp-connect-foot .mcp-connect-btn { width: 100%; }
 }
 
 /* Compact model pill + run-settings / switcher popovers */

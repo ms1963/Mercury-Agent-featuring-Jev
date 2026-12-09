@@ -551,3 +551,55 @@ describe('§2ad Workflows panel: create-workflow from templates', () => {
     }
   });
 });
+
+describe('§2as MCP connect form: credential/extra-info inputs (v4.2.2)', () => {
+  const src = read('panels-work.js');
+
+  it('renders add/removable credential key-value rows with a masked value input', () => {
+    expect(src).toContain("h('div.cred-rows')");
+    expect(src).toContain('const makeRow =');
+    expect(src).toContain("h('input.cred-key'");
+    expect(src).toContain("h('input.cred-val', { type: 'password'");
+    // rows can be added and removed
+    expect(src).toContain('credRows.append(makeRow())');
+    expect(src).toContain('row.remove()');
+  });
+
+  it('provides a show/hide toggle that flips the value input between password and text', () => {
+    expect(src).toContain("h('button.cred-eye");
+    expect(src).toContain("val.type = nowText ? 'text' : 'password'");
+  });
+
+  it('routes rows to config.env for stdio and config.headers for http/sse', () => {
+    expect(src).toContain('env: http ? {} : pairs');
+    expect(src).toContain('headers: http ? pairs : {}');
+    // transport switches the section label/hint
+    expect(src).toContain('const applyTransport =');
+    expect(src).toContain("transport.value !== 'stdio'");
+  });
+
+  it('passes credential values through verbatim so ${SECRET:...} references reach the backend', () => {
+    expect(src).toContain("pairs[k] = row.querySelector('.cred-val').value");
+    // the hint tells users they can use a secret reference
+    expect(src).toContain('${SECRET:key}');
+    // it must NOT try to resolve/validate secret refs in the browser
+    expect(src).not.toContain('resolveSecret');
+  });
+
+  it('includes a trust selector defaulting to untrusted and still POSTs to /api/mcp unchanged', () => {
+    expect(src).toContain("h('select.cred-trust'");
+    expect(src).toContain('trust: trustSel.value');
+    expect(src).toContain("['untrusted', 'trusted']");
+    expect(src).toContain("await api('/api/mcp', { body: { name: mName.value, config } })");
+  });
+
+  it('defines the new credential i18n keys in both EN and DE catalogs', () => {
+    const locale = (l: string) => JSON.parse(readFileSync(join(here, '..', 'locales', `${l}.json`), 'utf8'));
+    const en = locale('en');
+    const de = locale('de');
+    for (const k of ['transport', 'envVars', 'headers', 'envHint', 'headersHint', 'credKey', 'credValuePlaceholder', 'credShow', 'credHide', 'credAdd', 'trust', 'trust_untrusted', 'trust_trusted']) {
+      expect(en.tools[k], `en tools.${k}`).toBeTruthy();
+      expect(de.tools[k], `de tools.${k}`).toBeTruthy();
+    }
+  });
+});

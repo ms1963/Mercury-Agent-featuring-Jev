@@ -253,7 +253,21 @@
     "statEnabled": "Aktiv",
     "statTotal": "Werkzeuge",
     "statCategories": "Kategorien",
-    "statServers": "MCP"
+    "statServers": "MCP",
+    "transport": "Transport",
+    "argsInline": "mit Argumenten",
+    "envVars": "Umgebungsvariablen",
+    "headers": "Header",
+    "envHint": "Umgebungsvariablen, die an den Befehl übergeben werden (z. B. API_TOKEN). Verwenden Sie ${SECRET:key}, um auf ein gespeichertes Geheimnis zu verweisen, anstatt Klartext einzufügen.",
+    "headersHint": "Anfrage-Header, die an den Server gesendet werden (z. B. Authorization). Verwenden Sie ${SECRET:key}, um auf ein gespeichertes Geheimnis zu verweisen, anstatt ein Token einzufügen.",
+    "credKey": "SCHLÜSSEL",
+    "credValuePlaceholder": "Wert oder ${SECRET:key}",
+    "credShow": "anzeigen",
+    "credHide": "verbergen",
+    "credAdd": "+ Hinzufügen",
+    "trust": "Vertrauen",
+    "trust_untrusted": "nicht vertrauenswürdig",
+    "trust_trusted": "vertrauenswürdig"
   },
   "scheduler": {
     "title": "Geplante Aufgaben",

@@ -2251,6 +2251,43 @@ untouched (SC-24 remains the sole expected failure); passes `npm run build` + `n
 
 ---
 
+### §2as — Release v4.2.2: credential/extra-info inputs in the Web UI MCP connect form
+
+**Context.** The Web UI "Tools & MCP" connect form (`panels-work.js` `renderTools`) could only supply a
+server name, a transport, and a single command/URL field. On connect it POSTed `config` with
+`env: {}` and `headers: {}` **hard-coded**, so a server that needs credentials (CalDAV username/password,
+an API token, an `Authorization` header) could not be connected from the browser at all — even though the
+backend already accepts them: `POST /api/mcp` (`packages/server/src/routes/manage.ts`) passes an arbitrary
+`McpServerConfig` to `mcp.connect`, `stdio` merges `cfg.env` into the child process environment
+(`packages/mcp/src/client.ts`), `http`/`sse` send `cfg.headers`, and `${SECRET:key}` values are resolved +
+masked server-side (`packages/core/src/secrets/secrets.ts`). The gap was Web-UI-only.
+
+**What changed (Web UI only — no backend/API/enablement change).**
+
+- **Credential key/value rows** (`.cred-rows` / `.cred-row`): a transport-agnostic repeater with an
+  **add** button (`.cred-add`, `+ Add`) and a per-row **remove** button (`.cred-del`, `×`). `connect()`
+  gathers non-empty rows into `pairs` and routes them to **`config.env`** for `stdio` or
+  **`config.headers`** for `http`/`sse`. The section label + hint (`.cred-label`/`.cred-hint`) switch
+  between "Environment variables" and "Headers" via `applyTransport()` on transport change.
+- **Masked values** (`.cred-val`, `type=password`) each with a **show/hide** toggle (`.cred-eye`) that
+  flips the input between `password` and `text`.
+- **Secret references**: values are sent verbatim, so a user can enter a `${SECRET:...}` reference
+  (optionally with a backend prefix) instead of a plaintext secret; the hint says so. The browser does
+  **not** resolve or validate references — that stays server-side.
+- **Trust selector** (`.cred-trust`, `untrusted` default / `trusted`) populating `config.trust`.
+- The command/URL placeholder adapts per transport. The POST body shape is identical to before (empty
+  sections serialize to `{}`); success/error handling and the `load()` refresh are preserved.
+- Styled consistently with the §2ar redesign (new `.mcp-connect*` / `.cred-*` rules, light + dark,
+  responsive, a11y). Cache-bust bumped (`styles.css?v=v422`, `app.js?v=4.2.2`). New `tools.*` keys added
+  in EN **and** DE. Help docs updated (`docs/help/tools.md` + `docs/help/de/tools.md`).
+
+**Constraints honored.** No change to `POST /api/mcp`, the schema, or tool-enablement logic;
+`tests/webui-styles.test.ts` updated for the new token; `tests/security-gaps-residual.test.ts` untouched
+(SC-24 remains the sole expected failure); new source-level guards in `tests/webui-interactions.test.ts`;
+passes `npm run build` + `npx eslint .`.
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

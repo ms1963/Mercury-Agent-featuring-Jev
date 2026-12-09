@@ -253,7 +253,21 @@
     "statEnabled": "Enabled",
     "statTotal": "Tools",
     "statCategories": "Categories",
-    "statServers": "MCP"
+    "statServers": "MCP",
+    "transport": "Transport",
+    "argsInline": "with args",
+    "envVars": "Environment variables",
+    "headers": "Headers",
+    "envHint": "Environment variables passed to the command (e.g. API_TOKEN). Use ${SECRET:key} to reference a stored secret instead of pasting plaintext.",
+    "headersHint": "Request headers sent to the server (e.g. Authorization). Use ${SECRET:key} to reference a stored secret instead of pasting a token.",
+    "credKey": "KEY",
+    "credValuePlaceholder": "value or ${SECRET:key}",
+    "credShow": "show",
+    "credHide": "hide",
+    "credAdd": "+ Add",
+    "trust": "Trust",
+    "trust_untrusted": "untrusted",
+    "trust_trusted": "trusted"
   },
   "scheduler": {
     "title": "Scheduled tasks",

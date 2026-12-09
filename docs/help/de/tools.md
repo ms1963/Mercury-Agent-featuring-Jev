@@ -37,6 +37,29 @@ schlägt immer `enabled`.
 Button und einer Zählung „N/M an". Klappen Sie sie auf, um jedes Tool zu sehen — jeweils mit eigenem
 Button und einem `tool-on`/`tool-off`-Abzeichen, das eine Übersteuerung pro Tool anzeigt.
 
+## Einen MCP-Server mit Zugangsdaten verbinden (Web-UI, 4.2.2)
+
+**Web-UI → Tools & MCP → Verbindungsformular.** Neben einem Servernamen, dem Transport
+(`stdio` / `http` / `sse`) und dem Befehl/der URL können Sie nun die Zugangsdaten oder Zusatzinfos
+angeben, die ein Server benötigt:
+
+- **Umgebungsvariablen** (bei Transport `stdio`) oder **Header** (bei Transport `http`/`sse`) — fügen
+  Sie beliebig viele **Schlüssel/Wert-Zeilen** mit **+ Hinzufügen** hinzu und entfernen Sie einzelne
+  mit **×**. Die Abschnittsbezeichnung wechselt automatisch mit dem gewählten Transport. Env-Zeilen
+  füllen `config.env` (z. B. `CALDAV_USERNAME` / `CALDAV_PASSWORD`, `API_TOKEN`); Header-Zeilen füllen
+  `config.headers` (z. B. `Authorization` / `Bearer …`).
+- **Maskierte Werte.** Jedes Wertfeld ist standardmäßig verborgen; nutzen Sie den Umschalter
+  **anzeigen/verbergen** pro Zeile, um es beim Tippen sichtbar zu machen.
+- **Secret-Referenzen.** Statt ein Geheimnis im Klartext einzufügen, können Sie eine
+  `${SECRET:key}`-Referenz eingeben (optional mit Backend-Präfix). Sie wird unverändert gespeichert und
+  beim Verbinden von Mercury auf dem Server aufgelöst — und in Logs maskiert —, sodass der Klartext nie
+  in der Konfiguration abgelegt wird. Der Browser löst die Referenz weder auf noch validiert er sie.
+- **Vertrauen.** Wählen Sie `nicht vertrauenswürdig` (Standard) oder `vertrauenswürdig` für den Server;
+  dies setzt `config.trust`.
+
+Diese entsprechen denselben `McpServerConfig`-Feldern, die CLI/Konfiguration verwenden, sodass sich ein
+über die Web-UI verbundener Server identisch zu einem in der `config` definierten verhält.
+
 ## Neue Tools (4.2.0)
 
 - **Dokumente** (`documents`-Toolset): `document_read` (eine .docx/.md/.txt/.pdf/.html-Datei im

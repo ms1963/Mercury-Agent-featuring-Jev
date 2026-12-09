@@ -344,10 +344,61 @@ export async function renderTools(view) {
     const transport = h('select', {}, ['stdio', 'http', 'sse'].map((v) => h('option', { value: v }, v)));
     const mName = field(t('common.name'));
     const target = field(`${t('tools.command')} / ${t('tools.url')}`, { className: 'grow' });
-    const connect = safe(async () => {
-      const [cmd, ...args] = target.value.split(' ');
+    const trustSel = h('select.cred-trust', {}, ['untrusted', 'trusted'].map((v) => h('option', { value: v }, t(`tools.trust_${v}`, v))));
+    // Credential / extra-info rows. For stdio these become config.env (e.g. CALDAV_USERNAME),
+    // for http/sse they become config.headers (e.g. Authorization). Values are masked and may be a
+    // `${SECRET:key}` reference, which is passed straight to the backend (resolved + masked there) so
+    // plaintext is never persisted. The repeater is transport-agnostic; connect() routes it to the
+    // right field. No backend/API change — the POST body shape is identical to before.
+    const credRows = h('div.cred-rows');
+    const makeRow = (k = '', v = '') => {
+      const key = h('input.cred-key', { placeholder: t('tools.credKey', 'KEY'), value: k, autocapitalize: 'off', autocomplete: 'off', spellcheck: false });
+      const val = h('input.cred-val', { type: 'password', placeholder: t('tools.credValuePlaceholder', 'value or ${SECRET:key}'), value: v, autocomplete: 'off', spellcheck: false });
+      const reveal = h('button.cred-eye.ghost', { type: 'button', 'aria-label': t('tools.credShow', 'Show value') }, t('tools.credShow', 'show'));
+      reveal.onclick = () => {
+        const nowText = val.type !== 'text';
+        val.type = nowText ? 'text' : 'password';
+        reveal.textContent = nowText ? t('tools.credHide', 'hide') : t('tools.credShow', 'show');
+        reveal.setAttribute('aria-label', nowText ? t('tools.credHide', 'Hide value') : t('tools.credShow', 'Show value'));
+      };
+      const row = h('div.cred-row', {}, key, h('span.cred-val-wrap', {}, val, reveal),
+        h('button.cred-del.ghost', { type: 'button', 'aria-label': t('common.delete', 'Remove'), onclick: () => row.remove() }, '×'));
+      return row;
+    };
+    const addRow = h('button.cred-add.ghost', { type: 'button', onclick: () => credRows.append(makeRow()) }, t('tools.credAdd', '+ Add'));
+    const credLabel = h('span.cred-label');
+    const credHint = h('p.cred-hint.small');
+    const applyTransport = () => {
       const http = transport.value !== 'stdio';
-      await api('/api/mcp', { body: { name: mName.value, config: { transport: transport.value, command: http ? undefined : cmd, args: http ? [] : args, url: http ? target.value : undefined, env: {}, headers: {}, include: [], exclude: [], trust: 'untrusted', allowSampling: false } } });
+      target.placeholder = http ? t('tools.url', 'URL') : `${t('tools.command', 'Command')} (${t('tools.argsInline', 'with args')})`;
+      credLabel.textContent = http ? t('tools.headers', 'Headers') : t('tools.envVars', 'Environment variables');
+      credHint.textContent = http
+        ? t('tools.headersHint', 'Request headers sent to the server (e.g. Authorization). Use ${SECRET:key} to reference a stored secret instead of pasting a token.')
+        : t('tools.envHint', 'Environment variables passed to the command (e.g. API_TOKEN). Use ${SECRET:key} to reference a stored secret instead of pasting plaintext.');
+    };
+    transport.onchange = applyTransport;
+    applyTransport();
+    const connect = safe(async () => {
+      const http = transport.value !== 'stdio';
+      const [cmd, ...args] = target.value.trim().split(/\s+/).filter(Boolean);
+      const pairs = {};
+      for (const row of credRows.querySelectorAll('.cred-row')) {
+        const k = row.querySelector('.cred-key').value.trim();
+        if (!k) continue;
+        pairs[k] = row.querySelector('.cred-val').value;
+      }
+      const config = {
+        transport: transport.value,
+        command: http ? undefined : cmd,
+        args: http ? [] : args,
+        url: http ? target.value.trim() : undefined,
+        env: http ? {} : pairs,
+        headers: http ? pairs : {},
+        include: [], exclude: [],
+        trust: trustSel.value,
+        allowSampling: false,
+      };
+      await api('/api/mcp', { body: { name: mName.value, config } });
       load();
     });
     // Group tools by their category/toolset so each category is an expandable <details> whose summary
@@ -409,7 +460,18 @@ export async function renderTools(view) {
       h('h3', {}, t('tools.mcpServers')),
       mcp.serverEndpoint ? h('p.mcp-endpoint.small', {}, h('span.muted', {}, 'Mercury MCP endpoint: '), h('code', {}, location.origin + mcp.serverEndpoint)) : null,
       h('div.table-wrap', {}, table(mcp.servers, [[t('common.name'), (s) => s.name], [t('common.status'), (s) => badge(s.connected)], ['Tools', (s) => h('span.small', { title: s.error ?? '' }, s.error ? `error: ${s.error}` : s.tools.length)], ['', (s) => h('button.danger', { onclick: safe(async () => { if (await dangerConfirm(t('tools.deleteServer', 'Disconnect and remove this MCP server?'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) (await api(`/api/mcp/${s.name}`, { method: 'DELETE' }), load()); }) }, '×')]])),
-      h('div.row.mcp-connect', {}, mName, transport, target, h('button.primary', { onclick: connect }, t('tools.connect'))));
+      h('div.mcp-connect', {},
+        h('div.mcp-connect-top', {},
+          h('label.mcp-field', {}, h('span.mcp-field-label.small', {}, t('common.name')), mName),
+          h('label.mcp-field', {}, h('span.mcp-field-label.small', {}, t('tools.transport', 'Transport')), transport),
+          h('label.mcp-field.mcp-field-grow', {}, h('span.mcp-field-label.small', {}, `${t('tools.command', 'Command')} / ${t('tools.url', 'URL')}`), target)),
+        h('div.cred-section', {},
+          h('div.cred-head', {}, credLabel, addRow),
+          credHint,
+          credRows),
+        h('div.mcp-connect-foot', {},
+          h('label.mcp-field', {}, h('span.mcp-field-label.small', {}, t('tools.trust', 'Trust')), trustSel),
+          h('button.primary.mcp-connect-btn', { onclick: connect }, t('tools.connect')))));
     body.replaceChildren(head, catsCard, mcpCard);
   };
   view.append(h('h2', {}, t('nav.tools')), body);

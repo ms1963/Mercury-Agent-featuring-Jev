@@ -7,6 +7,35 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.2.2] - 2026-12-09
+
+### Added
+
+- **Credential / extra-info inputs in the Web UI "Tools & MCP" connect form (§2as).** The MCP
+  connect form could previously only supply a name, transport, and a command/URL — it hard-coded
+  `env: {}` and `headers: {}`, so there was no way to pass credentials from the browser even though
+  the backend fully supports them. The form now lets you provide arbitrary key/value pairs:
+  - A repeatable **key/value row** section with **add** (`+ Add`) and per-row **remove** (`×`)
+    controls. The section is labelled **Environment variables** for the `stdio` transport (rows
+    populate `config.env`, e.g. `CALDAV_USERNAME` / `CALDAV_PASSWORD`) and **Headers** for the
+    `http`/`sse` transports (rows populate `config.headers`, e.g. `Authorization` / `Bearer …`); the
+    label and hint switch automatically when the transport changes.
+  - Credential **values are masked** (`type=password`) with a per-row **show/hide** toggle.
+  - Values are passed to the backend **verbatim**, so a **`${SECRET:key}`** reference can be used
+    instead of pasting a plaintext secret — the reference is resolved and masked server-side and the
+    plaintext is never persisted. The browser does not resolve or validate references.
+  - A **Trust** selector (`untrusted` by default, or `trusted`) populating `config.trust`.
+  - The command/URL field placeholder adapts to the transport. On connect the form builds the same
+    `POST /api/mcp` body shape as before (empty sections serialize to `{}`) and refreshes the list.
+    No change to the backend API or tool-enablement logic.
+
+### Changed
+
+- Cache-bust tokens bumped so returning browsers load the updated form: `styles.css?v=v422` and
+  `app.js?v=4.2.2` (app.js propagates its `?v=` to the dynamically-imported `panels-work.js`).
+- New `tools.*` i18n keys added in both English and German (transport, env/header labels and hints,
+  credential key/value placeholders, show/hide, add, trust labels) to keep EN/DE catalog parity.
+
 ## [4.2.1] - 2026-12-09
 
 ### Changed
