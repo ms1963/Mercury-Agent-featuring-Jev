@@ -336,13 +336,39 @@ export async function renderTools(view) {
       await api('/api/mcp', { body: { name: mName.value, config: { transport: transport.value, command: http ? undefined : cmd, args: http ? [] : args, url: http ? target.value : undefined, env: {}, headers: {}, include: [], exclude: [], trust: 'untrusted', allowSampling: false } } });
       load();
     });
+    // Group tools by their category/toolset so each category is an expandable <details> whose summary
+    // carries the category on/off toggle, and each tool inside has its OWN toggle + run button.
+    // Per-tool override markers: [tool-on] = enabled despite its category being off; [tool-off] =
+    // disabled despite its category being on (both mirror the CLI `tools list`).
+    const byCat = new Map();
+    for (const x of r.tools) byCat.set(x.toolset, [...(byCat.get(x.toolset) ?? []), x]);
+    const setEnabled = new Map(r.toolsets.map((s) => [s.name, s.enabled]));
+    const toolRow = (x) => {
+      const mark = x.via === 'tool-on' ? h('span.badge.on', { title: 'enabled despite its category being off' }, 'tool-on')
+        : x.via === 'tool-off' ? h('span.badge.off', { title: 'disabled despite its category being on' }, 'tool-off') : null;
+      return h('div.row', { style: 'align-items:center;gap:.5rem;flex-wrap:wrap' },
+        badge(x.enabled), h('code', {}, x.name), mark,
+        h('span.small.muted', {}, `${x.risk ?? ''}`),
+        h('span.small', { style: 'flex:1 1 12rem' }, x.description),
+        h('button', { onclick: toggle({ tool: x.name, enabled: !x.enabled }) }, x.enabled ? t('common.disable') : t('common.enable')),
+        h('button', { onclick: runTool(x) }, t('common.run')));
+    };
+    const categoryCard = h('div.card', {}, h('h3', {}, t('tools.toolsets')),
+      h('p.small.muted', {}, t('tools.perToolHint', 'Expand a category to enable/disable individual tools. A tool can be on even when its category is off, and vice-versa.')),
+      ...[...byCat.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([cat, tools]) => {
+        const on = setEnabled.get(cat) !== false;
+        const onCount = tools.filter((x) => x.enabled).length;
+        return h('details.tool-cat', {},
+          h('summary', {}, h('span', { style: 'display:inline-flex;align-items:center;gap:.5rem' },
+            badge(on), h('strong', {}, cat), h('span.small.muted', {}, `${onCount}/${tools.length} on`),
+            h('button', { onclick: (e) => { e.preventDefault(); toggle({ toolset: cat, enabled: !on })(); } }, on ? t('common.disable') : t('common.enable')))),
+          ...tools.sort((a, b) => a.name.localeCompare(b.name)).map(toolRow));
+      }));
     body.replaceChildren(
-      h('div.card', {}, h('h3', {}, t('tools.toolsets')), table(r.toolsets, [[t('common.name'), (s) => s.name], ['Tools', (s) => s.tools.length], [t('common.status'), (s) => badge(s.enabled)], ['', (s) => h('button', { onclick: toggle({ toolset: s.name, enabled: !s.enabled }) }, s.enabled ? t('common.disable') : t('common.enable'))]])),
+      categoryCard,
       h('div.card', {}, h('h3', {}, t('tools.mcpServers')), mcp.serverEndpoint ? h('p.small', {}, 'Mercury MCP endpoint: ', h('code', {}, location.origin + mcp.serverEndpoint)) : null,
         table(mcp.servers, [[t('common.name'), (s) => s.name], [t('common.status'), (s) => badge(s.connected)], ['Tools', (s) => h('span.small', { title: s.error ?? '' }, s.error ? `error: ${s.error}` : s.tools.length)], ['', (s) => h('button.danger', { onclick: safe(async () => { if (await dangerConfirm(t('tools.deleteServer', 'Disconnect and remove this MCP server?'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) (await api(`/api/mcp/${s.name}`, { method: 'DELETE' }), load()); }) }, '×')]]),
-        h('div.row', {}, mName, transport, target, h('button.primary', { onclick: connect }, t('tools.connect')))),
-      h('div.card', {}, h('h3', {}, t('tools.title')), table(r.tools, [[t('common.name'), (x) => h('code', {}, x.name)], ['Toolset', (x) => x.toolset], [t('tools.risk'), (x) => x.risk], [t('common.description'), (x) => h('span.small', {}, x.description)], [t('common.status'), (x) => badge(x.enabled)],
-        ['', (x) => h('span', {}, h('button', { onclick: toggle({ tool: x.name, enabled: !x.enabled }) }, x.enabled ? t('common.disable') : t('common.enable')), h('button', { onclick: runTool(x) }, t('common.run')))]])));
+        h('div.row', {}, mName, transport, target, h('button.primary', { onclick: connect }, t('tools.connect')))));
   };
   view.append(h('h2', {}, t('nav.tools')), body);
   await load();

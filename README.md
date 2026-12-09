@@ -3,12 +3,12 @@
 # Mercury Agent
 
 A self-hosted, extensible **agentic AI platform** in TypeScript.
-*CLI · Web UI (with hands-free voice mode) · 19 chat gateways · multi-agent workflows · persistent memory · 113 tools · self-extending tools · MCP client & server*
+*CLI · Web UI (with hands-free voice mode) · 19 chat gateways · multi-agent workflows · persistent memory · 121 tools · self-extending tools · MCP client & server*
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v4.0.1-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v4.2.0-6f42c1.svg)
 
 ---
 
@@ -22,7 +22,7 @@ A self-hosted, extensible **agentic AI platform** in TypeScript.
 > [CHANGELOG](CHANGELOG.md#300---2026-11-29).
 
 Mercury Agent is a self-hosted, extensible **agentic AI platform** in TypeScript: a CLI, a web UI, chat-platform
-gateways, multi-agent workflows, persistent memory, skills, 113 tools and MCP (client **and** server).
+gateways, multi-agent workflows, persistent memory, skills, 121 tools and MCP (client **and** server).
 It is built to be a **superior open-source alternative** to closed agents like OpenClaw and Hermes
 Agent, and adds a typed **decision engine (Jev)** that routes models, judges risk, triages messages
 and drives reflection.
@@ -109,7 +109,7 @@ or `locale: de` in the config — and always falls back to English.
 | **Memory** | Working, episodic (sessions + search), semantic facts, procedural (skills), user model, shared blackboard; `MEMORY.md` / `USER.md` |
 | **Reflection** | Post-run lessons and user-model updates, viewable in the UI |
 | **Skills** | agentskills.io `SKILL.md` format, bundled examples, install from path/git; **self-distilling skills** — the agent distils reusable, parameterized skills from its own successful (or 👍-rated) runs, governs them (review → approve, versioned, auto-promote/retire by success-rate & cost) and reuses an approved match as a "proven skill" plan hint; `GET /api/distilled-skills`, **Distilled Skills** panel; **off by default** under `skills.distill` |
-| **Tools** | 113 built-ins in toolsets (files, shell, web, code, memory, scheduling, data, media, utility…) — including on-the-fly document/spreadsheet generation (PDF, Word, Excel, PowerPoint), text-to-speech, and `offer_download` (returns agent-produced files/folders as real, clickable download links — a directory is zipped automatically) — see [docs/TOOLS.md](docs/TOOLS.md); **polyglot tools** in any language via `tool.json` |
+| **Tools** | 121 built-ins in toolsets (files, shell, web, code, memory, scheduling, data, media, utility…) — including on-the-fly document/spreadsheet generation (PDF, Word, Excel, PowerPoint), **document read/write** (`document_read`/`document_write` for .docx/.md/.txt/.pdf/.html), **local media** (`open_image`/`open_audio`/`open_video`), **execution tools** (`run_python`/`run_shell_script`/`run_application` — security-sensitive, approval-gated, **disabled by default**), text-to-speech, and `offer_download` (returns agent-produced files/folders as real, clickable download links — a directory is zipped automatically) — see [docs/TOOLS.md](docs/TOOLS.md); **per-category _and_ per-tool enable/disable** (config `tools.enabled`/`tools.disabled`, `mercury tools enable|disable <tool>`, or the Web UI Tools panel); **polyglot tools** in any language via `tool.json` |
 | **Personalities** | One built-in persona (`default`) plus drop-in `*.md` persona files; bundled examples in [`personalities/`](personalities); add your own in `~/.mercury/personalities/` |
 | **MCP** | Client (stdio/HTTP servers become tools) and server (`/mcp` streamable HTTP with scoped tokens, or `mercury mcp serve` over stdio) |
 | **Workflows** | YAML templates: single, pipeline, round-robin, coordinator-worker, tree, map-reduce, router, blackboard, debate, **planner-executor** (decompose → execute with configurable min/target/max steps + re-plan-on-failure, so runs go deeper instead of terminating too early) |
@@ -272,7 +272,7 @@ streams reconnect rather than assume a fixed ceiling.
 | [docs/QUICK.md](docs/QUICK.md) | A fast, plain-language quick start |
 | [docs/GUIDE.md](docs/GUIDE.md) | **The complete manual** — every CLI command, config key, tool, endpoint and extension point ([PDF](docs/GUIDE.pdf)) |
 | [docs/WEB_UI.md](docs/WEB_UI.md) | **Working with the web UI instead of the CLI** — start the server, sign in, and which panel replaces which command |
-| [docs/TOOLS.md](docs/TOOLS.md) | **Complete reference of all 113 built-in tools**, grouped by toolset (auto-generated from source) |
+| [docs/TOOLS.md](docs/TOOLS.md) | **Complete reference of all 121 built-in tools**, grouped by toolset (auto-generated from source) |
 | [docs/PROVIDERS.md](docs/PROVIDERS.md) | One-line LLM provider setups |
 | [examples/env/](examples/env/) | Copy-paste `.env` files for 15 LLM providers (OpenAI, Anthropic, OpenRouter, ChatLLM, Groq, Mistral, DeepSeek, Gemini, Ollama, …) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/EXTENDING.md](docs/EXTENDING.md) | Design, security model, and how to extend Mercury |

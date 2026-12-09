@@ -2168,6 +2168,60 @@ multi-skill all-or-nothing install guarantee.
 **Constraints honored.** Tests added; this subsection documents the work; new UI strings + help content ship EN/DE;
 `tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure); passes `npx eslint .`.
 
+## 2aq. Release v4.2.0 — per-tool enable/disable + document/execution/media tools
+
+Grouped release adding fine-grained per-tool control on top of the existing per-category/toolset control, and
+three new tool families (documents, execution, media), all registered in the built-in registry so the new toggles
+apply to them. Tool count rose 113 → **121**. All new user-facing help content ships with EN+DE parity.
+
+**(A) Per-tool enable/disable.** Previously a tool could only be turned on/off by its toolset (category). Now an
+individual tool can be enabled while its category is off, or disabled while its category is on. A new
+`tools.enabled: string[]` explicit-ON list joins the existing `tools.disabled` in the config schema
+(`packages/core/src/config/schema.ts`). Resolution precedence (documented in the schema JSDoc and the Tools help
+topic) is: **`tools.disabled` > `allowedToolsets` scope > `tools.enabled` > category (toolset) default**. The
+registry (`packages/core/src/tools/registry.ts`) gained `DEFAULT_OFF` (tools off unless explicitly enabled —
+currently the `exec` toolset), a `ToolState` view (`enabled`, `toolsetEnabled`, `via: 'tool-off'|'tool-on'|'category'`),
+a category-aware `setToolEnabled` that maintains both override lists, a precedence-correct `isEnabled`, and
+`toolStates(platform?)`. Enforced at dispatch (a disabled tool fails with an "is disabled" result).
+**CLI:** `mercury tools list` now groups by toolset with `[x]/[ ]` state and `[tool-off]/[tool-on]` override markers
+(`--toolset <name>`, `--json`); `mercury tools enable|disable <tool>` toggles a single tool and persists the override
+lists. **Web UI:** the Tools panel (`panels-work.js` `renderTools`) renders each category as an expandable
+`details` row with a category toggle and an "N/M on" count; expanding reveals each tool with its own toggle, an
+override badge, and a run button. `GET /api/tools` returns `via`; `POST /api/tools/toggle` persists to config.
+
+**(B) New tools.**
+- **Documents** (`packages/tools/src/builtin/documents.ts`): `document_read` (read + analyse .docx/.md/.txt/.pdf/.html,
+  returning text + a heading outline) and `document_write` (create/save a document on disk from Markdown or HTML,
+  output format chosen by extension; refuses to overwrite without an explicit flag). Reuse the existing
+  pandoc / `toPdf` / extract helpers — no new heavy dependencies.
+- **Execution** (`packages/tools/src/builtin/exec.ts`, new toolset `exec`): `run_python` (inline `code` XOR a `.py`
+  `path`), `run_shell_script` (inline `script` XOR `path`, `interpreter` ∈ bash|sh|pwsh|powershell), `run_application`
+  (launch an executable on PATH or in the path jail). All are `risk: 'dangerous'`, `sensitive`, `hostAccess`, always
+  require approval, and the toolset is **disabled by default** (`DEFAULT_OFF`) — it must be turned on explicitly via
+  any of the three control surfaces above. Security model documented in `docs/SECURITY.md` and the Tools help topic.
+- **Media** (`packages/tools/src/builtin/media.ts`): `open_image`, `open_audio`, `open_video` — surface a LOCAL
+  workspace media file inline as a renderable attachment and best-effort open it with the OS handler
+  (xdg-open/open/cmd), degrading cleanly when headless.
+
+**(C) Documentation.** `CHANGELOG.md` gained a `## [4.2.0]` section; `docs/TOOLS.md` regenerated (121 tools, new
+**Execution** toolset); the Tools help topic (`docs/help/tools.md` + `docs/help/de/tools.md`) gained
+*Per-tool and per-category control*, *New tools (4.2.0)* and *Execution tools security model* sections at EN/DE parity;
+`docs/SECURITY.md` documents the execution-tool sandbox/approval posture; the README Tools row and tool-count
+references were updated.
+
+**Release mechanics.** Version bumped 4.1.0 → 4.2.0 across all 8 `package.json` files; `package-lock.json`
+regenerated; web asset cache-bust tokens bumped (`app.js?v=4.2.0`, `styles.css?v=v420`).
+
+**Tests.** `tests/tool-enablement.test.ts` (6) covers registry precedence, `setToolEnabled` bookkeeping,
+`toolStates`, `DEFAULT_OFF`, and dispatch enforcement; `tests/new-tools.test.ts` (14) covers exec
+(disabled-by-default, approved happy path, validation, non-admin denial), documents (read/write md+txt, overwrite
+refusal, bad extension, missing file) and media (open local image, reject non-image, missing file).
+
+**Constraints honored.** Tests added; this subsection documents the work; new help content ships EN/DE;
+`tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure); passes `npx eslint .`.
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

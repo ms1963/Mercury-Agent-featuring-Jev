@@ -29,6 +29,7 @@ const TOOLSET_TITLES = {
   git: 'Git',
   forge: 'Code hosting & CI',
   docs: 'Documentation',
+  exec: 'Execution',
   notebook: 'Notebooks',
   database: 'Database',
   messaging: 'Messaging',

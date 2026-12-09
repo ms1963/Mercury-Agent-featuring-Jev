@@ -7,6 +7,45 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-09
+
+### Added
+
+- **Per-tool enable/disable, on top of per-category control (Feature A).** Tools can now be switched
+  on or off individually *and* by category (toolset), independently: a tool can be ON while its
+  category is OFF, and OFF while its category is ON. A new `tools.enabled` config list (per-tool
+  explicit ON) complements the existing `tools.disabled` (per-tool explicit OFF). The registry
+  resolves effective state with a documented precedence — `disabled` > per-run `allowedToolsets`
+  scope > `enabled` > category default — enforced at dispatch time (`ToolRegistry.isEnabled`), and
+  exposes `ToolRegistry.toolStates()` / `ToolState` for the UIs. Surfaced everywhere:
+  - **CLI:** `mercury tools list` is grouped by category with `[x]`/`[ ]` state and
+    `[tool-off]`/`[tool-on]` override markers, and supports `--toolset <name>` and `--json`;
+    `mercury tools enable|disable <name>` toggles a single tool or a whole toolset (a tool name wins
+    over a like-named toolset) and persists the change to config.
+  - **Web UI → Tools:** categories are expandable rows with their own toggle and an "N/M on" count;
+    each tool inside has its own enable/disable button and an override badge. Changes persist to the
+    config file via `POST /api/tools/toggle`; `GET /api/tools` now reports each tool's `via` state.
+- **Document tools (`documents` toolset, Feature B).** `document_read` reads, analyses and outlines a
+  Word (.docx), Markdown (.md), plain-text (.txt), PDF (.pdf) or HTML (.html) file in the workspace;
+  `document_write` creates and saves a document to a path on disk (format chosen by the extension,
+  docx/pdf/html via host pandoc + libreoffice). The existing attachment-returning
+  `document_generate` / `spreadsheet_generate` tools are unchanged.
+- **Local media tools (`media` toolset, Feature B).** `open_image`, `open_audio` and `open_video`
+  show/play a local file from the workspace: they return a renderable ```media block the Web UI
+  embeds and also open the file with the OS default handler when a desktop is available, degrading
+  gracefully when headless.
+- **Execution tools (`exec` toolset, disabled by default, Feature B).** `run_python` (inline code or
+  a .py file), `run_shell_script` (bash/sh/pwsh/powershell, inline or a file) and `run_application`
+  (launch a host executable). These run arbitrary programs on the host, so the whole toolset is in
+  the registry's `DEFAULT_OFF` set and each tool is `risk: dangerous`, `sensitive: true` and
+  `hostAccess: true` with an always-on approval gate, jailed working directory, scrubbed environment
+  and output cap. The security model is documented in `docs/SECURITY.md` and the Tools help topic.
+
+### Changed
+
+- Help topic **Tools** (EN + DE) documents the new per-tool/per-category controls, the new tools and
+  the execution-tools security model. README and `docs/GAPS.md` updated accordingly.
+
 ## [4.1.0] - 2026-12-09
 
 ### Added

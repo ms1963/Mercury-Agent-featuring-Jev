@@ -108,6 +108,17 @@ backward-compatible — new keys default to safe values).
 
 - **Path jail** (`tools.jail.roots`): file tools are confined to the configured roots plus the
   workspace. `tools.jail.allowOutside: true` turns this off.
+- **Execution tools** (`exec` toolset: `run_python`, `run_shell_script`, `run_application`) run
+  arbitrary host programs and are the most dangerous tools Mercury ships, so they are **disabled by
+  default** — the whole `exec` toolset is in the registry's `DEFAULT_OFF` set. Enable them explicitly
+  (`tools.toolsets.exec = true`, `mercury tools enable exec`, or a single tool via the per-tool ON
+  override). Each is `risk: dangerous`, `sensitive: true` and `hostAccess: true`: non-admin calls go
+  through `tools.hostAccess.nonAdmin` (default: admin approval; `deny` blocks them), the approval gate
+  **always** fires (fail-closed for unattended runs), and an untrusted-content-derived call is never
+  silently auto-approved. Working directories are confined to the path jail, the spawned command's
+  environment is scrubbed by `safeEnv` (no provider keys / secrets inherited), output is capped, and
+  each run has a timeout (default 60s, max 600s). Script/program files referenced by `path` are
+  resolved inside the jail.
 - **Host execution** (`terminal`, `process_start`, `execute_code`) runs on the host and bypasses the
   path jail. For non-admin users every such call needs an **admin's** approval, in every approval
   mode including `auto` (`tools.hostAccess.nonAdmin`: `approve` (default), `deny`, or `allow` for the

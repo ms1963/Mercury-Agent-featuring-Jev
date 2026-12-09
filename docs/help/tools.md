@@ -1,12 +1,68 @@
 # Tools
 
-Mercury ships ~75 built-in tools in toolsets (files, shell, web, code, memory, skills,
+Mercury ships ~85 built-in tools in toolsets (files, shell, web, code, memory, skills, documents, exec,
 scheduling, media, messaging, …). Each tool has a risk level: `safe`, `moderate` or
 `dangerous`. Dangerous tools require approval unless policy allows them.
 
 - `mercury tools list` / `mercury tools toolsets`
 - `mercury tools enable|disable <tool-or-toolset>`
 - Web UI → Tools & MCP
+
+## Per-tool and per-category control
+
+You can switch tools on or off at **two levels** — a whole category (toolset) *and* a single tool —
+and the two are independent: a tool can be ON while its category is OFF, and OFF while its category
+is ON.
+
+**Config** (`tools` block):
+
+- `tools.toolsets.<name>: true|false` — enable/disable a whole category.
+- `tools.disabled: ["tool_name", ...]` — force a single tool OFF (even if its category is on).
+- `tools.enabled: ["tool_name", ...]` — force a single tool ON (even if its category is off).
+
+**Precedence** (highest wins): `disabled` > per-run `allowedToolsets` scope > `enabled` > category
+default. An explicit per-tool setting always beats the category, and `disabled` always beats
+`enabled`.
+
+**CLI:**
+
+- `mercury tools list` — grouped by category; each line shows `[x]`/`[ ]` for the effective state
+  plus a `[tool-off]`/`[tool-on]` marker when a per-tool override is active. `--toolset <name>`
+  filters to one category; `--json` prints machine-readable state.
+- `mercury tools enable <tool>` / `mercury tools disable <tool>` — toggle a single tool (a tool name
+  wins over a toolset of the same name).
+- `mercury tools enable <toolset>` / `disable <toolset>` — toggle a whole category.
+
+**Web UI → Tools:** each category is an expandable row with its own enable/disable button and an
+"N/M on" count. Expand it to see every tool, each with its own enable/disable button and a
+`tool-on`/`tool-off` badge showing any per-tool override.
+
+## New tools (4.2.0)
+
+- **Documents** (`documents` toolset): `document_read` (read + analyse + outline a
+  .docx/.md/.txt/.pdf/.html file in the workspace) and `document_write` (create/save a document to a
+  path on disk; format chosen by the extension). The existing `document_generate` /
+  `spreadsheet_generate` tools (which return attachments) are unchanged.
+- **Media** (`media` toolset): `open_image`, `open_audio`, `open_video` — show/play a **local** file
+  from the workspace. They return a renderable ```media block the Web UI embeds, and also open the
+  file with the OS default handler when a desktop is available (degrades gracefully when headless).
+  For media on the web, use `show_image` / `play_audio` / `play_video` instead.
+- **Execution** (`exec` toolset, **disabled by default**): `run_python`, `run_shell_script`
+  (bash/sh/pwsh/powershell) and `run_application`. See the security note below before enabling.
+
+## Execution tools security model
+
+The `exec` toolset runs arbitrary programs on the host, so it is the most dangerous Mercury ships:
+
+- It is **OFF by default** (`DEFAULT_OFF`). Turn it on explicitly: `tools.toolsets.exec = true`,
+  `mercury tools enable exec`, or enable a single exec tool (`mercury tools enable run_python`).
+- Every exec tool is `risk: dangerous`, `sensitive: true` and `hostAccess: true`. Consequences:
+  non-admin calls are governed by `tools.hostAccess.nonAdmin` (default: admin approval; `deny` blocks
+  them), every call **always** triggers the approval gate (fail-closed for unattended runs), and an
+  untrusted-content-derived call is never silently auto-approved.
+- Working directories are confined to the path jail; the spawned command's environment is scrubbed
+  (no provider keys / secrets leak in); output is capped before it returns. Each run has a timeout
+  (default 60s, max 600s).
 
 **Polyglot tools**: any folder with a `tool.json` manifest in `<repo>/tools`, `~/.mercury/tools`
 or `tools.polyglotDirs` becomes a tool. Arguments arrive as JSON on stdin; print plain text or

@@ -83,18 +83,42 @@ export async function auditCmd(m: Mercury, a: Args): Promise<void> {
 
 export async function toolsCmd(m: Mercury, a: Args): Promise<void> {
   const [, sub = 'list', name] = a._;
+  // enable/disable accepts EITHER a single tool name OR a whole toolset/category name. A tool name
+  // wins if it is both (tools are uniquely named). Per-tool toggles persist tools.disabled AND
+  // tools.enabled (the two override lists); category toggles persist tools.toolsets.<name>.
   if (sub === 'enable' || sub === 'disable') {
-    const key = m.tools.get(need(name, `mercury tools ${sub} <tool|toolset>`)) ? `tools.disabled` : `tools.toolsets.${name}`;
-    if (key === 'tools.disabled') {
-      const set = new Set(m.config.tools.disabled);
-      if (sub === 'disable') set.add(name!);
-      else set.delete(name!);
-      setConfigValue(key, [...set], m.configFile);
-    } else setConfigValue(key, sub === 'enable', m.configFile);
-    return out(`${name} ${sub}d (saved to config)`);
+    const target = need(name, `mercury tools ${sub} <tool|toolset>`);
+    const isTool = !!m.tools.get(target);
+    if (isTool) {
+      m.tools.setToolEnabled(target, sub === 'enable');
+      setConfigValue('tools.disabled', m.config.tools.disabled, m.configFile);
+      setConfigValue('tools.enabled', m.config.tools.enabled, m.configFile);
+      const st = m.tools.toolStates().find((s) => s.name === target);
+      const note = st && !st.toolsetEnabled && st.enabled ? ' (category is off; tool explicitly enabled)' : st && st.toolsetEnabled && !st.enabled ? ' (category is on; tool explicitly disabled)' : '';
+      return out(`tool ${target} ${sub}d${note} (saved to config)`);
+    }
+    setConfigValue(`tools.toolsets.${target}`, sub === 'enable', m.configFile);
+    m.tools.setToolsetEnabled(target, sub === 'enable');
+    return out(`toolset ${target} ${sub}d (saved to config)`);
   }
-  if (sub === 'toolsets') return out(m.tools.toolsets().map((t) => `${t.name.padEnd(14)} ${t.enabled ? 'on ' : 'off'} ${t.tools} tools`).join('\n'));
-  return out(m.tools.list().map((t) => `${t.name.padEnd(22)} ${t.toolset.padEnd(12)} ${m.tools.isEnabled(t) ? '' : '(disabled)'}`).join('\n') + `\n${m.tools.list().length} tools`);
+  if (sub === 'toolsets') return out(m.tools.toolsets().map((t) => `${t.name.padEnd(14)} ${t.enabled ? 'on ' : 'off'} ${t.tools.length} tools`).join('\n'));
+  // `list` (default) groups tools by category/toolset so per-tool state is readable at a glance.
+  // Optional --toolset <name> narrows to one category. Each tool shows on/off and the override marker
+  // ([tool-off]/[tool-on]) when its per-tool setting differs from its category default.
+  const only = flag(a, 'toolset');
+  const states = m.tools.toolStates().filter((s) => !only || s.toolset === only);
+  if (a.flags.json) return out(states);
+  const byCat = new Map<string, typeof states>();
+  for (const s of states) byCat.set(s.toolset, [...(byCat.get(s.toolset) ?? []), s]);
+  const lines: string[] = [];
+  for (const [cat, ts] of [...byCat.entries()].sort((x, y) => x[0].localeCompare(y[0]))) {
+    lines.push(`\n${cat}  [category ${ts[0]!.toolsetEnabled ? 'on' : 'OFF'}]`);
+    for (const s of ts.sort((x, y) => x.name.localeCompare(y.name))) {
+      const mark = s.via === 'tool-off' ? ' [tool-off]' : s.via === 'tool-on' ? ' [tool-on]' : '';
+      lines.push(`  ${s.enabled ? '[x]' : '[ ]'} ${s.name}${mark}`);
+    }
+  }
+  return out(`${lines.join('\n').trim()}\n\n${states.length} tools. Toggle: mercury tools enable|disable <tool|toolset>`);
 }
 
 export async function skillsCmd(m: Mercury, a: Args): Promise<void> {

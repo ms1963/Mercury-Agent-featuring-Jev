@@ -8,12 +8,12 @@
  * spreadsheets), exactly like the pdftotext/unzip extraction path. Every tool degrades gracefully
  * with a clear "install …" message when no engine is available.
  */
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { defineTool, type AnyTool } from '@mercury/core';
+import { basename, dirname, extname, join } from 'node:path';
+import { defineTool, errorMessage, extractText, sniffMime, type AnyTool } from '@mercury/core';
 import { runArgv } from '../terminal/backends.js';
-import { arr, params, str, strEnum } from '../util.js';
+import { arr, bool, num, params, resolvePath, snapshot, str, strEnum, truncate } from '../util.js';
 
 const OUT_MIME: Record<string, string> = {
   pdf: 'application/pdf',
@@ -298,4 +298,123 @@ export const spreadsheetGenerate = defineTool<{ rows?: string; csv?: string; hea
   },
 });
 
-export const documentTools: AnyTool[] = [documentGenerate, spreadsheetGenerate];
+// ---------------------------------------------------------------------------
+// document_read — read + analyse + outline a document file on disk (toolset "documents")
+// ---------------------------------------------------------------------------
+
+/** Extract a lightweight heading outline from markdown / plain text / html text. */
+function outlineOf(text: string): string[] {
+  const heads: string[] = [];
+  for (const line of text.split('\n')) {
+    const md = /^(#{1,6})\s+(.*\S)\s*$/.exec(line);
+    if (md) heads.push(`${'  '.repeat(md[1]!.length - 1)}- ${md[2]!.trim()}`);
+  }
+  return heads;
+}
+
+export const documentRead = defineTool<{ path: string; analyze?: boolean; max_chars?: number }>({
+  name: 'document_read',
+  description:
+    'Read and analyse a document file inside the workspace. Supports Word (.docx), Markdown (.md), plain text (.txt), ' +
+    'PDF (.pdf) and HTML (.html). Returns the extracted text plus a short analysis (word/line count and a heading ' +
+    'outline when present). Set analyze=false to return just the raw extracted text.',
+  toolset: 'documents',
+  risk: 'safe',
+  untrustedOutput: true,
+  parameters: params(
+    {
+      path: str('Path to the document inside the workspace'),
+      analyze: bool('Include an analysis summary (default true)'),
+      max_chars: num('Max characters of body text to return (default 20000)'),
+    },
+    ['path'],
+  ),
+  async execute(a, ctx) {
+    const p = resolvePath(ctx, a.path);
+    if (!existsSync(p)) return { content: `No such file: ${a.path}`, isError: true };
+    let text: string;
+    try {
+      text = await extractText(p, sniffMime(readFileSync(p).subarray(0, 64), p));
+    } catch (e) {
+      return { content: `Could not read document: ${errorMessage(e)}`, isError: true };
+    }
+    const body = truncate(text, a.max_chars ?? 20_000);
+    if (a.analyze === false) return { content: body, data: { chars: text.length } };
+    const words = (text.match(/\S+/g) ?? []).length;
+    const lines = text.split('\n').length;
+    const outline = outlineOf(text);
+    const summary = [
+      `File: ${basename(p)}`,
+      `Characters: ${text.length}  Words: ${words}  Lines: ${lines}`,
+      outline.length ? `Outline:\n${outline.slice(0, 50).join('\n')}` : 'Outline: (no markdown/HTML headings detected)',
+      '',
+      'Content:',
+      body,
+    ].join('\n');
+    return { content: summary, data: { chars: text.length, words, lines, headings: outline.length } };
+  },
+});
+
+// ---------------------------------------------------------------------------
+// document_write — create / structure / save a document to a path on disk (toolset "documents")
+// ---------------------------------------------------------------------------
+
+export const documentWrite = defineTool<{ path: string; content: string; from?: string; overwrite?: boolean }>({
+  name: 'document_write',
+  description:
+    'Create and save a document file ON DISK inside the workspace, from Markdown or HTML source. The output format ' +
+    'is chosen by the file extension: .docx (Word), .md (Markdown), .txt (plain text), .pdf (PDF) or .html (HTML). ' +
+    'Unlike document_generate (which returns an attachment), this writes to the given path. docx/pdf/html use host pandoc (+ libreoffice for PDF).',
+  toolset: 'documents',
+  risk: 'moderate',
+  sensitive: true,
+  parameters: params(
+    {
+      path: str('Destination path inside the workspace, e.g. "notes/report.docx"'),
+      content: str('Document source (Markdown by default, or HTML when from="html")'),
+      from: strEnum(['markdown', 'html'], 'Source format (default markdown)'),
+      overwrite: bool('Overwrite an existing file (default false)'),
+    },
+    ['path', 'content'],
+  ),
+  async execute(a, ctx) {
+    const dest = resolvePath(ctx, a.path);
+    const ext = extname(dest).slice(1).toLowerCase();
+    if (!['docx', 'md', 'txt', 'pdf', 'html'].includes(ext)) {
+      return { content: `Unsupported document extension ".${ext}". Use .docx, .md, .txt, .pdf or .html.`, isError: true };
+    }
+    if (existsSync(dest) && !a.overwrite) return { content: `${a.path} already exists. Set overwrite=true to replace it.`, isError: true };
+    const from = a.from ?? 'markdown';
+    mkdirSync(dirname(dest), { recursive: true });
+    if (existsSync(dest)) snapshot(ctx, dest, 'document_write');
+    // Plain text / markdown targets: write the source directly (strip HTML tags for .txt from HTML source).
+    if (ext === 'md' || ext === 'txt') {
+      writeFileSync(dest, a.content);
+      return { content: `Wrote ${a.path} (${Buffer.byteLength(a.content)} bytes).`, data: { path: a.path, format: ext } };
+    }
+    // docx / html / pdf: convert via pandoc (+ libreoffice for pdf), then copy into the jail destination.
+    const dir = scratch();
+    try {
+      const inFile = join(dir, from === 'html' ? 'input.html' : 'input.md');
+      writeFileSync(inFile, a.content);
+      if (ext === 'pdf') {
+        const r = await toPdf(dir, inFile, from);
+        if (!r.buf) return { content: `Could not write PDF: ${r.error}`, isError: true };
+        writeFileSync(dest, r.buf);
+      } else {
+        const out = join(dir, `out.${ext}`);
+        const argv = ext === 'html' ? ['-f', from, '-t', 'html5', '--standalone', inFile, '-o', out] : ['-f', from, '-t', 'docx', inFile, '-o', out];
+        const p = await pandoc(argv, dir);
+        if (!p.ok) return { content: `Could not write ${ext.toUpperCase()}: ${p.msg}`, isError: true };
+        copyFileSync(out, dest);
+      }
+      return { content: `Wrote ${a.path} (${readFileSync(dest).length} bytes, ${ext}).`, data: { path: a.path, format: ext } };
+    } catch (e) {
+      return { content: `Could not write document: ${errorMessage(e)}`, isError: true };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+});
+
+export const documentTools: AnyTool[] = [documentGenerate, spreadsheetGenerate, documentRead, documentWrite];

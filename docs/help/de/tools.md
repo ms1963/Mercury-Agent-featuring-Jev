@@ -1,12 +1,73 @@
 # Tools
 
-Mercury liefert ca. 75 integrierte Tools in Toolsets (files, shell, web, code, memory, skills,
+Mercury liefert ca. 85 integrierte Tools in Toolsets (files, shell, web, code, memory, skills, documents, exec,
 scheduling, media, messaging, …). Jedes Tool hat eine Risikostufe: `safe`, `moderate` oder
 `dangerous`. Gefährliche Tools erfordern eine Freigabe, sofern die Richtlinie sie nicht erlaubt.
 
 - `mercury tools list` / `mercury tools toolsets`
 - `mercury tools enable|disable <tool-or-toolset>`
 - Web-UI → Tools & MCP
+
+## Steuerung pro Tool und pro Kategorie
+
+Sie können Tools auf **zwei Ebenen** ein- oder ausschalten — eine ganze Kategorie (Toolset) *und* ein
+einzelnes Tool —, und beide sind unabhängig: Ein Tool kann AN sein, während seine Kategorie AUS ist,
+und AUS, während seine Kategorie AN ist.
+
+**Konfiguration** (`tools`-Block):
+
+- `tools.toolsets.<name>: true|false` — eine ganze Kategorie aktivieren/deaktivieren.
+- `tools.disabled: ["tool_name", ...]` — ein einzelnes Tool AUS erzwingen (auch wenn die Kategorie an ist).
+- `tools.enabled: ["tool_name", ...]` — ein einzelnes Tool AN erzwingen (auch wenn die Kategorie aus ist).
+
+**Vorrang** (höchster gewinnt): `disabled` > `allowedToolsets`-Bereich pro Lauf > `enabled` >
+Kategorie-Standard. Eine explizite Einstellung pro Tool schlägt immer die Kategorie, und `disabled`
+schlägt immer `enabled`.
+
+**CLI:**
+
+- `mercury tools list` — nach Kategorie gruppiert; jede Zeile zeigt `[x]`/`[ ]` für den effektiven
+  Zustand sowie eine Markierung `[tool-off]`/`[tool-on]`, wenn eine Übersteuerung pro Tool aktiv ist.
+  `--toolset <name>` filtert auf eine Kategorie; `--json` gibt maschinenlesbaren Zustand aus.
+- `mercury tools enable <tool>` / `mercury tools disable <tool>` — ein einzelnes Tool umschalten (ein
+  Tool-Name gewinnt gegenüber einem gleichnamigen Toolset).
+- `mercury tools enable <toolset>` / `disable <toolset>` — eine ganze Kategorie umschalten.
+
+**Web-UI → Tools:** Jede Kategorie ist eine aufklappbare Zeile mit eigenem Aktivieren/Deaktivieren-
+Button und einer Zählung „N/M an". Klappen Sie sie auf, um jedes Tool zu sehen — jeweils mit eigenem
+Button und einem `tool-on`/`tool-off`-Abzeichen, das eine Übersteuerung pro Tool anzeigt.
+
+## Neue Tools (4.2.0)
+
+- **Dokumente** (`documents`-Toolset): `document_read` (eine .docx/.md/.txt/.pdf/.html-Datei im
+  Arbeitsbereich lesen + analysieren + gliedern) und `document_write` (ein Dokument an einen Pfad auf
+  der Festplatte erstellen/speichern; Format wird durch die Endung bestimmt). Die bestehenden Tools
+  `document_generate` / `spreadsheet_generate` (die Anhänge zurückgeben) bleiben unverändert.
+- **Medien** (`media`-Toolset): `open_image`, `open_audio`, `open_video` — eine **lokale** Datei aus
+  dem Arbeitsbereich anzeigen/abspielen. Sie geben einen renderbaren ```media-Block zurück, den die
+  Web-UI einbettet, und öffnen die Datei zusätzlich mit dem Standard-Handler des Betriebssystems, wenn
+  ein Desktop verfügbar ist (fällt ohne Desktop sauber zurück). Für Medien aus dem Web verwenden Sie
+  stattdessen `show_image` / `play_audio` / `play_video`.
+- **Ausführung** (`exec`-Toolset, **standardmäßig deaktiviert**): `run_python`, `run_shell_script`
+  (bash/sh/pwsh/powershell) und `run_application`. Lesen Sie den Sicherheitshinweis unten, bevor Sie
+  es aktivieren.
+
+## Sicherheitsmodell der Ausführungs-Tools
+
+Das `exec`-Toolset führt beliebige Programme auf dem Host aus und ist damit das gefährlichste, das
+Mercury mitliefert:
+
+- Es ist **standardmäßig AUS** (`DEFAULT_OFF`). Aktivieren Sie es ausdrücklich:
+  `tools.toolsets.exec = true`, `mercury tools enable exec` oder aktivieren Sie ein einzelnes
+  exec-Tool (`mercury tools enable run_python`).
+- Jedes exec-Tool ist `risk: dangerous`, `sensitive: true` und `hostAccess: true`. Folgen:
+  Nicht-Admin-Aufrufe unterliegen `tools.hostAccess.nonAdmin` (Standard: Admin-Freigabe; `deny`
+  blockiert sie), jeder Aufruf löst **immer** die Freigabe-Prüfung aus (fail-closed für unbeaufsichtigte
+  Läufe), und ein aus nicht vertrauenswürdigem Inhalt abgeleiteter Aufruf wird nie stillschweigend
+  automatisch freigegeben.
+- Arbeitsverzeichnisse sind auf das Path-Jail beschränkt; die Umgebung des gestarteten Befehls wird
+  bereinigt (keine Provider-Schlüssel/Secrets gelangen hinein); die Ausgabe wird vor der Rückgabe
+  begrenzt. Jeder Lauf hat ein Timeout (Standard 60s, max. 600s).
 
 **Polyglott-Tools**: Jeder Ordner mit einem `tool.json`-Manifest in `<repo>/tools`, `~/.mercury/tools`
 oder `tools.polyglotDirs` wird zu einem Tool. Argumente kommen als JSON über stdin an; geben Sie

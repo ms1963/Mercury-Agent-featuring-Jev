@@ -3,9 +3,11 @@
  * These require a real service to be configured (`tools.image.provider`, `voice.*`);
  * there is no offline fallback — calls fail explicitly when the service is unconfigured.
  */
-import { readFileSync } from 'node:fs';
-import { defineTool, safeFetch, type AnyTool, type ToolContext } from '@mercury/core';
-import { bool, num, params, str, strEnum } from '../util.js';
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, extname } from 'node:path';
+import { defineTool, errorMessage, safeFetch, type AnyTool, type ToolContext, type ToolResult } from '@mercury/core';
+import { bool, num, params, resolvePath, str, strEnum } from '../util.js';
 import { webSearch } from './web.js';
 
 /**
@@ -304,4 +306,98 @@ export const playAudio = defineTool<{ query: string; start_seconds?: number }>({
   },
 });
 
-export const mediaTools: AnyTool[] = [imageGenerate, textToSpeech, speechToText, describeImage, showMolecule, showImage, playVideo, playAudio];
+// --- Local-file media tools (open/show a file from the workspace) --------------------------------
+
+/** Extension → MIME for the local media formats we surface. */
+const LOCAL_MEDIA_MIME: Record<string, string> = {
+  // images
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml',
+  // audio
+  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac',
+  // video
+  mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', ogv: 'video/ogg',
+};
+
+/**
+ * Best-effort launch of the OS default handler for a local file (xdg-open / open). Returns true when a
+ * desktop was available and the handler was spawned. Degrades silently to false when headless (no DISPLAY).
+ */
+function osOpen(path: string): boolean {
+  const hasDisplay = process.platform === 'darwin' || process.platform === 'win32' || !!process.env.DISPLAY || !!process.env.WAYLAND_DISPLAY;
+  if (!hasDisplay) return false;
+  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+  const args = process.platform === 'win32' ? ['/c', 'start', '', path] : [path];
+  try {
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+    child.on('error', () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Shared implementation for the three local-media openers: jail-resolve, attach, render, best-effort OS open. */
+async function openLocalMedia(ctx: ToolContext, kind: MediaRef['kind'], rawPath: string, verb: string): Promise<ToolResult> {
+  const p = resolvePath(ctx, rawPath);
+  if (!existsSync(p)) return { content: `No such file: ${rawPath}`, isError: true };
+  const ext = extname(p).slice(1).toLowerCase();
+  const mime = LOCAL_MEDIA_MIME[ext];
+  const expectedPrefix = kind === 'image' ? 'image/' : kind === 'audio' ? 'audio/' : 'video/';
+  if (!mime || !mime.startsWith(expectedPrefix)) return { content: `"${basename(p)}" is not a recognised ${kind} file (.${ext}).`, isError: true };
+  let buf: Buffer;
+  try {
+    buf = readFileSync(p);
+  } catch (e) {
+    return { content: `Could not read ${rawPath}: ${errorMessage(e)}`, isError: true };
+  }
+  const att = await ctx.services.attachments.save(ctx.principal.userId, basename(p), buf, mime);
+  const opened = osOpen(p);
+  const ref: MediaRef = { kind, url: `/api/attachments/${att.id}`, title: basename(p), source: 'Local file' };
+  const note = opened ? ` (also opened with the system ${kind} handler)` : '';
+  return { content: mediaBlock(ref, `${verb} **${basename(p)}**${note}.`), data: { ...ref, opened, attachmentId: att.id }, attachments: [att] };
+}
+
+export const openImage = defineTool<{ path: string }>({
+  name: 'open_image',
+  description:
+    'Show a LOCAL image file from the workspace inline (and open it with the OS image viewer when a desktop is available). ' +
+    'Supports png, jpg, jpeg, gif, webp, bmp, svg. For images on the web use show_image instead. ' +
+    'Include the returned ```media block verbatim in your reply so the image renders.',
+  toolset: 'media',
+  risk: 'safe',
+  parameters: params({ path: str('Path to a local image file inside the workspace') }, ['path']),
+  async execute(a, ctx) {
+    return openLocalMedia(ctx, 'image', a.path, 'Showing');
+  },
+});
+
+export const openAudio = defineTool<{ path: string }>({
+  name: 'open_audio',
+  description:
+    'Play a LOCAL audio file from the workspace inline (and open it with the OS audio player when a desktop is available). ' +
+    'Supports mp3, wav, ogg, flac, m4a, aac. For music on the web use play_audio instead. ' +
+    'Include the returned ```media block verbatim in your reply so the player renders.',
+  toolset: 'media',
+  risk: 'safe',
+  parameters: params({ path: str('Path to a local audio file inside the workspace') }, ['path']),
+  async execute(a, ctx) {
+    return openLocalMedia(ctx, 'audio', a.path, 'Playing');
+  },
+});
+
+export const openVideo = defineTool<{ path: string }>({
+  name: 'open_video',
+  description:
+    'Play a LOCAL video file from the workspace inline (and open it with the OS video player when a desktop is available). ' +
+    'Supports mp4, webm, mov, mkv, ogv. For videos on the web use play_video instead. ' +
+    'Include the returned ```media block verbatim in your reply so the player renders.',
+  toolset: 'media',
+  risk: 'safe',
+  parameters: params({ path: str('Path to a local video file inside the workspace') }, ['path']),
+  async execute(a, ctx) {
+    return openLocalMedia(ctx, 'video', a.path, 'Playing');
+  },
+});
+
+export const mediaTools: AnyTool[] = [imageGenerate, textToSpeech, speechToText, describeImage, showMolecule, showImage, playVideo, playAudio, openImage, openAudio, openVideo];

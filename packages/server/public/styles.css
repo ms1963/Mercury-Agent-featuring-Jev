@@ -417,6 +417,16 @@ details.activity[open] > summary::before { content: '▾ '; }
 details.activity-raw { margin-top: 6px; }
 details.activity-raw > summary { cursor: pointer; color: var(--muted); font-size: 11px; }
 
+/* Tools panel — expandable category with per-tool toggles */
+details.tool-cat { border: 1px solid var(--border); border-radius: var(--radius-md); margin: 6px 0; padding: 2px 8px; }
+details.tool-cat > summary { cursor: pointer; padding: 6px 2px; list-style: none; user-select: none; }
+details.tool-cat > summary::before { content: '▸ '; color: var(--muted); }
+details.tool-cat[open] > summary::before { content: '▾ '; }
+details.tool-cat > summary::-webkit-details-marker { display: none; }
+details.tool-cat > .row { border-top: 1px solid var(--border); padding: 5px 2px 5px 18px; }
+.badge.on { background: var(--ok, #1f7a4d); color: #fff; }
+.badge.off { background: var(--danger); color: #fff; }
+
 /* Compact model pill + run-settings / switcher popovers */
 .model-pill { font-size: var(--fs-1); padding: 3px 11px; border-radius: var(--radius-pill); background: var(--code); color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gear-wrap { position: relative; }

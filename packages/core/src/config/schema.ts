@@ -408,7 +408,19 @@ export const ConfigSchema = z.object({
 
   tools: z
     .object({
+      /**
+       * Per-tool explicit OFF list (highest precedence). A tool named here is never advertised to the
+       * model nor callable, even if its toolset/category is enabled. This is the per-tool override that
+       * lets you disable ONE tool while keeping the rest of its category on.
+       */
       disabled: z.array(z.string()).default([]),
+      /**
+       * Per-tool explicit ON list. A tool named here is enabled even when its toolset/category is
+       * disabled — the opposite direction of `disabled`. Lets you re-enable a single tool inside an
+       * otherwise-disabled category. `disabled` wins if a tool is (incorrectly) listed in both.
+       * Precedence (per-tool overrides category): disabled > allowedToolsets scope > enabled > category.
+       */
+      enabled: z.array(z.string()).default([]),
       toolsets: z.record(z.string(), z.boolean()).default({}),
       platforms: z.record(z.string(), z.object({ disabledToolsets: z.array(z.string()).default([]) })).default({}),
       approvals: z

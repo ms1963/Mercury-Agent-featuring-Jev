@@ -29,17 +29,28 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
   // ---- tools & MCP --------------------------------------------------------
   app.get('/api/tools', async (req) => {
     auth(req);
+    const state = new Map(m.tools.toolStates().map((s) => [s.name, s]));
     return {
       toolsets: m.tools.toolsets(),
       // `parameters` (the tool's JSON schema) powers the schema-driven run-tool form in the web UI.
-      tools: m.tools.list().map((t) => ({ name: t.name, description: t.description, toolset: t.toolset, risk: t.risk, source: t.source, enabled: m.tools.isEnabled(t), parameters: t.parameters })),
+      // `via` ('tool-off'|'tool-on'|'category') lets the UI mark a per-tool override vs its category.
+      tools: m.tools.list().map((t) => ({ name: t.name, description: t.description, toolset: t.toolset, risk: t.risk, source: t.source, enabled: m.tools.isEnabled(t), via: state.get(t.name)?.via ?? 'category', parameters: t.parameters })),
     };
   });
   app.post('/api/tools/toggle', async (req) => {
     auth(req, 'tools.manage');
     const b = req.body as Body;
-    if (b.toolset) m.tools.setToolsetEnabled(String(b.toolset), Boolean(b.enabled));
-    if (b.tool) m.tools.setToolEnabled(String(b.tool), Boolean(b.enabled));
+    // Persist to the config file (not just the live object) so toggles survive a restart, mirroring
+    // the CLI. Category toggle → tools.toolsets.<name>; per-tool toggle → the two override lists.
+    if (b.toolset) {
+      m.tools.setToolsetEnabled(String(b.toolset), Boolean(b.enabled));
+      setConfigValue(`tools.toolsets.${String(b.toolset)}`, Boolean(b.enabled), m.configFile);
+    }
+    if (b.tool) {
+      m.tools.setToolEnabled(String(b.tool), Boolean(b.enabled));
+      setConfigValue('tools.disabled', m.config.tools.disabled, m.configFile);
+      setConfigValue('tools.enabled', m.config.tools.enabled, m.configFile);
+    }
     return { ok: true };
   });
   app.post('/api/tools/:name/run', async (req) => {

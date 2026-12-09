@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **113 built-in tools**, registered automatically at startup
+Mercury ships **121 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -24,9 +24,11 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Database | 1 |
 | Decisions & reasoning | 3 |
 | Documentation | 2 |
+| documents | 2 |
+| Execution | 3 |
 | Files | 18 |
 | Git | 7 |
-| Media | 9 |
+| Media | 12 |
 | Memory | 7 |
 | Messaging | 2 |
 | Notebooks | 2 |
@@ -39,7 +41,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **113** |
+| **Total** | **121** |
 
 ## Agents & workflows
 
@@ -113,6 +115,21 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | `docs_lookup` | Look up documentation for a library. Resolves the version pinned in the project lockfile when "version"  |
 | `package_info` | Look up a package on a public registry: ecosystem=npm (registry.npmjs.org), pypi (pypi.org JSON API) or  |
 
+## documents
+
+| Tool | Description |
+| --- | --- |
+| `document_read` | Read and analyse a document file inside the workspace. Supports Word (.docx), Markdown (.md), plain text (.txt),  |
+| `document_write` | Create and save a document file ON DISK inside the workspace, from Markdown or HTML source. The output format  |
+
+## Execution
+
+| Tool | Description |
+| --- | --- |
+| `run_application` | Launch a host application / executable with arguments and return stdout/stderr/exit code. `app` is the  |
+| `run_python` | Run a Python program on the host and return stdout/stderr/exit code. Provide inline `code` OR a `path` to a .py  |
+| `run_shell_script` | Run a shell script on the host with a chosen interpreter (bash, sh, pwsh/powershell) and return  |
+
 ## Files
 
 | Tool | Description |
@@ -154,6 +171,9 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | --- | --- |
 | `describe_image` | Ask a vision-capable model about an uploaded image attachment. |
 | `image_generate` | Generate an image from a text prompt. The image is attached to the reply. |
+| `open_audio` | Play a LOCAL audio file from the workspace inline (and open it with the OS audio player when a desktop is available).  |
+| `open_image` | Show a LOCAL image file from the workspace inline (and open it with the OS image viewer when a desktop is available).  |
+| `open_video` | Play a LOCAL video file from the workspace inline (and open it with the OS video player when a desktop is available).  |
 | `play_audio` | Find a song/track or other audio (e.g. "Satisfaction by The Rolling Stones") and embed a playable player inline,  |
 | `play_video` | Find a video on the web (e.g. "latest Matthew Berman episode") and embed a YouTube player inline. Use this when  |
 | `show_image` | Find a real image on the web and show it inline. Use this when the user explicitly asks to SEE a picture/photo  |
