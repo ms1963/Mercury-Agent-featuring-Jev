@@ -2288,6 +2288,48 @@ passes `npm run build` + `npx eslint .`.
 
 ---
 
+### §2at — Release v4.2.3: comprehensive "Gateway adapters" developer guide in `docs/EXTENDING.md`
+
+**Context.** `docs/EXTENDING.md` had only a ~20-line stub for gateway adapters (the `Adapter`
+interface plus a one-line note about `registerAdapter` and `gateway.adapters`). Writing a new adapter
+meant reverse-engineering `packages/gateway/src/` — the `BaseAdapter` helpers, the polling-vs-webhook
+split, how config activates an adapter, how to register a first-class in-repo adapter, and how to test
+one with `MockTransport`. This was a documentation gap, not a capability gap: the adapter SDK itself is
+complete.
+
+**What changed (documentation only — no runtime/API change).** Expanded the "Gateway adapters" section
+into a full developer guide:
+
+- **Concept + architecture map** of `packages/gateway/src/` (`types.ts`, `base.ts`, `registry.ts`,
+  `adapters/*.ts`, `gateway.ts`, `transport.ts`, `index.ts`).
+- **The `Adapter` contract and `AdapterFactory`/`AdapterDeps`**, and everything `BaseAdapter`
+  provides: `opt`/`need` config readers with env fallback, `start`/`stop` lifecycle with overridable
+  `connect`/`disconnect`, `receive`, `poll(fn)` with 1s→60s exponential backoff, `chunkText`,
+  `textOnly`, and the injected `deps.transport`/`logger`/`publicUrl`.
+- **The two inbound patterns** — polling (Telegram/email) vs HTTP-push webhooks (Slack/webhook,
+  mounted at `/webhooks/<name>`, verified against the raw body, needs `publicUrl`).
+- **Config/activation** — `gateway.enabled` + `gateway.adapters.<name>` with a required `type`;
+  credentials via `need()`/env and `${SECRET:...}`.
+- **Discovery** — the 19 built-in types named, plus `mercury gateway status`, `mercury plugins`, and
+  `adapterTypes()`.
+- **Two step-by-step routes to add an adapter**: (a) the plugin route (`mercury new adapter`, with the
+  real scaffold skeleton) and (b) the first-class in-repo route (extend `BaseAdapter`, register in
+  `registry.ts`, export from `index.ts`), each with a **complete worked example** — a polling adapter
+  for a fictional "Pigeon" platform — and a **complete `MockTransport`-based unit test** mirroring
+  `tests/integrations.test.ts`.
+- **Conventions/gotchas** (always use `deps.transport`, chunk outbound text, honest `textOnly`,
+  secrets via `need()`, verify webhook signatures on the raw body, restart after adapter changes) and
+  cross-links to Plugins, MCP, and HANDBOOK.
+
+**Constraints honored.** The worked example adapter is **documentation-only and not shipped** — the
+registry, `index.ts`, and all adapter runtime are untouched, so `adapterTypes()` still returns the 19
+built-ins and no public API changed. Developer doc → English only (no DE counterpart). Patch release
+4.2.3 (version bump across all 8 package.json + lockfile); no web assets changed, so cache-bust tokens
+are unchanged. `tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected
+failure); passes `npm run build` + `npx eslint .` + full `vitest`.
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

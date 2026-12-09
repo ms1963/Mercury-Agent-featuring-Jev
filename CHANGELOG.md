@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.2.3] - 2026-12-09
+
+### Documentation
+
+- **Comprehensive "Gateway adapters" guide in `docs/EXTENDING.md`.** Expanded the short stub into a
+  full developer walkthrough: what an adapter is and its inbound→sink / outbound→send role, an
+  architecture map of `packages/gateway/src/`, the `Adapter` contract and everything `BaseAdapter`
+  provides (`opt`/`need`, lifecycle, `receive`, `poll` with backoff, `chunkText`,
+  `deps.transport`/`logger`/`publicUrl`), the two inbound patterns (polling vs HTTP-push webhooks at
+  `/webhooks/<name>`), config/activation (`gateway.enabled` + `gateway.adapters.<name>` with `type`,
+  secrets via `need()`/`${SECRET:...}`), and how to discover adapters (the 19 built-in types,
+  `mercury gateway status`, `mercury plugins`, `adapterTypes()`). Added two complete step-by-step
+  routes to add a new adapter — the plugin route (`mercury new adapter`) and the first-class in-repo
+  route (extend `BaseAdapter` + register in `registry.ts` + export from `index.ts`) — with a complete
+  worked example adapter and a complete `MockTransport`-based unit test, plus conventions/gotchas and
+  cross-links. No adapter runtime, gateway, registry, or public-API behavior changed (the worked
+  example is documentation-only and not shipped).
+
 ## [4.2.2] - 2026-12-09
 
 ### Added
