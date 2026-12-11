@@ -373,6 +373,8 @@ nav a.active {
 .msg-actions { position: absolute; top: var(--space-2); right: var(--space-2); display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
 .msg:hover .msg-actions, .msg-actions:focus-within { opacity: 1; }
 .msg-action { padding: 2px 7px; font-size: var(--fs-2); line-height: 1.3; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+/* Copy-success feedback (per-message copy buttons + the header "copy whole chat" control). */
+.msg-action.copied, button.copied { color: var(--accent); border-color: var(--accent); }
 
 /* markdown tables inside replies */
 .msg .body table { margin: var(--space-2) 0; font-size: 13px; }

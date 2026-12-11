@@ -8,6 +8,7 @@ import {
   EXAMPLE_PROMPT_KEYS,
   activityLabel,
   buildActivityTrace,
+  buildTranscript,
   formatBytes,
   isTerminalPhase,
   lastUserText,
@@ -107,6 +108,37 @@ async function copyText(text) {
   return true;
 }
 
+/**
+ * Build a copy button (⧉) that copies getText() to the clipboard on click, with visual feedback:
+ * the icon briefly flips to ✓ and a toast confirms. On failure it shows an error toast and leaves
+ * the icon unchanged. Accessible: title + aria-label + keyboard-focusable (native <button>).
+ */
+function copyButton(getText, label = t('chat.copy'), cls = 'ghost msg-action') {
+  const btn = h('button', { class: cls, type: 'button', title: label, 'aria-label': label }, '⧉');
+  btn.onclick = safe(async () => {
+    let ok = false;
+    try { ok = await copyText(getText()); } catch { ok = false; }
+    if (ok) {
+      btn.classList.add('copied');
+      btn.textContent = '✓';
+      toast(t('chat.copied'));
+      setTimeout(() => { btn.textContent = '⧉'; btn.classList.remove('copied'); }, 1200);
+    } else {
+      toast(t('common.error'), true);
+    }
+  });
+  return btn;
+}
+
+/** Collect the rendered conversation as {role, text} pairs (clean innerText per message body). */
+function collectMessages(ui) {
+  return [...ui.messages.querySelectorAll('.msg')].map((el) => {
+    const role = el.classList.contains('user') ? 'user' : el.classList.contains('assistant') ? 'assistant' : 'system';
+    const body = el.querySelector('.body');
+    return { role, text: (body?.innerText || '').trim() };
+  });
+}
+
 function bubble(role, text) {
   const body = h('div.body', { html: renderBody(text) });
   const extra = h('div.extra');
@@ -164,10 +196,15 @@ function feedbackButtons(runId) {
 
 /** Per-reply hover actions: copy the reply, regenerate (resend last user turn), edit-and-resend. */
 function fillAssistantActions(b, ui) {
-  const copy = h('button.ghost.msg-action', { title: t('chat.copy'), onclick: safe(async () => { await copyText(b.raw); toast(t('chat.copied')); }) }, '⧉');
+  const copy = copyButton(() => b.raw);
   const regen = h('button.ghost.msg-action', { title: t('chat.regenerate'), onclick: () => regenerate(ui) }, '↻');
   const edit = h('button.ghost.msg-action', { title: t('chat.editResend'), onclick: () => editResend(ui) }, '✎');
   b.actions.replaceChildren(copy, regen, edit);
+}
+
+/** Per-message hover action for user messages: a single copy button (mirrors assistant copy). */
+function fillUserActions(b) {
+  b.actions.replaceChildren(copyButton(() => b.raw));
 }
 
 /** Resend the last user turn as a fresh message. */
@@ -285,6 +322,7 @@ async function send(ui, text, fromVoice = false) {
   const opts = Object.fromEntries(['model', 'pattern', 'personality'].map((k) => [k, ui[k].value || undefined]));
   const userB = bubble('user', text);
   if (chat.attachments.length) userB.meta.append(...chat.attachments.map((a) => h('span.chip', {}, `📎 ${a.name}`)));
+  fillUserActions(userB);
   ui.messages.append(userB.el);
   const b = bubble('assistant', `_${t('chat.thinking')}_`);
   ui.messages.append(b.el);
@@ -344,6 +382,8 @@ async function loadHistory(ui) {
     if (m.role === 'assistant') {
       b.meta.append(playButton(m.content));
       fillAssistantActions(b, ui);
+    } else if (m.role === 'user') {
+      fillUserActions(b);
     }
     ui.messages.append(b.el);
   }
@@ -471,6 +511,7 @@ export async function renderChat(view) {
     charHint: h('span.small.muted.char-hint'),
     modelPill: h('span.model-pill'),
     gear: h('button.ghost', { title: t('chat.runSettings') }, '⚙'),
+    copyChatBtn: h('button.ghost', { title: t('chat.copyChat'), 'aria-label': t('chat.copyChat') }, '⧉'),
     switchBtn: h('button.ghost', { title: t('chat.conversations') }, '🗂'),
     sendBtn: h('button.primary', {}, t('chat.send')),
     stopBtn: h('button.danger.hidden', {}, t('chat.stop')),
@@ -598,6 +639,22 @@ export async function renderChat(view) {
   ui.input.onkeydown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), ui.sendBtn.click());
   };
+  // Copy whole chat: gather every rendered message (role + clean text) and copy the transcript.
+  ui.copyChatBtn.onclick = safe(async () => {
+    const msgs = collectMessages(ui).filter((m) => m.text);
+    if (!msgs.length) return toast(t('chat.nothingToCopy'), true);
+    const transcript = buildTranscript(msgs, { user: t('chat.roleUser'), assistant: t('chat.roleAssistant') });
+    const ok = await copyText(transcript);
+    if (ok) {
+      ui.copyChatBtn.classList.add('copied');
+      ui.copyChatBtn.textContent = '✓';
+      toast(t('chat.copiedChat'));
+      setTimeout(() => { ui.copyChatBtn.textContent = '⧉'; ui.copyChatBtn.classList.remove('copied'); }, 1200);
+    } else {
+      toast(t('common.error'), true);
+    }
+  });
+
   // Delegated copy-code: any ⧉ button inside a rendered code block copies that block's text.
   ui.messages.addEventListener('click', (e) => {
     const btn = e.target.closest?.('.copy-code');
@@ -618,6 +675,7 @@ export async function renderChat(view) {
         ui.statusStrip.el,
         h('span.grow'),
         ui.modelPill,
+        ui.copyChatBtn,
         ui.switchBtn, switchPopover,
         ui.readAloud, ui.autoSend,
         h('span.gear-wrap', {}, ui.gear, runPopover),

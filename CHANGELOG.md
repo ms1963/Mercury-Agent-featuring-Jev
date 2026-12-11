@@ -7,6 +7,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-12-11
+
+### Added
+
+- **Copy-to-clipboard across the Web UI chat.** Every chat output window now has an unobtrusive copy
+  button (⧉) that appears on hover in the top-right corner: assistant replies, tool/command output
+  cards, and user messages (live and when a conversation is restored from history). Clicking copies
+  that single block's clean text to the system clipboard. A new **"Copy whole chat"** control in the
+  chat header copies the entire conversation transcript — every message in order, each prefixed with a
+  clear role header (`### User` / `### Assistant`) and separated by a blank line. Both use the async
+  Clipboard API (`navigator.clipboard.writeText`) with a hidden-textarea + `document.execCommand('copy')`
+  fallback for environments where the Clipboard API is unavailable or permission is denied. Success is
+  confirmed visually (the icon briefly flips to ✓ and turns the brand accent colour) plus a toast;
+  failures surface a non-fatal error toast. Buttons are accessible (native `<button>`, `title` +
+  `aria-label`, keyboard-focusable) and styled to the brand palette. The transcript builder
+  (`buildTranscript`) was extracted as a pure, DOM-free helper in `chat-helpers.js` and is unit-tested;
+  new EN/DE locale strings (`chat.copyChat`, `chat.copiedChat`, `chat.nothingToCopy`, `chat.roleUser`,
+  `chat.roleAssistant`) back the control.
+
 ## [4.2.3] - 2026-12-09
 
 ### Documentation

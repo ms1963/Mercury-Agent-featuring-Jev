@@ -2330,6 +2330,43 @@ failure); passes `npm run build` + `npx eslint .` + full `vitest`.
 
 ---
 
+## 2ar. Release v4.3.0 — copy-to-clipboard in the Web UI chat (new)
+
+**Context.** The Web UI chat let you copy a single assistant reply (hover **Copy** action) and
+individual fenced code blocks, but there was no copy affordance on user messages or tool/command
+output cards, and no way to grab the whole conversation at once.
+
+**What shipped.**
+
+- **Per-output-window copy button.** Every chat message block now carries an unobtrusive ⧉ copy button
+  that appears on hover in its top-right corner: assistant replies (already had one, now via the shared
+  factory), **tool/command output cards** (rendered through the assistant bubble), and **user messages**
+  — both freshly sent and when a session is restored from history (`fillUserActions` wired in `send()`
+  and `loadHistory()`). Each copies that single block's clean text.
+- **"Copy whole chat" header control.** A new ⧉ button in the chat header toolbar copies the entire
+  transcript: every rendered message in order, each prefixed with a role header (`### User` /
+  `### Assistant`, localized) and separated by a blank line. The transcript is assembled by a new pure,
+  DOM-free helper `buildTranscript(messages, labels)` in `chat-helpers.js` (unit-tested); chat.js
+  collects `{role, text}` from each rendered `.msg` body (`collectMessages`) and hands it to the helper.
+- **Real clipboard code.** A shared `copyButton(getText, label, cls)` factory and the existing
+  `copyText()` use the async Clipboard API (`navigator.clipboard.writeText`) with a hidden-textarea +
+  `document.execCommand('copy')` fallback for environments where the Clipboard API is unavailable or
+  permission is denied. Success flips the icon to ✓ (brand-accent `.copied` style) plus a toast;
+  failure shows a non-fatal error toast. Buttons are native `<button>`s with `title` + `aria-label`
+  and are keyboard-focusable.
+- **Locale + style.** New EN/DE strings `chat.copyChat`, `chat.copiedChat`, `chat.nothingToCopy`,
+  `chat.roleUser`, `chat.roleAssistant` (705-key parity preserved). styles.css gained the `.copied`
+  success state; cache-bust tokens bumped (`styles.css?v=v430`, `app.js?v=4.3.0`).
+
+**Constraints honored.** Minor release 4.3.0 (version bump across all 8 package.json). New tests in
+`tests/webui-chat.test.ts` (buildTranscript behaviour + chat.js source-level wiring guards + locale
+parity); `tests/webui-styles.test.ts` cache-bust expectation updated to v430;
+`tests/webui-brand-version.test.ts` pins app.js `?v=` to the package version (now 4.3.0).
+`tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure); passes
+`npm run build` + `npx eslint .` + full `vitest`.
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

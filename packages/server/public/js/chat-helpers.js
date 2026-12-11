@@ -49,6 +49,24 @@ export function renderCommandOutput(raw, copyLabel = 'Copy') {
   return `<div class="cmd-output"><pre>${esc(text)}</pre></div>`;
 }
 
+/**
+ * Build a plain-text transcript of a whole conversation for the "Copy whole chat" control. Each
+ * message is prefixed with a clear role header and blocks are separated by a blank line, so the
+ * copied text reads cleanly when pasted elsewhere. Pure (no DOM) so it is directly unit-testable;
+ * chat.js collects {role, text} pairs from the rendered messages and hands them here.
+ *   messages: Array<{ role?: string, text?: string, content?: string }>
+ *   labels:   optional map of role -> display label (e.g. { user: 'You', assistant: 'Mercury' })
+ */
+export function buildTranscript(messages, labels = {}) {
+  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Message');
+  const roleLabel = (role) => labels[role] || cap(String(role || '').trim());
+  return (Array.isArray(messages) ? messages : [])
+    .map((m) => ({ role: m && m.role, text: String((m && (m.text ?? m.content)) ?? '').trim() }))
+    .filter((m) => m.text)
+    .map((m) => `### ${roleLabel(m.role)}\n${m.text}`)
+    .join('\n\n');
+}
+
 /** The last user-authored message text in a transcript (for Regenerate / Edit-and-resend). */
 export function lastUserText(messages) {
   if (!Array.isArray(messages)) return '';

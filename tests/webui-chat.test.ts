@@ -19,6 +19,7 @@ import {
   EXAMPLE_PROMPT_KEYS,
   activityLabel,
   buildActivityTrace,
+  buildTranscript,
   copyCodeButtonHtml,
   formatBytes,
   lastUserText,
@@ -366,4 +367,106 @@ describe('locales — chat.playReply EN/DE parity', () => {
     expect(typeof de.chat.playReply).toBe('string');
     expect(de.chat.playReply.length).toBeGreaterThan(0);
   });
+});
+
+/**
+ * v4.3.0 — copy-to-clipboard. A pure transcript builder (buildTranscript) powers the "Copy whole
+ * chat" control; the DOM-bound wiring (copy buttons per message, the header control, the Clipboard
+ * API + execCommand fallback) lives in chat.js and is covered by source-level guards below.
+ */
+describe('buildTranscript (v4.3.0 copy whole chat)', () => {
+  it('joins messages with role headers and blank-line separators', () => {
+    const out = buildTranscript([
+      { role: 'user', text: 'Hello' },
+      { role: 'assistant', text: 'Hi there' },
+    ]);
+    expect(out).toBe('### User\nHello\n\n### Assistant\nHi there');
+  });
+
+  it('honours custom role labels', () => {
+    const out = buildTranscript([{ role: 'user', text: 'Q' }], { user: 'You', assistant: 'Mercury' });
+    expect(out).toBe('### You\nQ');
+  });
+
+  it('accepts either text or content and trims each block', () => {
+    const out = buildTranscript([
+      { role: 'user', content: '  spaced  ' },
+      { role: 'assistant', text: '\nanswer\n' },
+    ]);
+    expect(out).toBe('### User\nspaced\n\n### Assistant\nanswer');
+  });
+
+  it('skips empty/whitespace-only messages', () => {
+    const out = buildTranscript([
+      { role: 'user', text: '' },
+      { role: 'assistant', text: '   ' },
+      { role: 'user', text: 'kept' },
+    ]);
+    expect(out).toBe('### User\nkept');
+  });
+
+  it('returns "" for empty or non-array input', () => {
+    expect(buildTranscript([])).toBe('');
+    // @ts-expect-error — defensive: tolerate bad input without throwing
+    expect(buildTranscript(undefined)).toBe('');
+    // @ts-expect-error — defensive
+    expect(buildTranscript(null)).toBe('');
+  });
+
+  it('capitalises an unknown role and falls back to "Message" for a blank role', () => {
+    expect(buildTranscript([{ role: 'system', text: 'x' }])).toBe('### System\nx');
+    expect(buildTranscript([{ role: '', text: 'x' }])).toBe('### Message\nx');
+  });
+});
+
+describe('chat.js — per-message copy + copy-whole-chat wiring (v4.3.0, source guards)', () => {
+  const chatJs = readFileSync(join(publicJs, 'chat.js'), 'utf8');
+
+  it('imports buildTranscript from chat-helpers.js', () => {
+    expect(chatJs).toMatch(/buildTranscript/);
+    expect(chatJs).toMatch(/from '\.\/chat-helpers\.js'/);
+  });
+
+  it('has a reusable copyButton factory with ✓ success feedback and an accessible label', () => {
+    expect(chatJs).toMatch(/function copyButton/);
+    expect(chatJs).toContain("'aria-label': label");
+    expect(chatJs).toContain("btn.textContent = '✓'");
+    expect(chatJs).toContain("btn.classList.add('copied')");
+  });
+
+  it('copyText uses the async Clipboard API with a legacy execCommand fallback', () => {
+    expect(chatJs).toContain('navigator.clipboard?.writeText');
+    expect(chatJs).toContain("document.execCommand('copy')");
+  });
+
+  it('adds a copy button to user messages (fillUserActions) on both live send and history load', () => {
+    expect(chatJs).toMatch(/function fillUserActions/);
+    expect(chatJs).toContain('fillUserActions(userB)');
+    expect(chatJs).toContain('fillUserActions(b)');
+  });
+
+  it('assistant replies still get a copy action via copyButton', () => {
+    expect(chatJs).toContain('const copy = copyButton(() => b.raw)');
+  });
+
+  it('wires a "copy whole chat" header control that builds and copies the transcript', () => {
+    expect(chatJs).toContain('copyChatBtn');
+    expect(chatJs).toContain('collectMessages(ui)');
+    expect(chatJs).toContain('buildTranscript(');
+    expect(chatJs).toContain("t('chat.copyChat')");
+  });
+});
+
+describe('locales — v4.3.0 copy keys EN/DE parity', () => {
+  const root = join(publicJs, '..', '..', '..', '..', 'locales');
+  const en = JSON.parse(readFileSync(join(root, 'en.json'), 'utf8'));
+  const de = JSON.parse(readFileSync(join(root, 'de.json'), 'utf8'));
+  for (const key of ['copyChat', 'copiedChat', 'nothingToCopy', 'roleUser', 'roleAssistant']) {
+    it(`defines chat.${key} in both locales`, () => {
+      expect(typeof en.chat[key]).toBe('string');
+      expect(en.chat[key].length).toBeGreaterThan(0);
+      expect(typeof de.chat[key]).toBe('string');
+      expect(de.chat[key].length).toBeGreaterThan(0);
+    });
+  }
 });
