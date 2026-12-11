@@ -2367,6 +2367,36 @@ parity); `tests/webui-styles.test.ts` cache-bust expectation updated to v430;
 
 ---
 
+## 2as. Release v4.3.1 — copy controls made discoverable (fix)
+
+**Context.** The copy controls shipped in 4.3.0 were present in the DOM and functionally correct, but
+users reported seeing no copy buttons at all. Two discoverability defects caused this: the per-message
+actions were `opacity: 0` and revealed only on `.msg:hover`, which never fires on trackpads/touch, and
+the **"Copy whole chat"** control was a bare ⧉ glyph indistinguishable from the other unlabelled header
+icons (conversations 🗂, read-aloud 🔇, auto-send 🖐, gear ⚙).
+
+**What changed.**
+
+- **Per-message actions visible at rest.** `.msg-actions` now sits at `opacity: .55` by default
+  (→ `1` on hover/focus), with `@media (hover: none) { opacity: .9 }` so touch devices show them
+  almost fully. The copy button is discoverable without hovering the exact bubble.
+- **Labelled header control.** `copyChatBtn` is now a distinct pill (`.copy-chat-btn`) carrying a
+  visible **Copy chat** label (`.copy-chat-label`, new i18n key `chat.copyChatShort` EN/DE) beside the
+  ⧉ glyph, with a bordered/panel background so it stands out from the ghost icon buttons. The label
+  collapses to the glyph below 680px. Success feedback now flips only the inner `.copy-chat-ico` span
+  to ✓ so the label survives the flash.
+- **Cache-bust.** `styles.css?v=v431`, `app.js?v=4.3.1` so returning browsers pick up the fix without a
+  manual cache clear.
+
+**Constraints honored.** Patch release 4.3.1 (version bump across all 8 package.json). Tests updated:
+`tests/webui-chat.test.ts` (copy-chat label/class/icon guards + `copyChatShort` locale parity),
+`tests/webui-styles.test.ts` (cache token → v431; new discoverability guards asserting non-zero rest
+opacity and the labelled-pill selectors), `tests/webui-brand-version.test.ts` pins app.js `?v=` to the
+package version (now 4.3.1). `tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole
+expected failure); passes `npm run build` + `npx eslint .` + full `vitest`.
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

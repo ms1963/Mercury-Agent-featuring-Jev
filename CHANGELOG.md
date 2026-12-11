@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [4.3.1] - 2026-12-11
+
+### Fixed
+
+- **Copy controls are now discoverable.** The copy buttons shipped in 4.3.0 existed and worked but
+  were effectively invisible: the per-message copy button was fully hidden (`opacity: 0`) until you
+  hovered the exact message bubble — which never revealed it on trackpads or touch devices — and the
+  **"Copy whole chat"** control was a bare ⧉ glyph lost among the other unlabelled header icons.
+  Per-message actions are now faintly visible at rest (full opacity on hover/focus, and near-full on
+  touch devices via `@media (hover: none)`), and the header control is a distinct labelled pill
+  (⧉ **Copy chat**, label hidden only on very narrow widths). New i18n key `chat.copyChatShort`
+  (EN/DE). Static-asset cache tokens bumped (`styles.css?v=v431`, `app.js?v=4.3.1`) so returning
+  browsers fetch the fixed assets without a manual cache clear.
+
 ## [4.3.0] - 2026-12-11
 
 ### Added

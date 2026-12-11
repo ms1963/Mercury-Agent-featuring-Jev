@@ -511,7 +511,7 @@ export async function renderChat(view) {
     charHint: h('span.small.muted.char-hint'),
     modelPill: h('span.model-pill'),
     gear: h('button.ghost', { title: t('chat.runSettings') }, '⚙'),
-    copyChatBtn: h('button.ghost', { title: t('chat.copyChat'), 'aria-label': t('chat.copyChat') }, '⧉'),
+    copyChatBtn: h('button.ghost.copy-chat-btn', { title: t('chat.copyChat'), 'aria-label': t('chat.copyChat') }, h('span.copy-chat-ico', {}, '⧉'), h('span.copy-chat-label', {}, t('chat.copyChatShort'))),
     switchBtn: h('button.ghost', { title: t('chat.conversations') }, '🗂'),
     sendBtn: h('button.primary', {}, t('chat.send')),
     stopBtn: h('button.danger.hidden', {}, t('chat.stop')),
@@ -646,10 +646,11 @@ export async function renderChat(view) {
     const transcript = buildTranscript(msgs, { user: t('chat.roleUser'), assistant: t('chat.roleAssistant') });
     const ok = await copyText(transcript);
     if (ok) {
+      const ico = ui.copyChatBtn.querySelector('.copy-chat-ico') || ui.copyChatBtn;
       ui.copyChatBtn.classList.add('copied');
-      ui.copyChatBtn.textContent = '✓';
+      ico.textContent = '✓';
       toast(t('chat.copiedChat'));
-      setTimeout(() => { ui.copyChatBtn.textContent = '⧉'; ui.copyChatBtn.classList.remove('copied'); }, 1200);
+      setTimeout(() => { ico.textContent = '⧉'; ui.copyChatBtn.classList.remove('copied'); }, 1200);
     } else {
       toast(t('common.error'), true);
     }

@@ -119,6 +119,7 @@
     "copy": "Copy message",
     "copied": "Copied to clipboard",
     "copyChat": "Copy whole chat",
+    "copyChatShort": "Copy chat",
     "copiedChat": "Conversation copied to clipboard",
     "nothingToCopy": "Nothing to copy yet",
     "roleUser": "User",

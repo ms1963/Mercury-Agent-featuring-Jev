@@ -455,13 +455,23 @@ describe('chat.js — per-message copy + copy-whole-chat wiring (v4.3.0, source 
     expect(chatJs).toContain('buildTranscript(');
     expect(chatJs).toContain("t('chat.copyChat')");
   });
+
+  // v4.3.1 — the header control carries a visible text label (copy-chat-label) so it is discoverable
+  // among the other unlabelled header icons, and its success feedback targets the icon span (not the
+  // whole button) so the label survives the ✓ flash.
+  it('gives the copy-whole-chat control a visible label and a distinct class', () => {
+    expect(chatJs).toContain('copy-chat-btn');
+    expect(chatJs).toContain('copy-chat-label');
+    expect(chatJs).toContain("t('chat.copyChatShort')");
+    expect(chatJs).toMatch(/\.copy-chat-ico/);
+  });
 });
 
 describe('locales — v4.3.0 copy keys EN/DE parity', () => {
   const root = join(publicJs, '..', '..', '..', '..', 'locales');
   const en = JSON.parse(readFileSync(join(root, 'en.json'), 'utf8'));
   const de = JSON.parse(readFileSync(join(root, 'de.json'), 'utf8'));
-  for (const key of ['copyChat', 'copiedChat', 'nothingToCopy', 'roleUser', 'roleAssistant']) {
+  for (const key of ['copyChat', 'copyChatShort', 'copiedChat', 'nothingToCopy', 'roleUser', 'roleAssistant']) {
     it(`defines chat.${key} in both locales`, () => {
       expect(typeof en.chat[key]).toBe('string');
       expect(en.chat[key].length).toBeGreaterThan(0);

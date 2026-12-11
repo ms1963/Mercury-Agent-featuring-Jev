@@ -18,8 +18,8 @@ const css = readFileSync(join(pub, 'styles.css'), 'utf8');
 const html = readFileSync(join(pub, 'index.html'), 'utf8');
 
 describe('cache-bust', () => {
-  it('bumps the stylesheet version to v=v430 and drops the old v=v422', () => {
-    expect(html).toMatch(/styles\.css\?v=v430/);
+  it('bumps the stylesheet version to v=v431 and drops the old v=v422', () => {
+    expect(html).toMatch(/styles\.css\?v=v431/);
     expect(html).not.toMatch(/styles\.css\?v=v422/);
   });
 });
@@ -116,5 +116,20 @@ describe('a11y / motion invariants retained', () => {
   });
   it('keeps both themes fully tokenized', () => {
     expect(css).toMatch(/\[data-theme="dark"\]/);
+  });
+});
+
+describe('copy-control discoverability (v4.3.1)', () => {
+  it('keeps per-message actions faintly visible at rest instead of fully hidden (opacity 0)', () => {
+    // Regression guard: hover-only (opacity:0) hid the copy control on trackpads/touch, so users
+    // reported "no copy buttons". The default rest opacity must be a visible, non-zero value.
+    const m = css.match(/\.msg-actions\s*\{[^}]*opacity:\s*([0-9.]+)/);
+    expect(m).not.toBeNull();
+    expect(Number(m?.[1])).toBeGreaterThan(0);
+    expect(css).toMatch(/@media \(hover: none\)[^}]*\.msg-actions\s*\{[^}]*opacity/);
+  });
+  it('styles the header copy-whole-chat control as a distinct labelled pill', () => {
+    expect(css).toContain('.copy-chat-btn');
+    expect(css).toContain('.copy-chat-label');
   });
 });
