@@ -8,9 +8,21 @@ A self-hosted, extensible **agentic AI platform** in TypeScript.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v4.2.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.0.0-6f42c1.svg)
 
 ---
+
+> **What's new in v5.0.0 — a proactive companion agent.** Mercury gains a sensitive,
+> user-authored **user profile** (`~/.mercury/user-profile.json`, 0600, redacted from logs)
+> holding your *expectations*, *preferences* and an append-only *learned* section; **session
+> reflection** that learns what you like/dislike/prefer and extends the profile (always on,
+> independent of the toggle); a **Proactive toggle** that, when enabled, runs a scheduled
+> **background daemon** which spawns subagents for profile-driven skills — favourite-team news
+> & fixtures, calendar day-ahead, genre movie recommendations, product-offer monitoring,
+> important-mail alerts and interest-topic news; and a **Claude-Duet-style companion side
+> panel** in the chat where the companion surfaces suggestions you can keep, dismiss or send
+> to chat. New CLI `mercury user-profile show|reflect` and `mercury proactive daemon`, slash
+> `/profile` and `/reflect`, fully bilingual EN/DE.
 
 > **What's new in v3.0.0 — a complete Web UI overhaul.** Five phases, all dependency-free, no-build
 > vanilla JS: grouped/collapsible navigation with a mobile drawer; an in-place chat conversation

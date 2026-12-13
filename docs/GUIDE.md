@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 4.0.0"
+node packages/cli/dist/bin.js version      # → "mercury 5.0.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 

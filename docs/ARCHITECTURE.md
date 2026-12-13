@@ -8,6 +8,13 @@ layer, a typed decision engine (Jev), RBAC, token budgets and an MCP server.
 This document explains *how the system is put together*. For security details see
 [SECURITY.md](SECURITY.md); for writing extensions see [EXTENDING.md](EXTENDING.md).
 
+> **Covers Mercury up to v5.0.0.** v5.0.0 adds the **proactive companion** subsystem: a
+> sensitive user profile (`~/.mercury/user-profile.json`, 0600, redacted; `packages/core/src/profile/`),
+> session reflection that extends the profile's `learned` section (always on), and a Proactive
+> toggle that gates a scheduled **background daemon** which spawns subagents for profile-driven
+> skills (`packages/core/src/proactive/`), surfaced through a Claude-Duet-style companion side
+> panel in the chat (`packages/server/public/js/duet.js`).
+>
 > **Covers Mercury up to v3.0.1.** Relative to the v2.1.x architecture, v2.2.x adds two
 > subsystems documented below: **self-extending tools / dynamic tool synthesis** (§5.25,
 > shipped in v2.2.0, **disabled by default**) and the **hands-free voice mode** in the web

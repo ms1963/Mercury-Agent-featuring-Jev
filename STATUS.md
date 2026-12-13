@@ -1,4 +1,20 @@
-# Mercury — Build Status (honest snapshot, 2026-11-29, through v3.0.1)
+# Mercury — Build Status (honest snapshot, 2026-12-13, through v5.0.0)
+
+## 0. New in v5.0.0 — proactive companion agent & user profile (offline-tested)
+
+- **User profile** (`~/.mercury/user-profile.json`): user-authored `expectations` / `preferences`
+  plus an append-only `learned` section; zod-validated, created 0600, redacted from logs/audit.
+  Modules `packages/core/src/profile/{schema,store,learner,index}.ts`.
+- **Session reflection → durable learning**: appends learned facts to the profile regardless of the
+  Proactive toggle (`packages/core/src/reflection/reflector.ts`).
+- **Proactive toggle + background daemon** (`packages/core/src/proactive/{daemon,skills,service}.ts`):
+  when ON, a scheduled daemon spawns subagents for six independently-toggleable, gracefully-degrading
+  skills (team news, calendar, movies, product offers, mail, interest news); OFF = learning continues,
+  no proactive actions.
+- **Claude-Duet-style companion side panel** (`packages/server/public/js/duet.js`) with keep / dismiss /
+  send-to-chat. CLI `mercury user-profile show|reflect`, `mercury proactive daemon`; slash `/profile`,
+  `/reflect`. Bilingual EN/DE. New tests `tests/{profile,profile-learning,proactive-daemon}.test.ts`.
+  Build + eslint clean; full suite 1 expected failure (SC-24); live `/health` reports `5.0.0`.
 
 **Overall:** all 8 packages compile. From a clean build, `npm install && npm run build && npm test`
 passes (**71 files, 1255 passed / 2 skipped**, offline — up from 549 at v1.8.0 as the v1.9.0 through v3.0.1
