@@ -146,7 +146,7 @@ function bubble(role, text) {
   const activity = h('div.activity-wrap');
   const meta = h('div.meta');
   const actions = h('div.msg-actions');
-  const el = h(`div.msg.${role}`, {}, actions, extra, activity, body, meta);
+  const el = h(`div.msg.${role}`, {}, extra, activity, body, meta, actions);
   return { el, body, meta, extra, activity, actions, events: [], raw: text };
 }
 

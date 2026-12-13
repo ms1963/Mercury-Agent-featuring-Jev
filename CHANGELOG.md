@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-13
+
+### Fixed
+
+- **Chat message actions no longer overlap the message text.** The per-message action controls
+  (copy, regenerate, edit) were absolutely positioned at the top-right of each bubble, so on any line
+  of text that reached the right edge the faint controls sat directly on top of the words — hard to
+  read and easy to misclick, and a likely reason the copy controls were reported as "not visible".
+  They are now a normal-flow, right-aligned action bar at the bottom of each bubble: they can never
+  overlap the body text, stay faintly visible at rest for discoverability (full opacity on
+  hover/focus), and are consistent between user and assistant messages. A source-level regression
+  guard in `tests/webui-styles.test.ts` asserts the bar is in-flow (not an absolute overlay). The Web
+  UI cache-bust was bumped (`styles.css?v=v5.2.0`, `app.js?v=5.2.0`).
+
 ## [5.1.0] - 2026-12-13
 
 ### Added

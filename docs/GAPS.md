@@ -2427,6 +2427,37 @@ expected failure); passes `npm run build` + `npx eslint .` + full `vitest`.
 
 ---
 
+## 2au. Release v5.2.0 — chat message actions moved to an in-flow bottom bar (no body-text overlap) (fix)
+
+**Context.** A full-system usability pass found that the per-message copy/action controls
+(`.msg-actions`) were still laid out as a `position: absolute; top; right` overlay anchored inside the
+bubble. On narrow bubbles the action icons sat **on top of the last line of the message text** — a DOM
+measurement on ~337px-wide bubbles showed the assistant 3-button cluster starting at x≈515px while the
+body text ran to x≈592px, so the icons visibly clipped the final words. At rest the bar was also faint
+(`opacity: .55` from the 4.3.1 discoverability fix), compounding the overlap.
+
+**What changed.**
+
+- **In-flow bottom bar.** `bubble()` in `packages/server/public/js/chat.js` now appends `actions` as
+  the **last child** of the message element (after `body` and `meta`), so the action row renders in
+  normal flow at the bottom of the bubble instead of floating over the text.
+- **Flex layout, right-aligned.** `.msg-actions` in `packages/server/public/styles.css` is now
+  `display: flex; justify-content: flex-end; gap: 4px; margin-top: var(--space-2); opacity: .6`
+  (→ `1` on hover/focus; `@media (hover: none) { opacity: .9 }` keeps them clear on touch). Empty
+  action rows collapse via `.msg-actions:empty { display: none; margin-top: 0 }` so user bubbles with
+  no actions gain no stray gap. The `position: absolute` / `top` / `right` overlay rules are removed.
+- **Cache-bust.** `styles.css?v=v5.2.0`, `app.js?v=5.2.0` in `index.html` so returning browsers pick up
+  the layout fix without a manual cache clear.
+
+**Constraints honored.** Minor release 5.2.0 (version bump across all 8 `package.json` + lockfile +
+`@mercury/*` workspace ranges). Tests updated: `tests/webui-styles.test.ts` (cache token → `v5.2.0`;
+new regression guard asserting the `.msg-actions` block carries no `position: absolute` and uses
+`justify-content: flex-end`). `tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole
+expected failure). Passes `npm run build` + `npx eslint .` + full `vitest` (1 failed | 1758 passed |
+2 skipped).
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

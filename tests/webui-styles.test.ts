@@ -18,9 +18,9 @@ const css = readFileSync(join(pub, 'styles.css'), 'utf8');
 const html = readFileSync(join(pub, 'index.html'), 'utf8');
 
 describe('cache-bust', () => {
-  it('bumps the stylesheet version to v=v5.1.0 and drops the old v=v5.0.0', () => {
-    expect(html).toMatch(/styles\.css\?v=v5\.1\.0/);
-    expect(html).not.toMatch(/styles\.css\?v=v5\.0\.0/);
+  it('bumps the stylesheet version to v=v5.2.0 and drops the old v=v5.1.0', () => {
+    expect(html).toMatch(/styles\.css\?v=v5\.2\.0/);
+    expect(html).not.toMatch(/styles\.css\?v=v5\.1\.0/);
   });
 });
 
@@ -131,5 +131,14 @@ describe('copy-control discoverability (v4.3.1)', () => {
   it('styles the header copy-whole-chat control as a distinct labelled pill', () => {
     expect(css).toContain('.copy-chat-btn');
     expect(css).toContain('.copy-chat-label');
+  });
+  it('renders per-message actions as an in-flow bottom bar, not an absolute overlay (v5.2.0)', () => {
+    // Regression guard: the old `position: absolute; top; right` placement overlapped any line of
+    // message text that reached the right edge (copy icon sat on top of the words). The action bar
+    // must now be a normal-flow, right-aligned row so it can never overlap the body text.
+    const m = css.match(/\.msg-actions\s*\{([^}]*)\}/);
+    expect(m).not.toBeNull();
+    expect(m?.[1]).not.toMatch(/position:\s*absolute/);
+    expect(m?.[1]).toMatch(/justify-content:\s*flex-end/);
   });
 });
