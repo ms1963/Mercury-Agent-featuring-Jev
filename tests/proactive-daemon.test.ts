@@ -6,7 +6,7 @@
  * Uses an in-memory ProactiveService (real code) and a stub `run` callback; no network/LLM.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ConfigSchema, Db, EventBus, ProactiveDaemon, ProactiveService, ProfileLearner, UserProfileStore, buildPlans } from '@mercury/core';
+import { ConfigSchema, DEFAULT_DAEMON_CRON, Db, EventBus, ProactiveDaemon, ProactiveService, ProfileLearner, UserProfileStore, buildPlans, daemonCron } from '@mercury/core';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -40,6 +40,54 @@ describe('buildPlans (profile-driven, per-skill gating)', () => {
     const { plans } = buildPlans(view(), cfg({ proactive: { enabled: true } }));
     expect(plans.find((p) => p.skill === 'mail')?.requiresPlatform).toBe('email');
     expect(plans.find((p) => p.skill === 'calendar')?.requiresPlatform).toBe('calendar');
+  });
+
+  it('produces one stocks plan per watched ticker (v5.3.0)', () => {
+    const { plans } = buildPlans(view({ stocks: ['AAPL', 'MSFT'] }), cfg({ proactive: { enabled: true } }));
+    const stocks = plans.filter((p) => p.skill === 'stocks');
+    expect(stocks).toHaveLength(2);
+    expect(stocks[0].title).toContain('AAPL');
+    expect(stocks[0].kind).toBe('stocks.update');
+  });
+
+  it('produces one travel plan per upcoming trip, with dates when present (v5.3.0)', () => {
+    const { plans } = buildPlans(
+      view({ trips: [{ destination: 'Lisbon', start: '2026-12-20', end: '2026-12-27' }] }),
+      cfg({ proactive: { enabled: true } }),
+    );
+    const travel = plans.filter((p) => p.skill === 'travel');
+    expect(travel).toHaveLength(1);
+    expect(travel[0].title).toContain('Lisbon');
+    expect(travel[0].task).toContain('2026-12-20 to 2026-12-27');
+  });
+
+  it('skips stocks/travel with no profile data, recording a reason (v5.3.0)', () => {
+    const { skipped } = buildPlans(view(), cfg({ proactive: { enabled: true } }));
+    expect(skipped.find((s) => s.skill === 'stocks')?.reason).toMatch(/no stocks/);
+    expect(skipped.find((s) => s.skill === 'travel')?.reason).toMatch(/no upcoming trips/);
+  });
+});
+
+describe('daemonCron (v5.3.0 continuous interval schedule)', () => {
+  it('derives "every N minutes" for sub-hour intervals', () => {
+    expect(daemonCron({ intervalMinutes: 15 })).toBe('*/15 * * * *');
+    expect(daemonCron({ intervalMinutes: 5 })).toBe('*/5 * * * *');
+  });
+  it('derives "every H hours" for whole-hour intervals', () => {
+    expect(daemonCron({ intervalMinutes: 60 })).toBe('0 */1 * * *');
+    expect(daemonCron({ intervalMinutes: 120 })).toBe('0 */2 * * *');
+  });
+  it('rounds odd intervals to whole hours', () => {
+    expect(daemonCron({ intervalMinutes: 90 })).toBe('0 */2 * * *'); // 90min → ~1.5h → round to 2h
+  });
+  it('defaults to a 15-minute cadence when no interval is given', () => {
+    expect(daemonCron({})).toBe('*/15 * * * *');
+  });
+  it('lets an explicit non-default cron override the interval', () => {
+    expect(daemonCron({ cron: '0 9 * * *', intervalMinutes: 15 })).toBe('0 9 * * *');
+  });
+  it('treats the historical default cron as "derive from interval"', () => {
+    expect(daemonCron({ cron: DEFAULT_DAEMON_CRON, intervalMinutes: 30 })).toBe('*/30 * * * *');
   });
 });
 

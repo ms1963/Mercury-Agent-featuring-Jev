@@ -2458,6 +2458,39 @@ expected failure). Passes `npm run build` + `npx eslint .` + full `vitest` (1 fa
 
 ---
 
+## 2av. Release v5.3.0 — Companion rename + background skills, per-user workspace, on-the-fly LLM panel, config-driven LLM default/fallback chain, routing-ready selectModel seam, clearer copy buttons
+
+Eight features plus a QA/consistency pass, shipped together:
+
+1. **Companion "ran: 0" fix + gating + continuous interval.** The manual-run button is disabled with
+   an "enable Proactive first" hint when Proactive is off, and a run that surfaces nothing now reports
+   "nothing new to surface" instead of a bare "ran: 0". `proactive.daemon.intervalMinutes` drives a
+   continuous schedule via `daemonCron()` (sub-hour → `*/N`, whole hours → `0 */H`, odd → rounded);
+   an explicit non-default `cron` overrides it.
+2. **Duet → Companion rename.** All user-facing surfaces renamed (`companion.js`, `.companion-*` CSS,
+   `companion.*` i18n keys, `/api/companion/*` routes). Legacy `/api/duet/*` routes remain as aliases.
+3. **Companion background skills — stocks & travel** (profile-driven, per-skill toggle, graceful skip),
+   added to `preferences.stocks` / `preferences.trips`, the skill allow-list and the UI labels.
+4. **Per-user workspace** at `<dataDir>/workspace/<user>/` (0700, `uploads/` + `docs/`); uploads are
+   copied in; `GET /api/workspace` + a Work-panel card list it. Traversal-safe `sanitizeUsername`.
+5. **On-the-fly LLM panel** (admin) + `GET`/`POST /api/llm/active`: inspect active/default/fallbacks/
+   providers and switch the active model live (in-memory only, not persisted).
+6. **config.yaml LLM default + ordered fallbacks + failover.** Readable `llm.default` + `llm.fallbacks`
+   normalized into `defaultModel` / `fallback` without clobbering explicit historical config.
+7. **Routing-ready `selectModel` seam** (`llm/select-model.ts`) with a behaviour-preserving default
+   implementation + unit tests — the single place a prompt-aware router will plug in.
+8. **Clearer copy buttons.** The per-message action row rests at high opacity as bordered brand-palette
+   pills and the copy button carries a visible "Copy" label (addresses the "cannot recognize the
+   copy-buttons" report).
+
+Tests added/extended: `tests/select-model.test.ts` (selectModel seam + `normalizeLlmConfig`),
+`tests/workspace.test.ts` (sanitize/ensure/list), `tests/proactive-daemon.test.ts` (daemonCron +
+stocks/travel plans), `tests/server.test.ts` (companion alias + `/api/llm/active` + `/api/workspace`),
+`tests/webui-styles.test.ts` (v5.3.0 cache-bust + copy-button visibility). `tests/security-gaps-residual.test.ts`
+untouched (SC-24 remains the sole expected failure). Passes `npm run build` + `npx eslint .` + full `vitest`.
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

@@ -42,6 +42,10 @@ export interface SkillProfileView {
   interests: string[];
   movieGenres: string[];
   watchedProducts: string[];
+  /** Owned/watched stock tickers or names for the stocks skill. */
+  stocks?: string[];
+  /** Upcoming trips for the travel-prep skill. */
+  trips?: Array<{ destination: string; start?: string; end?: string; notes?: string }>;
   timezone?: string;
   locale?: string;
   notify?: { platform: string; target: string };
@@ -162,6 +166,8 @@ export class UserProfileStore {
       interests: uniq([...(pref.interests ?? []), ...learnedOf('interest'), ...learnedOf('topic')]),
       movieGenres: uniq(pref.movieGenres ?? []),
       watchedProducts: uniq([...(pref.watchedProducts ?? []), ...learnedOf('product')]),
+      stocks: uniq([...(pref.stocks ?? []), ...learnedOf('stock'), ...learnedOf('ticker')]),
+      trips: (pref.trips ?? []).filter((t) => t && typeof t.destination === 'string' && t.destination.trim()),
       timezone: typeof pref.timezone === 'string' ? pref.timezone : undefined,
       locale: typeof pref.locale === 'string' ? pref.locale : undefined,
       notify: pref.notify ? { platform: pref.notify.platform, target: pref.notify.target } : undefined,

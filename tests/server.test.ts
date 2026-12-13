@@ -71,6 +71,42 @@ describe('server', () => {
     expect((await call('GET', '/api/i18n', userToken)).json().locales).toEqual(expect.arrayContaining(['en', 'de']));
   });
 
+  it('exposes the companion panel under both /api/companion and the legacy /api/duet (v5.3.0)', async () => {
+    const comp = await call('GET', '/api/companion', adminToken);
+    expect(comp.statusCode).toBe(200);
+    expect(comp.json()).toHaveProperty('suggestions');
+    expect(comp.json()).toHaveProperty('enabled');
+    const duet = await call('GET', '/api/duet', adminToken);
+    expect(duet.statusCode).toBe(200);
+    // the alias returns the identical shape
+    expect(Object.keys(duet.json()).sort()).toEqual(Object.keys(comp.json()).sort());
+    // accept/dismiss/send on a non-existent suggestion 404 via both bases
+    expect((await call('POST', '/api/companion/nope/accept', adminToken)).statusCode).toBe(404);
+    expect((await call('POST', '/api/duet/nope/send', adminToken)).statusCode).toBe(404);
+  });
+
+  it('inspects and live-switches the active LLM model (v5.3.0)', async () => {
+    const active = await call('GET', '/api/llm/active', userToken);
+    expect(active.statusCode).toBe(200);
+    expect(active.json()).toHaveProperty('active');
+    expect(active.json()).toHaveProperty('fallbacks');
+    // 'auto' is always accepted; a bogus model is rejected 400; config.manage is required.
+    expect((await call('POST', '/api/llm/active', userToken, { model: 'auto' })).statusCode).toBe(403);
+    expect((await call('POST', '/api/llm/active', adminToken, { model: 'auto' })).json()).toMatchObject({ ok: true, persisted: false });
+    expect((await call('POST', '/api/llm/active', adminToken, { model: 'no-such/model' })).statusCode).toBe(400);
+  });
+
+  it('serves the per-user private workspace (v5.3.0)', async () => {
+    const ws = await call('GET', '/api/workspace', userToken);
+    expect(ws.statusCode).toBe(200);
+    expect(ws.json().subdirs).toEqual(['uploads', 'docs']);
+    expect(Array.isArray(ws.json().files)).toBe(true);
+    // the note.txt uploaded above was copied into the uploader's workspace uploads/
+    // (the stored filename is prefixed with the attachment id: "<id>_note.txt").
+    expect(ws.json().files.some((f: { name: string; subdir: string }) => f.name.endsWith('note.txt') && f.subdir === 'uploads')).toBe(true);
+    expect((await call('GET', '/api/workspace')).statusCode).toBe(401); // auth required
+  });
+
   it('exposes the MCP endpoint only to tokens with the mcp scope', async () => {
     const chatOnly = (await call('POST', '/api/tokens', adminToken, { name: 'chat', scopes: ['chat'] })).json().token;
     const mcp = (await call('POST', '/api/tokens', adminToken, { name: 'mcp', scopes: ['mcp'] })).json().token;

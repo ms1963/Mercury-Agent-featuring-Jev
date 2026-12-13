@@ -17,6 +17,7 @@ export const PANEL_MODULES = {
   scheduler: { module: './panels-admin-core.js', export: 'renderScheduler' },
   integrations: { module: './panels-admin-core.js', export: 'renderIntegrations' },
   models: { module: './panels-admin-core.js', export: 'renderModels' },
+  llm: { module: './panels-admin-core.js', export: 'renderLLM' },
   users: { module: './panels-admin-core.js', export: 'renderUsers' },
   debug: { module: './panels-admin-core.js', export: 'renderDebug' },
   reflections: { module: './panels-admin-core.js', export: 'renderReflections' },
@@ -39,7 +40,7 @@ export const PANEL_MODULES = {
 /** Routes visible only to admins (nav filtering + deep-link guard). */
 export const ADMIN_ONLY = new Set([
   'users', 'governance', 'verification', 'reliability', 'learning', 'distill', 'replay', 'proactive',
-  'evals', 'bundles', 'teams', 'selfextend',
+  'evals', 'bundles', 'teams', 'selfextend', 'llm',
 ]);
 
 /** All registered route names. */

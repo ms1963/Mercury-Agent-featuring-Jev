@@ -18,9 +18,9 @@ const css = readFileSync(join(pub, 'styles.css'), 'utf8');
 const html = readFileSync(join(pub, 'index.html'), 'utf8');
 
 describe('cache-bust', () => {
-  it('bumps the stylesheet version to v=v5.2.0 and drops the old v=v5.1.0', () => {
-    expect(html).toMatch(/styles\.css\?v=v5\.2\.0/);
-    expect(html).not.toMatch(/styles\.css\?v=v5\.1\.0/);
+  it('bumps the stylesheet version to v=v5.3.0 and drops the old v=v5.2.0', () => {
+    expect(html).toMatch(/styles\.css\?v=v5\.3\.0/);
+    expect(html).not.toMatch(/styles\.css\?v=v5\.2\.0/);
   });
 });
 
@@ -140,5 +140,22 @@ describe('copy-control discoverability (v4.3.1)', () => {
     expect(m).not.toBeNull();
     expect(m?.[1]).not.toMatch(/position:\s*absolute/);
     expect(m?.[1]).toMatch(/justify-content:\s*flex-end/);
+  });
+  it('makes the per-message copy/action buttons clearly visible at rest (v5.3.0)', () => {
+    // v5.3.0: the user reported they "cannot clearly recognize the copy-buttons" at the old
+    // rest opacity of 0.6. The action row must now rest at a high opacity (>= 0.9)...
+    const m = css.match(/\.msg-actions\s*\{[^}]*opacity:\s*([0-9.]+)/);
+    expect(m).not.toBeNull();
+    expect(Number(m?.[1])).toBeGreaterThanOrEqual(0.9);
+    // ...and each action is a bordered pill (brand steel-blue border) rather than a bare icon.
+    const b = css.match(/\.msg-action\s*\{([^}]*)\}/);
+    expect(b).not.toBeNull();
+    expect(b?.[1]).toMatch(/border:\s*1px solid/);
+    expect(b?.[1]).toMatch(/border-radius/);
+  });
+  it('gives the per-message copy button a visible text label element (v5.3.0)', () => {
+    const chat = readFileSync(join(pub, 'js', 'chat.js'), 'utf8');
+    expect(chat).toMatch(/msg-action-label/);
+    expect(css).toContain('.msg-action-ico');
   });
 });

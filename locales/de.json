@@ -52,7 +52,8 @@
       "operate": "Betrieb",
       "insights": "Einblicke",
       "admin": "Administration"
-    }
+    },
+    "llm": "LLM"
   },
   "settings": {
     "title": "Einstellungen",
@@ -443,8 +444,8 @@
     "poll": "Quellen abfragen",
     "testEvent": "Testereignis einfügen",
     "eventTitle": "Titel",
-    "companion": "Proaktiver Begleiter (Duet)",
-    "companionIntro": "Wenn aktiviert, arbeitet der Begleitagent parallel: Er liest nach Zeitplan Ihr Profil und zeigt Team-News, Kalender, Film-, Produkt-, Mail- und Interessen-Updates im Duet-Panel. Das Lernen aus Ihren Sitzungen laeuft unabhaengig von diesem Schalter.",
+    "companion": "Proaktiver Begleiter",
+    "companionIntro": "Wenn aktiviert, arbeitet der Begleitagent parallel: Er liest nach Zeitplan Ihr Profil und zeigt Team-News, Kalender, Film-, Produkt-, Mail-, Aktien-, Reise- und Interessen-Updates im Begleiter-Panel. Das Lernen aus Ihren Sitzungen laeuft unabhaengig von diesem Schalter.",
     "enable": "Proaktiv aktiviert",
     "daemonEnable": "Begleit-Daemon",
     "skills": "Faehigkeiten",
@@ -454,10 +455,15 @@
       "movies": "Filmempfehlungen",
       "productOffers": "Produktangebote",
       "mail": "Dringende E-Mails",
-      "interestNews": "News zu Interessen"
+      "interestNews": "News zu Interessen",
+      "stocks": "Aktien-Watchlist",
+      "travel": "Reise-Erinnerungen",
+      "morningBriefing": "Morgen-Briefing"
     },
     "runNow": "Begleiter jetzt ausfuehren",
-    "ranNow": "Begleiter ausgefuehrt"
+    "ranNow": "Begleiter ausgefuehrt",
+    "nothingNew": "Ausgefuehrt, aber im Moment gibt es nichts Neues zu zeigen.",
+    "enableFirst": "Aktivieren Sie zuerst Proaktiv, um den Begleiter auszufuehren."
   },
   "evals": {
     "title": "Evaluierungen & Auto-Tuning",
@@ -824,5 +830,46 @@
     "prefs": "Praef.",
     "learned": "gelernt",
     "tagline": "Ihr proaktiver Chief of Staff"
+  },
+  "companion": {
+    "title": "Begleiter",
+    "toggle": "Begleiter",
+    "accept": "Behalten",
+    "dismiss": "Verwerfen",
+    "send": "An Chat senden",
+    "accepted": "Behalten",
+    "sent": "Zum Eingabefeld hinzugefuegt",
+    "unavailable": "Begleiter nicht verfuegbar",
+    "active": "Chief of Staff im Dienst",
+    "idle": "Chief of Staff aus",
+    "none": "Alles erledigt - im Moment braucht nichts Ihre Aufmerksamkeit.",
+    "offHint": "Aktivieren Sie den Begleiter unter Proaktiv, dann arbeite ich fuer Sie voraus.",
+    "profile": "Profil",
+    "profileHint": "Vorschlaege werden aus Ihrem Profil abgeleitet.",
+    "prefs": "Praef.",
+    "learned": "gelernt",
+    "tagline": "Ihr proaktiver Chief of Staff"
+  },
+  "llm": {
+    "title": "LLM-Anbieter & Modell",
+    "active": "Aktives Modell",
+    "configured": "Konfigurierter Standard",
+    "liveHint": "Aktives Modell fuer diesen laufenden Server wechseln. Nur live - wird nicht in config.yaml geschrieben.",
+    "switch": "Modell wechseln",
+    "switched": "Aktives Modell gewechselt",
+    "fallbacks": "Fallback-Kette",
+    "noFallbacks": "Keine Fallbacks konfiguriert",
+    "providers": "Anbieter",
+    "noProviders": "Keine Anbieter konfiguriert",
+    "adminOnly": "Nur Administrator",
+    "liveOnly": "Nur Live-Aenderung (nicht gespeichert)"
+  },
+  "workspace": {
+    "title": "Arbeitsbereich",
+    "intro": "Ihre privaten Dateien auf dem Server.",
+    "folder": "Ordner",
+    "size": "Groesse",
+    "modified": "Geaendert",
+    "empty": "Noch keine Dateien."
   }
 }

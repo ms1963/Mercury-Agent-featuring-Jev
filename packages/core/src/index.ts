@@ -57,6 +57,8 @@ export * from './llm/providers/anthropic.js';
 export * from './llm/providers/mock.js';
 export * from './llm/providers/openai.js';
 export * from './llm/registry.js';
+export * from './llm/select-model.js';
+export * from './workspace/workspace.js';
 export * from './llm/service.js';
 export * from './llm/text-react.js';
 export * from './logging/logger.js';

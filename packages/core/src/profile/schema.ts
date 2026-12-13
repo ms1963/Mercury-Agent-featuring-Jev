@@ -27,6 +27,21 @@ export const NotifyTargetSchema = z
   .strict();
 export type NotifyTarget = z.infer<typeof NotifyTargetSchema>;
 
+/** An upcoming trip the travel-prep skill prepares for (destination + optional dates/notes). */
+export const TripSchema = z
+  .object({
+    /** Destination city/place, e.g. "Lisbon". */
+    destination: z.string().min(1),
+    /** Optional ISO start date (YYYY-MM-DD). */
+    start: z.string().optional(),
+    /** Optional ISO end date (YYYY-MM-DD). */
+    end: z.string().optional(),
+    /** Free-form notes (hotel, purpose, flight no.) passed to the prep subagent. */
+    notes: z.string().optional(),
+  })
+  .strict();
+export type Trip = z.infer<typeof TripSchema>;
+
 /**
  * User-authored preferences. Known keys drive the shipped proactive skills; unknown keys are
  * preserved untouched (passthrough) so users can keep their own notes without them being dropped.
@@ -45,6 +60,10 @@ export const PreferencesSchema = z
     movieGenres: z.array(z.string()).default([]),
     /** Products the user is tracking for price/offer monitoring. */
     watchedProducts: z.array(z.string()).default([]),
+    /** Owned/watched stock tickers or names for the stocks skill (e.g. "AAPL", "SAP"). */
+    stocks: z.array(z.string()).default([]),
+    /** Upcoming trips for the travel-prep skill. */
+    trips: z.array(TripSchema).default([]),
   })
   .passthrough();
 export type Preferences = z.infer<typeof PreferencesSchema>;

@@ -84,6 +84,7 @@ import {
   SloService,
   ProactiveService,
   ProactiveDaemon,
+  daemonCron,
   FileCalendarProvider,
   GatewayEmailSource,
   WebhookSource,
@@ -840,7 +841,7 @@ export class Mercury {
         try {
           const owner = this.users.list().find((u) => u.role === 'admin');
           if (owner && !this.scheduler.list().some((s) => s.name === PROACTIVE_DAEMON_TASK)) {
-            this.scheduler.create(owner.id, { name: PROACTIVE_DAEMON_TASK, when: config.proactive.daemon.cron, task: PROACTIVE_DAEMON_TASK });
+            this.scheduler.create(owner.id, { name: PROACTIVE_DAEMON_TASK, when: daemonCron(config.proactive.daemon), task: PROACTIVE_DAEMON_TASK });
           }
         } catch (e) {
           this.logger.warn('proactive daemon schedule', { error: String(e) });

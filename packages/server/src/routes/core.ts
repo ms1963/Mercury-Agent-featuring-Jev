@@ -1,7 +1,8 @@
 /** Core routes: health, auth, users, tokens, chat (SSE), sessions, attachments, voice, approvals. */
-import { readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { SCOPES, type Attachment, type MercuryEvent } from '@mercury/core';
+import { SCOPES, ensureUserWorkspace, listUserWorkspace, type Attachment, type MercuryEvent } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { checkForUpdate } from '../update-check.js';
 
@@ -271,7 +272,25 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const name = String((req.query as Body).name ?? 'upload.bin').replace(/[^\w.\- ]/g, '_');
     const data = Buffer.isBuffer(req.body) ? req.body : Buffer.from(String(req.body ?? ''));
     if (!data.length) throw new HttpError(400, 'empty upload');
-    return m.attachments.save(p.userId, name, data, req.headers['content-type']);
+    const att = await m.attachments.save(p.userId, name, data, req.headers['content-type']);
+    // Also keep a copy in the user's private workspace (uploads/) so their files live together with
+    // any documents the agent produces for them. Best-effort: a copy failure never fails the upload.
+    try {
+      if (att.path) {
+        const ws = ensureUserWorkspace(m.config.dataDir, p.username);
+        copyFileSync(att.path, join(ws, 'uploads', basename(att.path)));
+      }
+    } catch {
+      /* workspace copy is best-effort */
+    }
+    return att;
+  });
+  // ---- per-user workspace (v5.3.0): the user's private files directory --------
+  app.get('/api/workspace', async (req) => {
+    const p = auth(req, 'chat');
+    const dir = ensureUserWorkspace(m.config.dataDir, p.username);
+    const { files } = listUserWorkspace(m.config.dataDir, p.username);
+    return { dir, subdirs: ['uploads', 'docs'], files };
   });
   app.get('/api/attachments/:id', async (req, reply) => {
     const p = auth(req);

@@ -148,6 +148,37 @@ export const renderModels = (view) => panel(view, t('models.title'), async (relo
   ];
 });
 
+/**
+ * LLM switcher (v5.3.0): inspect the active provider/model and switch it on the fly. The switch is
+ * LIVE but NOT persisted — it changes `llm.defaultModel` in the running process only, so a restart
+ * reverts to config.yaml. Admins (config.manage) can switch; everyone with access can view.
+ */
+export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & model'), async (reload) => {
+  const d = await api('/api/llm/active');
+  // Build the picker options: 'auto' (let the router decide) + every known profile id.
+  const ids = ['auto', ...d.profiles.map((p) => p.id)];
+  const sel = h('select', { className: 'grow' }, ...ids.map((id) => h('option', { value: id, selected: id === d.active }, id)));
+  const apply = safe(async () => {
+    const model = sel.value;
+    const r = await api('/api/llm/active', { body: { model } });
+    toast(`${t('llm.switched', 'Active model')}: ${r.active} ${t('llm.liveOnly', '(live only — not persisted)')}`);
+    await reload();
+  });
+  return [
+    card(t('llm.active', 'Active model'),
+      h('p', {}, h('code', {}, d.active),
+        d.default ? h('span.small.muted', {}, ` · ${t('llm.configured', 'configured default')}: ${d.default.provider}/${d.default.model}`) : null),
+      h('p.small.muted', {}, t('llm.liveHint', 'Switching here takes effect immediately for new requests but is not written to config.yaml; it reverts on restart.')),
+      isAdmin() ? h('div.row', {}, sel, h('button.primary', { onclick: apply }, t('llm.switch', 'Switch model'))) : h('p.small.muted', {}, t('llm.adminOnly', 'Admin only.'))),
+    card(t('llm.fallbacks', 'Fallback chain'),
+      d.fallbacks.length
+        ? h('ol.small', {}, ...d.fallbacks.map((id) => h('li', {}, h('code', {}, id))))
+        : h('p.small.muted', {}, t('llm.noFallbacks', 'No fallback chain configured. Add one in config.yaml (llm.fallbacks) or with `mercury fallback add`.'))),
+    card(t('llm.providers', 'Configured providers'),
+      d.providers.length ? h('p', {}, ...d.providers.map((p) => h('code', { style: 'margin-right:.5rem' }, p))) : h('p.small.muted', {}, t('llm.noProviders', 'No providers configured.'))),
+  ];
+});
+
 export const renderUsers = (view) => panel(view, t('users.title'), async (reload) => {
   const r = await api('/api/users');
   const u = field(t('auth.username'));

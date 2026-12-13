@@ -7,6 +7,54 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.3.0] - 2026-12-13
+
+### Added
+
+- **Companion background skills — stocks & travel.** The proactive companion can now watch a stock
+  watchlist (price + notable news per ticker) and prepare for upcoming trips (weather, transit,
+  advisories). Both are profile-driven, individually toggleable, and skipped gracefully when the
+  profile has no data. Added `preferences.stocks` and `preferences.trips` to the user profile.
+- **Per-user workspace.** Every user now gets a private `<dataDir>/workspace/<user>/` directory
+  (created 0700, owner-only) with `uploads/` and `docs/` subdirectories. Uploaded attachments are
+  copied into `uploads/` so a user's files live together, and a new `GET /api/workspace` route plus a
+  Work-panel card list them. One user can never read another user's workspace.
+- **On-the-fly LLM panel.** A new admin **LLM** panel (and `GET`/`POST /api/llm/active`) shows the
+  active model, the configured default, the ordered fallback chain and the configured providers, and
+  lets an operator switch the active model for the running process live (in-memory only — a restart
+  reverts to `config.yaml`).
+- **config.yaml LLM default + ordered fallbacks + failover.** The LLM default and fallback chain can
+  now be written in a readable form — `llm.default: { provider, model }` and `llm.fallbacks: [...]` —
+  which is normalized into the canonical `defaultModel` / `fallback` fields without clobbering an
+  explicit historical config. The centralized failover classifier advances through the chain on
+  "unavailable"-class errors.
+- **Routing-ready `selectModel` seam.** A new `llm/select-model.ts` provides a single, documented
+  place a prompt-aware router can plug into (`selectModel(prompt, context, config, selector?)`). The
+  default implementation reports the configured default + fallback chain, so behaviour is unchanged
+  until a smarter selector is supplied. Covered by unit tests.
+- **Continuous companion daemon interval.** `proactive.daemon.intervalMinutes` drives a continuous
+  schedule (`daemonCron` derives the cron), so the companion keeps working ahead of the user instead
+  of only running every few hours. An explicit non-default `cron` still wins as an advanced override.
+
+### Changed
+
+- **Duet → Companion.** The "Duet" side panel is renamed to **Companion** everywhere user-facing:
+  UI labels, CSS classes (`.companion-*`), the JS module (`companion.js`), the i18n keys
+  (`companion.*`) and the API routes (`/api/companion/*`). The legacy `/api/duet/*` routes remain as
+  aliases for backward compatibility. EN + DE locales updated.
+- **Clearer copy buttons.** The per-message action controls (copy/regenerate/edit) now rest at high
+  opacity as bordered brand-palette pills instead of a faint icon row, and the copy button carries a
+  visible "Copy" label — addressing the report that the copy buttons were hard to recognize.
+
+### Fixed
+
+- **Companion "ran: 0" messaging.** Running the companion when nothing new was found now reports a
+  clear "nothing new to surface" message, and the manual run button is disabled with an "enable
+  Proactive first" hint when Proactive is off, instead of a bare "Companion ran: 0".
+- **Proactive toggle / skill-label consistency.** The new stocks, travel and morning-briefing skills
+  are now present in the `/api/proactive/toggle` skill allow-list and the UI skill labels, so they
+  can actually be toggled and are labelled consistently.
+
 ## [5.2.0] - 2026-12-13
 
 ### Fixed

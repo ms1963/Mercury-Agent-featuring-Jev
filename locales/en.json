@@ -52,7 +52,8 @@
       "operate": "Operate",
       "insights": "Insights",
       "admin": "Admin"
-    }
+    },
+    "llm": "LLM"
   },
   "settings": {
     "title": "Settings",
@@ -534,8 +535,8 @@
     "poll": "Poll sources",
     "testEvent": "Inject a test event",
     "eventTitle": "Title",
-    "companion": "Proactive companion (Duet)",
-    "companionIntro": "When ON, the companion agent works in parallel: on a schedule it reads your profile and surfaces team news, calendar, movie, product, mail and interest updates in the Duet panel. Learning from your sessions runs regardless of this toggle.",
+    "companion": "Proactive companion",
+    "companionIntro": "When ON, the companion agent works in parallel: on a schedule it reads your profile and surfaces team news, calendar, movie, product, mail, stock, travel and interest updates in the Companion panel. Learning from your sessions runs regardless of this toggle.",
     "enable": "Proactive enabled",
     "daemonEnable": "Companion daemon",
     "skills": "Skills",
@@ -545,10 +546,15 @@
       "movies": "Movie recommendations",
       "productOffers": "Product offers",
       "mail": "Urgent mail",
-      "interestNews": "Interest-topic news"
+      "interestNews": "Interest-topic news",
+      "stocks": "Stock watchlist",
+      "travel": "Trip reminders",
+      "morningBriefing": "Morning briefing"
     },
     "runNow": "Run companion now",
-    "ranNow": "Companion ran"
+    "ranNow": "Companion ran",
+    "nothingNew": "Ran, but nothing new to surface right now.",
+    "enableFirst": "Enable Proactive first to run the companion."
   },
   "evals": {
     "title": "Evaluations & Auto-tune",
@@ -824,5 +830,46 @@
     "prefs": "prefs",
     "learned": "learned",
     "tagline": "Your proactive chief of staff"
+  },
+  "companion": {
+    "title": "Companion",
+    "toggle": "Companion",
+    "accept": "Keep",
+    "dismiss": "Dismiss",
+    "send": "Send to chat",
+    "accepted": "Kept",
+    "sent": "Added to composer",
+    "unavailable": "Companion unavailable",
+    "active": "Chief of staff on duty",
+    "idle": "Chief of staff off",
+    "none": "All clear - nothing needs your attention right now.",
+    "offHint": "Turn on the companion in Proactive and I will work ahead of you.",
+    "profile": "Profile",
+    "profileHint": "Suggestions are tailored from your profile.",
+    "prefs": "prefs",
+    "learned": "learned",
+    "tagline": "Your proactive chief of staff"
+  },
+  "llm": {
+    "title": "LLM provider & model",
+    "active": "Active model",
+    "configured": "Configured default",
+    "liveHint": "Switch the active model for this running server. Live only - not written to config.yaml.",
+    "switch": "Switch model",
+    "switched": "Active model switched",
+    "fallbacks": "Fallback chain",
+    "noFallbacks": "No fallbacks configured",
+    "providers": "Providers",
+    "noProviders": "No providers configured",
+    "adminOnly": "Admin only",
+    "liveOnly": "Live change only (not persisted)"
+  },
+  "workspace": {
+    "title": "Workspace",
+    "intro": "Your private files on the server.",
+    "folder": "Folder",
+    "size": "Size",
+    "modified": "Modified",
+    "empty": "No files yet."
   }
 }

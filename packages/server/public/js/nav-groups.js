@@ -8,7 +8,7 @@
 export const NAV_GROUPS = [
   { id: 'workspace', panels: ['chat', 'sessions', 'memory'] },
   { id: 'build', panels: ['skills', 'tools', 'workflows', 'selfextend', 'bundles', 'teams'] },
-  { id: 'operate', panels: ['runs', 'scheduler', 'integrations', 'models', 'proactive', 'reflections'] },
+  { id: 'operate', panels: ['runs', 'scheduler', 'integrations', 'models', 'llm', 'proactive', 'reflections'] },
   { id: 'insights', panels: ['evals', 'learning', 'distill', 'replay', 'verification', 'reliability'] },
   { id: 'admin', panels: ['users', 'governance', 'debug'] },
 ];

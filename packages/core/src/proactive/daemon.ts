@@ -25,6 +25,26 @@ import { buildMorningBriefing, type MorningBriefing } from './briefing.js';
 import type { ProactiveEvent, ProactiveService } from './service.js';
 import { buildPlans, type ProactiveSkillId } from './skills.js';
 
+/** The historical default daemon cron. When `cron` still equals this, {@link daemonCron} derives the schedule from `intervalMinutes`. */
+export const DEFAULT_DAEMON_CRON = '0 */4 * * *';
+
+/**
+ * Compute the effective cron for the companion daemon (v5.3.0). The daemon runs CONTINUOUSLY on a
+ * configurable interval so the companion keeps working ahead of the user. `intervalMinutes` drives
+ * the schedule by default; a `cron` set to any non-default value is an advanced override that wins.
+ *
+ *   - interval < 60       → "every N minutes"           (e.g. 15 → `* /15 * * * *`)
+ *   - interval multiple of 60 → "every H hours"         (e.g. 120 → `0 * /2 * * *`)
+ *   - otherwise           → rounded to whole hours (min 1)
+ */
+export function daemonCron(d: { cron?: string; intervalMinutes?: number }): string {
+  if (d.cron && d.cron !== DEFAULT_DAEMON_CRON) return d.cron;
+  const n = Math.max(1, Math.floor(d.intervalMinutes ?? 15));
+  if (n < 60) return `*/${n} * * * *`;
+  if (n % 60 === 0) return `0 */${n / 60} * * *`;
+  return `0 */${Math.max(1, Math.round(n / 60))} * * *`;
+}
+
 export interface DaemonDeps {
   /** Run one proactive task as a subagent; returns its final output (and optional error). */
   run: (task: string, meta: { skill: ProactiveSkillId; title: string }) => Promise<{ output: string; error?: string }>;

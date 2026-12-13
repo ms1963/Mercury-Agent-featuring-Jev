@@ -294,7 +294,7 @@ export const renderProactive = (view) => panel(view, t('proactive.title', 'Proac
 
   // A labelled toggle switch that POSTs the change and reloads. `kind` selects which switch this is:
   // {} = master enabled, { daemon: true } = companion daemon, { skill: 'id' } = a per-skill switch.
-  const toggle = (label, checked, kind, enabled = true) => h('label.duet-toggle', {},
+  const toggle = (label, checked, kind, enabled = true) => h('label.companion-toggle', {},
     h('input', { type: 'checkbox', checked: !!checked, disabled: !enabled || !isAdmin(), onchange: safe(async (e) => {
       const on = e.target.checked;
       const body = kind.skill ? { skill: kind.skill, skillEnabled: on } : kind.daemon ? { daemon: on } : { enabled: on };
@@ -310,22 +310,30 @@ export const renderProactive = (view) => panel(view, t('proactive.title', 'Proac
     productOffers: t('proactive.skill.productOffers', 'Product offers'),
     mail: t('proactive.skill.mail', 'Urgent mail'),
     interestNews: t('proactive.skill.interestNews', 'Interest-topic news'),
+    stocks: t('proactive.skill.stocks', 'Stocks: price & news'),
+    travel: t('proactive.skill.travel', 'Travel prep'),
+    morningBriefing: t('proactive.skill.morningBriefing', 'Morning briefing'),
   };
 
   return [
-    card(t('proactive.companion', 'Proactive companion (Duet)'),
-      h('p.small.muted', {}, t('proactive.companionIntro', 'When ON, the companion agent works in parallel: on a schedule it reads your profile and surfaces team news, calendar, movie, product, mail and interest updates in the Duet panel. Learning from your sessions runs regardless of this toggle.')),
-      h('div.duet-toggles', {},
+    card(t('proactive.companion', 'Proactive companion'),
+      h('p.small.muted', {}, t('proactive.companionIntro', 'When ON, the companion agent works in parallel: on a schedule it reads your profile and surfaces team news, calendar, movie, product, mail and interest updates in the Companion panel. Learning from your sessions runs regardless of this toggle.')),
+      h('div.companion-toggles', {},
         toggle(t('proactive.enable', 'Proactive enabled'), data.enabled, { }),
         toggle(t('proactive.daemonEnable', 'Companion daemon'), data.daemon?.enabled, { daemon: true }, data.enabled)),
       h('p.small.muted', {}, t('proactive.skills', 'Skills')),
-      h('div.duet-toggles', {}, ...Object.keys(skillLabels).map((k) =>
+      h('div.companion-toggles', {}, ...Object.keys(skillLabels).map((k) =>
         toggle(skillLabels[k], data.skills?.[k] !== false, { skill: k }, data.enabled && data.daemon?.enabled))),
-      isAdmin() ? h('div.row', {}, h('button.primary', { onclick: safe(async () => {
-        const r = await api('/api/proactive/daemon/run', { body: {} });
-        toast(`${t('proactive.ranNow', 'Companion ran')}: ${r.ran}`);
-        await reload();
-      }) }, t('proactive.runNow', 'Run companion now'))) : null),
+      isAdmin() ? h('div.row', {},
+        h('button.primary', { disabled: !data.enabled, title: data.enabled ? '' : t('proactive.enableFirst', 'Enable Proactive first'), onclick: safe(async () => {
+          if (!data.enabled) return toast(t('proactive.enableFirst', 'Enable Proactive first'), true);
+          const r = await api('/api/proactive/daemon/run', { body: {} });
+          toast(r.ran > 0
+            ? `${t('proactive.ranNow', 'Companion ran')}: ${r.ran}`
+            : t('proactive.nothingNew', 'Companion checked — nothing new right now.'));
+          await reload();
+        }) }, t('proactive.runNow', 'Run companion now')),
+        data.enabled ? null : h('span.small.muted', {}, t('proactive.enableFirst', 'Enable Proactive first'))) : null),
     card(t('proactive.rules', 'Notification rules'),
       h('p.small.muted', {}, `${t('proactive.intro', 'Events map to actions; high-priority events interrupt immediately, low-priority ones are batched into a digest.')} ${data.enabled ? '' : '(disabled)'} · interrupt ≥ ${data.config?.interruptThreshold ?? ''} · digest ${data.config?.digestCron ?? ''}`),
       table(data.rules, [

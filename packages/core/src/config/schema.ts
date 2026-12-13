@@ -171,6 +171,20 @@ export const ConfigSchema = z.object({
        * `mercury route list|add|remove|clear`. The selected model still benefits from `fallback`.
        */
       routing: z.array(RoutingEntrySchema).default([]),
+      /**
+       * Convenience default selector (v5.3.0). `default: { provider, model }` is a readable
+       * alternative to writing `defaultModel: "provider/model"`. It is normalized INTO
+       * `defaultModel` on load (see {@link normalizeLlmConfig}) only when `defaultModel` is still
+       * the "auto" sentinel, so the historical single-string form always keeps precedence.
+       * Optional + fully backward-compatible.
+       */
+      default: z.object({ provider: z.string(), model: z.string() }).optional(),
+      /**
+       * Convenience ordered fallback list (v5.3.0). An alias for `fallback` using the same entry
+       * shape; normalized into `fallback` on load only when `fallback` is empty. Lets a config
+       * express the whole chain as `default:` + `fallbacks:` without touching `defaultModel`/`fallback`.
+       */
+      fallbacks: z.array(FallbackEntrySchema).default([]),
     })
     .prefault({}),
 
@@ -779,7 +793,17 @@ export const ConfigSchema = z.object({
       daemon: z
         .object({
           enabled: z.boolean().default(false),
-          /** Cron schedule for the daemon cycle (default: every 4 hours). */
+          /**
+           * Convenience cycle interval in MINUTES (v5.3.0). The daemon runs continuously on this
+           * interval so the companion keeps working ahead of the user (default: every 15 minutes).
+           * The runtime derives the effective cron from it (see {@link daemonCron}). `cron` below is
+           * an advanced override: when set to a non-default value it wins over this interval.
+           */
+          intervalMinutes: z.number().int().positive().default(15),
+          /**
+           * Advanced cron override for the daemon cycle. Left at its historical default so that, by
+           * default, `intervalMinutes` drives the schedule; set a custom cron here to override it.
+           */
           cron: z.string().default('0 */4 * * *'),
           /** Maximum skills (subagents) to run per cycle. */
           maxPerRun: z.number().int().positive().default(4),
@@ -794,6 +818,10 @@ export const ConfigSchema = z.object({
           productOffers: z.boolean().default(true),
           mail: z.boolean().default(true),
           interestNews: z.boolean().default(true),
+          /** Stock-market watch (v5.3.0): price/news for the tickers in your profile. */
+          stocks: z.boolean().default(true),
+          /** Trip & travel prep (v5.3.0): weather, transit/traffic and flight-delay checks for upcoming trips. */
+          travel: z.boolean().default(true),
           /** Morning briefing daily digest (v5.1.0): aggregates priorities + pending items + meeting prep. */
           morningBriefing: z.boolean().default(true),
         })

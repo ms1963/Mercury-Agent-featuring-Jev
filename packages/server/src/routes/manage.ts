@@ -3,8 +3,8 @@
  * workflows, scheduler, gateway, models/router/budgets, reflections, decisions,
  * observability/debug, help, i18n and settings.
  */
-import type { FastifyInstance } from 'fastify';
-import { installSkills, insights, redactDeep, setConfigValue, buildTrace, type MercuryEvent } from '@mercury/core';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { installSkills, insights, redactDeep, setConfigValue, buildTrace, getFallbackChain, type MercuryEvent } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -399,6 +399,38 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     return { defaultModel: m.config.llm.defaultModel, providers: m.providers.list().map((p) => p.id), profiles: m.providers.profilesList(), router: m.config.router, patterns: m.patterns.list().map((p) => ({ name: p.name, description: p.description })), personalities: m.personalities.list().map((p) => ({ name: p.name, title: p.title })) };
   });
   app.post('/api/models/route', async (req) => (auth(req), m.router.route({ task: String((req.body as Body).task ?? '') })));
+  // ---- LLM: inspect and switch the active provider/model on the fly (v5.3.0) --------------------
+  // GET  → the currently-active default model, the configured convenience default, the ordered
+  //        fallback chain, the configured providers and the known model profiles (for a picker).
+  // POST → set `llm.defaultModel` LIVE (in-memory only, NOT persisted to config.yaml): a fast
+  //        operator switch for the running process; a restart reverts to the on-disk config.
+  app.get('/api/llm/active', async (req) => {
+    auth(req);
+    const llm = m.config.llm;
+    return {
+      active: llm.defaultModel,
+      default: llm.default ?? null,
+      fallbacks: getFallbackChain(m.config),
+      providers: m.providers.list().map((p) => p.id),
+      profiles: m.providers.profilesList().map((p) => ({ id: p.id, tags: p.tags, enabled: p.enabled })),
+    };
+  });
+  app.post('/api/llm/active', async (req) => {
+    auth(req, 'config.manage');
+    const b = (req.body as Body) ?? {};
+    const model = String(b.model ?? '').trim();
+    if (!model) throw new HttpError(400, 'model is required');
+    // 'auto' lets the router decide; any other id must resolve to a configured provider.
+    if (model !== 'auto') {
+      try {
+        m.providers.resolve(model);
+      } catch {
+        throw new HttpError(400, `model "${model}" does not resolve to a configured provider`);
+      }
+    }
+    m.config.llm.defaultModel = model;
+    return { ok: true, active: model, persisted: false };
+  });
   app.get('/api/budgets', async (req) => {
     const p = auth(req);
     return { rules: m.budgets.rules(), report: m.budgets.report(p.role === 'admin' ? '*' : p.userId, 30), insights: insights(m.db, p.role === 'admin' ? undefined : p.userId, 30) };
@@ -655,7 +687,7 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (b.enabled !== undefined) { const v = Boolean(b.enabled); file = setConfigValue('proactive.enabled', v, m.configFile); pc.enabled = v; }
     if (b.daemon !== undefined) { const v = Boolean(b.daemon); file = setConfigValue('proactive.daemon.enabled', v, m.configFile); pc.daemon.enabled = v; }
     if (b.skill && typeof b.skill === 'string' && b.skillEnabled !== undefined) {
-      const skillKeys = ['teamNews', 'calendar', 'movies', 'productOffers', 'mail', 'interestNews'];
+      const skillKeys = ['teamNews', 'calendar', 'movies', 'productOffers', 'mail', 'interestNews', 'stocks', 'travel', 'morningBriefing'];
       const key = String(b.skill);
       if (!skillKeys.includes(key)) throw new HttpError(400, 'unknown skill');
       const v = Boolean(b.skillEnabled);
@@ -708,38 +740,41 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     return { ok: true, ...result, summary: m.profile.redact() };
   });
 
-  // ---- Duet: the companion side panel (daemon output + accept/dismiss/send-to-chat) -------------
-  app.get('/api/duet', async (req) => {
+  // ---- Companion: the companion side panel (daemon output + accept/dismiss/send-to-chat) --------
+  // Registered under BOTH /api/companion/* (v5.3.0, the "Companion" rename) and the legacy
+  // /api/duet/* paths (backward compatibility for older clients/bookmarks). Both call the same
+  // handlers below so behaviour is identical.
+  const companionState = async (req: FastifyRequest) => {
     auth(req, 'audit.read');
     return {
       enabled: m.config.proactive.enabled && m.config.proactive.daemon.enabled,
       profileSummary: m.profile.redact(),
       suggestions: m.proactive.companionEvents(),
     };
-  });
+  };
   // Accept a suggestion (keep it, mark handled) or dismiss it (hide from the panel). Both mark the
   // event handled; 'accept' preserves it as notified, 'dismiss' removes it from the surface.
-  app.post('/api/duet/:id/accept', async (req) => {
+  const companionAck = (status: 'notified' | 'digested') => async (req: FastifyRequest) => {
     auth(req, 'audit.read');
-    const ok = m.proactive.acknowledge(param(req), 'notified');
+    const ok = m.proactive.acknowledge(param(req), status);
     if (!ok) throw new HttpError(404, 'suggestion not found');
     return { ok };
-  });
-  app.post('/api/duet/:id/dismiss', async (req) => {
-    auth(req, 'audit.read');
-    const ok = m.proactive.acknowledge(param(req), 'digested');
-    if (!ok) throw new HttpError(404, 'suggestion not found');
-    return { ok };
-  });
+  };
   // Send a suggestion's body into the main chat: returns the text for the UI to inject, and marks
   // the suggestion handled so it does not keep reappearing.
-  app.post('/api/duet/:id/send', async (req) => {
+  const companionSend = async (req: FastifyRequest) => {
     auth(req, 'audit.read');
     const ev = m.proactive.event(param(req));
     if (!ev) throw new HttpError(404, 'suggestion not found');
     m.proactive.acknowledge(ev.id, 'notified');
     return { ok: true, title: ev.title ?? '', body: ev.body ?? '', text: `${ev.title ? ev.title + '\n\n' : ''}${ev.body ?? ''}`.trim() };
-  });
+  };
+  for (const base of ['/api/companion', '/api/duet']) {
+    app.get(base, companionState);
+    app.post(`${base}/:id/accept`, companionAck('notified'));
+    app.post(`${base}/:id/dismiss`, companionAck('digested'));
+    app.post(`${base}/:id/send`, companionSend);
+  }
 
   // ---- learning: experience hints, auto-tuned routing stats, failure playbooks ------------------
   app.get('/api/learning', async (req) => {

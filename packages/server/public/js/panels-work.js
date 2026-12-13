@@ -53,6 +53,30 @@ export async function renderSessions(view, go) {
   q.onkeydown = (e) => e.key === 'Enter' && safe(load)();
   view.append(h('h2', {}, t('sessions.title')), h('div.row', {}, q, refreshBtn(load)), h('div.card', {}, list));
   await load();
+  await renderWorkspaceCard(view);
+}
+
+/**
+ * Per-user workspace card (v5.3.0): shows the user's private workspace path and the files in it
+ * (uploaded attachments + agent-produced documents). Appended to the sessions/work view.
+ */
+async function renderWorkspaceCard(view) {
+  const ws = await api('/api/workspace').catch(() => null);
+  if (!ws) return;
+  const body = h('div');
+  body.append(
+    h('p.small.muted', {}, t('workspace.intro', 'Your private workspace — uploaded files and documents the agent produces for you are kept here.')),
+    h('p', {}, h('code', {}, ws.dir)),
+    ws.files.length
+      ? table(ws.files, [
+        [t('common.name', 'Name'), (f) => h('code', {}, f.name)],
+        [t('workspace.folder', 'Folder'), (f) => f.subdir],
+        [t('workspace.size', 'Size'), (f) => `${f.size}`],
+        [t('workspace.modified', 'Modified'), (f) => when(f.modified)],
+      ])
+      : h('p.small.muted', {}, t('workspace.empty', 'No files yet. Uploaded attachments and generated documents will appear here.')),
+  );
+  view.append(h('h2', {}, t('workspace.title', 'Workspace')), h('div.card', {}, body));
 }
 
 export async function renderRuns(view) {

@@ -157,6 +157,32 @@ export function migrateConfig(raw: Obj): Obj {
   return cfg;
 }
 
+/**
+ * Normalize the v5.3.0 convenience LLM keys into the canonical fields the engine reads (v5.3.0).
+ *
+ * The config file may express the default + fallback chain either in the historical form
+ * (`defaultModel: "provider/model"` + `fallback: [...]`) or the new readable form
+ * (`default: { provider, model }` + `fallbacks: [...]`). This folds the new form into the
+ * canonical `defaultModel` / `fallback` fields, WITHOUT ever clobbering an explicit historical
+ * value — so a config mixing both is deterministic and the old shape keeps precedence:
+ *
+ *   - `llm.default` → `llm.defaultModel` only while `defaultModel` is still the "auto" sentinel.
+ *   - `llm.fallbacks` → `llm.fallback` only while `fallback` is empty.
+ *
+ * Mutates and returns the same config object. Pure apart from that mutation (no I/O), so it is
+ * directly unit-testable.
+ */
+export function normalizeLlmConfig(config: MercuryConfig): MercuryConfig {
+  const llm = config.llm;
+  if (llm.default && (!llm.defaultModel || llm.defaultModel === 'auto')) {
+    llm.defaultModel = `${llm.default.provider}/${llm.default.model}`;
+  }
+  if (Array.isArray(llm.fallbacks) && llm.fallbacks.length && (!llm.fallback || llm.fallback.length === 0)) {
+    llm.fallback = llm.fallbacks.map((e) => ({ ...e }));
+  }
+  return config;
+}
+
 export interface LoadedConfig {
   config: MercuryConfig;
   file?: string;
@@ -173,7 +199,7 @@ export function loadConfig(opts: LoadConfigOptions = {}): LoadedConfig {
     merged = deepMerge(merged, envOverrides());
   }
   if (opts.overrides) merged = deepMerge(merged, opts.overrides);
-  const config = ConfigSchema.parse(merged);
+  const config = normalizeLlmConfig(ConfigSchema.parse(merged));
   // Project scoping: when no data dir was set explicitly (no config `dataDir`, no MERCURY_DATA_DIR),
   // fall back to the active project's data dir. Explicit config/env/flags always win, and isolated
   // instances (tests) never consult the project registry.

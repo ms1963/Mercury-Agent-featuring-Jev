@@ -373,13 +373,23 @@ nav a.active {
    is discoverable without hover (hover-only hid it entirely on trackpads and touch); full on hover/focus. */
 /* In-flow action bar at the bottom-right of each bubble: never overlaps the message text
    (the old absolute top-right placement collided with any line reaching the right edge). */
-.msg-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: var(--space-2); opacity: .6; transition: opacity .12s; }
+.msg-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: var(--space-2); opacity: .92; transition: opacity .12s; }
 .msg-actions:empty { display: none; margin-top: 0; }
 .msg:hover .msg-actions, .msg-actions:focus-within { opacity: 1; }
-@media (hover: none) { .msg-actions { opacity: .9; } }
-.msg-action { padding: 2px 7px; font-size: var(--fs-2); line-height: 1.3; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+@media (hover: none) { .msg-actions { opacity: 1; } }
+/* Bordered pill buttons, clearly visible at rest (brand navy/steel-blue palette) so the copy
+   control is recognizable without hovering (open user complaint in v5.2.0). */
+.msg-action {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 9px; font-size: var(--fs-2); line-height: 1.3; font-weight: 600;
+  color: #0a1733; background: #e8edf5; border: 1px solid #5b7bb4; border-radius: var(--radius-sm);
+  cursor: pointer; transition: background .12s, color .12s, border-color .12s;
+}
+.msg-action:hover { color: #fff; background: #5b7bb4; border-color: #5b7bb4; }
+html[data-theme="dark"] .msg-action { color: #e8edf5; background: #0f1f44; border-color: #5b7bb4; }
+html[data-theme="dark"] .msg-action:hover { color: #fff; background: #5b7bb4; }
 /* Copy-success feedback (per-message copy buttons + the header "copy whole chat" control). */
-.msg-action.copied, button.copied { color: var(--accent); border-color: var(--accent); }
+.msg-action.copied, button.copied { color: #fff; background: var(--accent); border-color: var(--accent); }
 
 /* Header "copy whole chat" control: a labelled pill so it is not lost among the other unlabelled
    header icon buttons. The label hides on narrow widths, leaving the ⧉ glyph. */
@@ -738,76 +748,76 @@ button.voice-reply-btn.speaking { color: var(--accent); animation: mic-pulse 1.2
 
 
 /* ============================================================================
-   Duet companion side panel + Proactive toggles (v5.0.0)
+   Companion companion side panel + Proactive toggles (v5.0.0)
    Brand palette: navy #0a1733/#0f1f44, silver #c9d2e3/#e8edf5,
    steel-blue #5b7bb4, light bg #f6f8fc.
    ============================================================================ */
 
-/* Chat + Duet two-column layout. Collapsed by default; aside appears when .duet-open. */
+/* Chat + Companion two-column layout. Collapsed by default; aside appears when .companion-open. */
 .chat-layout { display: flex; gap: var(--space-3); height: calc(100vh - 40px); }
 .chat-layout .chat { flex: 1 1 auto; min-width: 0; }
-.duet-aside {
+.companion-aside {
   flex: 0 0 320px; width: 320px; display: none; flex-direction: column;
   border: 1px solid var(--border); border-radius: var(--radius-md);
   background: linear-gradient(180deg, #f6f8fc 0%, var(--panel) 42%);
   box-shadow: var(--shadow-1); overflow: hidden;
 }
-.chat-layout.duet-open .duet-aside { display: flex; }
-html[data-theme="dark"] .duet-aside { background: linear-gradient(180deg, #0f1f44 0%, var(--panel) 48%); }
+.chat-layout.companion-open .companion-aside { display: flex; }
+html[data-theme="dark"] .companion-aside { background: linear-gradient(180deg, #0f1f44 0%, var(--panel) 48%); }
 
-.duet-head {
+.companion-head {
   display: flex; align-items: center; gap: var(--space-2);
   padding: var(--space-3) var(--space-3);
   background: linear-gradient(135deg, #0a1733 0%, #0f1f44 100%);
   color: #e8edf5; border-bottom: 1px solid #0a1733;
 }
-.duet-title { font-weight: 700; letter-spacing: .02em; color: #e8edf5; }
-.duet-head .grow { flex: 1; }
-.duet-head-btn { color: #c9d2e3; background: transparent; border-color: transparent; }
-.duet-head-btn:hover { color: #fff; background: rgba(201, 210, 227, 0.16); }
+.companion-title { font-weight: 700; letter-spacing: .02em; color: #e8edf5; }
+.companion-head .grow { flex: 1; }
+.companion-head-btn { color: #c9d2e3; background: transparent; border-color: transparent; }
+.companion-head-btn:hover { color: #fff; background: rgba(201, 210, 227, 0.16); }
 
-.duet-body { flex: 1; overflow: auto; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
-.duet-status { display: flex; align-items: center; gap: var(--space-2); }
-.duet-profile {
+.companion-body { flex: 1; overflow: auto; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
+.companion-status { display: flex; align-items: center; gap: var(--space-2); }
+.companion-profile {
   padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
   background: var(--accent-soft); border: 1px solid var(--border);
 }
-.duet-list { display: flex; flex-direction: column; gap: var(--space-3); }
-.duet-empty { padding: var(--space-4) var(--space-2); text-align: center; }
+.companion-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.companion-empty { padding: var(--space-4) var(--space-2); text-align: center; }
 
-.duet-card {
+.companion-card {
   border: 1px solid var(--border); border-left: 3px solid #5b7bb4;
   border-radius: var(--radius-sm); padding: var(--space-3);
   background: var(--panel); box-shadow: var(--shadow-1);
   transition: box-shadow .16s ease, transform .16s ease;
 }
-.duet-card:hover { box-shadow: var(--shadow-2); transform: translateY(-1px); }
-.duet-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: 4px; }
-.duet-kind {
+.companion-card:hover { box-shadow: var(--shadow-2); transform: translateY(-1px); }
+.companion-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: 4px; }
+.companion-kind {
   text-transform: uppercase; letter-spacing: .04em; font-weight: 700; color: #5b7bb4;
   background: color-mix(in srgb, #5b7bb4 14%, transparent); padding: 1px 7px; border-radius: var(--radius-pill);
 }
-.duet-card-title { font-weight: 600; margin-bottom: 3px; }
-.duet-card-body { color: var(--muted); white-space: pre-wrap; word-break: break-word; }
-.duet-card-actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); justify-content: flex-end; }
-.duet-act { padding: 2px 9px; line-height: 1.5; }
-.duet-send { color: #5b7bb4; }
-.duet-send:hover { background: color-mix(in srgb, #5b7bb4 16%, transparent); border-color: transparent; }
+.companion-card-title { font-weight: 600; margin-bottom: 3px; }
+.companion-card-body { color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+.companion-card-actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); justify-content: flex-end; }
+.companion-act { padding: 2px 9px; line-height: 1.5; }
+.companion-send { color: #5b7bb4; }
+.companion-send:hover { background: color-mix(in srgb, #5b7bb4 16%, transparent); border-color: transparent; }
 
 /* Proactive panel toggle controls (admin). */
-.duet-toggles { display: flex; flex-direction: column; gap: var(--space-2); }
-.duet-toggle {
+.companion-toggles { display: flex; flex-direction: column; gap: var(--space-2); }
+.companion-toggle {
   display: flex; align-items: center; gap: var(--space-2);
   padding: var(--space-2) var(--space-3); border: 1px solid var(--border);
   border-radius: var(--radius-sm); background: var(--panel);
 }
-.duet-toggle:hover { border-color: var(--border-strong); }
-.duet-toggle input[type="checkbox"] { width: auto; margin: 0; }
-.duet-toggle .duet-toggle-label { flex: 1; }
-.duet-toggle .duet-toggle-sub { color: var(--muted); }
+.companion-toggle:hover { border-color: var(--border-strong); }
+.companion-toggle input[type="checkbox"] { width: auto; margin: 0; }
+.companion-toggle .companion-toggle-label { flex: 1; }
+.companion-toggle .companion-toggle-sub { color: var(--muted); }
 
 /* Narrow screens: let the aside collapse to full width under the chat. */
 @media (max-width: 900px) {
   .chat-layout { flex-direction: column; height: auto; }
-  .duet-aside { flex-basis: auto; width: 100%; max-height: 50vh; }
+  .companion-aside { flex-basis: auto; width: 100%; max-height: 50vh; }
 }

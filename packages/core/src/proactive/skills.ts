@@ -13,7 +13,16 @@
 import type { MercuryConfig } from '../config/schema.js';
 import type { SkillProfileView } from '../profile/store.js';
 
-export type ProactiveSkillId = 'teamNews' | 'calendar' | 'movies' | 'productOffers' | 'mail' | 'interestNews' | 'morningBriefing';
+export type ProactiveSkillId =
+  | 'teamNews'
+  | 'calendar'
+  | 'movies'
+  | 'productOffers'
+  | 'mail'
+  | 'interestNews'
+  | 'stocks'
+  | 'travel'
+  | 'morningBriefing';
 
 export interface SkillPlan {
   /** Which skill produced this plan. */
@@ -129,7 +138,40 @@ export function buildPlans(view: SkillProfileView, config: MercuryConfig): Skill
     } else skip('interestNews', 'no interest topics in profile');
   }
 
-  // 7) Morning briefing — a daily digest that aggregates the companion's output (top priorities,
+  // 7) Stocks — price + notable news for owned/watched tickers.
+  if (skillEnabled(config, 'stocks')) {
+    const stocks = view.stocks ?? [];
+    if (stocks.length) {
+      for (const ticker of stocks) {
+        add({
+          skill: 'stocks',
+          kind: 'stocks.update',
+          title: `${ticker}: price & news`,
+          task: `Using web search, report for the stock "${ticker}": (a) the latest price and the move over the last trading day (percent), and (b) the most important recent news that could affect it. Keep it concise. ${SOURCES}`,
+        });
+      }
+    } else skip('stocks', 'no stocks in profile');
+  }
+
+  // 8) Travel prep — weather, transit and flight status for upcoming trips.
+  if (skillEnabled(config, 'travel')) {
+    const trips = view.trips ?? [];
+    if (trips.length) {
+      for (const trip of trips) {
+        const when = [trip.start, trip.end].filter(Boolean).join(' to ');
+        const dates = when ? ` (${when})` : '';
+        const notes = trip.notes ? ` Notes: ${trip.notes}.` : '';
+        add({
+          skill: 'travel',
+          kind: 'travel.prep',
+          title: `Trip prep: ${trip.destination}${dates}`,
+          task: `Using web search, prepare for an upcoming trip to "${trip.destination}"${dates}. Cover: (a) the weather forecast for the travel dates, (b) getting from the airport/station to the city centre (transit options), and (c) any travel advisories or notable local events during the stay.${notes} Keep it concise and practical. ${SOURCES}`,
+        });
+      }
+    } else skip('travel', 'no upcoming trips in profile');
+  }
+
+  // 9) Morning briefing — a daily digest that aggregates the companion's output (top priorities,
   // pending items, and today's meeting prep). It is produced DETERMINISTICALLY by the daemon from
   // existing proactive events + the calendar adapter (not via a subagent), so its plan carries no
   // task prompt; the daemon recognises the skill id and generates/ingests the briefing itself.

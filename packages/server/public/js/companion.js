@@ -1,0 +1,94 @@
+/**
+ * Companion — the companion side panel (v5.0.0, renamed from "Duet" in v5.3.0). A second agent
+ * working in parallel with the user: the proactive daemon surfaces its suggestions/digests here,
+ * alongside the main conversation. Each suggestion can be accepted (kept, marked handled), dismissed
+ * (hidden), or sent into the main chat composer. DOM-light and self-contained so chat.js just mounts
+ * `{ el, refresh }`.
+ *
+ * Talks to /api/companion/* (the v5.3.0 routes; the legacy /api/duet/* aliases still work).
+ * Styling lives in styles.css (.companion-aside/.companion-card/...) and uses the Mercury brand palette.
+ */
+import { api, h, safe, t, toast, when } from './core.js';
+
+const COLLAPSE_KEY = 'mercury.companion.collapsed';
+export const isCompanionCollapsed = () => localStorage.getItem(COLLAPSE_KEY) === '1';
+export const setCompanionCollapsed = (v) => localStorage.setItem(COLLAPSE_KEY, v ? '1' : '0');
+
+/** Short, content-free provenance line from the redacted profile summary (never shows raw text). */
+function profileLine(summary) {
+  if (!summary) return null;
+  const parts = [];
+  if (typeof summary.preferences === 'number') parts.push(`${summary.preferences} ${t('companion.prefs', 'prefs')}`);
+  if (typeof summary.learned === 'number') parts.push(`${summary.learned} ${t('companion.learned', 'learned')}`);
+  if (!parts.length) return null;
+  return h('div.companion-profile.small.muted', { title: t('companion.profileHint', 'Suggestions are tailored from your profile.') },
+    `🧠 ${t('companion.profile', 'Profile')}: ${parts.join(' · ')}`);
+}
+
+function suggestionCard(ev, { onSendToChat, reload }) {
+  const accept = h('button.ghost.companion-act', { title: t('companion.accept', 'Keep') }, '✓');
+  const dismiss = h('button.ghost.companion-act', { title: t('companion.dismiss', 'Dismiss') }, '×');
+  const toChat = h('button.ghost.companion-act.companion-send', { title: t('companion.send', 'Send to chat') }, '➦');
+  accept.onclick = safe(async () => { await api(`/api/companion/${ev.id}/accept`, { body: {} }); toast(t('companion.accepted', 'Kept')); reload(); });
+  dismiss.onclick = safe(async () => { await api(`/api/companion/${ev.id}/dismiss`, { body: {} }); reload(); });
+  toChat.onclick = safe(async () => {
+    const r = await api(`/api/companion/${ev.id}/send`, { body: {} });
+    onSendToChat?.(r.text || r.body || ev.body || ev.title || '');
+    toast(t('companion.sent', 'Added to composer'));
+    reload();
+  });
+  return h('div.companion-card', {},
+    h('div.companion-card-head', {},
+      h('span.companion-kind.small', {}, ev.kind || ev.source || 'companion'),
+      ev.createdAt ? h('span.small.muted', {}, when(ev.createdAt)) : null),
+    ev.title ? h('div.companion-card-title', {}, ev.title) : null,
+    ev.body ? h('div.companion-card-body.small', {}, ev.body) : null,
+    h('div.companion-card-actions', {}, toChat, accept, dismiss));
+}
+
+/**
+ * Build the Companion aside element.
+ * @param {{ onSendToChat?: (text:string)=>void }} opts
+ * @returns {{ el: HTMLElement, refresh: () => Promise<void> }}
+ */
+export function buildCompanionAside({ onSendToChat } = {}) {
+  const list = h('div.companion-list');
+  const statusLine = h('div.companion-status.small.muted');
+  const body = h('div.companion-body', {}, statusLine, list);
+
+  const reload = safe(async () => {
+    let data;
+    try {
+      data = await api('/api/companion');
+    } catch {
+      statusLine.textContent = t('companion.unavailable', 'Companion unavailable');
+      list.replaceChildren();
+      return;
+    }
+    const prof = profileLine(data.profileSummary);
+    const items = Array.isArray(data.suggestions) ? data.suggestions : [];
+    statusLine.replaceChildren(
+      h('span', {}, data.enabled ? `🟢 ${t('companion.active', 'Chief of staff on duty')}` : `⚪ ${t('companion.idle', 'Chief of staff off')}`),
+    );
+    const children = [];
+    if (prof) children.push(prof);
+    if (!items.length) {
+      children.push(h('div.companion-empty.small.muted', {},
+        data.enabled ? t('companion.none', 'All clear - nothing needs your attention right now.') : t('companion.offHint', 'Turn on the companion in Proactive and I will work ahead of you.')));
+    } else {
+      children.push(...items.map((ev) => suggestionCard(ev, { onSendToChat, reload })));
+    }
+    list.replaceChildren(...children);
+  });
+
+  const refreshBtn = h('button.ghost.companion-head-btn', { title: t('common.refresh') }, '⟳');
+  refreshBtn.onclick = reload;
+  const el = h('aside.companion-aside', {},
+    h('div.companion-head', {},
+      h('span.companion-title', { title: t('companion.tagline', 'Your proactive chief of staff') }, `✦ ${t('companion.title', 'Companion')}`),
+      h('span.companion-tagline.small.muted', {}, t('companion.tagline', 'Your proactive chief of staff')),
+      h('span.grow'),
+      refreshBtn),
+    body);
+  return { el, refresh: reload };
+}
