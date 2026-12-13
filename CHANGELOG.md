@@ -7,6 +7,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.3.2] - 2026-12-14
+
+### Fixed
+
+- **Run-settings (gear ⚙) popover is no longer clipped under the left sidebar.** In the Chat Panel,
+  opening the run-settings popover (model / pattern / personality) showed it only partially — most of
+  it was hidden behind the left sidebar panel column. The popover was `position: absolute` with
+  `z-index: 30`, trapped inside the chat panel's stacking/clipping context below the sidebar
+  (`z-index: 50`). The popover is now portaled to `<body>` and positioned with `position: fixed`
+  (`z-index: 150`, above every panel but below the modal layer), anchored to the gear button from its
+  `getBoundingClientRect()` and clamped to the viewport so it can never overflow off-screen. It is
+  restored to its original parent on close and now closes on outside-click **and** Escape. The same
+  fix is applied to the conversation-switcher (🗂) popover, which shared the identical mechanism and
+  latent bug.
+
 ## [5.3.1] - 2026-12-13
 
 ### Changed

@@ -18,9 +18,9 @@ const css = readFileSync(join(pub, 'styles.css'), 'utf8');
 const html = readFileSync(join(pub, 'index.html'), 'utf8');
 
 describe('cache-bust', () => {
-  it('bumps the stylesheet version to v=v5.3.1 and drops the old v=v5.3.0', () => {
-    expect(html).toMatch(/styles\.css\?v=v5\.3\.1/);
-    expect(html).not.toMatch(/styles\.css\?v=v5\.3\.0/);
+  it('bumps the stylesheet version to v=v5.3.2 and drops the old v=v5.3.1', () => {
+    expect(html).toMatch(/styles\.css\?v=v5\.3\.2/);
+    expect(html).not.toMatch(/styles\.css\?v=v5\.3\.1/);
   });
 });
 
@@ -157,5 +157,32 @@ describe('copy-control discoverability (v4.3.1)', () => {
     const chat = readFileSync(join(pub, 'js', 'chat.js'), 'utf8');
     expect(chat).toMatch(/msg-action-label/);
     expect(css).toContain('.msg-action-ico');
+  });
+});
+
+describe('run-settings / switcher popover visibility (v5.3.2)', () => {
+  it('positions the popover with position:fixed above the sidebar, not absolute inside the panel', () => {
+    // Regression guard: the user reported the run-settings (gear) popover opened mostly hidden
+    // under the left sidebar. The old `position: absolute; z-index: 30` placement trapped it in the
+    // chat panel's stacking context below the sidebar (z-index 50). It must now be fixed-positioned
+    // with a z-index above the sidebar and all panels, but below the modal layer (.modal-backdrop z 200).
+    const m = css.match(/\.popover\s*\{([^}]*)\}/);
+    expect(m).not.toBeNull();
+    expect(m?.[1]).toMatch(/position:\s*fixed/);
+    expect(m?.[1]).not.toMatch(/position:\s*absolute/);
+    const z = m?.[1].match(/z-index:\s*(\d+)/);
+    expect(z).not.toBeNull();
+    expect(Number(z?.[1])).toBeGreaterThan(50); // above the sidebar
+    expect(Number(z?.[1])).toBeLessThan(200);   // below the modal backdrop
+  });
+  it('portals the popover to document.body and anchors/clamps it to the viewport in chat.js', () => {
+    const chat = readFileSync(join(pub, 'js', 'chat.js'), 'utf8');
+    // Portaled to body and repositioned from the anchor's bounding rect so it escapes the clip.
+    expect(chat).toMatch(/document\.body\.appendChild\(pop\)/);
+    expect(chat).toMatch(/getBoundingClientRect\(\)/);
+    // Restored to its original parent on close so nothing else breaks.
+    expect(chat).toMatch(/closePopover/);
+    // Closes on Escape.
+    expect(chat).toMatch(/Escape/);
   });
 });

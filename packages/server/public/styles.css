@@ -619,15 +619,19 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 /* Compact model pill + run-settings / switcher popovers */
 .model-pill { font-size: var(--fs-1); padding: 3px 11px; border-radius: var(--radius-pill); background: var(--code); color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gear-wrap { position: relative; }
+/* Run-settings / switcher popovers are portaled to <body> and positioned with
+   position:fixed by togglePopover() so they escape the chat panel's stacking /
+   clipping context and always paint above the sidebar (z-index 50). z-index 150
+   keeps them above every panel yet below the modal layer (.modal-backdrop, z 200). */
 .popover {
-  position: absolute; top: 100%; right: 0; z-index: 30; margin-top: 6px; min-width: 240px;
+  position: fixed; z-index: 150; margin-top: 6px; min-width: 240px; max-width: 90vw; max-height: 80vh; overflow: auto;
   background: var(--elev); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-3); padding: var(--space-3);
 }
 .popover-row { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-2); }
 .popover-row:last-child { margin-bottom: 0; }
 .popover-row label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .popover-row select { width: 100%; }
-.popover.switcher { right: auto; left: 0; min-width: 320px; max-width: 90vw; max-height: 60vh; overflow: auto; }
+.popover.switcher { min-width: 320px; max-width: 90vw; max-height: 60vh; overflow: auto; }
 .popover-head { margin-bottom: var(--space-2); }
 .switcher-list { display: flex; flex-direction: column; gap: 2px; }
 .switch-row { display: flex; align-items: center; gap: 2px; }

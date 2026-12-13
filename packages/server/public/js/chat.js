@@ -484,17 +484,75 @@ function updateCharHint(ui) {
   ui.charHint.textContent = n ? `${n} ${t('chat.chars')}` : '';
 }
 
-/** Toggle a popover open/closed, wiring a one-shot outside-click close. */
+/**
+ * Position a fixed, body-portaled popover just below its anchor, right-aligned to
+ * the anchor's right edge, then clamp it inside the viewport so it never overflows
+ * off-screen on small windows.
+ */
+function positionPopover(pop, anchor) {
+  const a = anchor.getBoundingClientRect();
+  const margin = 8;
+  // Measure after it is visible so width/height are real.
+  const pw = pop.offsetWidth || 240;
+  const ph = pop.offsetHeight || 0;
+  const vw = document.documentElement.clientWidth;
+  const vh = document.documentElement.clientHeight;
+  let left = a.right - pw;            // right-align to the anchor
+  let top = a.bottom + 6;             // just below the anchor
+  left = Math.max(margin, Math.min(left, vw - pw - margin));
+  if (top + ph > vh - margin) top = Math.max(margin, a.top - ph - 6); // flip above if it would overflow
+  top = Math.max(margin, Math.min(top, vh - ph - margin));
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+}
+
+/**
+ * Toggle a popover open/closed. On open it is portaled to <body> (position:fixed)
+ * so it escapes the chat panel's stacking/clipping context and paints above the
+ * sidebar, anchored to the trigger button, and restored to its original parent on
+ * close. Closes on outside-click and Escape.
+ */
 function togglePopover(pop, anchor) {
   const willOpen = pop.classList.contains('hidden');
-  pop.classList.toggle('hidden', !willOpen);
-  if (!willOpen) return;
+  if (!willOpen) { closePopover(pop); return; }
+  // Remember where it lived so we can restore it exactly on close.
+  pop._home = { parent: pop.parentNode, next: pop.nextSibling };
+  document.body.appendChild(pop);
+  pop.classList.remove('hidden');
+  positionPopover(pop, anchor);
+  // Re-clamp on viewport changes while open.
+  const onReflow = () => positionPopover(pop, anchor);
   const onDoc = (ev) => {
     if (pop.contains(ev.target) || anchor.contains(ev.target)) return;
-    pop.classList.add('hidden');
-    document.removeEventListener('mousedown', onDoc);
+    closePopover(pop);
   };
-  setTimeout(() => document.addEventListener('mousedown', onDoc), 0);
+  const onKey = (ev) => { if (ev.key === 'Escape') { closePopover(pop); anchor.focus?.(); } };
+  pop._cleanup = () => {
+    document.removeEventListener('mousedown', onDoc);
+    document.removeEventListener('keydown', onKey);
+    window.removeEventListener('resize', onReflow);
+    window.removeEventListener('scroll', onReflow, true);
+  };
+  setTimeout(() => {
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onReflow);
+    window.addEventListener('scroll', onReflow, true);
+  }, 0);
+}
+
+/** Hide a popover, detach its listeners, and move it back to its original parent. */
+function closePopover(pop) {
+  if (pop.classList.contains('hidden')) return;
+  pop.classList.add('hidden');
+  pop._cleanup?.();
+  pop._cleanup = null;
+  pop.style.left = '';
+  pop.style.top = '';
+  if (pop._home) {
+    pop._home.parent?.insertBefore(pop, pop._home.next);
+    pop._home = null;
+  }
 }
 
 export async function renderChat(view) {
@@ -559,7 +617,7 @@ export async function renderChat(view) {
     setSession(id);
     ui.messages.replaceChildren();
     await loadHistory(ui);
-    switchPopover.classList.add('hidden');
+    closePopover(switchPopover);
   };
   const refreshSwitcher = safe(async () => {
     const rows = normalizeSessions(await api('/api/sessions'));
@@ -582,7 +640,13 @@ export async function renderChat(view) {
     }));
   });
   const switchPopover = h('div.popover.switcher.hidden', {}, h('div.popover-head', {}, h('strong', {}, t('chat.conversations'))), switchList);
-  ui.switchBtn.onclick = () => { togglePopover(switchPopover, ui.switchBtn); if (!switchPopover.classList.contains('hidden')) refreshSwitcher(); };
+  ui.switchBtn.onclick = async () => {
+    togglePopover(switchPopover, ui.switchBtn);
+    if (switchPopover.classList.contains('hidden')) return;
+    await refreshSwitcher();
+    // Content loads async and changes the height; re-anchor so it stays in the viewport.
+    if (!switchPopover.classList.contains('hidden')) positionPopover(switchPopover, ui.switchBtn);
+  };
 
   // ---- Voice toggles -------------------------------------------------------
   ui.renderReadAloud = () => {
