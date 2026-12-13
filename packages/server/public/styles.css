@@ -386,6 +386,9 @@ nav a.active {
   cursor: pointer; transition: background .12s, color .12s, border-color .12s;
 }
 .msg-action:hover { color: #fff; background: #5b7bb4; border-color: #5b7bb4; }
+/* Icon + text label inside each action pill (e.g. the per-message copy button). */
+.msg-action-ico { font-size: 1.05em; line-height: 1; }
+.msg-action-label { font-weight: 600; }
 html[data-theme="dark"] .msg-action { color: #e8edf5; background: #0f1f44; border-color: #5b7bb4; }
 html[data-theme="dark"] .msg-action:hover { color: #fff; background: #5b7bb4; }
 /* Copy-success feedback (per-message copy buttons + the header "copy whole chat" control). */

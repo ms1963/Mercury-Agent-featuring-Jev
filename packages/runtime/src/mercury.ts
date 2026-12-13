@@ -84,6 +84,8 @@ import {
   SloService,
   ProactiveService,
   ProactiveDaemon,
+  loadProactiveSkills,
+  deriveProactiveSkills,
   daemonCron,
   FileCalendarProvider,
   GatewayEmailSource,
@@ -639,6 +641,31 @@ export class Mercury {
         }
       },
       availablePlatforms: () => this.gateway.platforms(),
+      // Unified skills: proactive skills are plain AgentSkills.io SKILL.md entries in the same
+      // SkillRegistry as the Skills panel (those with metadata.proactive=true).
+      skills: () => loadProactiveSkills(this.skills),
+      // Companion derivation: before each run, turn the user's preferences (USER.md +
+      // user-profile.json expectations/learned) into new proactive skills. Best-effort.
+      derive: () => {
+        const { profile } = this.profile.load();
+        const view = this.profile.forSkills(profile);
+        let userMd = '';
+        try {
+          userMd = this.memory.curated.read(this.principalFor().userId, 'user');
+        } catch {
+          // No users yet, or no USER.md: derive from the profile alone.
+        }
+        const result = deriveProactiveSkills({
+          view,
+          expectations: profile.expectations,
+          registry: this.skills,
+          existingDefs: loadProactiveSkills(this.skills),
+          config,
+          userMd,
+        });
+        if (result.created.length) this.skills.reload();
+        return result;
+      },
       calendar: new FileCalendarProvider(config.proactive.calendar.file || join(config.dataDir, 'calendar.json')),
       ownerUserId: () => {
         try {

@@ -24,6 +24,8 @@ import { buildMeetingPrep, eventsOnDay, type CalendarProvider, type MeetingPrep 
 import { buildMorningBriefing, type MorningBriefing } from './briefing.js';
 import type { ProactiveEvent, ProactiveService } from './service.js';
 import { buildPlans, type ProactiveSkillId } from './skills.js';
+import type { ProactiveSkillDef } from './skill-defs.js';
+import { type DeriveResult } from './derive.js';
 
 /** The historical default daemon cron. When `cron` still equals this, {@link daemonCron} derives the schedule from `intervalMinutes`. */
 export const DEFAULT_DAEMON_CRON = '0 */4 * * *';
@@ -48,8 +50,12 @@ export function daemonCron(d: { cron?: string; intervalMinutes?: number }): stri
 export interface DaemonDeps {
   /** Run one proactive task as a subagent; returns its final output (and optional error). */
   run: (task: string, meta: { skill: ProactiveSkillId; title: string }) => Promise<{ output: string; error?: string }>;
+  /** Load the current proactive skill defs (from the unified SkillRegistry). */
+  skills: () => ProactiveSkillDef[];
   /** Which gateway platforms/adapters are currently configured (for graceful skill skipping). */
   availablePlatforms: () => string[];
+  /** Derive new proactive skills from the user's preferences (best-effort) and reload the registry. */
+  derive?: () => DeriveResult;
   /** Owner user id proactive events are attributed to (defaults to 'system'). */
   ownerUserId?: () => string | undefined;
   /** Calendar source (v5.1.0) for the calendar skill + morning-briefing meeting prep. Optional. */
@@ -79,6 +85,16 @@ export class ProactiveDaemon {
   }
 
   /**
+   * Run companion derivation once, on demand (from the Proactive panel's "Derive skills from my
+   * preferences" action). Independent of the Proactive toggle and the daemon schedule. Returns the
+   * derivation result (created + skipped), or an empty result when no derive dep is wired.
+   */
+  deriveNow(): DeriveResult {
+    if (!this.deps.derive) return { created: [], skipped: [] };
+    return this.deps.derive();
+  }
+
+  /**
    * Execute one daemon cycle. Builds profile-driven plans, filters out skills whose adapter is not
    * configured, runs the rest as subagents (bounded by `daemon.maxPerRun`), and ingests each result
    * as a proactive event. Always resolves (never throws).
@@ -92,7 +108,19 @@ export class ProactiveDaemon {
     this.deps.logger?.info('proactive daemon: cycle start', { profile: this.profiles.redact(load.profile) });
     if (load.error) this.deps.logger?.warn('proactive daemon: profile unreadable, using empty profile', { error: load.error });
 
-    const { plans, skipped } = buildPlans(view, this.config);
+    // Derive new proactive skills from freshly-learned preferences at the START of the cycle so they
+    // are picked up this run. Best-effort: a derivation failure never aborts the cycle.
+    if (this.deps.derive) {
+      try {
+        const d = this.deps.derive();
+        if (d.created.length) this.deps.logger?.info('proactive daemon: derived new skills', { created: d.created.length });
+      } catch (err) {
+        this.deps.logger?.warn('proactive daemon: derivation failed (contained)', { error: errorMessage(err) });
+      }
+    }
+
+    const defs = this.deps.skills();
+    const { plans, skipped } = buildPlans(view, this.config, defs);
     result.skipped.push(...skipped);
 
     const platforms = new Set(this.deps.availablePlatforms());
@@ -108,8 +136,8 @@ export class ProactiveDaemon {
     // The morning briefing is a deterministic digest produced AFTER the normal batch (it summarises
     // the companion items this cycle produced). It never spawns a subagent, so it is excluded from
     // the maxPerRun cap and from result.ran (which counts subagent runs).
-    const briefingWanted = runnable.some((p) => p.skill === 'morningBriefing');
-    const normalRunnable = runnable.filter((p) => p.skill !== 'morningBriefing');
+    const briefingWanted = runnable.some((p) => p.kind === 'briefing.morning');
+    const normalRunnable = runnable.filter((p) => p.kind !== 'briefing.morning');
 
     const cap = this.config.proactive.daemon.maxPerRun;
     const batch = normalRunnable.slice(0, cap);
@@ -120,7 +148,7 @@ export class ProactiveDaemon {
       try {
         // Calendar is fulfilled deterministically from the configured calendar provider (not a
         // subagent) when one is wired, so it produces real meeting prep instead of a no-op.
-        if (plan.skill === 'calendar' && this.deps.calendar) {
+        if (plan.kind === 'calendar.dayahead' && this.deps.calendar) {
           const meetings = await this.meetingsToday();
           const body = meetings.length
             ? meetings.map((m) => [`${m.when}  ${m.title}`, ...m.prep.map((p) => `  - ${p}`)].join('\n')).join('\n\n')
@@ -155,7 +183,7 @@ export class ProactiveDaemon {
         const ev = await this.runBriefing();
         if (ev) result.events.push(ev.id);
       } catch (err) {
-        result.errors.push({ skill: 'morningBriefing', error: errorMessage(err) });
+        result.errors.push({ skill: 'morning-briefing', error: errorMessage(err) });
         this.deps.logger?.warn('proactive daemon: briefing crashed (contained)', { error: errorMessage(err) });
       }
     }
@@ -196,7 +224,7 @@ export class ProactiveDaemon {
    * Returns undefined when the morningBriefing skill is disabled in config.
    */
   async runBriefing(now = new Date()): Promise<ProactiveEvent | undefined> {
-    if (this.config.proactive.skills.morningBriefing === false) return undefined;
+    if ((this.config.proactive.skills as Record<string, boolean>)['morning-briefing'] === false) return undefined;
     const briefing = await this.generateBriefing(now);
     const userId = this.deps.ownerUserId?.();
     return this.proactive.ingest({ source: 'companion', kind: 'briefing.morning', userId, title: briefing.title, body: briefing.body });

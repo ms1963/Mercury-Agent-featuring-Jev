@@ -48,7 +48,7 @@ describe('panel registry (lazy-load resolution)', () => {
     expect(canAccess('chat', false)).toBe(true);
     // the full admin set is preserved
     expect([...ADMIN_ONLY].sort()).toEqual(
-      ['bundles', 'distill', 'evals', 'governance', 'learning', 'proactive', 'reliability', 'replay', 'selfextend', 'teams', 'users', 'verification'].sort(),
+      ['bundles', 'distill', 'evals', 'governance', 'learning', 'llm', 'proactive', 'reliability', 'replay', 'selfextend', 'teams', 'users', 'verification'].sort(),
     );
   });
 });

@@ -238,7 +238,9 @@
     "body": "Anleitung (Markdown)",
     "confirmDelete": "Diesen Skill löschen? Dies kann nicht rückgängig gemacht werden.",
     "deleted": "Skill gelöscht",
-    "builtin": "integriert"
+    "builtin": "integriert",
+    "proactive": "Proaktiv",
+    "proactiveHint": "Wird vom Begleiter proaktiv ausgeführt. Schalter im Proaktiv-Panel verwalten."
   },
   "tools": {
     "title": "Werkzeuge",
@@ -458,12 +460,37 @@
       "interestNews": "News zu Interessen",
       "stocks": "Aktien-Watchlist",
       "travel": "Reise-Erinnerungen",
-      "morningBriefing": "Morgen-Briefing"
+      "morningBriefing": "Morgen-Briefing",
+      "team-news": "Team-News & Spiele",
+      "calendar-day-ahead": "Kalender-Vorschau",
+      "movie-recommendations": "Filmempfehlungen",
+      "product-offers": "Produktangebote",
+      "urgent-mail": "Dringende E-Mails",
+      "interest-news": "News zu Interessen",
+      "stocks-watch": "Aktien-Watchlist",
+      "travel-prep": "Reise-Erinnerungen",
+      "morning-briefing": "Morgen-Briefing"
     },
     "runNow": "Begleiter jetzt ausfuehren",
     "ranNow": "Begleiter ausgefuehrt",
     "nothingNew": "Ausgefuehrt, aber im Moment gibt es nichts Neues zu zeigen.",
-    "enableFirst": "Aktivieren Sie zuerst Proaktiv, um den Begleiter auszufuehren."
+    "enableFirst": "Aktivieren Sie zuerst Proaktiv, um den Begleiter auszufuehren.",
+    "derived": "Vom Begleiter abgeleitet",
+    "derivedHint": "Vom Begleiter aus deinen Präferenzen abgeleitet",
+    "sourceUser": "Eigene",
+    "sourceBuiltin": "Integriert",
+    "needsAdapter": "benötigt Adapter",
+    "skillsInPanel": "Alle erscheinen auch im Skills-Panel.",
+    "noSkills": "Noch keine proaktiven Skills.",
+    "deriveNow": "Skills aus meinen Präferenzen ableiten",
+    "derivedNow": "Neue Skills abgeleitet",
+    "nothingDerived": "Derzeit nichts Neues aus deinen Präferenzen abzuleiten.",
+    "addSkill": "Proaktiven Skill hinzufügen",
+    "addSkillIntro": "Erstelle einen textbasierten (AgentSkills.io) proaktiven Skill. Er wird wie jeder Skill gespeichert und erscheint auch im Skills-Panel. Ein Trigger-Feld fächert ihn über die Profilliste auf und setzt jeden Eintrag bei {{value}} ein.",
+    "trigger": "Trigger",
+    "triggerNone": "Immer an (ein Plan)",
+    "bodyPlaceholder": "Aufgabe für den Begleiter. Verwende {{value}}, um jeden Profileintrag einzufügen.",
+    "addSkillNeed": "Name und Aufgabentext sind erforderlich"
   },
   "evals": {
     "title": "Evaluierungen & Auto-Tuning",

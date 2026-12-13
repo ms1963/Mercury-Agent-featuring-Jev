@@ -545,21 +545,54 @@ Graceful degradation: if a skill's required adapter or credential is not configu
 with a clear log line - it never crashes the daemon or the cycle. (Mercury's own gateway adapters are
 used; there is deliberately no synthetic data.)
 
-### Adding a proactive skill
+### Proactive (companion) skills (v5.3.1)
 
-Proactive skills live in `packages/core/src/proactive/skills.ts`. A skill is a small descriptor with
-an `id`, the config key that toggles it, a `needs(view)` check over the profile view (so it can skip
-when the user has no relevant preferences), and a `plan(view, deps)` that returns the subagent work.
-To add one:
+As of v5.3.1 proactive skills are NOT code anymore. They are the same text-based AgentSkills.io
+SKILL.md skills as the Skills panel, so there is a single skill model across the product. A proactive
+skill is an ordinary SKILL.md whose `metadata` carries the proactive behaviour. Because they are
+normal registry skills, they also appear in the Skills panel (marked with a "Proactive" badge); the
+Proactive panel manages their enablement and the companion's behaviour.
 
-1. Add a skill descriptor in `skills.ts` and include it in the exported list that `buildPlans` reads.
-2. Add a per-skill toggle to `config.proactive.skills` in `packages/core/src/config/schema.ts`
-   (default true), and surface it in the Web UI Proactive panel
-   (`packages/server/public/js/panels-admin-advanced.js`).
-3. Read the profile via the content-free `forSkills()` view, and DEGRADE GRACEFULLY when the adapter
-   or data you need is missing (skip + log, never throw).
-4. Add bilingual strings to `locales/en.json` and `locales/de.json` under `proactive.skill.*`.
-5. Add offline tests in `tests/proactive-daemon.test.ts` (gating + the skip-when-missing path).
+Proactive metadata fields (in the SKILL.md YAML `metadata` block):
+
+- `proactive: true` - marks the skill as a proactive/companion skill (this is what lists it in the
+  Proactive panel and loads it via `loadProactiveSkills`).
+- `kind` - the plan kind, e.g. `team.news`, `calendar.dayahead`, `briefing.morning`. Deterministic
+  kinds (`calendar.dayahead`, `briefing.morning`) are carried through without an LLM task.
+- `trigger` - the user-profile field that fires the skill, e.g. `favouriteTeams`, `interests`,
+  `movieGenres`, `watchedProducts`, `stocks`, `trips`. For each value in that field a plan is built.
+- `requiresPlatform` - an adapter the skill needs (e.g. `calendar`, `email`); when it is missing the
+  skill skips gracefully.
+- `deterministic: true` - the plan is produced without an LLM call.
+
+The body may contain `{{value}}` (the current trigger value, e.g. one team or one interest) and, for
+travel, `{{destination}}` / `{{dates}}` / `{{notes}}`. `buildPlans(view, config, defs)` loads the
+proactive skill definitions, expands each trigger field across the profile, and substitutes those
+placeholders. The nine built-ins live under `skills/<slug>/SKILL.md` (team-news, calendar-day-ahead,
+movie-recommendations, product-offers, urgent-mail, interest-news, stocks-watch, travel-prep,
+morning-briefing).
+
+How the companion DERIVES skills. As the companion learns about a user - from `USER.md` and
+`~/.mercury/user-profile.json` - `deriveProactiveSkills` (in `packages/core/src/proactive/derive.ts`)
+turns the user's expectations and learned preferences into new proactive SKILL.md skills that help
+fulfil those expectations. Derivation never overwrites an existing skill, dedups within a run,
+respects a configurable cap (`DEFAULT_DERIVE_MAX`), and skips expectations already covered by a skill.
+It runs automatically on companion cycles and on demand via the Proactive panel's "Derive skills from
+my preferences" button (`POST /api/proactive/derive`).
+
+To add a proactive skill:
+
+1. By hand / bundled: add `skills/<slug>/SKILL.md` with the proactive `metadata` above. Use
+   `{{value}}` in the body if it has a `trigger` field.
+2. From the UI: use the "Add a proactive skill" form in the Proactive panel (name, description,
+   trigger, body), which calls `POST /api/proactive/skills` and writes a user SKILL.md with the
+   proactive metadata.
+3. Per-skill enablement lives in `config.proactive.skills` keyed by the skill slug; legacy camelCase
+   keys migrate automatically on config load.
+4. Add bilingual strings for any built-in slug to `locales/en.json` and `locales/de.json` under
+   `proactive.skill.*`.
+5. Add offline tests in `tests/proactive-daemon.test.ts` (loadProactiveSkills + buildPlans +
+   derivation).
 
 ### Calendar adapter (v5.1.0)
 

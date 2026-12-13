@@ -238,7 +238,9 @@
     "body": "Instructions (Markdown)",
     "confirmDelete": "Delete this skill? This cannot be undone.",
     "deleted": "Skill deleted",
-    "builtin": "built-in"
+    "builtin": "built-in",
+    "proactive": "Proactive",
+    "proactiveHint": "Run proactively by the companion. Manage toggles in the Proactive panel."
   },
   "tools": {
     "title": "Tools",
@@ -549,12 +551,37 @@
       "interestNews": "Interest-topic news",
       "stocks": "Stock watchlist",
       "travel": "Trip reminders",
-      "morningBriefing": "Morning briefing"
+      "morningBriefing": "Morning briefing",
+      "team-news": "Team news & fixtures",
+      "calendar-day-ahead": "Calendar day-ahead",
+      "movie-recommendations": "Movie recommendations",
+      "product-offers": "Product offers",
+      "urgent-mail": "Urgent mail",
+      "interest-news": "Interest-topic news",
+      "stocks-watch": "Stock watchlist",
+      "travel-prep": "Trip reminders",
+      "morning-briefing": "Morning briefing"
     },
     "runNow": "Run companion now",
     "ranNow": "Companion ran",
     "nothingNew": "Ran, but nothing new to surface right now.",
-    "enableFirst": "Enable Proactive first to run the companion."
+    "enableFirst": "Enable Proactive first to run the companion.",
+    "derived": "Companion-derived",
+    "derivedHint": "Derived by the companion from your preferences",
+    "sourceUser": "Yours",
+    "sourceBuiltin": "Built-in",
+    "needsAdapter": "needs adapter",
+    "skillsInPanel": "All of these also appear in the Skills panel.",
+    "noSkills": "No proactive skills yet.",
+    "deriveNow": "Derive skills from my preferences",
+    "derivedNow": "Derived new skills",
+    "nothingDerived": "Nothing new to derive from your preferences right now.",
+    "addSkill": "Add a proactive skill",
+    "addSkillIntro": "Create a text-based (AgentSkills.io) proactive skill. It is saved like any skill and also appears in the Skills panel. A trigger field fans it out over that profile list, inserting each item at {{value}}.",
+    "trigger": "Trigger",
+    "triggerNone": "Always on (one plan)",
+    "bodyPlaceholder": "Task for the companion. Use {{value}} to insert each profile item.",
+    "addSkillNeed": "Name and task body are required"
   },
   "evals": {
     "title": "Evaluations & Auto-tune",

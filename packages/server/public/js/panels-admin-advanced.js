@@ -303,17 +303,27 @@ export const renderProactive = (view) => panel(view, t('proactive.title', 'Proac
       await reload();
     }) }),
     h('span', {}, label));
-  const skillLabels = {
-    teamNews: t('proactive.skill.teamNews', 'Team news & fixtures'),
-    calendar: t('proactive.skill.calendar', 'Calendar day-ahead'),
-    movies: t('proactive.skill.movies', 'Movie recommendations'),
-    productOffers: t('proactive.skill.productOffers', 'Product offers'),
-    mail: t('proactive.skill.mail', 'Urgent mail'),
-    interestNews: t('proactive.skill.interestNews', 'Interest-topic news'),
-    stocks: t('proactive.skill.stocks', 'Stocks: price & news'),
-    travel: t('proactive.skill.travel', 'Travel prep'),
-    morningBriefing: t('proactive.skill.morningBriefing', 'Morning briefing'),
-  };
+  // Proactive skills are now ordinary AgentSkills.io SKILL.md entries (they also appear in the
+  // Skills panel). The list is data-driven: each has a provenance badge and, where relevant, an
+  // "adapter needed" note. The humanised label falls back to the slug when no i18n key exists.
+  const srcBadge = (s) => s.derived
+    ? h('span.badge', { title: t('proactive.derivedHint', 'Derived by the companion from your preferences') }, t('proactive.derived', 'Companion-derived'))
+    : s.source === 'user'
+      ? h('span.badge', {}, t('proactive.sourceUser', 'Yours'))
+      : h('span.badge', {}, t('proactive.sourceBuiltin', 'Built-in'));
+  const skillRow = (s) => h('div.companion-skill', {},
+    toggle(t(`proactive.skill.${s.name}`, s.description || s.name), s.enabled, { skill: s.name }, data.enabled && data.daemon?.enabled),
+    srcBadge(s),
+    s.requiresPlatform ? h('span.small.muted', { style: 'margin-left:.4em' }, `· ${t('proactive.needsAdapter', 'needs adapter')}: ${s.requiresPlatform}`) : null);
+  const skillList = Array.isArray(data.skills) ? data.skills : [];
+
+  // "Add a proactive skill" form (admins): name, description, optional trigger profile-field, body.
+  const addName = field(t('common.name'));
+  const addDesc = field(t('common.description'), { className: 'grow' });
+  const addTrigger = h('select', {},
+    h('option', { value: '' }, t('proactive.triggerNone', 'Always on (one plan)')),
+    ...['favouriteTeams', 'interests', 'movieGenres', 'watchedProducts', 'stocks', 'trips'].map((f) => h('option', { value: f }, f)));
+  const addBody = h('textarea', { rows: 5, placeholder: t('proactive.bodyPlaceholder', 'Task for the companion. Use {{value}} to insert each profile item.'), style: 'width:100%;resize:vertical;min-height:5em' });
 
   return [
     card(t('proactive.companion', 'Proactive companion'),
@@ -321,9 +331,8 @@ export const renderProactive = (view) => panel(view, t('proactive.title', 'Proac
       h('div.companion-toggles', {},
         toggle(t('proactive.enable', 'Proactive enabled'), data.enabled, { }),
         toggle(t('proactive.daemonEnable', 'Companion daemon'), data.daemon?.enabled, { daemon: true }, data.enabled)),
-      h('p.small.muted', {}, t('proactive.skills', 'Skills')),
-      h('div.companion-toggles', {}, ...Object.keys(skillLabels).map((k) =>
-        toggle(skillLabels[k], data.skills?.[k] !== false, { skill: k }, data.enabled && data.daemon?.enabled))),
+      h('p.small.muted', {}, `${t('proactive.skills', 'Skills')} · ${t('proactive.skillsInPanel', 'All of these also appear in the Skills panel.')}`),
+      h('div.companion-skills', {}, ...(skillList.length ? skillList.map(skillRow) : [h('p.small.muted', {}, t('proactive.noSkills', 'No proactive skills yet.'))])),
       isAdmin() ? h('div.row', {},
         h('button.primary', { disabled: !data.enabled, title: data.enabled ? '' : t('proactive.enableFirst', 'Enable Proactive first'), onclick: safe(async () => {
           if (!data.enabled) return toast(t('proactive.enableFirst', 'Enable Proactive first'), true);
@@ -333,7 +342,24 @@ export const renderProactive = (view) => panel(view, t('proactive.title', 'Proac
             : t('proactive.nothingNew', 'Companion checked — nothing new right now.'));
           await reload();
         }) }, t('proactive.runNow', 'Run companion now')),
+        h('button', { onclick: safe(async () => {
+          const r = await api('/api/proactive/derive', { body: {} });
+          const n = (r.created || []).length;
+          toast(n > 0 ? `${t('proactive.derivedNow', 'Derived new skills')}: ${n}` : t('proactive.nothingDerived', 'Nothing new to derive from your preferences right now.'));
+          await reload();
+        }) }, t('proactive.deriveNow', 'Derive skills from my preferences')),
         data.enabled ? null : h('span.small.muted', {}, t('proactive.enableFirst', 'Enable Proactive first'))) : null),
+    isAdmin() ? card(t('proactive.addSkill', 'Add a proactive skill'),
+      h('p.small.muted', {}, t('proactive.addSkillIntro', 'Create a text-based (AgentSkills.io) proactive skill. It is saved like any skill and also appears in the Skills panel. A trigger field fans it out over that profile list, inserting each item at {{value}}.')),
+      h('div.row', {}, addName, addDesc),
+      h('div.row', {}, h('label.small.muted', {}, t('proactive.trigger', 'Trigger'), addTrigger)),
+      addBody,
+      h('button.primary', { onclick: safe(async () => {
+        if (!addName.value || !addBody.value) return toast(t('proactive.addSkillNeed', 'Name and task body are required'), true);
+        await api('/api/proactive/skills', { body: { name: addName.value, description: addDesc.value, body: addBody.value, profileField: addTrigger.value } });
+        toast(t('common.saved'));
+        await reload();
+      }) }, t('common.create'))) : null,
     card(t('proactive.rules', 'Notification rules'),
       h('p.small.muted', {}, `${t('proactive.intro', 'Events map to actions; high-priority events interrupt immediately, low-priority ones are batched into a digest.')} ${data.enabled ? '' : '(disabled)'} · interrupt ≥ ${data.config?.interruptThreshold ?? ''} · digest ${data.config?.digestCron ?? ''}`),
       table(data.rules, [

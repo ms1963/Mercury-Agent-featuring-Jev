@@ -115,7 +115,7 @@ describe('ProactiveDaemon.generateBriefing (with calendar provider)', () => {
     const daemon = new ProactiveDaemon(
       ConfigSchema.parse({ proactive: { enabled: true, daemon: { enabled: true } } }),
       profiles, pro,
-      { run: async () => ({ output: '' }), availablePlatforms: () => [], calendar: new FileCalendarProvider(calFile), bus },
+      { run: async () => ({ output: '' }), skills: () => [], availablePlatforms: () => [], calendar: new FileCalendarProvider(calFile), bus },
     );
     const b = await daemon.generateBriefing(NOW);
     expect(b.body).toContain('Design review');
@@ -126,7 +126,7 @@ describe('ProactiveDaemon.generateBriefing (with calendar provider)', () => {
     const daemon = new ProactiveDaemon(
       ConfigSchema.parse({ proactive: { enabled: true, daemon: { enabled: true } } }),
       profiles, pro,
-      { run: async () => ({ output: '' }), availablePlatforms: () => [], bus },
+      { run: async () => ({ output: '' }), skills: () => [], availablePlatforms: () => [], bus },
     );
     const b = await daemon.generateBriefing(NOW);
     expect(b.body).toMatch(/Good morning/);

@@ -4,7 +4,7 @@
  * observability/debug, help, i18n and settings.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { installSkills, insights, redactDeep, setConfigValue, buildTrace, getFallbackChain, type MercuryEvent } from '@mercury/core';
+import { installSkills, insights, redactDeep, setConfigValue, buildTrace, getFallbackChain, loadProactiveSkills, type MercuryEvent } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -666,11 +666,26 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
   app.get('/api/proactive', async (req) => {
     auth(req, 'audit.read');
     const pc = m.config.proactive;
+    const toggles = pc.skills as Record<string, boolean>;
+    // Proactive skills are plain AgentSkills.io entries in the unified SkillRegistry (those with
+    // metadata.proactive=true). Resolve them here so the panel lists exactly what the daemon runs,
+    // each with its enabled state (per-skill toggle; default on) and provenance.
+    const skills = loadProactiveSkills(m.skills).map((s) => ({
+      name: s.name,
+      description: s.description,
+      enabled: toggles[s.id] !== false,
+      source: s.source,
+      derived: s.derived === true,
+      deterministic: s.deterministic === true,
+      requiresPlatform: s.requiresPlatform,
+      kind: s.kind,
+      trigger: s.trigger,
+    }));
     return {
       enabled: pc.enabled,
       config: { interruptThreshold: pc.interruptThreshold, digestCron: pc.digestCron },
       daemon: { enabled: pc.daemon.enabled, cron: pc.daemon.cron, maxPerRun: pc.daemon.maxPerRun },
-      skills: pc.skills,
+      skills,
       sources: m.proactive.sourceNames(),
       rules: m.proactive.rules(),
       events: m.proactive.events(),
@@ -687,7 +702,8 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (b.enabled !== undefined) { const v = Boolean(b.enabled); file = setConfigValue('proactive.enabled', v, m.configFile); pc.enabled = v; }
     if (b.daemon !== undefined) { const v = Boolean(b.daemon); file = setConfigValue('proactive.daemon.enabled', v, m.configFile); pc.daemon.enabled = v; }
     if (b.skill && typeof b.skill === 'string' && b.skillEnabled !== undefined) {
-      const skillKeys = ['teamNews', 'calendar', 'movies', 'productOffers', 'mail', 'interestNews', 'stocks', 'travel', 'morningBriefing'];
+      // Validate against the proactive skills actually loaded in the unified registry.
+      const skillKeys = loadProactiveSkills(m.skills).map((s) => s.id);
       const key = String(b.skill);
       if (!skillKeys.includes(key)) throw new HttpError(400, 'unknown skill');
       const v = Boolean(b.skillEnabled);
@@ -700,6 +716,29 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
   app.post('/api/proactive/daemon/run', async (req) => {
     auth(req, 'config.manage');
     return m.daemon.runOnce();
+  });
+  // Add a proactive skill from the Proactive panel. It is written as an ordinary AgentSkills.io
+  // SKILL.md (so it also appears in the Skills panel) with metadata.proactive=true. An optional
+  // trigger.profileField fans the skill out over that profile list (e.g. one plan per interest).
+  app.post('/api/proactive/skills', async (req) => {
+    const p = auth(req, 'skills.manage');
+    const b = req.body as Body;
+    const name = String(b.name ?? '').trim();
+    const description = String(b.description ?? '').trim();
+    const body = String(b.body ?? '').trim();
+    if (!name) throw new HttpError(400, 'name is required');
+    if (!body) throw new HttpError(400, 'task body is required');
+    const metadata: Record<string, unknown> = { proactive: true, kind: `user.${name}` };
+    const field = b.profileField ? String(b.profileField) : '';
+    if (field) metadata.trigger = { profileField: field };
+    if (b.requiresPlatform) metadata.requiresPlatform = String(b.requiresPlatform);
+    return m.skills.create({ name, description, body, tags: b.tags as string[] | undefined, author: p.username, metadata }).meta;
+  });
+  // Ask the companion to derive new proactive skills from the user's current preferences (USER.md +
+  // user-profile.json). Best-effort; returns the names created and any intents it skipped.
+  app.post('/api/proactive/derive', async (req) => {
+    auth(req, 'config.manage');
+    return m.daemon.deriveNow();
   });
   app.post('/api/proactive/events', async (req) => {
     auth(req, 'config.manage');

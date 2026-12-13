@@ -307,7 +307,8 @@ export async function renderSkills(view) {
   const load = async () => {
     const r = await api('/api/skills');
     list.replaceChildren(table(r.skills, [
-      [t('common.name'), (s) => h('a', { href: '#', onclick: (e) => (e.preventDefault(), safe(open)(s.name)) }, s.name)],
+      [t('common.name'), (s) => h('span', {}, h('a', { href: '#', onclick: (e) => (e.preventDefault(), safe(open)(s.name)) }, s.name),
+        s.proactive ? h('span.badge.on', { style: 'margin-left:.4em', title: t('skills.proactiveHint', 'Run proactively by the companion. Manage toggles in the Proactive panel.') }, t('skills.proactive', 'Proactive')) : null)],
       [t('common.description'), (s) => s.description], ['Source', (s) => s.source], ['Uses', (s) => s.stats?.uses ?? ''],
       // Delete is offered only for user-created skills; built-in (bundled/external) skills are
       // read-only and the server also refuses to delete them.

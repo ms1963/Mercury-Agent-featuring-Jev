@@ -7,6 +7,39 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.3.1] - 2026-12-13
+
+### Changed
+
+- **Proactive skills are now text-based AgentSkills.io skills — one unified skill model.** The
+  companion no longer runs a fixed set of hardcoded TypeScript branches. Every proactive skill is now
+  an AgentSkills.io `SKILL.md` file (the same format as the Skills panel), carrying proactive
+  behaviour in its `metadata` (`proactive: true`, `kind`, `trigger`, `requiresPlatform`,
+  `deterministic`). The nine built-ins (team news, calendar day-ahead, movie recommendations, product
+  offers, urgent mail, interest news, stocks watch, travel prep, morning briefing) ship as bundled
+  `SKILL.md` files under `skills/`. `buildPlans` is now driven by the loaded skill definitions and
+  substitutes `{{value}}` / `{{destination}}` from the user profile.
+- **All skills live in the Skills panel.** Because proactive skills are now regular registry skills,
+  they appear in the Skills panel alongside the rest, marked with a **Proactive** badge so they are
+  easy to tell apart. The Proactive panel manages their enablement and the companion's behaviour.
+
+### Added
+
+- **Companion-derived proactive skills.** As the companion learns more about a user (from `USER.md`
+  and `~/.mercury/user-profile.json`), it derives new proactive skills that help fulfil the user's
+  stated expectations. Derivation never overwrites existing skills, dedups within a run, respects a
+  configurable cap, and skips expectations already covered by a skill. A **Derive skills from my
+  preferences** action is available in the Proactive panel (`POST /api/proactive/derive`).
+- **User-added proactive skills.** Operators can add a proactive skill directly from the Proactive
+  panel — name, description, trigger field and body — via `POST /api/proactive/skills`, which writes a
+  normal AgentSkills.io `SKILL.md` with the proactive metadata.
+
+### Migration
+
+- **Legacy per-skill toggles migrate automatically.** The old camelCase proactive toggle keys
+  (`teamNews`, `morningBriefing`, …) are migrated to the new slug-based keys (`team-news`,
+  `morning-briefing`, …) on config load, preserving each user's enable/disable choices.
+
 ## [5.3.0] - 2026-12-13
 
 ### Added

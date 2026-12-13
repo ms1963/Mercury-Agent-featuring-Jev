@@ -145,13 +145,43 @@ export function readConfigFile(file: string): Obj {
   return migrateConfig(isObj(parsed) ? parsed : {});
 }
 
-/** Upgrade older config shapes. Version 0 used `model` at top level. */
+/**
+ * Legacy camelCase proactive-skill toggle keys → the v5.3.1 slug names (the skills are now dynamic
+ * text-based SKILL.md files keyed by slug). Existing config.yaml files keep working transparently.
+ */
+export const LEGACY_PROACTIVE_SKILL_KEYS: Record<string, string> = {
+  teamNews: 'team-news',
+  calendar: 'calendar-day-ahead',
+  movies: 'movie-recommendations',
+  productOffers: 'product-offers',
+  mail: 'urgent-mail',
+  interestNews: 'interest-news',
+  stocks: 'stocks-watch',
+  travel: 'travel-prep',
+  morningBriefing: 'morning-briefing',
+};
+
 export function migrateConfig(raw: Obj): Obj {
   const cfg = { ...raw };
   const version = typeof cfg.version === 'number' ? cfg.version : 0;
   if (version < 1 && typeof cfg.model === 'string') {
     setPath(cfg, 'llm.defaultModel', cfg.model);
     delete cfg.model;
+  }
+  // v5.3.1: map legacy proactive.skills camelCase keys to the new slug names, preserving values and
+  // not clobbering an explicitly-set new-slug key.
+  const skills = getPath(cfg, 'proactive.skills');
+  if (isObj(skills)) {
+    const migrated: Obj = {};
+    for (const [k, v] of Object.entries(skills)) {
+      const slug = LEGACY_PROACTIVE_SKILL_KEYS[k] ?? k;
+      if (!(slug in migrated)) migrated[slug] = v;
+    }
+    // Explicit new-slug keys win over a migrated legacy value for the same skill.
+    for (const [k, v] of Object.entries(skills)) {
+      if (!(k in LEGACY_PROACTIVE_SKILL_KEYS)) migrated[k] = v;
+    }
+    setPath(cfg, 'proactive.skills', migrated);
   }
   delete cfg.version;
   return cfg;

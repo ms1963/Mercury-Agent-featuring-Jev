@@ -12,6 +12,16 @@
  */
 import YAML from 'yaml';
 
+/**
+ * Trigger for a proactive (companion) skill. When `profileField` is set, the daemon emits one plan
+ * per value of that {@link SkillProfileView} list, substituting `{{value}}` (and, for the trips
+ * field, `{{destination}}`/`{{dates}}`/`{{notes}}`) into the skill body. Omit it for a single
+ * always-on plan.
+ */
+export interface ProactiveTrigger {
+  profileField?: string;
+}
+
 export interface SkillMeta {
   name: string;
   description: string;
@@ -21,7 +31,29 @@ export interface SkillMeta {
   tags?: string[];
   platforms?: string[];
   author?: string;
+  /** Proactive (companion) skill marker: shows in the Proactive panel and is run by the daemon. */
+  proactive?: boolean;
+  /** Event kind used for ingest/dedupe (e.g. 'team.news'). Proactive skills only. */
+  kind?: string;
+  /** OPTIONAL adapter gate (e.g. 'calendar', 'email'); the daemon skips the skill when absent. */
+  requiresPlatform?: string;
+  /** When true, the daemon fulfils the skill itself (no subagent) — see calendar/briefing. */
+  deterministic?: boolean;
+  /** Proactive trigger: per-profile-field fan-out, or omitted for a single always-on plan. */
+  trigger?: ProactiveTrigger;
+  /** True when this proactive skill was derived by the companion from user preferences. */
+  derived?: boolean;
+  /** Original user expectation/preference text a derived skill was generated from. */
+  sourceExpectation?: string;
   [key: string]: unknown;
+}
+
+/** Normalise a raw `trigger` frontmatter value into a typed {@link ProactiveTrigger} (or undefined). */
+function parseTrigger(raw: unknown): ProactiveTrigger | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const field = (raw as Record<string, unknown>).profileField;
+  if (typeof field === 'string' && field.trim()) return { profileField: field.trim() };
+  return {};
 }
 
 export interface ParsedSkill {
@@ -46,19 +78,39 @@ export function parseSkill(text: string, fallbackName = 'skill'): ParsedSkill {
     tags: (metadata.tags ?? raw.tags ?? []) as string[],
     platforms: (metadata.platforms ?? raw.platforms) as string[] | undefined,
     author: (metadata.author ?? raw.author) as string | undefined,
+    // Proactive (companion) skill metadata — typed access; raw keys also pass through via ...metadata.
+    proactive: metadata.proactive === true ? true : undefined,
+    kind: typeof metadata.kind === 'string' ? metadata.kind : undefined,
+    requiresPlatform: typeof metadata.requiresPlatform === 'string' ? metadata.requiresPlatform : undefined,
+    deterministic: typeof metadata.deterministic === 'boolean' ? metadata.deterministic : undefined,
+    trigger: parseTrigger(metadata.trigger),
+    derived: metadata.derived === true ? true : undefined,
+    sourceExpectation: typeof metadata.sourceExpectation === 'string' ? metadata.sourceExpectation : undefined,
   };
   return { meta, body };
 }
 
 export function serializeSkill(meta: SkillMeta, body: string): string {
-  const { name, description, license, allowedTools, version, tags, platforms, author, ...rest } = meta;
+  const { name, description, license, allowedTools, version, tags, platforms, author, proactive, kind, requiresPlatform, deterministic, trigger, derived, sourceExpectation, ...rest } = meta;
   const front: Record<string, unknown> = { name, description };
   if (license) front.license = license;
   if (allowedTools?.length) front['allowed-tools'] = allowedTools;
-  const metadata: Record<string, unknown> = { ...rest, version: version ?? 1 };
+  // Drop any undefined passthrough keys so a round-trip never emits `key: null` noise.
+  const cleanRest: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rest)) if (v !== undefined) cleanRest[k] = v;
+  const metadata: Record<string, unknown> = { ...cleanRest, version: version ?? 1 };
   if (tags?.length) metadata.tags = tags;
   if (platforms?.length) metadata.platforms = platforms;
   if (author) metadata.author = author;
+  // Proactive (companion) metadata — serialised only when present so non-proactive skills stay clean.
+  if (proactive) metadata.proactive = true;
+  if (kind) metadata.kind = kind;
+  if (requiresPlatform) metadata.requiresPlatform = requiresPlatform;
+  if (deterministic !== undefined) metadata.deterministic = deterministic;
+  if (trigger && trigger.profileField) metadata.trigger = { profileField: trigger.profileField };
+  else if (trigger) metadata.trigger = {};
+  if (derived) metadata.derived = true;
+  if (sourceExpectation) metadata.sourceExpectation = sourceExpectation;
   front.metadata = metadata;
   return `---\n${YAML.stringify(front).trim()}\n---\n\n${body.trim()}\n`;
 }

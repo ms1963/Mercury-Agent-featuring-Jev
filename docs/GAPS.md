@@ -2491,6 +2491,37 @@ untouched (SC-24 remains the sole expected failure). Passes `npm run build` + `n
 
 ---
 
+## 2aw. Release v5.3.1 — Unified text-based proactive skills + companion derivation
+
+The proactive companion no longer runs a fixed set of hardcoded TypeScript branches. **Proactive
+skills are now the same text-based AgentSkills.io `SKILL.md` skills as the Skills panel**, so there is
+one skill model across the product:
+
+1. **Text-based proactive skills.** The nine built-ins (team news, calendar day-ahead, movie
+   recommendations, product offers, urgent mail, interest news, stocks watch, travel prep, morning
+   briefing) ship as bundled `SKILL.md` files under `skills/`. Proactive behaviour lives in the skill
+   `metadata`: `proactive: true`, `kind`, `trigger` (the profile field that fires it),
+   `requiresPlatform` (adapter needed), `deterministic`. `buildPlans` is now driven by the loaded
+   skill definitions and substitutes `{{value}}` / `{{destination}}` from the user profile.
+2. **All skills in the Skills panel.** Proactive skills are regular registry skills, so they list in
+   the Skills panel with a **Proactive** badge. The Proactive panel manages enablement + companion
+   behaviour.
+3. **Companion derivation.** As the companion learns about a user (`USER.md` +
+   `~/.mercury/user-profile.json`), it derives new proactive skills that fulfil the user's
+   expectations — never overwriting, dedup per run, cap-respecting, skipping already-covered fields
+   (`POST /api/proactive/derive`, "Derive skills from my preferences" button).
+4. **User-added proactive skills.** `POST /api/proactive/skills` (and the Proactive panel form) writes
+   a normal AgentSkills.io `SKILL.md` with proactive metadata.
+5. **Legacy toggle migration.** Old camelCase proactive toggle keys (`teamNews`, …) migrate to the
+   slug keys (`team-news`, …) on config load, preserving each user's choices.
+
+Tests: `tests/proactive-daemon.test.ts` rewritten to load real bundled `SKILL.md` defs and cover
+`loadProactiveSkills`, parser round-trip, text-driven `buildPlans`, config migration, and derivation.
+`tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure). Passes
+`npm run build` + `npx eslint .` + full `vitest`.
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

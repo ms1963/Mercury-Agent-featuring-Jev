@@ -809,23 +809,14 @@ export const ConfigSchema = z.object({
           maxPerRun: z.number().int().positive().default(4),
         })
         .prefault({}),
-      /** Per-skill toggles for the profile-driven proactive skills. All on by default. */
-      skills: z
-        .object({
-          teamNews: z.boolean().default(true),
-          calendar: z.boolean().default(true),
-          movies: z.boolean().default(true),
-          productOffers: z.boolean().default(true),
-          mail: z.boolean().default(true),
-          interestNews: z.boolean().default(true),
-          /** Stock-market watch (v5.3.0): price/news for the tickers in your profile. */
-          stocks: z.boolean().default(true),
-          /** Trip & travel prep (v5.3.0): weather, transit/traffic and flight-delay checks for upcoming trips. */
-          travel: z.boolean().default(true),
-          /** Morning briefing daily digest (v5.1.0): aggregates priorities + pending items + meeting prep. */
-          morningBriefing: z.boolean().default(true),
-        })
-        .prefault({}),
+      /**
+       * Per-skill toggles for the proactive skills (v5.3.1). Skills are now dynamic text-based
+       * AgentSkills.io SKILL.md files (keyed by their slug name, e.g. `team-news`), so this is an open
+       * record rather than a fixed key set. An ABSENT key means the skill is ENABLED; only an explicit
+       * `false` disables it. Legacy camelCase keys (teamNews, calendar, ...) are migrated to the new
+       * slugs on load (see migrateConfig).
+       */
+      skills: z.record(z.string(), z.boolean()).default({}),
       /**
        * Calendar source (v5.1.0) for the calendar skill + morning-briefing meeting prep. Points at a
        * local JSON events file (array of events, or `{ "events": [...] }`); empty → `<dataDir>/calendar.json`.

@@ -154,11 +154,13 @@ export class SkillRegistry {
   }
 
   /** Create a new skill in the user skills dir (used by the agent and by `mercury skills create`). */
-  create(input: { name: string; description: string; body: string; tags?: string[]; author?: string; allowedTools?: string[] }): Skill {
+  create(input: { name: string; description: string; body: string; tags?: string[]; author?: string; allowedTools?: string[]; metadata?: Record<string, unknown> }): Skill {
     const name = slugify(input.name);
     if (!SKILL_NAME_RE.test(name)) throw new MercuryError(`Invalid skill name "${input.name}"`, 'invalid_skill', 'skills');
     if (this.skills.get(name)?.source === 'user') throw new MercuryError(`Skill "${name}" already exists — use update instead`, 'skill_exists', 'skills');
-    const meta: SkillMeta = { name, description: input.description, tags: input.tags, author: input.author ?? 'mercury', version: 1, allowedTools: input.allowedTools };
+    // Extra metadata (e.g. proactive/kind/trigger for companion skills) is merged first so the core
+    // fields below always win and the result stays a valid AgentSkills.io SKILL.md.
+    const meta: SkillMeta = { ...(input.metadata ?? {}), name, description: input.description, tags: input.tags, author: input.author ?? 'mercury', version: 1, allowedTools: input.allowedTools };
     // Everything we persist must be valid AgentSkills.io format. Validate the serialized SKILL.md
     // BEFORE writing anything, so a skill with an empty description/body is rejected with a clear
     // message rather than written in a non-compliant shape.
