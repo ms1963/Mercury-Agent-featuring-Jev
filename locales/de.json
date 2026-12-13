@@ -96,6 +96,8 @@
     "record": "Aufnehmen",
     "stopRecording": "Aufnahme beenden",
     "newSession": "Neue Sitzung",
+    "historyLoadFailed": "Diese Unterhaltung konnte gerade nicht aktualisiert werden — deine Nachrichten sind sicher. Bitte versuche es erneut.",
+    "queuedNotice": "Deine Nachricht ist hinter dem aktuellen Vorgang eingereiht. Die Antwort erscheint hier, sobald er abgeschlossen ist.",
     "speak": "Vorlesen",
     "playReply": "Antwort vorlesen",
     "thinking": "Arbeite…",

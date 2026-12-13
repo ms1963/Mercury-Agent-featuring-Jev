@@ -96,6 +96,8 @@
     "record": "Record",
     "stopRecording": "Stop recording",
     "newSession": "New session",
+    "historyLoadFailed": "Couldn't refresh this conversation just now — your messages are safe. Please try again.",
+    "queuedNotice": "Your message is queued behind the current turn. The answer will appear here once it finishes.",
     "speak": "Play audio",
     "playReply": "Read answer aloud",
     "thinking": "Working…",

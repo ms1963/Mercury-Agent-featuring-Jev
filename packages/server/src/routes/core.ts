@@ -250,7 +250,10 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const id = (req.params as Body).id as string;
     const session = m.db.get('SELECT * FROM sessions WHERE id = ? AND user_id = ?', id, p.userId);
     if (!session) throw new HttpError(404, 'session not found');
-    const messages = m.db.all("SELECT id, role, content, name, attachments, run_id, created_at FROM messages WHERE session_id = ? AND role IN ('user','assistant') ORDER BY seq", id);
+    // Return only user turns and assistant turns that actually carry text; empty assistant
+    // rows are intermediate tool-step turns (they hold tool_calls, not a reply) and must not
+    // surface as blank bubbles in the Web UI. Double-safety with the client-side skip.
+    const messages = m.db.all("SELECT id, role, content, name, attachments, run_id, created_at FROM messages WHERE session_id = ? AND (role = 'user' OR (role = 'assistant' AND TRIM(content) <> '')) ORDER BY seq", id);
     return { session, messages };
   });
   app.patch('/api/sessions/:id', async (req) => {

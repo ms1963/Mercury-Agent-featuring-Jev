@@ -22,7 +22,7 @@ import {
   wrapCodeBlocks,
 } from './chat-helpers.js';
 
-const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, recorder: null, listener: null, lastUser: '', voiceComposed: false, speakingBtn: null };
+const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, recorder: null, listener: null, lastUser: '', voiceComposed: false, speakingBtn: null, turnSeq: 0 };
 
 // Hands-free voice state, persisted via the shared settings store so the Settings panel and the
 // chat voice toggles read/write the SAME localStorage keys (no duplicated state).
@@ -318,8 +318,45 @@ function showEvent(b, e, rootRun) {
   renderActivity(b, rootRun);
 }
 
+/**
+ * A turn that was queued behind an in-flight turn on the same session streams no answer of its
+ * own. Show a brief notice, then poll the session's queue a CAPPED number of times; once the
+ * session is no longer busy and has nothing queued, reload history so the background answer
+ * surfaces. Turn-token guarded: if the user switches/creates a session we stop and leave their
+ * current view untouched. Never spins unbounded.
+ */
+async function surfaceQueued(ui, b, sessionId, myTurn) {
+  b.raw = t('chat.queuedNotice');
+  b.body.innerHTML = `<span class="muted">${esc(t('chat.queuedNotice'))}</span>`;
+  ui.messages.scrollTop = ui.messages.scrollHeight;
+  if (!sessionId) return;
+  const MAX_ATTEMPTS = 40;       // hard cap
+  const DELAY_MS = 1500;         // ~60s total ceiling
+  for (let i = 0; i < MAX_ATTEMPTS; i += 1) {
+    await new Promise((r) => setTimeout(r, DELAY_MS));
+    if (chat.turnSeq !== myTurn) return;          // user moved on — don't disturb their view
+    let status;
+    try {
+      status = await api(`/api/queue?sessionId=${encodeURIComponent(sessionId)}`);
+    } catch {
+      continue;                                    // transient error — keep trying within the cap
+    }
+    const stillQueued = Array.isArray(status?.queued) && status.queued.length > 0;
+    if (!status?.busy && !stillQueued) {
+      if (chat.turnSeq === myTurn) await loadHistory(ui); // background answer is done → surface it
+      return;
+    }
+  }
+}
+
 async function send(ui, text, fromVoice = false) {
   if (!text.trim() || chat.running) return;
+  // Monotonic turn token: lets stream callbacks below (run.start persist, done handler, queue
+  // poller) detect that the user has since switched/created a session and skip re-pointing
+  // chat.sessionId. We deliberately do NOT abort the old stream — the old session's answer must
+  // still be written server-side; we only stop a stale stream from stealing the active pointer.
+  const myTurn = (chat.turnSeq += 1);
+  const setSessionIfCurrent = (id) => { if (id && chat.turnSeq === myTurn) setSession(id); };
   ui.clearEmpty();
   chat.lastUser = text;
   chat.voiceComposed = false;
@@ -347,11 +384,19 @@ async function send(ui, text, fromVoice = false) {
         b.body.innerHTML = renderBody(out);
         hydrateAttachments(b.body);
       } else if (type === 'event') {
-        if (d.type === 'run.start' && !rootRun) chat.running.runId = rootRun = d.runId;
+        if (d.type === 'run.start' && !rootRun) {
+          chat.running.runId = rootRun = d.runId;
+          // Persist the (possibly brand-new) session pointer as soon as the run begins, so a
+          // mid-stream history refresh on a fresh chat can't lose the new conversation.
+          setSessionIfCurrent(d.sessionId);
+        }
         if (d.type === 'agent.status') ui.statusStrip.update(d.data || {});
         else showEvent(b, d, rootRun);
       } else if (type === 'done') {
-        setSession(d.sessionId);
+        setSessionIfCurrent(d.sessionId);
+        // Turn was queued behind an in-flight turn on this session: no answer streamed here.
+        // Surface a notice and poll the queue so the background answer appears when it finishes.
+        if (d.queued) { surfaceQueued(ui, b, d.sessionId || chat.sessionId, myTurn); return; }
         b.raw = d.output || out;
         // Control-command outputs (help/tools/queue/…) have NO run → d.runId is undefined; render them
         // in the alignment-preserving command card. /retry and /<skill> set d.runId → normal markdown.
@@ -377,10 +422,23 @@ async function send(ui, text, fromVoice = false) {
 
 async function loadHistory(ui) {
   if (!chat.sessionId) return ui.showEmpty();
-  const r = await api(`/api/sessions/${chat.sessionId}`).catch(() => null);
+  let r;
+  try {
+    r = await api(`/api/sessions/${chat.sessionId}`);
+  } catch (err) {
+    // Only a 404 means the session is genuinely gone → clear the pointer. Any other error
+    // (network blip, 5xx, timeout) is transient: KEEP the session pointer and the current view,
+    // and show a non-fatal toast. Never drop a still-existing conversation on a transient failure.
+    if (err && err.status === 404) { setSession(undefined); return ui.showEmpty(); }
+    toast(t('chat.historyLoadFailed'), 'error');
+    return;
+  }
   if (!r || !r.messages) { setSession(undefined); return ui.showEmpty(); }
   ui.messages.replaceChildren();
   for (const m of r.messages) {
+    // Skip empty assistant bubbles (intermediate tool-step turns carry no reply text) so a blank
+    // bubble never appears in restored history — double-safety with the server-side filter.
+    if (m.role === 'assistant' && !(m.content && m.content.trim())) continue;
     const b = bubble(m.role, m.content);
     hydrateAttachments(b.body); // media in restored history needs the authenticated blob swap too
     if (m.role === 'assistant') {
@@ -614,6 +672,7 @@ export async function renderChat(view) {
   // ---- Conversation switcher -----------------------------------------------
   const switchList = h('div.switcher-list');
   const loadSessionInto = async (id) => {
+    chat.turnSeq += 1; // user-initiated switch → invalidate any in-flight stream's pointer writes
     setSession(id);
     ui.messages.replaceChildren();
     await loadHistory(ui);
@@ -737,7 +796,7 @@ export async function renderChat(view) {
     setTimeout(() => { btn.textContent = prev; }, 1200);
   });
 
-  const newBtn = h('button', { onclick: () => { setSession(undefined); chat.lastUser = ''; ui.messages.replaceChildren(); ui.showEmpty(); } }, t('chat.newSession'));
+  const newBtn = h('button', { onclick: () => { chat.turnSeq += 1; setSession(undefined); chat.lastUser = ''; ui.messages.replaceChildren(); ui.showEmpty(); } }, t('chat.newSession'));
   // ---- Companion side panel (daemon output alongside the conversation) -------------------------
   const companion = buildCompanionAside({
     onSendToChat: (text) => {

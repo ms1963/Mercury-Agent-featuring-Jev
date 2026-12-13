@@ -2522,6 +2522,51 @@ Tests: `tests/proactive-daemon.test.ts` rewritten to load real bundled `SKILL.md
 
 ---
 
+## 2ax. Release v5.3.3 — Web UI chat data-loss fixes (session pointer, queued turns, blank bubbles)
+
+A user reported the chat window "swallowing" some prompts and answers and even "deleting a session".
+Read-only investigation confirmed the **database is healthy**: 32 sessions with sane message counts,
+the 74 "empty" assistant rows all carry `tool_calls` (normal intermediate tool-step turns), zero
+truly-blank assistant messages, and no code path deletes sessions automatically. The symptoms are
+**client-side** — the Web UI loses its active-session pointer/view to conversations that still exist
+in the DB and the 🗂 switcher, and it never surfaces answers from turns that were queued on the
+busy `SessionQueue` path. Six smallest-change fixes:
+
+A. **`core.js` `api()`** attaches the HTTP status to the thrown error (`e.status = res.status`) so
+   callers can distinguish a real 404 from a transient/network error.
+
+B. **`chat.js` `loadHistory()`** wraps the fetch in try/catch and **only clears the active-session
+   pointer on `err.status === 404`**; any other error keeps the current view and shows a
+   `chat.historyLoadFailed` toast. Empty assistant bubbles are skipped (`continue`) rather than
+   rendered as blank turns.
+
+C. **`chat.js` `send()` stream** persists the session id on the first `run.start` event (top-level
+   `d.sessionId`, emitted by `agent.ts`) via a guarded setter, so a new conversation is pinned
+   immediately instead of being lost if the user navigates mid-stream.
+
+D. **Monotonic turn token** `chat.turnSeq` (bumped in `send()`, `loadSessionInto`, and the New-chat
+   button). All stream-originated `setSession` calls go through `setSessionIfCurrent(id)`, which only
+   applies when the token still matches — a stale background stream can no longer hijack the view to
+   a session the user has already navigated away from. Old streams are not aborted (answers still
+   persist server-side).
+
+E. **Queued-turn surfacing.** When a `done` payload reports `queued`, the UI shows a
+   `chat.queuedNotice` and polls the existing `GET /api/queue?sessionId=…` endpoint with a **capped**
+   attempt count and fixed delay, guarded by the turn token (stops if `chat.turnSeq !== myTurn`).
+   When the queue reports not-busy/empty it reloads history so the background answer appears — never
+   spinning unbounded.
+
+F. **`server/src/routes/core.ts` history route** filters the message query to
+   `(role='user' OR (role='assistant' AND TRIM(content) <> '')) ORDER BY seq`, so empty tool-step
+   turns are not returned to the client (double-safety with fix B).
+
+i18n: `chat.historyLoadFailed` + `chat.queuedNotice` added to `locales/en.json` and `locales/de.json`.
+Tests: `tests/webui-dataloss.test.ts` added in the repo's static-source style, asserting each of A–F.
+`tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure). Passes
+`npm run build` + `npx eslint .` + full `vitest`.
+
+---
+
 ## 3. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

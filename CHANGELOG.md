@@ -7,6 +7,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.3.3] - 2026-12-14
+
+### Fixed
+
+- **Chat panel no longer loses prompts, answers, or whole sessions (client-side data-loss fixes).**
+  Investigation confirmed the database was healthy — no messages or sessions were ever lost
+  server-side. The symptoms ("swallowed" prompts/answers, a "deleted" session) were all in the Web
+  UI, which could drop its active-session pointer/view to conversations that still existed, and never
+  surfaced answers from turns that got queued. Six targeted fixes:
+  - `api()` now attaches the HTTP status to thrown errors so callers can distinguish a genuine `404`
+    from a transient network/5xx failure.
+  - History loading no longer clears the active session on a transient failure — it only forgets a
+    session on a real `404` (session genuinely gone); any other error keeps the current conversation
+    and view and shows a non-fatal notice.
+  - The session pointer is persisted as soon as a turn's first `run.start` arrives, so a brand-new
+    chat can't be lost if history is refreshed mid-stream.
+  - A monotonic per-turn token guards all stream-originated session-pointer writes, so a stale/older
+    stream can no longer re-point the active session after the user has switched or started a new one
+    (the older turn still completes and is saved; it just can't hijack the current view).
+  - Turns that get queued behind an in-flight turn now show a brief "queued" notice and are surfaced
+    automatically once they finish, via a bounded, turn-guarded queue poll (never spins unbounded).
+  - Empty assistant rows (intermediate tool-step turns that carry tool calls but no reply text) are
+    filtered out both server-side (history query) and client-side so they never render as blank
+    bubbles.
+
 ## [5.3.2] - 2026-12-14
 
 ### Fixed

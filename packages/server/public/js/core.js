@@ -56,7 +56,9 @@ export async function api(path, { method, body, raw = false } = {}) {
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(err.error || err.message || `HTTP ${res.status}`);
+    const e = new Error(err.error || err.message || `HTTP ${res.status}`);
+    e.status = res.status;
+    throw e;
   }
   const usedMethod = method || (body !== undefined ? 'POST' : 'GET');
   if (usedMethod !== 'GET') for (const p of CATALOG_PREFIXES) if (path.startsWith(p)) catalogCache.invalidate(p);
