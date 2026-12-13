@@ -7,6 +7,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.1.0] - 2026-12-13
+
+### Added
+
+- **Morning briefing (proactive "chief of staff").** A new proactive skill, `morningBriefing`, that
+  aggregates the day's proactive output into a single digest: your top priorities (reusing the
+  existing proactive priority ranking), today's meetings with deterministic prep, and your pending /
+  active companion items grouped by source. It draws context from your profile (expectations) and
+  degrades gracefully when the profile, calendar or items are absent (a tasteful empty state). The
+  briefing is produced at the end of each daemon cycle and ingested as a companion event so it shows
+  up on the Duet surface, and can also be generated on demand:
+  - CLI: `mercury proactive briefing` prints the briefing.
+  - Chat: the `/briefing` slash command (consistent with `/profile` and `/reflect`).
+  - Config: `proactive.skills.morningBriefing` (default on).
+- **Calendar adapter (real meeting prep).** The previously no-op "calendar" proactive skill is now
+  backed by a working, file-backed calendar source. A new `calendar` gateway adapter wraps the core
+  `FileCalendarProvider`, which reads events from a JSON file (a bare array or a `{ events: [...] }`
+  wrapper; path from `proactive.calendar.file` or env `MERCURY_CALENDAR_FILE`, defaulting to
+  `<dataDir>/calendar.json`). It is read-only (send is a no-op), degrades to an empty calendar when
+  the file is missing or malformed (never throws), and feeds deterministic meeting prep into both the
+  calendar skill and the morning briefing. This brings the built-in adapter count to 20. See
+  `docs/EXTENDING.md`.
+
+### Changed
+
+- **Duet panel reframed as your proactive chief of staff.** The companion panel copy and i18n keys
+  (EN + DE) were updated to a "chief of staff" framing (status line, empty state, off-hint, and a new
+  tagline). API routes are unchanged.
+- Version bumped to 5.1.0 across all packages.
+
 ## [5.0.0] - 2026-12-13
 
 ### Added

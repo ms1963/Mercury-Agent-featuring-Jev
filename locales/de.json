@@ -815,13 +815,14 @@
     "accepted": "Behalten",
     "sent": "Zum Eingabefeld hinzugefuegt",
     "unavailable": "Begleiter nicht verfuegbar",
-    "active": "Begleiter aktiv",
-    "idle": "Begleiter aus",
-    "none": "Derzeit keine Vorschlaege.",
-    "offHint": "Aktivieren Sie den Begleiter unter Proaktiv, um Vorschlaege zu erhalten.",
+    "active": "Chief of Staff im Dienst",
+    "idle": "Chief of Staff aus",
+    "none": "Alles erledigt - im Moment braucht nichts Ihre Aufmerksamkeit.",
+    "offHint": "Aktivieren Sie den Begleiter unter Proaktiv, dann arbeite ich fuer Sie voraus.",
     "profile": "Profil",
     "profileHint": "Vorschlaege werden aus Ihrem Profil abgeleitet.",
     "prefs": "Praef.",
-    "learned": "gelernt"
+    "learned": "gelernt",
+    "tagline": "Ihr proaktiver Chief of Staff"
   }
 }

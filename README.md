@@ -8,9 +8,17 @@ A self-hosted, extensible **agentic AI platform** in TypeScript.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.0.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.1.0-6f42c1.svg)
 
 ---
+
+> **What's new in v5.1.0 — Duet alignment: your proactive chief of staff.** A new
+> **morning briefing** proactive skill aggregates the day into one digest — top priorities
+> (reusing the proactive priority ranking), today's meetings with prep, and pending companion
+> items — on demand via `mercury proactive briefing` or the `/briefing` slash command, and as a
+> daily Duet item. A working, file-backed **calendar adapter** replaces the old no-op calendar
+> skill with real meeting prep (JSON events file; 20 built-in adapters now). And the **Duet
+> companion panel** is reframed as your *proactive chief of staff* (EN/DE).
 
 > **What's new in v5.0.0 — a proactive companion agent.** Mercury gains a sensitive,
 > user-authored **user profile** (`~/.mercury/user-profile.json`, 0600, redacted from logs)

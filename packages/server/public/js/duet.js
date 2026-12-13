@@ -66,13 +66,13 @@ export function buildDuetAside({ onSendToChat } = {}) {
     const prof = profileLine(data.profileSummary);
     const items = Array.isArray(data.suggestions) ? data.suggestions : [];
     statusLine.replaceChildren(
-      h('span', {}, data.enabled ? `🟢 ${t('duet.active', 'Companion active')}` : `⚪ ${t('duet.idle', 'Companion off')}`),
+      h('span', {}, data.enabled ? `🟢 ${t('duet.active', 'Chief of staff on duty')}` : `⚪ ${t('duet.idle', 'Chief of staff off')}`),
     );
     const children = [];
     if (prof) children.push(prof);
     if (!items.length) {
       children.push(h('div.duet-empty.small.muted', {},
-        data.enabled ? t('duet.none', 'No suggestions right now.') : t('duet.offHint', 'Enable the companion in Proactive to get suggestions.')));
+        data.enabled ? t('duet.none', 'All clear - nothing needs your attention right now.') : t('duet.offHint', 'Turn on the companion in Proactive and I will work ahead of you.')));
     } else {
       children.push(...items.map((ev) => suggestionCard(ev, { onSendToChat, reload })));
     }
@@ -83,7 +83,8 @@ export function buildDuetAside({ onSendToChat } = {}) {
   refreshBtn.onclick = reload;
   const el = h('aside.duet-aside', {},
     h('div.duet-head', {},
-      h('span.duet-title', {}, `✦ ${t('duet.title', 'Duet')}`),
+      h('span.duet-title', { title: t('duet.tagline', 'Your proactive chief of staff') }, `✦ ${t('duet.title', 'Duet')}`),
+      h('span.duet-tagline.small.muted', {}, t('duet.tagline', 'Your proactive chief of staff')),
       h('span.grow'),
       refreshBtn),
     body);

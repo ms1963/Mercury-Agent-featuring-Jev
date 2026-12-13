@@ -74,6 +74,21 @@ can be kept, dismissed, or sent into the main chat. CLI: `mercury user-profile s
 [EXTENDING.md](EXTENDING.md#proactive-agent--user-profile-v500) and
 [user-profile.example.json](user-profile.example.json).
 
+✅ **Shipped v5.1.0 — Duet alignment: morning briefing + working calendar (Mercury-only).** Two gaps
+noted at v5.0.0 are now closed. (1) The `calendar` proactive skill was a **no-op** (no calendar data
+source existed); it is now backed by a real, file-backed calendar. A core `FileCalendarProvider`
+(`packages/core/src/proactive/calendar.ts`) reads events from a JSON file (bare array or
+`{ events: [...] }`; path from `proactive.calendar.file` / env `MERCURY_CALENDAR_FILE`, default
+`<dataDir>/calendar.json`), degrades to empty on a missing/malformed file, and is exposed as the 20th
+built-in gateway adapter (`packages/gateway/src/adapters/calendar.ts`, read-only). It produces
+deterministic meeting prep for the calendar skill. (2) There was no single daily digest; a new
+`morningBriefing` skill (`packages/core/src/proactive/briefing.ts`) aggregates top priorities (reusing
+the proactive priority ranking), today's meetings with prep, and pending companion items — on demand
+via `mercury proactive briefing` and the `/briefing` slash command, and as a Duet item at the end of
+each daemon cycle. The Duet panel copy was reframed as a *proactive chief of staff* (EN/DE). The
+**SC-24** residual-security note below is unchanged and `tests/security-gaps-residual.test.ts` was not
+modified. See [EXTENDING.md](EXTENDING.md#calendar-adapter-v510).
+
 ---
 
 ## 2a. Internationalization (new in v2.1.0 — English + German)

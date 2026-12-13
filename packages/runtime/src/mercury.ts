@@ -84,6 +84,7 @@ import {
   SloService,
   ProactiveService,
   ProactiveDaemon,
+  FileCalendarProvider,
   GatewayEmailSource,
   WebhookSource,
   UserProfileStore,
@@ -481,7 +482,7 @@ export class Mercury {
       attachments: this.attachments, services: this.services, reflector: this.reflector,
     });
     this.queue = new SessionQueue();
-    this.commands = new CommandProcessor(this.agent, this.help, this.checkpoints, this.approvals, this.reflector, this.queue, this.profile, (userId) => this.reflectProfile(userId));
+    this.commands = new CommandProcessor(this.agent, this.help, this.checkpoints, this.approvals, this.reflector, this.queue, this.profile, (userId) => this.reflectProfile(userId), async () => (await this.daemon.generateBriefing()).body);
 
     // Deterministic run replay & time-travel debugging: persist per-run trace metadata, inspect
     // reconstructed state at any step, and fork a run from a chosen step with edited inputs —
@@ -637,6 +638,7 @@ export class Mercury {
         }
       },
       availablePlatforms: () => this.gateway.platforms(),
+      calendar: new FileCalendarProvider(config.proactive.calendar.file || join(config.dataDir, 'calendar.json')),
       ownerUserId: () => {
         try {
           return this.principalFor().userId;

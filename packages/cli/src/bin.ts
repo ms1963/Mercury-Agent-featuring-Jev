@@ -94,7 +94,7 @@ Usage: mercury <command> [options]
   replay <runId>            Print the recorded event trace of a run
   reliability [slo|record <runId>|recordings|replay <recId>|chaos]
                             Per-agent SLOs, record/replay regression, chaos status
-  proactive [rules|events|digest|emit <source> <kind>|flush|poll|daemon]
+  proactive [rules|events|digest|emit <source> <kind>|flush|poll|daemon|briefing]
                             Event triggers, interrupt-vs-defer priority, digest queue; daemon runs one companion cycle
   user-profile [show|reflect]   Show your user profile (expectations/preferences/learned) or learn facts from recent sessions
   insights [--by day|model|agent|session] [--since <dur|ISO>] [--until <dur|ISO>] [--top n] [--limit n] [--json]
@@ -332,7 +332,11 @@ async function main(argv: string[]): Promise<void> {
           for (const e of r.errors) console.log(`  error ${e.skill}: ${e.error}`);
           return;
         }
-        return console.log('usage: mercury proactive <rules | events | digest | emit <source> <kind> [--title T] [--body B] | flush | poll | daemon>');
+        if (sub === 'briefing') {
+          const b = await m.daemon.generateBriefing();
+          return console.log(b.body);
+        }
+        return console.log('usage: mercury proactive <rules | events | digest | emit <source> <kind> [--title T] [--body B] | flush | poll | daemon | briefing>');
       }
       case 'user-profile': {
         const sub = a._[1];

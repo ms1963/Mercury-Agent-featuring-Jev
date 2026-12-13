@@ -794,8 +794,15 @@ export const ConfigSchema = z.object({
           productOffers: z.boolean().default(true),
           mail: z.boolean().default(true),
           interestNews: z.boolean().default(true),
+          /** Morning briefing daily digest (v5.1.0): aggregates priorities + pending items + meeting prep. */
+          morningBriefing: z.boolean().default(true),
         })
         .prefault({}),
+      /**
+       * Calendar source (v5.1.0) for the calendar skill + morning-briefing meeting prep. Points at a
+       * local JSON events file (array of events, or `{ "events": [...] }`); empty → `<dataDir>/calendar.json`.
+       */
+      calendar: z.object({ file: z.string().default('') }).prefault({}),
       /** Default delivery for proactive notifications + digests (platform/target). */
       delivery: z.object({ platform: z.string().default('web'), target: z.string().default('') }).prefault({}),
       /** Declarative rules: match an event pattern → an agent action + base priority. */

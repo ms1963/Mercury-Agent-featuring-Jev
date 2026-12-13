@@ -24,4 +24,5 @@ export * from './adapters/whatsapp.js';
 export * from './adapters/facebook.js';
 export * from './adapters/x.js';
 export * from './adapters/linkedin.js';
+export * from './adapters/calendar.js';
 export * from './gateway.js';

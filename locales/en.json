@@ -815,13 +815,14 @@
     "accepted": "Kept",
     "sent": "Added to composer",
     "unavailable": "Companion unavailable",
-    "active": "Companion active",
-    "idle": "Companion off",
-    "none": "No suggestions right now.",
-    "offHint": "Enable the companion in Proactive to get suggestions.",
+    "active": "Chief of staff on duty",
+    "idle": "Chief of staff off",
+    "none": "All clear - nothing needs your attention right now.",
+    "offHint": "Turn on the companion in Proactive and I will work ahead of you.",
     "profile": "Profile",
     "profileHint": "Suggestions are tailored from your profile.",
     "prefs": "prefs",
-    "learned": "learned"
+    "learned": "learned",
+    "tagline": "Your proactive chief of staff"
   }
 }

@@ -13,7 +13,7 @@
 import type { MercuryConfig } from '../config/schema.js';
 import type { SkillProfileView } from '../profile/store.js';
 
-export type ProactiveSkillId = 'teamNews' | 'calendar' | 'movies' | 'productOffers' | 'mail' | 'interestNews';
+export type ProactiveSkillId = 'teamNews' | 'calendar' | 'movies' | 'productOffers' | 'mail' | 'interestNews' | 'morningBriefing';
 
 export interface SkillPlan {
   /** Which skill produced this plan. */
@@ -127,6 +127,19 @@ export function buildPlans(view: SkillProfileView, config: MercuryConfig): Skill
         });
       }
     } else skip('interestNews', 'no interest topics in profile');
+  }
+
+  // 7) Morning briefing — a daily digest that aggregates the companion's output (top priorities,
+  // pending items, and today's meeting prep). It is produced DETERMINISTICALLY by the daemon from
+  // existing proactive events + the calendar adapter (not via a subagent), so its plan carries no
+  // task prompt; the daemon recognises the skill id and generates/ingests the briefing itself.
+  if (skillEnabled(config, 'morningBriefing')) {
+    add({
+      skill: 'morningBriefing',
+      kind: 'briefing.morning',
+      title: 'Your morning briefing',
+      task: '', // handled deterministically by the daemon (see ProactiveDaemon.runBriefing)
+    });
   }
 
   return { plans, skipped };

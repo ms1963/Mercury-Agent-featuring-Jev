@@ -1,6 +1,22 @@
-# Mercury — Build Status (honest snapshot, 2026-12-13, through v5.0.0)
+# Mercury — Build Status (honest snapshot, 2026-12-13, through v5.1.0)
 
-## 0. New in v5.0.0 — proactive companion agent & user profile (offline-tested)
+## 0. New in v5.1.0 — Duet alignment: morning briefing, calendar adapter, chief-of-staff panel (offline-tested)
+
+- **Morning briefing** (`packages/core/src/proactive/briefing.ts`): a new `morningBriefing` proactive
+  skill that aggregates top priorities (existing priority ranking), today's meetings with prep, and
+  pending companion items into one digest. Produced at the end of each daemon cycle and ingested as a
+  Duet item; also on demand via `mercury proactive briefing` and the `/briefing` slash command. Draws
+  from the profile and degrades gracefully (empty state). Config `proactive.skills.morningBriefing`.
+- **Calendar adapter** (`packages/core/src/proactive/calendar.ts` + `packages/gateway/src/adapters/calendar.ts`):
+  the previously no-op calendar skill is now backed by a file-backed `FileCalendarProvider` (JSON
+  events file; read-only; degrades to empty on missing/malformed). Registered as the 20th built-in
+  adapter. Feeds deterministic meeting prep into the skill and the briefing.
+- **Duet panel reframed** (`packages/server/public/js/duet.js` + EN/DE locales) as a proactive chief
+  of staff (status line, empty state, off-hint, tagline). API routes unchanged.
+- New tests `tests/{briefing,calendar-adapter}.test.ts`. Build + eslint clean; full suite 1 expected
+  failure (SC-24); live `/health` reports `5.1.0`.
+
+## 0b. New in v5.0.0 — proactive companion agent & user profile (offline-tested)
 
 - **User profile** (`~/.mercury/user-profile.json`): user-authored `expectations` / `preferences`
   plus an append-only `learned` section; zod-validated, created 0600, redacted from logs/audit.

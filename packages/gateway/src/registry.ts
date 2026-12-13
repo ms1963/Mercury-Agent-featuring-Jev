@@ -19,6 +19,7 @@ import { CliAdapter } from './adapters/cli.js';
 import { FacebookAdapter } from './adapters/facebook.js';
 import { XAdapter } from './adapters/x.js';
 import { LinkedInAdapter } from './adapters/linkedin.js';
+import { CalendarAdapter } from './adapters/calendar.js';
 
 const factories = new Map<string, AdapterFactory>([
   ['telegram', (n, c, d) => new TelegramAdapter(n, c, d)],
@@ -40,6 +41,7 @@ const factories = new Map<string, AdapterFactory>([
   ['facebook', (n, c, d) => new FacebookAdapter(n, c, d)],
   ['x', (n, c, d) => new XAdapter(n, c, d)],
   ['linkedin', (n, c, d) => new LinkedInAdapter(n, c, d)],
+  ['calendar', (n, c, d) => new CalendarAdapter(n, c, d)],
 ]);
 
 /** Register a custom adapter type (used by plugins and `mercury new adapter`). */

@@ -48,6 +48,8 @@ export class CommandProcessor {
     private profiles?: UserProfileStore,
     /** Trigger a profile reflection sync (v5.0.0) — backs the /reflect command. */
     private reflectProfile?: (userId: string) => Promise<{ added: number; reinforced: number; observations: number }>,
+    /** Generate the morning briefing (v5.1.0) — backs the /briefing command. */
+    private briefing?: () => Promise<string>,
   ) {
     this.queue = queue ?? new SessionQueue();
     this.registerBuiltins();
@@ -266,6 +268,10 @@ export class CommandProcessor {
       if (!this.reflectProfile) return 'Profile reflection is not available.';
       const r = await this.reflectProfile(o.principal.userId);
       return `Reflected over ${r.observations} observation(s): ${r.added} new fact(s) added, ${r.reinforced} reinforced.`;
+    });
+    add('briefing', '/briefing', 'Generate your morning briefing (priorities, meetings, pending items)', async () => {
+      if (!this.briefing) return 'Briefing is not available.';
+      return this.briefing();
     });
   }
 }

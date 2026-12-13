@@ -237,9 +237,9 @@ core rather than written in plaintext.
 
 ### Seeing the available adapters
 
-- **Built-in types (19):** `telegram`, `discord`, `slack`, `whatsapp`, `signal`, `email`, `matrix`,
+- **Built-in types (20):** `telegram`, `discord`, `slack`, `whatsapp`, `signal`, `email`, `matrix`,
   `homeassistant`, `webhook`, `mattermost`, `teams`, `irc`, `sms`, `rss`, `webchat`, `cli`,
-  `facebook`, `x`, `linkedin`.
+  `facebook`, `x`, `linkedin`, `calendar`.
 - **`mercury gateway status`** prints `{ enabled, configured: [...instance names...], running: {...} }`
   for the current config.
 - **`mercury plugins`** lists loaded plugins — a plugin may register *additional* adapter types.
@@ -532,11 +532,14 @@ presentation of this output: suggestions can be kept, dismissed, or sent into th
 Each is independently toggleable under `config.proactive.skills.*` (all default true):
 
 - `teamNews` - results/fixtures for `preferences.favouriteTeams`.
-- `calendar` - upcoming events / conflicts (needs a calendar adapter).
+- `calendar` - today's meetings with deterministic prep (backed by the calendar adapter, v5.1.0;
+  previously a no-op).
 - `movies` - recommendations matching `preferences.movieGenres`.
 - `productOffers` - price/offer drops for `preferences.watchedProducts`.
 - `mail` - urgent/important unread mail (needs a mail adapter).
 - `interestNews` - news digests for `preferences.interests`.
+- `morningBriefing` (v5.1.0) - a daily digest aggregating top priorities, today's meetings and
+  pending companion items; see "Morning briefing" below.
 
 Graceful degradation: if a skill's required adapter or credential is not configured, the skill SKIPS
 with a clear log line - it never crashes the daemon or the cycle. (Mercury's own gateway adapters are
@@ -557,3 +560,62 @@ To add one:
    or data you need is missing (skip + log, never throw).
 4. Add bilingual strings to `locales/en.json` and `locales/de.json` under `proactive.skill.*`.
 5. Add offline tests in `tests/proactive-daemon.test.ts` (gating + the skip-when-missing path).
+
+### Calendar adapter (v5.1.0)
+
+Before v5.1.0 the `calendar` proactive skill had no data source and was effectively a no-op. v5.1.0
+adds a working, file-backed calendar so the skill (and the morning briefing) produce real meeting
+prep. There are two pieces:
+
+- **Core provider** (`packages/core/src/proactive/calendar.ts`). `FileCalendarProvider` implements the
+  `CalendarProvider` contract (`listEvents(opts?)`), reading events from a JSON file. The file is
+  either a bare array or a `{ "events": [...] }` wrapper; each event has `id`, `title` (or `summary`),
+  `start` (ISO-8601; `startsAt`/`when` also accepted), and optional `end`, `location`, `attendees`,
+  `notes`, `context`. Entries without a usable title or a parseable start are skipped. A missing or
+  malformed file yields an empty calendar (it never throws). Helpers `parseCalendarEvents`,
+  `eventsOnDay`, `upcomingEvents`, `formatEventWhen` and `buildMeetingPrep` are exported; meeting prep
+  is a deterministic checklist derived only from the event fields (no LLM, no network).
+- **Gateway adapter** (`packages/gateway/src/adapters/calendar.ts`). `CalendarAdapter` (type
+  `calendar`) wraps `FileCalendarProvider`. It is read-only: `send()` is a no-op (there is no outbound
+  channel to a calendar). It exposes `listEvents(opts?)` and `meetingPrep(day?)`, and is registered in
+  the adapter registry (bringing the built-in count to 20).
+
+Configuration. The file path comes from `config.proactive.calendar.file`, or env
+`MERCURY_CALENDAR_FILE`, defaulting to `<dataDir>/calendar.json`. Example events file:
+
+    {
+      "events": [
+        {
+          "id": "standup-2026-06-15",
+          "title": "Team standup",
+          "start": "2026-06-15T09:00:00.000Z",
+          "end": "2026-06-15T09:15:00.000Z",
+          "attendees": ["Alice", "Bob"],
+          "location": "Room 4",
+          "context": "PRD-12"
+        }
+      ]
+    }
+
+The daemon reads the provider directly: when a calendar is wired, the `calendar` skill is fulfilled
+deterministically from it (instead of spawning a subagent), so it always produces real meeting prep.
+
+### Morning briefing (v5.1.0)
+
+`buildMorningBriefing` (`packages/core/src/proactive/briefing.ts`) is a pure aggregation that composes
+a single daily digest from three inputs: current companion (Duet) items (ranked by the existing
+proactive priority score, ties broken by recency), today's meetings (from the calendar provider, with
+prep), and the pending items grouped by source. It draws expectations from the profile and degrades to
+a tasteful empty state when there is nothing to report. It is deterministic (locale-independent date
+label) and never performs I/O itself.
+
+The daemon exposes `generateBriefing(now?)` (build on demand) and `runBriefing(now?)` (build and ingest
+as a companion event). `runOnce()` produces the briefing at the END of each cycle, AFTER the normal
+skills, and ingests it as a Duet item; it does not spawn a subagent and is excluded from the
+`maxPerRun` cap and the `ran` count. Surfaces:
+
+- CLI: `mercury proactive briefing` prints the briefing body.
+- Chat: the `/briefing` slash command (wired through the runtime, consistent with `/profile` and
+  `/reflect`).
+- Config: `config.proactive.skills.morningBriefing` (default true) toggles the scheduled Duet item;
+  the CLI and slash command generate on demand regardless of the toggle.

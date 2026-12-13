@@ -6,4 +6,6 @@ export * from './priority.js';
 export * from './sources.js';
 export * from './service.js';
 export * from './skills.js';
+export * from './calendar.js';
+export * from './briefing.js';
 export * from './daemon.js';
