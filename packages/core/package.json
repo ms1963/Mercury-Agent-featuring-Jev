@@ -1,6 +1,6 @@
 {
   "name": "@mercury/core",
-  "version": "4.3.1",
+  "version": "5.0.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

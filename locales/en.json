@@ -533,7 +533,22 @@
     "flushed": "Digest flushed",
     "poll": "Poll sources",
     "testEvent": "Inject a test event",
-    "eventTitle": "Title"
+    "eventTitle": "Title",
+    "companion": "Proactive companion (Duet)",
+    "companionIntro": "When ON, the companion agent works in parallel: on a schedule it reads your profile and surfaces team news, calendar, movie, product, mail and interest updates in the Duet panel. Learning from your sessions runs regardless of this toggle.",
+    "enable": "Proactive enabled",
+    "daemonEnable": "Companion daemon",
+    "skills": "Skills",
+    "skill": {
+      "teamNews": "Team news & fixtures",
+      "calendar": "Calendar day-ahead",
+      "movies": "Movie recommendations",
+      "productOffers": "Product offers",
+      "mail": "Urgent mail",
+      "interestNews": "Interest-topic news"
+    },
+    "runNow": "Run companion now",
+    "ranNow": "Companion ran"
   },
   "evals": {
     "title": "Evaluations & Auto-tune",
@@ -790,5 +805,23 @@
     "label": "Density",
     "comfortable": "Comfortable",
     "compact": "Compact"
+  },
+  "duet": {
+    "title": "Duet",
+    "toggle": "Companion (Duet)",
+    "accept": "Keep",
+    "dismiss": "Dismiss",
+    "send": "Send to chat",
+    "accepted": "Kept",
+    "sent": "Added to composer",
+    "unavailable": "Companion unavailable",
+    "active": "Companion active",
+    "idle": "Companion off",
+    "none": "No suggestions right now.",
+    "offHint": "Enable the companion in Proactive to get suggestions.",
+    "profile": "Profile",
+    "profileHint": "Suggestions are tailored from your profile.",
+    "prefs": "prefs",
+    "learned": "learned"
   }
 }

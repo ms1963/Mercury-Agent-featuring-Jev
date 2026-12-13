@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "expectations": [
+    "Tell me about new FC Bayern results and fixtures.",
+    "Warn me about urgent or important mail I have not read.",
+    "Recommend a fantasy or sci-fi movie when a well-reviewed one is out.",
+    "Let me know when a product I am watching drops in price.",
+    "Give me a short morning briefing on agentic AI news."
+  ],
+  "preferences": {
+    "locale": "en",
+    "timezone": "Europe/Berlin",
+    "notify": {
+      "platform": "telegram",
+      "target": "123456789"
+    },
+    "favouriteTeams": ["FC Bayern", "Germany national team"],
+    "interests": ["agentic AI", "TypeScript", "space exploration"],
+    "movieGenres": ["fantasy", "science fiction"],
+    "watchedProducts": ["Framework Laptop 13", "Sony WH-1000XM5"]
+  },
+  "learned": [
+    {
+      "category": "interest",
+      "value": "interested in agentic AI frameworks",
+      "provenance": "reflection:run_example1",
+      "timestamp": "2026-12-13T08:00:00.000Z",
+      "confidence": 0.7
+    },
+    {
+      "category": "team",
+      "value": "follows FC Bayern",
+      "provenance": "reflection:run_example2",
+      "timestamp": "2026-12-13T08:05:00.000Z",
+      "confidence": 0.9
+    },
+    {
+      "category": "like",
+      "value": "likes fantasy movies",
+      "provenance": "reflection:run_example3",
+      "timestamp": "2026-12-13T08:10:00.000Z",
+      "confidence": 0.6
+    }
+  ]
+}

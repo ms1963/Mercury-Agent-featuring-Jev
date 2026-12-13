@@ -463,3 +463,97 @@ documentation example and is not shipped; copy it into the repo if you want to t
 An `LLMProvider` implements `chat()` / streaming for a `provider/model` id; a `DecisionProvider`
 answers typed questions (`choice`, `boolean`, `score` …) with confidences. Register both from a plugin.
 The built-in Jev provider (`packages/core/src/decision/jev.ts`) is a compact reference.
+
+## Proactive agent & user profile (v5.0.0)
+
+Mercury v5.0.0 adds a proactive "companion" agent: a background daemon that reads a user-owned
+profile, runs profile-driven skills on a schedule, and surfaces suggestions/digests in the Web UI
+(the "Duet" side panel in chat) and over configured notification channels. This section documents the
+profile file, its sensitivity, the Proactive toggle behaviour, the shipped skills, and how to add one.
+
+### The user profile file
+
+Path: `<dataDir>/user-profile.json` (default `~/.mercury/user-profile.json`, or `config.profile.path`
+if set). A copy of the template is in [user-profile.example.json](user-profile.example.json). The
+schema (`packages/core/src/profile/schema.ts`, zod-validated) has three parts:
+
+- `expectations` (string[]) - free-form statements of what you want Mercury to do proactively, e.g.
+  "Tell me about new FC Bayern results" or "Warn me about urgent mail". USER-AUTHORED.
+- `preferences` (object) - structured settings the skills read: `favouriteTeams`, `interests`,
+  `movieGenres`, `watchedProducts`, plus `locale`, `timezone` and a `notify` target
+  (`{platform, target}`). Unknown keys are preserved (passthrough). USER-AUTHORED.
+- `learned` (array) - facts Mercury appends from session reflection, each with `category`
+  (interest/like/dislike/team/product/person/topic/preference/other), `value`, `provenance`,
+  `timestamp` and a 0..1 `confidence`. MERCURY-OWNED (append-only).
+
+Ownership rule enforced by the store (`packages/core/src/profile/store.ts`): the user edits
+`expectations` and `preferences` by hand; Mercury ONLY appends/extends `learned` and never clobbers
+user-authored fields.
+
+### Sensitivity and permissions
+
+The profile is treated as highly sensitive:
+
+- The file is written with mode `0600` (owner read/write only); the store re-asserts this on every save.
+- Logs and the Web UI receive only a REDACTED view (`store.redact()`): expectation/learned counts and
+  preference KEY names, never the values. No profile contents are ever logged.
+- The Duet/companion surfaces show a content-free profile summary line (counts), not raw facts.
+
+### How learning works (reflection)
+
+After a session, the reflector (`packages/core/src/reflection/reflector.ts`) can extract observations
+about the user; the `ProfileLearner` (`packages/core/src/profile/learner.ts`) categorises them and
+appends de-duplicated items to `learned` (a repeated observation reinforces confidence rather than
+adding a duplicate). Trigger it manually with `mercury user-profile reflect` or the `/reflect` slash
+command; inspect the profile with `mercury user-profile show` or `/profile`.
+
+IMPORTANT: learning runs regardless of the Proactive toggle. `config.profile.learnFromReflection`
+(default true) gates learning; `config.proactive.enabled` gates only the proactive ACTIONS. Turning the
+companion off does not stop Mercury from learning about you (and vice versa).
+
+### The Proactive toggle and the companion daemon
+
+Two independent switches, both configurable in the Web UI (Operate > Proactive) and in config:
+
+- `config.proactive.enabled` (default FALSE) - master switch. OFF = the daemon takes no proactive
+  actions at all (no skills run, no notifications sent). Event rules/digests are unaffected.
+- `config.proactive.daemon.enabled` (default FALSE) - runs the companion on a schedule
+  (`daemon.cron`, default every 4 hours; `daemon.maxPerRun`, default 4 skills per cycle). With the
+  master switch ON but the daemon OFF, you can still run a cycle on demand ("Run now" / the daemon
+  command).
+
+The daemon (`packages/core/src/proactive/daemon.ts`) reads the profile + connected adapters and spawns
+a subagent per enabled skill; results flow to the pending/digest surface and to `config.proactive.delivery`
+(or a skill/profile `notify` override). The Web UI "Duet" side panel in chat is the user-facing
+presentation of this output: suggestions can be kept, dismissed, or sent into the main chat.
+
+### The shipped profile-driven skills
+
+Each is independently toggleable under `config.proactive.skills.*` (all default true):
+
+- `teamNews` - results/fixtures for `preferences.favouriteTeams`.
+- `calendar` - upcoming events / conflicts (needs a calendar adapter).
+- `movies` - recommendations matching `preferences.movieGenres`.
+- `productOffers` - price/offer drops for `preferences.watchedProducts`.
+- `mail` - urgent/important unread mail (needs a mail adapter).
+- `interestNews` - news digests for `preferences.interests`.
+
+Graceful degradation: if a skill's required adapter or credential is not configured, the skill SKIPS
+with a clear log line - it never crashes the daemon or the cycle. (Mercury's own gateway adapters are
+used; there is deliberately no synthetic data.)
+
+### Adding a proactive skill
+
+Proactive skills live in `packages/core/src/proactive/skills.ts`. A skill is a small descriptor with
+an `id`, the config key that toggles it, a `needs(view)` check over the profile view (so it can skip
+when the user has no relevant preferences), and a `plan(view, deps)` that returns the subagent work.
+To add one:
+
+1. Add a skill descriptor in `skills.ts` and include it in the exported list that `buildPlans` reads.
+2. Add a per-skill toggle to `config.proactive.skills` in `packages/core/src/config/schema.ts`
+   (default true), and surface it in the Web UI Proactive panel
+   (`packages/server/public/js/panels-admin-advanced.js`).
+3. Read the profile via the content-free `forSkills()` view, and DEGRADE GRACEFULLY when the adapter
+   or data you need is missing (skip + log, never throw).
+4. Add bilingual strings to `locales/en.json` and `locales/de.json` under `proactive.skill.*`.
+5. Add offline tests in `tests/proactive-daemon.test.ts` (gating + the skip-when-missing path).

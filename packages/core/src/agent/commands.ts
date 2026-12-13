@@ -5,6 +5,7 @@
  */
 import type { CheckpointManager } from '../checkpoints/checkpoints.js';
 import type { HelpSystem } from '../help/help.js';
+import type { UserProfileStore } from '../profile/store.js';
 import type { Reflector } from '../reflection/reflector.js';
 import type { ApprovalService } from '../tools/approvals.js';
 import type { Agent, RunOptions, RunResult } from './agent.js';
@@ -43,6 +44,10 @@ export class CommandProcessor {
     private approvals: ApprovalService,
     private reflector?: Reflector,
     queue?: SessionQueue,
+    /** Sensitive user-profile store (v5.0.0) — backs the /profile command. */
+    private profiles?: UserProfileStore,
+    /** Trigger a profile reflection sync (v5.0.0) — backs the /reflect command. */
+    private reflectProfile?: (userId: string) => Promise<{ added: number; reinforced: number; observations: number }>,
   ) {
     this.queue = queue ?? new SessionQueue();
     this.registerBuiltins();
@@ -242,6 +247,25 @@ export class CommandProcessor {
     add('sessions', '/sessions [query]', 'List or search past sessions', async (args, o) => {
       if (args) return mem.search(o.principal.userId, args).map((h) => `${h.sessionId}  ${h.title}: ${h.snippet}`).join('\n') || 'No matches.';
       return mem.listSessions(o.principal.userId, 20).map((s) => `${s.id}  ${s.updatedAt.slice(0, 16)}  ${s.title}`).join('\n');
+    });
+    add('profile', '/profile', 'Show your user profile (expectations, preferences, learned facts)', async () => {
+      const profiles = this.profiles;
+      if (!profiles) return 'User profile is not available.';
+      const p = profiles.read();
+      const lines: string[] = [];
+      lines.push(`Expectations (${p.expectations.length}):`);
+      lines.push(...(p.expectations.length ? p.expectations.map((e) => `  - ${e}`) : ['  (none — edit ' + profiles.filePath + ')']));
+      const prefKeys = Object.keys(p.preferences);
+      lines.push(`\nPreferences (${prefKeys.length} key(s)):`);
+      lines.push(...(prefKeys.length ? prefKeys.map((k) => `  - ${k}: ${JSON.stringify((p.preferences as Record<string, unknown>)[k])}`) : ['  (none)']));
+      lines.push(`\nLearned facts (${p.learned.length}):`);
+      lines.push(...(p.learned.length ? p.learned.slice(0, 40).map((l) => `  - [${l.category}] ${l.value} (${l.confidence.toFixed(2)})`) : ['  (none yet — run /reflect)']));
+      return lines.join('\n');
+    });
+    add('reflect', '/reflect', 'Learn from recent sessions and append facts to your profile', async (_args, o) => {
+      if (!this.reflectProfile) return 'Profile reflection is not available.';
+      const r = await this.reflectProfile(o.principal.userId);
+      return `Reflected over ${r.observations} observation(s): ${r.added} new fact(s) added, ${r.reinforced} reinforced.`;
     });
   }
 }

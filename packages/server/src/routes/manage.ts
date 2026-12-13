@@ -637,11 +637,37 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     return {
       enabled: pc.enabled,
       config: { interruptThreshold: pc.interruptThreshold, digestCron: pc.digestCron },
+      daemon: { enabled: pc.daemon.enabled, cron: pc.daemon.cron, maxPerRun: pc.daemon.maxPerRun },
+      skills: pc.skills,
       sources: m.proactive.sourceNames(),
       rules: m.proactive.rules(),
       events: m.proactive.events(),
       digest: m.proactive.deferred(),
     };
+  });
+  // Toggle the Proactive master switch, the companion daemon, and per-skill switches. Persists to
+  // the config file AND the live config so it survives a restart and takes effect immediately.
+  app.post('/api/proactive/toggle', async (req) => {
+    auth(req, 'config.manage');
+    const b = (req.body as Body) ?? {};
+    const pc = m.config.proactive;
+    let file = m.configFile;
+    if (b.enabled !== undefined) { const v = Boolean(b.enabled); file = setConfigValue('proactive.enabled', v, m.configFile); pc.enabled = v; }
+    if (b.daemon !== undefined) { const v = Boolean(b.daemon); file = setConfigValue('proactive.daemon.enabled', v, m.configFile); pc.daemon.enabled = v; }
+    if (b.skill && typeof b.skill === 'string' && b.skillEnabled !== undefined) {
+      const skillKeys = ['teamNews', 'calendar', 'movies', 'productOffers', 'mail', 'interestNews'];
+      const key = String(b.skill);
+      if (!skillKeys.includes(key)) throw new HttpError(400, 'unknown skill');
+      const v = Boolean(b.skillEnabled);
+      file = setConfigValue(`proactive.skills.${key}`, v, m.configFile);
+      (pc.skills as Record<string, boolean>)[key] = v;
+    }
+    return { ok: true, file, enabled: pc.enabled, daemon: pc.daemon.enabled, skills: pc.skills };
+  });
+  // Manually run one companion-daemon cycle now (admin). Returns what ran/skipped.
+  app.post('/api/proactive/daemon/run', async (req) => {
+    auth(req, 'config.manage');
+    return m.daemon.runOnce();
   });
   app.post('/api/proactive/events', async (req) => {
     auth(req, 'config.manage');
@@ -656,6 +682,63 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
   app.post('/api/proactive/poll', async (req) => {
     auth(req, 'config.manage');
     return m.proactive.poll();
+  });
+
+  // ---- user profile (v5.0.0): sensitive expectations/preferences/learned ------------------------
+  // GET returns a redacted summary for everyone with audit.read; the full document (which contains
+  // the user's own expectations/preferences/learned text) is included only for config.manage holders.
+  app.get('/api/profile', async (req) => {
+    const p = auth(req, 'audit.read');
+    const load = m.profile.load();
+    const summary = m.profile.redact(load.profile);
+    const base = { enabled: m.config.profile.enabled, path: m.profile.filePath, existed: load.existed, error: load.error, summary };
+    let full = false;
+    try {
+      // Only privileged principals see the raw contents.
+      if (p.role === 'admin') full = true;
+    } catch {
+      full = false;
+    }
+    return full ? { ...base, profile: load.profile } : base;
+  });
+  // Trigger a profile reflection sync (append durable learned facts). Owner/admin only.
+  app.post('/api/profile/reflect', async (req) => {
+    const p = auth(req, 'config.manage');
+    const result = await m.reflectProfile(p.userId);
+    return { ok: true, ...result, summary: m.profile.redact() };
+  });
+
+  // ---- Duet: the companion side panel (daemon output + accept/dismiss/send-to-chat) -------------
+  app.get('/api/duet', async (req) => {
+    auth(req, 'audit.read');
+    return {
+      enabled: m.config.proactive.enabled && m.config.proactive.daemon.enabled,
+      profileSummary: m.profile.redact(),
+      suggestions: m.proactive.companionEvents(),
+    };
+  });
+  // Accept a suggestion (keep it, mark handled) or dismiss it (hide from the panel). Both mark the
+  // event handled; 'accept' preserves it as notified, 'dismiss' removes it from the surface.
+  app.post('/api/duet/:id/accept', async (req) => {
+    auth(req, 'audit.read');
+    const ok = m.proactive.acknowledge(param(req), 'notified');
+    if (!ok) throw new HttpError(404, 'suggestion not found');
+    return { ok };
+  });
+  app.post('/api/duet/:id/dismiss', async (req) => {
+    auth(req, 'audit.read');
+    const ok = m.proactive.acknowledge(param(req), 'digested');
+    if (!ok) throw new HttpError(404, 'suggestion not found');
+    return { ok };
+  });
+  // Send a suggestion's body into the main chat: returns the text for the UI to inject, and marks
+  // the suggestion handled so it does not keep reappearing.
+  app.post('/api/duet/:id/send', async (req) => {
+    auth(req, 'audit.read');
+    const ev = m.proactive.event(param(req));
+    if (!ev) throw new HttpError(404, 'suggestion not found');
+    m.proactive.acknowledge(ev.id, 'notified');
+    return { ok: true, title: ev.title ?? '', body: ev.body ?? '', text: `${ev.title ? ev.title + '\n\n' : ''}${ev.body ?? ''}`.trim() };
   });
 
   // ---- learning: experience hints, auto-tuned routing stats, failure playbooks ------------------

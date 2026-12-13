@@ -83,8 +83,11 @@ import {
   ReplayService,
   SloService,
   ProactiveService,
+  ProactiveDaemon,
   GatewayEmailSource,
   WebhookSource,
+  UserProfileStore,
+  ProfileLearner,
   VoiceService,
   WorkflowEngine,
   TeamsService,
@@ -191,6 +194,8 @@ function decisionProviders(config: MercuryConfig, llm: LLMService, hasRealLlm: b
 
 /** Sentinel scheduler task name/body: the proactive subsystem reuses the scheduler to flush digests. */
 const PROACTIVE_DIGEST_TASK = '__proactive_digest__';
+/** Sentinel scheduler task name/body (v5.0.0): one proactive companion daemon cycle. */
+const PROACTIVE_DAEMON_TASK = '__proactive_daemon__';
 
 export class Mercury {
   readonly startedAt = new Date();
@@ -272,6 +277,12 @@ export class Mercury {
   readonly slo: SloService;
   /** Proactive: event-triggered reactions with interrupt-vs-defer timing and digest batching. */
   readonly proactive: ProactiveService;
+  /** Proactive companion daemon (v5.0.0): profile-driven skills spawned as subagents on a schedule. */
+  readonly daemon: ProactiveDaemon;
+  /** Sensitive user profile store (expectations/preferences/learned). */
+  readonly profile: UserProfileStore;
+  /** Appends categorised facts from reflection to the profile `learned` section. */
+  readonly profileLearner: ProfileLearner;
   /**
    * Self-extending tools (dynamic tool synthesis). Always instantiated so the CLI/UI get a clear
    * localized refusal when disabled; every entry point is a hard no-op unless `selfExtension.enabled`.
@@ -377,7 +388,15 @@ export class Mercury {
     this.personalities = new Personalities([join(this.assets, 'personalities'), join(dataDir, 'personalities')], () => this.addins.personalities);
     this.help = new HelpSystem([join(this.assets, 'docs', 'help')], config.locale);
     this.i18n = new I18n(join(this.assets, 'locales'), config.locale);
-    this.reflector = new Reflector(config, this.llm, this.judgment, this.memory, this.skills, this.db, this.bus);
+    // Sensitive user profile (v5.0.0): expectations/preferences (user-authored) + learned facts
+    // (Mercury-appended). The learner bridges reflection -> profile `learned`; always-on learning,
+    // independent of the Proactive toggle.
+    this.profile = new UserProfileStore(config.profile.path || join(dataDir, 'user-profile.json'));
+    this.profileLearner = new ProfileLearner(this.profile);
+    this.reflector = new Reflector(config, this.llm, this.judgment, this.memory, this.skills, this.db, this.bus, (_userId, observations, provenance) => {
+      // Learning always runs; only honour the master profile/learn switches.
+      if (config.profile.enabled && config.profile.learnFromReflection) this.profileLearner.recordObservations(observations, provenance);
+    });
     this.mcp = new McpClientManager(this.tools, this.logger, this.llm);
 
     // LLM-Wiki subsystem. The LLM work is injected as a WikiLlm backed by the real
@@ -462,7 +481,7 @@ export class Mercury {
       attachments: this.attachments, services: this.services, reflector: this.reflector,
     });
     this.queue = new SessionQueue();
-    this.commands = new CommandProcessor(this.agent, this.help, this.checkpoints, this.approvals, this.reflector, this.queue);
+    this.commands = new CommandProcessor(this.agent, this.help, this.checkpoints, this.approvals, this.reflector, this.queue, this.profile, (userId) => this.reflectProfile(userId));
 
     // Deterministic run replay & time-travel debugging: persist per-run trace metadata, inspect
     // reconstructed state at any step, and fork a run from a chosen step with edited inputs —
@@ -601,6 +620,33 @@ export class Mercury {
     this.proactive.register(new GatewayEmailSource(this.bus));
     this.proactive.register(new WebhookSource());
     this.services.extra.platforms = () => this.gateway.platforms();
+
+    // Proactive companion daemon (v5.0.0): the "Duet" companion agent. On a schedule (when the
+    // Proactive toggle is ON) it reads the user profile, builds profile-driven skill plans, runs
+    // each as a subagent, and ingests the result into the ProactiveService (surfaced in the Duet
+    // panel). Skills whose adapter is missing are skipped gracefully. Learning is independent of
+    // this toggle (it runs in the reflector regardless).
+    this.daemon = new ProactiveDaemon(config, this.profile, this.proactive, {
+      run: async (task, meta) => {
+        try {
+          const principal = this.principalFor();
+          const r = await this.agent.run({ principal, input: task, platform: 'proactive', kind: 'subagent', ephemeral: true, reflect: false, tainted: true, systemExtra: `Proactive companion skill "${meta.skill}": ${meta.title}` });
+          return { output: r.output ?? '', error: r.status === 'completed' ? undefined : r.error || `run ${r.status}` };
+        } catch (err) {
+          return { output: '', error: errorMessage(err) };
+        }
+      },
+      availablePlatforms: () => this.gateway.platforms(),
+      ownerUserId: () => {
+        try {
+          return this.principalFor().userId;
+        } catch {
+          return undefined;
+        }
+      },
+      logger: this.logger,
+      bus: this.bus,
+    });
     installConfiguredHooks(config, this.hooks, this.logger);
     // Shell hooks: fire user-configured commands at real lifecycle events, gated by approvals.
     try {
@@ -725,6 +771,12 @@ export class Mercury {
       if (owner.role !== 'admin') throw new Error('reserved task name');
       return (await this.proactive.flushDigest()).summary;
     }
+    if (task === PROACTIVE_DAEMON_TASK) {
+      // Only the runtime-created (admin-owned) job may trigger the companion daemon cycle.
+      if (owner.role !== 'admin') throw new Error('reserved task name');
+      const r = await this.daemon.runOnce();
+      return `proactive daemon: ran ${r.ran}, skipped ${r.skipped.length}, errors ${r.errors.length}`;
+    }
     const principal = this.users.principalFor(owner);
     const r = await this.agent.run({ principal, input: task, platform: 'scheduler', signal, kind: 'schedule', ephemeral: true, reflect: false });
     if (r.status === 'error') throw new Error(r.error ?? 'run failed');
@@ -778,6 +830,19 @@ export class Mercury {
         }
       } catch (e) {
         this.logger.warn('proactive digest schedule', { error: String(e) });
+      }
+      // Proactive companion daemon (v5.0.0): one durable cron job (idempotent by name) that runs a
+      // profile-driven companion cycle. Only created when both the Proactive toggle and the daemon
+      // sub-toggle are on; the sentinel is handled in runSchedule().
+      if (config.proactive.daemon.enabled) {
+        try {
+          const owner = this.users.list().find((u) => u.role === 'admin');
+          if (owner && !this.scheduler.list().some((s) => s.name === PROACTIVE_DAEMON_TASK)) {
+            this.scheduler.create(owner.id, { name: PROACTIVE_DAEMON_TASK, when: config.proactive.daemon.cron, task: PROACTIVE_DAEMON_TASK });
+          }
+        } catch (e) {
+          this.logger.warn('proactive daemon schedule', { error: String(e) });
+        }
       }
       this.scheduler.start(); // ensure the digest cron fires even if the generic scheduler is off
     }
@@ -860,6 +925,16 @@ export class Mercury {
       this.plugins.push(info);
       if (plugin) this.loadedPlugins.push(plugin);
     }
+  }
+
+  /**
+   * Manually trigger profile reflection (v5.0.0): sync the durable observations the user-model has
+   * accumulated (from prior reflections) into the sensitive profile's `learned` section, categorised
+   * and deduped. Runs independently of the Proactive toggle. Returns a small summary.
+   */
+  async reflectProfile(userId: string): Promise<{ added: number; reinforced: number; observations: number }> {
+    const observations = this.memory.userModel.get(userId).observations.map((o) => o.text);
+    return this.profileLearner.reflect(async () => observations, 'reflection:manual');
   }
 
   /** Implementation of the MCP server backend (Mercury exposed as an MCP server). */

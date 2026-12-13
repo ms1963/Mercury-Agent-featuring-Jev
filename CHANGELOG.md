@@ -7,6 +7,55 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.0.0] - 2026-12-13
+
+### Added
+
+- **Proactive companion agent & sensitive user profile.** Mercury can now work *for* you in the
+  background — a second "companion" agent that, on a schedule, reads a profile of what you care about
+  and surfaces useful updates alongside your conversation.
+
+  - **User profile (`~/.mercury/user-profile.json`).** A new highly sensitive, user-owned file with
+    three sections: `expectations` (free-form statements of what you want Mercury to do proactively),
+    `preferences` (structured, user-authored settings the skills read — favourite teams, interest
+    topics, movie genres, watched products, notification channel, locale, timezone; unknown keys are
+    preserved), and `learned` (facts Mercury appends itself, each categorised with provenance,
+    timestamp and confidence). New `@mercury/core` module (`profile/`: zod schema, `UserProfileStore`,
+    `ProfileLearner`). The store writes the file with **0600 (owner-only) permissions**, never logs its
+    contents (a content-free `redact()` summary is used for logs/audit), hands each skill only the
+    narrow slice it needs (`forSkills()`), and treats a missing/malformed file as empty rather than
+    crashing. Mercury only ever **appends** to `learned` and never clobbers your `expectations` /
+    `preferences`. A template lives at `docs/user-profile.example.json`.
+  - **Session reflection → durable learning.** After each run, the reflector's observations are also
+    categorised (deterministic heuristic) and appended to the profile's `learned` section with dedup
+    (a repeat reinforces an existing fact's confidence instead of duplicating it). **Learning is always
+    on** and runs regardless of the Proactive toggle.
+  - **Proactive toggle + background daemon.** A master `proactive.enabled` switch plus a
+    `proactive.daemon` sub-toggle (cron, default every 4h; `maxPerRun` cap). When ON, the daemon reads
+    your profile and which gateway adapters are connected, builds profile-driven plans, and runs each as
+    a **subagent**, ingesting the results onto the proactive surface. When OFF it takes **no actions**
+    (learning still runs).
+  - **Six profile-driven skills**, each independently toggleable under `proactive.skills`: team news &
+    fixtures, calendar day-ahead, movie recommendations, product offers, urgent mail, and interest-topic
+    news. Skills that need a gateway adapter (mail → `email`, calendar → `calendar`) **degrade
+    gracefully** — the daemon skips them with a clear log when the adapter is not configured, so a
+    missing credential never crashes a cycle.
+  - **Duet companion side panel.** A Claude-Duet-style side panel in the Web UI chat shows the
+    companion's suggestions alongside the conversation, each with **keep / dismiss / send-to-chat**
+    actions, plus a content-free profile summary. Toggle it from the chat header (✦); state persists.
+    Styled to the Mercury brand palette.
+  - **Controls & APIs.** Web UI **Proactive** panel gains master/daemon/per-skill toggles and a "Run
+    companion now" button. New routes: `POST /api/proactive/toggle`, `POST /api/proactive/daemon/run`,
+    `GET /api/profile`, `POST /api/profile/reflect`, `GET /api/duet`, `POST /api/duet/:id/{accept,dismiss,send}`.
+    New CLI commands `mercury user-profile [show|reflect]` and `mercury proactive daemon`, and new chat
+    slash commands `/profile` and `/reflect`. All new UI strings are bilingual (EN/DE).
+
+### Documentation
+
+- Expanded `docs/EXTENDING.md` with a **"Proactive agent & user profile"** section documenting the
+  profile schema, its sensitivity/permissions, the toggle behaviour, the skills and how to add one, and
+  the Duet panel. Added `docs/user-profile.example.json`.
+
 ## [4.3.1] - 2026-12-11
 
 ### Fixed

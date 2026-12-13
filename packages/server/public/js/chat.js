@@ -4,6 +4,7 @@ import { api, esc, h, markdown, safe, state, stream, t, toast, when , apiCached}
 import { confirmDialog, promptDialog } from './modal.js';
 import { createRecognitionListener, createSpeaker, replyPlaybackEligible, supportsSpeechRecognition } from './voice.js';
 import { settings } from './settings.js';
+import { buildDuetAside, isDuetCollapsed, setDuetCollapsed } from './duet.js';
 import {
   EXAMPLE_PROMPT_KEYS,
   activityLabel,
@@ -513,6 +514,7 @@ export async function renderChat(view) {
     gear: h('button.ghost', { title: t('chat.runSettings') }, '⚙'),
     copyChatBtn: h('button.ghost.copy-chat-btn', { title: t('chat.copyChat'), 'aria-label': t('chat.copyChat') }, h('span.copy-chat-ico', {}, '⧉'), h('span.copy-chat-label', {}, t('chat.copyChatShort'))),
     switchBtn: h('button.ghost', { title: t('chat.conversations') }, '🗂'),
+    duetBtn: h('button.ghost', { title: t('duet.toggle', 'Companion (Duet)') }, '✦'),
     sendBtn: h('button.primary', {}, t('chat.send')),
     stopBtn: h('button.danger.hidden', {}, t('chat.stop')),
     statusStrip: makeStatusStrip(),
@@ -669,7 +671,25 @@ export async function renderChat(view) {
   });
 
   const newBtn = h('button', { onclick: () => { setSession(undefined); chat.lastUser = ''; ui.messages.replaceChildren(); ui.showEmpty(); } }, t('chat.newSession'));
-  view.append(
+  // ---- Duet companion side panel (daemon output alongside the conversation) -------------------
+  const duet = buildDuetAside({
+    onSendToChat: (text) => {
+      if (!text) return;
+      ui.input.value = ui.input.value ? `${ui.input.value}\n${text}` : text;
+      autoGrow(ui.input);
+      updateCharHint(ui);
+      ui.input.focus();
+    },
+  });
+  const layout = h('div.chat-layout', {});
+  const applyDuet = (collapsed) => {
+    layout.classList.toggle('duet-open', !collapsed);
+    ui.duetBtn.classList.toggle('active', !collapsed);
+    if (!collapsed) duet.refresh();
+  };
+  ui.duetBtn.onclick = () => { const next = !isDuetCollapsed(); setDuetCollapsed(next); applyDuet(next); };
+
+  layout.append(
     h('div.chat', {},
       h('div.row.chat-head', {},
         h('h2', {}, t('nav.chat')),
@@ -679,6 +699,7 @@ export async function renderChat(view) {
         ui.copyChatBtn,
         ui.switchBtn, switchPopover,
         ui.readAloud, ui.autoSend,
+        ui.duetBtn,
         h('span.gear-wrap', {}, ui.gear, runPopover),
         newBtn),
       ui.messages,
@@ -687,7 +708,10 @@ export async function renderChat(view) {
         h('div.row', {},
           h('button', { onclick: () => ui.file.click() }, `📎 ${t('chat.attach')}`), ui.file,
           ui.mic, ui.charHint, h('span.grow'),
-          h('span.small.muted', {}, state.user?.username ?? ''), ui.stopBtn, ui.sendBtn))));
+          h('span.small.muted', {}, state.user?.username ?? ''), ui.stopBtn, ui.sendBtn))),
+    duet.el);
+  view.append(layout);
+  applyDuet(isDuetCollapsed());
   await loadHistory(ui);
   ui.statusStrip.ready(); // initial resting state: green / ready for input
   autoGrow(ui.input);

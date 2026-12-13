@@ -59,6 +59,21 @@ self-evaluation harness, the reliability/efficiency toolkit (circuit breaker, sa
 single-flight), the **LLM Wiki**, declarative **add-ins**, per-agent **permission profiles**,
 **proactive** event triggers, and run **replay**. It also ships `import-agent` to migrate from Hermes.
 
+✅ **Shipped v5.0.0 — Proactive companion & user profile (Mercury-only).** A sensitive, user-owned
+profile (`~/.mercury/user-profile.json`, zod-validated, mode `0600`, redacted in logs/UI) captures
+`expectations`, `preferences` (favourite teams / interests / movie genres / watched products / notify)
+and a Mercury-appended `learned` section fed by session reflection (de-duplicated, with provenance).
+A **Proactive toggle** (`config.proactive.enabled`, default off) gates a background **companion daemon**
+(`config.proactive.daemon`, cron-scheduled) that spawns a subagent per enabled, independently-toggleable
+profile-driven skill (`teamNews`, `calendar`, `movies`, `productOffers`, `mail`, `interestNews`) — each
+degrades gracefully when its adapter/credential is missing. **Learning runs regardless of the Proactive
+toggle** (gated separately by `config.profile.learnFromReflection`). The user-facing presentation is a
+**Claude-Duet-style "Duet" side panel** in the chat Web UI where the companion surfaces suggestions that
+can be kept, dismissed, or sent into the main chat. CLI: `mercury user-profile show|reflect`,
+`mercury proactive ... daemon`; slash commands `/profile`, `/reflect`. See
+[EXTENDING.md](EXTENDING.md#proactive-agent--user-profile-v500) and
+[user-profile.example.json](user-profile.example.json).
+
 ---
 
 ## 2a. Internationalization (new in v2.1.0 — English + German)

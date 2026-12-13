@@ -55,6 +55,12 @@ export class Reflector {
     private skills: SkillRegistry,
     private db: Db,
     private bus: EventBus,
+    /**
+     * Optional sink for user observations extracted during reflection (v5.0.0). The runtime wires
+     * this to the user-profile learner so durable facts are also appended to the profile `learned`
+     * section. Learning always runs (independent of the Proactive toggle); never throws into reflect.
+     */
+    private onLearned?: (userId: string, observations: string[], provenance: string) => void,
   ) {}
 
   async reflect(input: ReflectInput): Promise<Reflection> {
@@ -111,6 +117,15 @@ export class Reflector {
     r.observations = (parsed.userObservations ?? []).filter((x): x is string => typeof x === 'string' && x.length > 3).slice(0, 3);
     for (const l of r.lessons) await this.memory.remember(input.principal.userId, l, { kind: 'lesson', source: `reflection:${input.runId}` });
     if (this.config.reflection.userModel) for (const o of r.observations) this.memory.userModel.observe(input.principal.userId, o);
+    // v5.0.0 — also append the observations to the sensitive user profile's `learned` section
+    // (categorised, deduped, with provenance). Always-on learning; never breaks reflection.
+    if (r.observations.length && this.onLearned) {
+      try {
+        this.onLearned(input.principal.userId, r.observations, `reflection:${input.runId}`);
+      } catch {
+        /* learning must never break a run */
+      }
+    }
   }
 
   private async refineSkill(name: string, input: ReflectInput): Promise<boolean> {

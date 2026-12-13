@@ -94,8 +94,9 @@ Usage: mercury <command> [options]
   replay <runId>            Print the recorded event trace of a run
   reliability [slo|record <runId>|recordings|replay <recId>|chaos]
                             Per-agent SLOs, record/replay regression, chaos status
-  proactive [rules|events|digest|emit <source> <kind>|flush|poll]
-                            Event triggers, interrupt-vs-defer priority, digest queue
+  proactive [rules|events|digest|emit <source> <kind>|flush|poll|daemon]
+                            Event triggers, interrupt-vs-defer priority, digest queue; daemon runs one companion cycle
+  user-profile [show|reflect]   Show your user profile (expectations/preferences/learned) or learn facts from recent sessions
   insights [--by day|model|agent|session] [--since <dur|ISO>] [--until <dur|ISO>] [--top n] [--limit n] [--json]
                             Usage analytics aggregated from the recorded token/cost ledger
   memory-graph [--since <dur|ISO>] [--until <dur|ISO>] [--limit n] [--top n] [--dot] [--json]
@@ -324,7 +325,35 @@ async function main(argv: string[]): Promise<void> {
         }
         if (sub === 'flush') return console.log((await m.proactive.flushDigest()).summary);
         if (sub === 'poll') return console.log(`polled ${(await m.proactive.poll()).polled} event(s)`);
-        return console.log('usage: mercury proactive <rules | events | digest | emit <source> <kind> [--title T] [--body B] | flush | poll>');
+        if (sub === 'daemon') {
+          const r = await m.daemon.runOnce();
+          console.log(`companion daemon: ran ${r.ran}, skipped ${r.skipped.length}, errors ${r.errors.length}`);
+          for (const s of r.skipped) console.log(`  skip ${s.skill}: ${s.reason}`);
+          for (const e of r.errors) console.log(`  error ${e.skill}: ${e.error}`);
+          return;
+        }
+        return console.log('usage: mercury proactive <rules | events | digest | emit <source> <kind> [--title T] [--body B] | flush | poll | daemon>');
+      }
+      case 'user-profile': {
+        const sub = a._[1];
+        if (!sub || sub === 'show') {
+          const p = m.profile.read();
+          console.log(`Profile: ${m.profile.filePath}`);
+          console.log(`\nExpectations (${p.expectations.length}):`);
+          console.log(p.expectations.map((e) => `  - ${e}`).join('\n') || '  (none)');
+          const keys = Object.keys(p.preferences);
+          console.log(`\nPreferences (${keys.length}):`);
+          console.log(keys.map((k) => `  - ${k}: ${JSON.stringify((p.preferences as Record<string, unknown>)[k])}`).join('\n') || '  (none)');
+          console.log(`\nLearned facts (${p.learned.length}):`);
+          console.log(p.learned.map((l) => `  - [${l.category}] ${l.value} (${l.confidence.toFixed(2)}, ${l.provenance})`).join('\n') || '  (none yet — run `mercury user-profile reflect`)');
+          return;
+        }
+        if (sub === 'reflect') {
+          const principal = await m.localPrincipal();
+          const r = await m.reflectProfile(principal.userId);
+          return console.log(`reflected over ${r.observations} observation(s): ${r.added} new, ${r.reinforced} reinforced`);
+        }
+        return console.log('usage: mercury user-profile <show | reflect>');
       }
       case 'insights':
         return cmd.insightsCmd(m, a);

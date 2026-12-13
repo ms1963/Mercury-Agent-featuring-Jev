@@ -5,3 +5,5 @@
 export * from './priority.js';
 export * from './sources.js';
 export * from './service.js';
+export * from './skills.js';
+export * from './daemon.js';

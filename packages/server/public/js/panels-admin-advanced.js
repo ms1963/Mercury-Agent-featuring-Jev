@@ -292,7 +292,40 @@ export const renderProactive = (view) => panel(view, t('proactive.title', 'Proac
 
   const emit = { source: field('source e.g. ci'), kind: field('kind e.g. build.failed'), title: field('title', { className: 'grow' }), body: field('body', { className: 'grow' }) };
 
+  // A labelled toggle switch that POSTs the change and reloads. `kind` selects which switch this is:
+  // {} = master enabled, { daemon: true } = companion daemon, { skill: 'id' } = a per-skill switch.
+  const toggle = (label, checked, kind, enabled = true) => h('label.duet-toggle', {},
+    h('input', { type: 'checkbox', checked: !!checked, disabled: !enabled || !isAdmin(), onchange: safe(async (e) => {
+      const on = e.target.checked;
+      const body = kind.skill ? { skill: kind.skill, skillEnabled: on } : kind.daemon ? { daemon: on } : { enabled: on };
+      await api('/api/proactive/toggle', { body });
+      toast(t('common.saved'));
+      await reload();
+    }) }),
+    h('span', {}, label));
+  const skillLabels = {
+    teamNews: t('proactive.skill.teamNews', 'Team news & fixtures'),
+    calendar: t('proactive.skill.calendar', 'Calendar day-ahead'),
+    movies: t('proactive.skill.movies', 'Movie recommendations'),
+    productOffers: t('proactive.skill.productOffers', 'Product offers'),
+    mail: t('proactive.skill.mail', 'Urgent mail'),
+    interestNews: t('proactive.skill.interestNews', 'Interest-topic news'),
+  };
+
   return [
+    card(t('proactive.companion', 'Proactive companion (Duet)'),
+      h('p.small.muted', {}, t('proactive.companionIntro', 'When ON, the companion agent works in parallel: on a schedule it reads your profile and surfaces team news, calendar, movie, product, mail and interest updates in the Duet panel. Learning from your sessions runs regardless of this toggle.')),
+      h('div.duet-toggles', {},
+        toggle(t('proactive.enable', 'Proactive enabled'), data.enabled, { }),
+        toggle(t('proactive.daemonEnable', 'Companion daemon'), data.daemon?.enabled, { daemon: true }, data.enabled)),
+      h('p.small.muted', {}, t('proactive.skills', 'Skills')),
+      h('div.duet-toggles', {}, ...Object.keys(skillLabels).map((k) =>
+        toggle(skillLabels[k], data.skills?.[k] !== false, { skill: k }, data.enabled && data.daemon?.enabled))),
+      isAdmin() ? h('div.row', {}, h('button.primary', { onclick: safe(async () => {
+        const r = await api('/api/proactive/daemon/run', { body: {} });
+        toast(`${t('proactive.ranNow', 'Companion ran')}: ${r.ran}`);
+        await reload();
+      }) }, t('proactive.runNow', 'Run companion now'))) : null),
     card(t('proactive.rules', 'Notification rules'),
       h('p.small.muted', {}, `${t('proactive.intro', 'Events map to actions; high-priority events interrupt immediately, low-priority ones are batched into a digest.')} ${data.enabled ? '' : '(disabled)'} · interrupt ≥ ${data.config?.interruptThreshold ?? ''} · digest ${data.config?.digestCron ?? ''}`),
       table(data.rules, [

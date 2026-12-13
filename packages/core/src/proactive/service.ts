@@ -162,6 +162,35 @@ export class ProactiveService {
     return this.db.all('SELECT * FROM proactive_events ORDER BY created_at DESC LIMIT ?', limit).map((r) => this.row(r));
   }
 
+  /**
+   * Companion (proactive daemon) events for the Duet side panel: newest first, excluding dismissed
+   * ones (status 'digested'). The daemon ingests its skill results with source 'companion'.
+   */
+  companionEvents(limit = 50): ProactiveEvent[] {
+    if (!this.db) return [];
+    return this.db.all("SELECT * FROM proactive_events WHERE source = 'companion' AND status != 'digested' ORDER BY created_at DESC LIMIT ?", limit).map((r) => this.row(r));
+  }
+
+  /** Fetch a single event by id (used by Duet send-to-chat). */
+  event(id: string): ProactiveEvent | undefined {
+    if (!this.db) return undefined;
+    const r = this.db.get<Record<string, unknown>>('SELECT * FROM proactive_events WHERE id = ?', id);
+    return r ? this.row(r) : undefined;
+  }
+
+  /**
+   * Mark an event handled (Duet accept/dismiss, or send-to-chat). `status` 'digested' removes it
+   * from the companion/digest surfaces. Returns true when a row was actually updated.
+   */
+  acknowledge(id: string, status: ProactiveStatus = 'digested'): boolean {
+    if (!this.db) return false;
+    const existing = this.db.get<Record<string, unknown>>('SELECT id FROM proactive_events WHERE id = ?', id);
+    if (!existing) return false;
+    this.db.run('UPDATE proactive_events SET status = ?, handled_at = ? WHERE id = ?', status, nowIso(), id);
+    this.bus?.emit({ type: 'proactive.ack', data: { id, status } });
+    return true;
+  }
+
   /** Deferred events still waiting in the digest queue. */
   deferred(limit = 200): ProactiveEvent[] {
     if (!this.db) return [];

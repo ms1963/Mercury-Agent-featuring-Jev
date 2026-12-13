@@ -732,3 +732,79 @@ button.voice-reply-btn.speaking { color: var(--accent); animation: mic-pulse 1.2
 .media-blocked { font-size: 0.9em; color: var(--muted, #9aa); border: 1px dashed var(--border, #243); border-radius: 8px; padding: 8px 10px; }
 .media-blocked a { color: var(--accent, #6af); }
 .media-note { display: block; font-size: 0.8em; color: var(--muted, #9aa); margin-top: 2px; }
+
+
+/* ============================================================================
+   Duet companion side panel + Proactive toggles (v5.0.0)
+   Brand palette: navy #0a1733/#0f1f44, silver #c9d2e3/#e8edf5,
+   steel-blue #5b7bb4, light bg #f6f8fc.
+   ============================================================================ */
+
+/* Chat + Duet two-column layout. Collapsed by default; aside appears when .duet-open. */
+.chat-layout { display: flex; gap: var(--space-3); height: calc(100vh - 40px); }
+.chat-layout .chat { flex: 1 1 auto; min-width: 0; }
+.duet-aside {
+  flex: 0 0 320px; width: 320px; display: none; flex-direction: column;
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: linear-gradient(180deg, #f6f8fc 0%, var(--panel) 42%);
+  box-shadow: var(--shadow-1); overflow: hidden;
+}
+.chat-layout.duet-open .duet-aside { display: flex; }
+html[data-theme="dark"] .duet-aside { background: linear-gradient(180deg, #0f1f44 0%, var(--panel) 48%); }
+
+.duet-head {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-3) var(--space-3);
+  background: linear-gradient(135deg, #0a1733 0%, #0f1f44 100%);
+  color: #e8edf5; border-bottom: 1px solid #0a1733;
+}
+.duet-title { font-weight: 700; letter-spacing: .02em; color: #e8edf5; }
+.duet-head .grow { flex: 1; }
+.duet-head-btn { color: #c9d2e3; background: transparent; border-color: transparent; }
+.duet-head-btn:hover { color: #fff; background: rgba(201, 210, 227, 0.16); }
+
+.duet-body { flex: 1; overflow: auto; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
+.duet-status { display: flex; align-items: center; gap: var(--space-2); }
+.duet-profile {
+  padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
+  background: var(--accent-soft); border: 1px solid var(--border);
+}
+.duet-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.duet-empty { padding: var(--space-4) var(--space-2); text-align: center; }
+
+.duet-card {
+  border: 1px solid var(--border); border-left: 3px solid #5b7bb4;
+  border-radius: var(--radius-sm); padding: var(--space-3);
+  background: var(--panel); box-shadow: var(--shadow-1);
+  transition: box-shadow .16s ease, transform .16s ease;
+}
+.duet-card:hover { box-shadow: var(--shadow-2); transform: translateY(-1px); }
+.duet-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: 4px; }
+.duet-kind {
+  text-transform: uppercase; letter-spacing: .04em; font-weight: 700; color: #5b7bb4;
+  background: color-mix(in srgb, #5b7bb4 14%, transparent); padding: 1px 7px; border-radius: var(--radius-pill);
+}
+.duet-card-title { font-weight: 600; margin-bottom: 3px; }
+.duet-card-body { color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+.duet-card-actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); justify-content: flex-end; }
+.duet-act { padding: 2px 9px; line-height: 1.5; }
+.duet-send { color: #5b7bb4; }
+.duet-send:hover { background: color-mix(in srgb, #5b7bb4 16%, transparent); border-color: transparent; }
+
+/* Proactive panel toggle controls (admin). */
+.duet-toggles { display: flex; flex-direction: column; gap: var(--space-2); }
+.duet-toggle {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--panel);
+}
+.duet-toggle:hover { border-color: var(--border-strong); }
+.duet-toggle input[type="checkbox"] { width: auto; margin: 0; }
+.duet-toggle .duet-toggle-label { flex: 1; }
+.duet-toggle .duet-toggle-sub { color: var(--muted); }
+
+/* Narrow screens: let the aside collapse to full width under the chat. */
+@media (max-width: 900px) {
+  .chat-layout { flex-direction: column; height: auto; }
+  .duet-aside { flex-basis: auto; width: 100%; max-height: 50vh; }
+}

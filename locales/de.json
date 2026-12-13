@@ -442,7 +442,22 @@
     "flushed": "Zusammenfassung gesendet",
     "poll": "Quellen abfragen",
     "testEvent": "Testereignis einfügen",
-    "eventTitle": "Titel"
+    "eventTitle": "Titel",
+    "companion": "Proaktiver Begleiter (Duet)",
+    "companionIntro": "Wenn aktiviert, arbeitet der Begleitagent parallel: Er liest nach Zeitplan Ihr Profil und zeigt Team-News, Kalender, Film-, Produkt-, Mail- und Interessen-Updates im Duet-Panel. Das Lernen aus Ihren Sitzungen laeuft unabhaengig von diesem Schalter.",
+    "enable": "Proaktiv aktiviert",
+    "daemonEnable": "Begleit-Daemon",
+    "skills": "Faehigkeiten",
+    "skill": {
+      "teamNews": "Team-News & Spiele",
+      "calendar": "Kalender-Vorschau",
+      "movies": "Filmempfehlungen",
+      "productOffers": "Produktangebote",
+      "mail": "Dringende E-Mails",
+      "interestNews": "News zu Interessen"
+    },
+    "runNow": "Begleiter jetzt ausfuehren",
+    "ranNow": "Begleiter ausgefuehrt"
   },
   "evals": {
     "title": "Evaluierungen & Auto-Tuning",
@@ -790,5 +805,23 @@
     "label": "Dichte",
     "comfortable": "Komfortabel",
     "compact": "Kompakt"
+  },
+  "duet": {
+    "title": "Duet",
+    "toggle": "Begleiter (Duet)",
+    "accept": "Behalten",
+    "dismiss": "Verwerfen",
+    "send": "An Chat senden",
+    "accepted": "Behalten",
+    "sent": "Zum Eingabefeld hinzugefuegt",
+    "unavailable": "Begleiter nicht verfuegbar",
+    "active": "Begleiter aktiv",
+    "idle": "Begleiter aus",
+    "none": "Derzeit keine Vorschlaege.",
+    "offHint": "Aktivieren Sie den Begleiter unter Proaktiv, um Vorschlaege zu erhalten.",
+    "profile": "Profil",
+    "profileHint": "Vorschlaege werden aus Ihrem Profil abgeleitet.",
+    "prefs": "Praef.",
+    "learned": "gelernt"
   }
 }

@@ -747,6 +747,23 @@ export const ConfigSchema = z.object({
    * a priority model decides interrupt-now vs defer, and low-priority updates are batched into a
    * periodic digest instead of interrupting. Disabled by default (opt-in, backward-compatible).
    */
+  /**
+   * User profile (v5.0.0). A sensitive, user-owned file capturing `expectations` (what the user
+   * wants Mercury to proactively do), `preferences` (teams/interests/genres/products/notify) and
+   * `learned` facts (appended by reflection, never user-authored). Loaded with 0600 permissions and
+   * redacted from logs. Profile learning is INDEPENDENT of the Proactive toggle — it always runs.
+   */
+  profile: z
+    .object({
+      /** Master switch for loading/using the profile. */
+      enabled: z.boolean().default(true),
+      /** Profile file path. Empty → `<dataDir>/user-profile.json`, resolved in the runtime. */
+      path: z.string().default(''),
+      /** Append categorised observations from each reflection to the profile `learned` section. */
+      learnFromReflection: z.boolean().default(true),
+    })
+    .prefault({}),
+
   proactive: z
     .object({
       enabled: z.boolean().default(false),
@@ -754,6 +771,31 @@ export const ConfigSchema = z.object({
       interruptThreshold: z.number().min(0).max(1).default(0.7),
       /** How often (cron) to flush the digest of deferred low-priority events. */
       digestCron: z.string().default('0 9 * * *'),
+      /**
+       * Background companion daemon (v5.0.0). When the Proactive toggle (`enabled`) is ON, this
+       * daemon runs on `cron`, reads the profile + connected adapters, and spawns subagents to run
+       * the profile-driven proactive skills, delivering results to the pending/digest surface.
+       */
+      daemon: z
+        .object({
+          enabled: z.boolean().default(false),
+          /** Cron schedule for the daemon cycle (default: every 4 hours). */
+          cron: z.string().default('0 */4 * * *'),
+          /** Maximum skills (subagents) to run per cycle. */
+          maxPerRun: z.number().int().positive().default(4),
+        })
+        .prefault({}),
+      /** Per-skill toggles for the profile-driven proactive skills. All on by default. */
+      skills: z
+        .object({
+          teamNews: z.boolean().default(true),
+          calendar: z.boolean().default(true),
+          movies: z.boolean().default(true),
+          productOffers: z.boolean().default(true),
+          mail: z.boolean().default(true),
+          interestNews: z.boolean().default(true),
+        })
+        .prefault({}),
       /** Default delivery for proactive notifications + digests (platform/target). */
       delivery: z.object({ platform: z.string().default('web'), target: z.string().default('') }).prefault({}),
       /** Declarative rules: match an event pattern → an agent action + base priority. */

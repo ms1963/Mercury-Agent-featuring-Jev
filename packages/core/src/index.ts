@@ -47,6 +47,7 @@ export * from './events/tracer.js';
 export * from './extensions/scaffold.js';
 export * from './help/help.js';
 export * from './learning/index.js';
+export * from './profile/index.js';
 export * from './i18n/i18n.js';
 export * from './llm/content.js';
 export * from './llm/backoff.js';
