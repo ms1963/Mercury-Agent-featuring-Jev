@@ -298,6 +298,26 @@ export class ToolExecutor {
       return { ok: true, reason: `permission mode ${permMode}: ${perm.reason}` };
     }
 
+    // (2d) Security-scope guardrail (v5.6.0): when tools.approvals.gatedScope is 'security' (default),
+    // a tool that an admin has ENABLED but that is NOT security-relevant runs WITHOUT an approval prompt.
+    // Security-relevant means it executes code/scripts/python (toolsets code/exec/process), is the
+    // `terminal` toolset, or touches OS/host functions (hostAccess). For every other enabled tool we
+    // drop the convenience reasons (dangerous / per-arg needsApproval / policy-approve / permission-ask)
+    // so agents are not blocked by approval fatigue. Hard invariants are preserved and intentionally
+    // NOT cleared: a policy hard-deny already returned above; the untrusted-content-derived sensitive
+    // safety net (untrustedDerived) still routes to the gate; and any admin approval rule still applies
+    // — so we only clear when NO admin rule matches this call (an admin's explicit standing choice,
+    // 'deny'/'ask'/'gate'/'allow', always overrides this convenience default via the rule logic below).
+    const securityRelevant = isCodeExec || tool.toolset === 'terminal' || !!tool.hostAccess;
+    if (
+      this.config.tools.approvals.gatedScope === 'security' &&
+      !securityRelevant &&
+      !untrustedDerived &&
+      this.matchApprovalRule(tool, ctx) === undefined
+    ) {
+      reasons.length = 0;
+    }
+
     if (!reasons.length) return { ok: true, reason: 'not required' };
 
     const mode = this.config.tools.approvals.mode;

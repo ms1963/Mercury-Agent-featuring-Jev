@@ -7,6 +7,35 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.6.0] - 2026-12-14
+
+### Added
+
+- **Security-scope approval guardrail (`tools.approvals.gatedScope`).** A tool that an admin has
+  **enabled** in the Tools & MCP panel now runs **without an approval prompt** unless the call is
+  *security-relevant*. Security-relevant is defined exactly as: executes code / a script / a Python
+  program (toolsets `code`/`exec`/`process`), the `terminal` toolset, or any tool that calls OS/host
+  functions (`hostAccess`). New config `tools.approvals.gatedScope` = `security` (default, new in
+  v5.6.0) | `all` (legacy). Under `security`, ordinary data/file/web/memory/notebook tools — even ones
+  flagged `risk:'dangerous'` or needing per-argument approval — are auto-approved when enabled, ending
+  the "approve every tool call in a chat/session" fatigue.
+
+### Changed
+
+- The default approval behaviour: non-execution dangerous/sensitive tools no longer prompt by default.
+  Set `tools.approvals.gatedScope: 'all'` to restore the pre-v5.6.0 behaviour.
+
+### Security
+
+- The guardrail preserves every hard invariant: a policy hard-deny still blocks; an admin approval
+  rule (`deny`/`ask`/`gate`/`allow`) still wins over the convenience default; the prompt-injection
+  safety net (untrusted-content-derived sensitive calls) still routes to the gate; and the non-admin
+  host-access boundary and the v5.5.0 code-execution gate are unchanged for security-relevant tools.
+  Implemented in `packages/core/src/tools/executor.ts` (`approve()`) and
+  `packages/core/src/config/schema.ts`; round-trips through `GET`/`POST /api/settings`
+  (`tools.approvals.gatedScope`). New tests in `tests/approval-security-scope.test.ts`; the legacy
+  gating suites now run under `gatedScope='all'`. See [`docs/GAPS.md`](docs/GAPS.md) §2bd.
+
 ## [5.5.0] - 2026-12-14
 
 ### Added

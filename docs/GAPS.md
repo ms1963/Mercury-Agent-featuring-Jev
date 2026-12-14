@@ -2741,6 +2741,52 @@ persist, unresolvable-model 400, and a session running on its selected model). i
 `llm.addMissing`, `llm.added`, `llm.context`, `llm.tools`, `llm.vision`, `llm.persist`, `llm.models`,
 `llm.noModels`, `llm.addModel`, `llm.addHint`, `llm.add` (en + de).
 
+### §2bd — Release v5.6.0: security-scope approval guardrail (enabled tools run without approval; only security-relevant calls prompt)
+
+**The problem.** Under the default `tools.approvals.mode='manual'`, any tool call that produced an
+approval *reason* was routed to a human prompt — including ordinary, non-execution tools merely
+flagged `risk:'dangerous'` or `sensitive` (memory, notebook, file, some data/web tools). The result
+was approval fatigue: an admin who had deliberately **enabled** a tool in the Tools & MCP panel still
+had to approve every single call of it in a chat/session. Users expected that enabling a tool is the
+authorization — and that only genuinely security-relevant actions should re-ask.
+
+**The guardrail (new default).** A new config field `tools.approvals.gatedScope` =
+`'security'` (default, new in v5.6.0) | `'all'` (legacy). Under `'security'`, only
+**security-relevant** calls are ever routed to an approval prompt. Security-relevant is defined
+exactly as the user enumerated it: a tool that **executes code / a script / a Python program**
+(toolsets `code`/`exec`/`process`), the **`terminal`** toolset, or any tool that **calls OS/host
+functions** (`hostAccess`). In code: `securityRelevant = CODE_EXEC_TOOLSETS.has(tool.toolset) ||
+tool.toolset === 'terminal' || !!tool.hostAccess`. Every other **enabled** tool now runs without a
+prompt — even one flagged `risk:'dangerous'` or needing per-argument approval.
+
+**Hard invariants preserved (not bypassed).** The guardrail only clears the *convenience* reasons
+(dangerous / per-arg needsApproval / policy-approve / permission-mode-ask) for a non-security tool,
+and only when **no admin approval rule matches** the call. It never weakens the real safety net:
+
+- a policy **hard-deny** still blocks (evaluated earlier);
+- an **admin approval rule** (`matchApprovalRule`) still applies in full — `deny` denies, `ask`
+  forces a prompt, `gate`/`allow` behave exactly as before (an admin's explicit standing choice
+  overrides the convenience default);
+- the **prompt-injection safety net** is intact — an untrusted-content-derived (`tainted` context &&
+  `tool.sensitive`) call still routes to the gate even for a non-security tool;
+- the non-admin **host-access boundary** and the v5.5.0 **code-execution gate** are unchanged for
+  security-relevant tools.
+
+Setting `gatedScope: 'all'` restores the pre-v5.6.0 behaviour (dangerous/sensitive non-execution
+tools can also require approval).
+
+**Implementation.** `packages/core/src/config/schema.ts` (new `gatedScope` enum under
+`tools.approvals`); `packages/core/src/tools/executor.ts` (`approve()` clears non-security reasons
+after they are assembled and before the `!reasons.length` fast-path, guarded by `!securityRelevant &&
+!untrustedDerived && matchApprovalRule===undefined`). The config value round-trips through the
+existing `GET`/`POST /api/settings` API (key `tools.approvals.gatedScope`), consistent with how the
+v5.5.0 `tools.codeExecution` policy is surfaced. Guards: `tests/approval-security-scope.test.ts`
+(enabled non-security dangerous/sensitive tool auto-runs; code/exec and hostAccess tools still prompt;
+untrusted-derived sensitive call still gates; `gatedScope='all'` restores legacy prompting; admin
+`deny`/`ask` rules still win). The legacy gating suites `tests/approvals-gating.test.ts` /
+`tests/approvals-perf.test.ts` now run under `gatedScope='all'` since they exercise the full legacy
+machinery.
+
 ---
 
 ## 4. Vendor-specific (out of scope — match only if you choose to)
@@ -2988,6 +3034,6 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
   without a dedicated command).
 - The Hermes side is the Nous Research Hermes Agent installed on this host at the time of writing; a
   different Hermes version may expose a different command set.
-- The Mercury side is this repository at **v5.5.0**. Re-run `hermes --help` and `mercury help` to
+- The Mercury side is this repository at **v5.6.0**. Re-run `hermes --help` and `mercury help` to
   refresh this diff after either side changes.
 

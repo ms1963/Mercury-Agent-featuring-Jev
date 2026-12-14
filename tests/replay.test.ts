@@ -122,7 +122,8 @@ describe('run replay — fork / time-travel from a step', () => {
 
   it('applies governance/approvals on the recomputed portion of a fork', async () => {
     // approvals.mode='deny' hard-denies every non-safe tool; the recomputed portion must respect it.
-    ctx = await makeMercury({ ...replayCfg(), tools: { approvals: { mode: 'deny' } } }, { startServices: true });
+    // gatedScope:'all' keeps the legacy governance path so a moderate (non-execution) write_file is gated.
+    ctx = await makeMercury({ ...replayCfg(), tools: { approvals: { mode: 'deny', gatedScope: 'all' } } }, { startServices: true });
     const m = ctx.m;
     const p = await m.localPrincipal();
     const r = await twoToolRun(m, p, 'Add the quarterly figures', ['1200+3400', '5600+7800']);

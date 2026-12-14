@@ -479,6 +479,23 @@ export const ConfigSchema = z.object({
            *  being denied by the unattended fast-path (the "refused even though permission granted" bug). */
           apiAnswerablePlatforms: z.array(z.string()).default(['web']),
           /**
+           * Guardrail scope for routing tool calls to approval (new in v5.6.0).
+           *   'security' (default) = ONLY security-relevant calls are ever routed to an approval prompt:
+           *                          tools that execute code/scripts/python (toolsets code/exec/process),
+           *                          the `terminal` toolset, or any tool that touches OS/host functions
+           *                          (hostAccess). Every OTHER tool that an admin has ENABLED in the
+           *                          Tools & MCP panel runs without a prompt — even a tool flagged
+           *                          risk:'dangerous' or needing per-arg approval — so agents are not
+           *                          blocked by approval fatigue for ordinary data/file/web/memory work.
+           *                          Hard invariants are preserved: a policy hard-deny still denies, an
+           *                          admin approval rule ('deny'/'ask'/'gate'/'allow') still applies, and
+           *                          the prompt-injection safety net (untrusted-content-derived sensitive
+           *                          calls) still routes to the gate.
+           *   'all'      = legacy behaviour: dangerous/sensitive NON-execution tools can also require
+           *                approval under the configured mode/rules, exactly as before v5.6.0.
+           */
+          gatedScope: z.enum(['security', 'all']).default('security'),
+          /**
            * Admin-predetermined approval rules for tool calls. Because config is admin-controlled, this
            * lets an admin decide IN ADVANCE which gated tools non-admins may run, instead of every call
            * waiting for an interactive approval. Rules are evaluated top-to-bottom; the first match wins

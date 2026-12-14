@@ -76,7 +76,7 @@ const call = (args: Record<string, unknown> = { x: '1' }) => ({ id: 'c', name: '
 
 describe('approval fast-path performance', () => {
   it('an unanswerable gated call resolves in milliseconds, not minutes', async () => {
-    const cfg = ConfigSchema.parse({}); // manual + unattended gate defaults
+    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all' } } }); // manual + unattended gate defaults
     const { judgment } = gateStub(false); // gate rejects -> fast deny
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     registry.register(moderateApprovalTool());
@@ -91,7 +91,7 @@ describe('approval fast-path performance', () => {
   });
 
   it("unattended='wait' honours a tiny no-handler timeout instead of 5 minutes", async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { unattended: 'wait', noHandlerTimeoutMs: 40 } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', unattended: 'wait', noHandlerTimeoutMs: 40 } } });
     const { executor, registry, bus } = makeExecutor(cfg);
     registry.register(moderateApprovalTool());
     const approvals = new ApprovalService(bus, { noHandlerTimeoutMs: 40 });
@@ -105,7 +105,7 @@ describe('approval fast-path performance', () => {
   });
 
   it('memoizes the smart gate: identical gated calls in a run issue ONE judgment call', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'smart' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', mode: 'smart' } } });
     const { judgment, fn } = gateStub(true);
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     registry.register(moderateApprovalTool());
@@ -119,7 +119,7 @@ describe('approval fast-path performance', () => {
   });
 
   it('does NOT share memo across different arguments (distinct gate calls)', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'smart' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', mode: 'smart' } } });
     const { judgment, fn } = gateStub(true);
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     registry.register(moderateApprovalTool());
@@ -131,7 +131,7 @@ describe('approval fast-path performance', () => {
   });
 
   it('coalesces concurrent identical gated calls into one judgment (single-flight)', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'smart' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', mode: 'smart' } } });
     let resolveGate: (v: { approve: boolean; probability: number }) => void = () => {};
     const fn = vi.fn(() => new Promise<{ approve: boolean; probability: number }>((r) => (resolveGate = r)));
     const judgment = { gateToolCall: fn } as unknown as Judgment;
