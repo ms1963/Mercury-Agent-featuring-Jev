@@ -24,6 +24,14 @@ import type { JsonSchema, ToolCall } from '../types/messages.js';
 import type { ToolRegistry } from './registry.js';
 import type { AnyTool, ToolContext, ToolResult } from './types.js';
 
+/**
+ * Toolsets whose tools RUN code / shell on the host and are gated by `tools.codeExecution.approval`
+ * (v5.5.0): `code` (execute_code), `exec` (run_python / run_shell_script / run_application) and
+ * `process` (process_start). The `terminal` toolset is deliberately excluded — it keeps its existing
+ * host-access gate contract. Kept in one place so the code-execution gate recognises them consistently.
+ */
+export const CODE_EXEC_TOOLSETS = new Set<string>(['code', 'exec', 'process']);
+
 /** Mutable per-run security state shared across tool calls. */
 export interface RunSecurityState {
   /** True once any untrusted content entered the context window. */
@@ -244,6 +252,27 @@ export class ToolExecutor {
       return { ok: false, reason: `permission mode ${permMode}: ${perm.reason}` };
     }
 
+    // (2c) Code-execution approval policy (v5.5.0): a dedicated human-in-the-loop gate for the code-
+    // RUNNING tools (toolsets code/exec/process). 'deny' refuses; 'allow' pre-authorizes so a
+    // user who granted the code-execution permission actually gets code to run (except an untrusted-
+    // derived call, kept for the gate); 'ask' forces the human approval path so the web UI prompts.
+    const isCodeExec = CODE_EXEC_TOOLSETS.has(tool.toolset ?? '');
+    let codeExecAsk = false;
+    if (isCodeExec) {
+      const codePolicy = this.config.tools.codeExecution.approval;
+      const taintedSensitive = taintedCtx && !!tool.sensitive;
+      if (codePolicy === 'deny') {
+        this.audit?.record(ctx.principal.username, 'permission.deny', tool.name, { gate: 'codeExecution', reason: 'deny', runId: ctx.runId });
+        this.bus.emit({ type: 'policy.denied', runId: ctx.runId, data: { tool: tool.name, rule: 'codeExecution:deny', reason: 'code execution is disabled' } });
+        return { ok: false, reason: 'code execution is disabled (tools.codeExecution.approval=deny)' };
+      }
+      if (codePolicy === 'allow' && !taintedSensitive) {
+        return { ok: true, reason: 'code execution pre-authorized (tools.codeExecution.approval=allow)' };
+      }
+      // 'ask', or 'allow' on an untrusted-derived call: force the human approval path below.
+      codeExecAsk = true;
+    }
+
     const reasons: string[] = [];
     // Host-level execution by a non-admin is a privilege boundary: it bypasses the path jail and
     // could read server secrets, so only an admin may approve it (self-approval is not enough).
@@ -255,6 +284,7 @@ export class ToolExecutor {
     if (per) reasons.push(typeof per === 'string' ? per : `${tool.name} requires approval for these arguments`);
     const untrustedDerived = taintedCtx && !!tool.sensitive;
     if (untrustedDerived) reasons.push('the context contains untrusted content and this tool acts on the outside world');
+    if (codeExecAsk) reasons.push('code execution requires your approval (tools.codeExecution.approval=ask)');
     const policyApprove = verdict?.decision === 'approve';
     if (policyApprove) {
       reasons.push(`policy${verdict!.rule?.id ? ` ${verdict!.rule.id}` : ''} requires approval: ${verdict!.reason}`);
@@ -295,6 +325,15 @@ export class ToolExecutor {
       const g = await gate();
       return g.approve ? { ok: true, reason: `no approver; gate approved (p=${g.probability})` } : { ok: false, reason: `no approver; gate rejected (p=${g.probability})` };
     };
+
+    // Code-execution 'ask' (v5.5.0) forces the human approval path regardless of approvals.mode
+    // (auto/smart would otherwise skip the prompt): the user must explicitly approve each code-run.
+    // An admin `deny` rule still blocks; otherwise we always ask the human (web is API-answerable).
+    if (codeExecAsk) {
+      const codeRule = this.matchApprovalRule(tool, ctx);
+      if (codeRule === 'deny') return { ok: false, reason: `approval denied by admin rule (${reason})` };
+      return askOrFastPath(hostGate);
+    }
 
     // (3) Admin-predetermined approval rules override mode/unattended for THIS call (first match wins).
     // Config is admin-controlled, so this is how an admin pre-decides which gated tools non-admins may run.
@@ -382,7 +421,11 @@ export class ToolExecutor {
   }
 
   private async askHuman(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, reason: string, requireAdmin: boolean): Promise<{ ok: boolean; reason: string }> {
-    const approved = await ctx.requestApproval({ title: `Allow ${tool.name}?`, detail: `${reason}\nArguments: ${redactSecrets(JSON.stringify(args)).text.slice(0, 1500)}`, risk: tool.risk, tool: tool.name, args, ...(requireAdmin ? { requireAdmin: true } : {}) });
+    // Code-execution calls get a longer review window and a 'code' kind so front-ends can render a
+    // dedicated inline Approve/Deny card showing the code/command to be run (v5.5.0).
+    const isCodeExec = CODE_EXEC_TOOLSETS.has(tool.toolset ?? '');
+    const codeExtra = isCodeExec ? { kind: 'code', timeoutMs: this.config.tools.codeExecution.timeoutMs } : {};
+    const approved = await ctx.requestApproval({ title: `Allow ${tool.name}?`, detail: `${reason}\nArguments: ${redactSecrets(JSON.stringify(args)).text.slice(0, 1500)}`, risk: tool.risk, tool: tool.name, args, ...(requireAdmin ? { requireAdmin: true } : {}), ...codeExtra });
     return approved ? { ok: true, reason: requireAdmin ? 'approved by admin' : 'approved by user' } : { ok: false, reason: 'denied by user' };
   }
 }

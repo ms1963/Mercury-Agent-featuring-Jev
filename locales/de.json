@@ -142,7 +142,9 @@
     "example1": "Fasse diesen Text zusammen und liste die wichtigsten Aufgaben auf.",
     "example2": "Durchsuche mein Gedächtnis nach dem, was wir zum Launch entschieden haben.",
     "example3": "Schreibe eine Python-Funktion, die eine CSV einliest und als Tabelle anzeigt.",
-    "example4": "Welche Werkzeuge und Skills stehen dir zur Verfügung?"
+    "example4": "Welche Werkzeuge und Skills stehen dir zur Verfügung?",
+    "codeApprovalNeeded": "Code-Ausführung erfordert Ihre Genehmigung",
+    "codeExecution": "Code-Ausführung"
   },
   "common": {
     "refresh": "Aktualisieren",
@@ -892,7 +894,25 @@
     "providers": "Anbieter",
     "noProviders": "Keine Anbieter konfiguriert",
     "adminOnly": "Nur Administrator",
-    "liveOnly": "Nur Live-Aenderung (nicht gespeichert)"
+    "liveOnly": "Nur Live-Aenderung (nicht gespeichert)",
+    "auto": "automatisch (Router entscheidet)",
+    "persisted": "(in Konfiguration gespeichert)",
+    "provider": "Provider-ID",
+    "modelId": "Modell-ID",
+    "baseUrl": "Basis-URL / Endpunkt (optional)",
+    "displayName": "Anzeigename (optional)",
+    "apiKeyEnv": "API-Schlüssel-Umgebungsvariable (optional)",
+    "addMissing": "Provider und Modell-ID sind erforderlich",
+    "added": "Modell hinzugefügt",
+    "context": "Kontext",
+    "tools": "Tools",
+    "vision": "Vision",
+    "persist": "In Konfiguration speichern (über Neustarts hinweg)",
+    "models": "Konfigurierte Modelle",
+    "noModels": "Noch keine Modellprofile konfiguriert.",
+    "addModel": "Modell hinzufügen",
+    "addHint": "Registrieren Sie ein neues Modell. Bevorzugen Sie eine API-Schlüssel-Umgebungsvariable, damit kein Geheimnis in config.yaml geschrieben wird; ein roher Schlüssel wird, falls verwendet, mit auf Eigentümer beschränkten Dateirechten gespeichert.",
+    "add": "Modell hinzufügen"
   },
   "workspace": {
     "title": "Arbeitsbereich",

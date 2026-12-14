@@ -95,6 +95,24 @@ run is the **strict intersection** of the base policy and the active profile —
 further-restrict, never escalate privileges. Inspect with `mercury perms list` and
 `mercury perms show <personality>`. Semantics and a worked example: [PERMISSIONS.md](PERMISSIONS.md).
 
+### Code-execution approval policy (v5.5.0)
+
+Code-execution tools (toolsets `code`, `exec`, `process`) are gated by a dedicated policy
+independent of a tool's `risk`:
+
+```yaml
+tools:
+  codeExecution:
+    approval: ask      # ask (default) | allow | deny
+    timeoutMs: 120000  # how long an approval request waits before timing out
+```
+
+`deny` blocks every code-execution tool outright; `allow` runs non-tainted calls straight through;
+`ask` routes each call through the approval seam, which in the web UI renders an inline Approve/Deny
+card showing the code about to run. For the human-in-the-loop answer to work, the requesting platform
+must be in `security.apiAnswerablePlatforms` (defaults to `['web']`). An admin `deny` permission rule
+still wins over `allow`.
+
 ## Plugins
 
 ```js
@@ -463,6 +481,32 @@ documentation example and is not shipped; copy it into the repo if you want to t
 An `LLMProvider` implements `chat()` / streaming for a `provider/model` id; a `DecisionProvider`
 answers typed questions (`choice`, `boolean`, `score` …) with confidences. Register both from a plugin.
 The built-in Jev provider (`packages/core/src/decision/jev.ts`) is a compact reference.
+
+### Configuring LLM models at runtime (v5.5.0)
+
+Models and providers can be listed, added and selected without editing `config.yaml` by hand, from the
+LLM panel or the API:
+
+- `GET /api/llm/models` — the active/default model, the configured providers, and every known model
+  profile (the data the LLM panel renders).
+- `POST /api/llm/models` (auth `config.manage`) — register a provider (if new) and a model profile,
+  persist both to `config.yaml`, and register them live so the model is immediately selectable. Body:
+  `{ provider, model, type?, baseUrl?, apiKeyEnv?, apiKey?, displayName?, params?, tags?, contextWindow?, vision?, tools? }`.
+  Prefer `apiKeyEnv` so no secret is written to disk; a raw `apiKey`, if supplied, is persisted with
+  the config file locked to `0600`. An invalid provider type/baseUrl is rejected before anything is
+  persisted.
+- `POST /api/llm/active` — set the active model live; pass `{ persist: true }` to also write it to
+  `config.yaml` so it survives a restart.
+
+Per session, `POST /api/chat` accepts a `model` so a new chat runs on a chosen model, falling back to
+the default/fallback chain when it is unavailable.
+
+### Presentation (.pptx) generation tool (v5.5.0)
+
+The built-in `generate_pptx` tool (`packages/tools/src/builtin/presentations.ts`) renders a structured
+outline into a valid PowerPoint deck via python-pptx and validates it by re-parsing the output. It
+pairs with the `skills/pptx-deck/` skill (`SKILL.md` + standalone `gen_pptx.py`), which is the model to
+follow for any tool that shells out to a language runtime and then verifies its own artifact.
 
 ## Proactive agent & user profile (v5.0.0)
 

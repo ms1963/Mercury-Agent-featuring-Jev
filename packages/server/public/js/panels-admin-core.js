@@ -155,27 +155,71 @@ export const renderModels = (view) => panel(view, t('models.title'), async (relo
  */
 export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & model'), async (reload) => {
   const d = await api('/api/llm/active');
+  const cfg = await api('/api/llm/models');
   // Build the picker options: 'auto' (let the router decide) + every known profile id.
   const ids = ['auto', ...d.profiles.map((p) => p.id)];
-  const sel = h('select', { className: 'grow' }, ...ids.map((id) => h('option', { value: id, selected: id === d.active }, id)));
+  const labelFor = (id) => {
+    const mm = cfg.models.find((x) => x.id === id);
+    return mm && mm.displayName && mm.displayName !== id ? `${mm.displayName} (${id})` : id;
+  };
+  const sel = h('select', { className: 'grow' }, ...ids.map((id) => h('option', { value: id, selected: id === d.active }, id === 'auto' ? t('llm.auto', 'auto (router decides)') : labelFor(id))));
+  const persistBox = h('input', { type: 'checkbox' });
   const apply = safe(async () => {
     const model = sel.value;
-    const r = await api('/api/llm/active', { body: { model } });
-    toast(`${t('llm.switched', 'Active model')}: ${r.active} ${t('llm.liveOnly', '(live only — not persisted)')}`);
+    const r = await api('/api/llm/active', { body: { model, persist: persistBox.checked } });
+    toast(`${t('llm.switched', 'Active model')}: ${r.active}${r.persisted ? ` ${t('llm.persisted', '(saved to config)')}` : ` ${t('llm.liveOnly', '(live only — not persisted)')}`}`);
     await reload();
   });
+
+  // --- Add-model form (admin): provider + model id + base URL + display name + API key env ---
+  const fProvider = field(t('llm.provider', 'Provider id'), { className: 'grow' });
+  const fType = h('select', {}, ...['openai-compatible', 'openai', 'openrouter', 'anthropic', 'ollama', 'lmstudio', 'chatllm'].map((ty) => h('option', { value: ty }, ty)));
+  const fModel = field(t('llm.modelId', 'Model id (e.g. gpt-4o-mini)'), { className: 'grow' });
+  const fBase = field(t('llm.baseUrl', 'Base URL / endpoint (optional)'), { className: 'grow' });
+  const fName = field(t('llm.displayName', 'Display name (optional)'), { className: 'grow' });
+  const fKeyEnv = field(t('llm.apiKeyEnv', 'API key env var (optional, e.g. OPENAI_API_KEY)'), { className: 'grow' });
+  const addModel = safe(async () => {
+    const body = { provider: fProvider.value.trim(), type: fType.value, model: fModel.value.trim(), baseUrl: fBase.value.trim() || undefined, displayName: fName.value.trim() || undefined, apiKeyEnv: fKeyEnv.value.trim() || undefined };
+    if (!body.provider || !body.model) { toast(t('llm.addMissing', 'Provider and model id are required')); return; }
+    const r = await api('/api/llm/models', { body });
+    toast(`${t('llm.added', 'Model added')}: ${r.id}`);
+    await reload();
+  });
+
+  const modelCols = [
+    [t('llm.displayName', 'Name'), (r) => r.displayName || r.id],
+    [t('llm.modelId', 'Model id'), (r) => h('code', {}, r.id)],
+    [t('llm.provider', 'Provider'), (r) => r.provider],
+    [t('llm.context', 'Context'), (r) => String(r.contextWindow)],
+    [t('llm.tools', 'Tools'), (r) => (r.tools ? '✓' : '')],
+    [t('llm.vision', 'Vision'), (r) => (r.vision ? '✓' : '')],
+  ];
+
   return [
     card(t('llm.active', 'Active model'),
       h('p', {}, h('code', {}, d.active),
         d.default ? h('span.small.muted', {}, ` · ${t('llm.configured', 'configured default')}: ${d.default.provider}/${d.default.model}`) : null),
-      h('p.small.muted', {}, t('llm.liveHint', 'Switching here takes effect immediately for new requests but is not written to config.yaml; it reverts on restart.')),
-      isAdmin() ? h('div.row', {}, sel, h('button.primary', { onclick: apply }, t('llm.switch', 'Switch model'))) : h('p.small.muted', {}, t('llm.adminOnly', 'Admin only.'))),
+      h('p.small.muted', {}, t('llm.liveHint', 'Switching here takes effect immediately for new requests; tick "save" to also write it to config.yaml so it survives a restart.')),
+      isAdmin()
+        ? h('div', {}, h('div.row', {}, sel, h('button.primary', { onclick: apply }, t('llm.switch', 'Switch model'))),
+            h('label.small.muted', { style: 'display:flex;gap:.4rem;align-items:center;margin-top:.4rem' }, persistBox, t('llm.persist', 'Save to config (persist across restarts)')))
+        : h('p.small.muted', {}, t('llm.adminOnly', 'Admin only.'))),
+    card(t('llm.models', 'Configured models'),
+      cfg.models.length
+        ? table(cfg.models, modelCols)
+        : h('p.small.muted', {}, t('llm.noModels', 'No model profiles configured yet.'))),
+    isAdmin()
+      ? card(t('llm.addModel', 'Add a model'),
+          h('p.small.muted', {}, t('llm.addHint', 'Register a new model. Prefer an API key env var so no secret is written to config.yaml; a raw key, if used, is stored with the config file locked to owner-only.')),
+          h('div', { style: 'display:flex;flex-direction:column;gap:.4rem' }, h('div.row', {}, fProvider, fType), h('div.row', {}, fModel), h('div.row', {}, fBase), h('div.row', {}, fName), h('div.row', {}, fKeyEnv),
+            h('div.row', {}, h('button.primary', { onclick: addModel }, t('llm.add', 'Add model')))))
+      : null,
     card(t('llm.fallbacks', 'Fallback chain'),
       d.fallbacks.length
         ? h('ol.small', {}, ...d.fallbacks.map((id) => h('li', {}, h('code', {}, id))))
         : h('p.small.muted', {}, t('llm.noFallbacks', 'No fallback chain configured. Add one in config.yaml (llm.fallbacks) or with `mercury fallback add`.'))),
     card(t('llm.providers', 'Configured providers'),
-      d.providers.length ? h('p', {}, ...d.providers.map((p) => h('code', { style: 'margin-right:.5rem' }, p))) : h('p.small.muted', {}, t('llm.noProviders', 'No providers configured.'))),
+      cfg.providers.length ? h('p', {}, ...cfg.providers.map((p) => h('code', { style: 'margin-right:.5rem', title: p.baseUrl || p.type }, p.id))) : h('p.small.muted', {}, t('llm.noProviders', 'No providers configured.'))),
   ];
 });
 

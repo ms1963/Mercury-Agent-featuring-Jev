@@ -2687,6 +2687,62 @@ client attaching mid-run receives the replayed buffer.
 
 ---
 
+### §2bc — Release v5.5.0: code-execution approval gate, robust python-pptx deck tool, per-session LLM selection + model configuration
+
+Three features shipped together in v5.5.0.
+
+**(a) Code-execution approval gate (+ web-answerable fix).** When Mercury's own agent invokes a
+code-execution tool (toolsets `code`/`exec`/`process`), the turn now pauses and asks the
+user to approve or deny it *inline in the web chat*, rendering the code that is about to run in a
+syntax-styled block. Policy lives in config `tools.codeExecution.approval` =
+`ask` (default) | `allow` | `deny`, with `tools.codeExecution.timeoutMs` (default 120000) controlling
+how long the approval request waits. `deny` blocks outright; `allow` runs non-tainted calls straight
+through; `ask` always routes through the approval seam. **Bug fixed:** approvals could never be
+answered because `config.security.apiAnswerablePlatforms` defaulted to empty, so the web platform was
+not treated as answerable and Mercury refused even after the user granted permission — the default is
+now `['web']`. Implementation: `packages/core/src/config/schema.ts` (new `tools.codeExecution` block,
+`apiAnswerablePlatforms` default), `packages/core/src/tools/executor.ts` (`CODE_EXEC_TOOLSETS` set +
+forced-ask routing honouring an admin `deny` rule), `packages/core/src/tools/{types,approvals}.ts`
+(`ApprovalRequest.kind`/`timeoutMs`, per-request timeout override, `approval.resolved` event),
+`packages/server/public/js/chat.js` + `styles.css` (inline Approve/Deny card with code block, live
+resolution). Guards: `tests/code-exec-approval.test.ts` (7 tests: allow/deny/ask-approve/ask-deny,
+ask-in-auto-mode, web-answerable fix, toolset membership). i18n `chat.codeApprovalNeeded`,
+`chat.codeExecution` (en + de).
+
+**(b) Robust presentation (.pptx) generation tool + skill.** New built-in tool `generate_pptx`
+(`packages/tools/src/builtin/presentations.ts`, toolset `data`, risk `safe`) turns a structured
+outline (title, optional subtitle/author/theme, and a JSON `slides` array of
+`{title, bullets[]|body, notes}`) into a valid PowerPoint file via an embedded python-pptx script,
+then **validates by re-parsing the generated file** (slide count = slides + title slide, and total
+text length ≥ `minTextLen`) so a corrupt or empty deck is reported as a failure rather than handed
+back. Three brand themes (`mercury` navy/silver, `light`, `dark`). A companion authoring guide lives
+in `skills/pptx-deck/SKILL.md` with the standalone `skills/pptx-deck/gen_pptx.py`. Guards:
+`tests/generate-pptx.test.ts` (7 tests + 1 env-gated: outline parsing, theme handling, validation
+failure path, and — when python-pptx is present — real generation + re-parse).
+
+**(c) Per-session LLM selection + model configuration in the LLM panel.** The LLM panel can now
+**list** configured models/providers, **add** a new model configuration, and **select** the active
+model (optionally persisting it). New endpoints in `packages/server/src/routes/manage.ts`:
+`GET /api/llm/models` (active/default + providers[] + model profiles[] — what the panel renders),
+`POST /api/llm/models` (auth `config.manage`: register a provider if new + a model profile, persist
+both to `config.yaml`, and register them LIVE so the model is immediately selectable — an invalid
+provider type/baseUrl fails with 400 before anything is persisted; a raw `apiKey` locks the config
+file to 0600, though `apiKeyEnv` is preferred so no secret touches disk), and `POST /api/llm/active`
+extended with an optional `persist` flag that writes `llm.defaultModel` to `config.yaml`. Per-session
+selection already threads through the chat route: `POST /api/chat` accepts a `model` and the turn runs
+on it, falling back to the default/fallback chain when unavailable. Web UI: `renderLLM` in
+`packages/server/public/js/panels-admin-core.js` gained a configured-models table, an add-model form
+(provider/type/model id/base URL/display name/API-key env var) and a persist checkbox on the active
+switcher; the new-chat model selector in `chat.js` already lists all profiles (added models appear
+automatically). Guards: `tests/llm-models.test.ts` (7 tests: list, add ownership-guard
+user-403/admin-200, persistence to `config.yaml`, invalid-provider/missing-field 400s, select +
+persist, unresolvable-model 400, and a session running on its selected model). i18n: `llm.auto`,
+`llm.persisted`, `llm.provider`, `llm.modelId`, `llm.baseUrl`, `llm.displayName`, `llm.apiKeyEnv`,
+`llm.addMissing`, `llm.added`, `llm.context`, `llm.tools`, `llm.vision`, `llm.persist`, `llm.models`,
+`llm.noModels`, `llm.addModel`, `llm.addHint`, `llm.add` (en + de).
+
+---
+
 ## 4. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
@@ -2932,6 +2988,6 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
   without a dedicated command).
 - The Hermes side is the Nous Research Hermes Agent installed on this host at the time of writing; a
   different Hermes version may expose a different command set.
-- The Mercury side is this repository at **v5.4.0**. Re-run `hermes --help` and `mercury help` to
+- The Mercury side is this repository at **v5.5.0**. Re-run `hermes --help` and `mercury help` to
   refresh this diff after either side changes.
 

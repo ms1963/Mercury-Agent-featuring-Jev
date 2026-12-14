@@ -23,6 +23,7 @@ import { decisionTools } from './builtin/decisions.js';
 import { wikiTools } from './builtin/wiki.js';
 import { composeTools } from './builtin/compose.js';
 import { documentTools } from './builtin/documents.js';
+import { presentationTools } from './builtin/presentations.js';
 import { execTools } from './builtin/exec.js';
 
 /** Every built-in tool, grouped by toolset via `tool.toolset`. */
@@ -47,6 +48,7 @@ export const BUILTIN_TOOLS: AnyTool[] = [
   ...wikiTools,
   ...composeTools,
   ...documentTools,
+  ...presentationTools,
   ...execTools,
 ];
 
@@ -95,3 +97,4 @@ export { parseFeed, webSearch } from './builtin/web.js';
 export { mediaBlock, youtubeId, youtubeEmbedUrl, pubchemImageUrl, pubchemCidUrl, pubchemDescriptionUrl } from './builtin/media.js';
 export type { MediaRef } from './builtin/media.js';
 export { terminalOf, processesOf } from './builtin/terminal.js';
+export { generatePptx, parseSlides } from './builtin/presentations.js';

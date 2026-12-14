@@ -20,6 +20,10 @@ const ProviderSchema = z.object({
 /** A model profile used by the router for capability filtering and scoring. */
 const ModelProfileSchema = z.object({
   id: z.string(), // "<provider>/<model>"
+  /** Human-friendly label shown in the LLM panel / model pickers (v5.5.0). */
+  displayName: z.string().optional(),
+  /** Default generation params threaded into service.chat() for this model (e.g. temperature). */
+  params: z.record(z.string(), z.unknown()).optional(),
   tags: z.array(z.string()).default([]),
   quality: z.number().min(0).max(1).default(0.5),
   costPer1MInput: z.number().default(0),
@@ -469,8 +473,11 @@ export const ConfigSchema = z.object({
           unattended: z.enum(['gate', 'deny', 'wait']).default('gate'),
           /** Platforms whose pending approvals a human/admin realistically resolves through the HTTP
            *  approvals API/UI (e.g. ['web']). Requests on these platforms are treated as answerable and
-           *  routed to the human wait path even without an in-process interactive handler. */
-          apiAnswerablePlatforms: z.array(z.string()).default([]),
+           *  routed to the human wait path even without an in-process interactive handler.
+           *  Defaults to ['web']: the web chat UI renders an inline Approve/Deny prompt and answers via
+           *  POST /api/approvals/:id, so a web turn's gated tool call must wait for the human instead of
+           *  being denied by the unattended fast-path (the "refused even though permission granted" bug). */
+          apiAnswerablePlatforms: z.array(z.string()).default(['web']),
           /**
            * Admin-predetermined approval rules for tool calls. Because config is admin-controlled, this
            * lets an admin decide IN ADVANCE which gated tools non-admins may run, instead of every call
@@ -502,6 +509,27 @@ export const ConfigSchema = z.object({
               }),
             )
             .default([]),
+        })
+        .prefault({}),
+      /**
+       * Human-in-the-loop gate for the code-RUNNING tools specifically (v5.5.0): `execute_code`,
+       * `run_python`, `run_shell_script`, `terminal`, `process_start` (toolsets code/exec/terminal/process).
+       * A dedicated, readable switch layered on top of the general approvals pipeline:
+       *   'ask'   (default) = the agent's code-execution call is suspended and the user is asked to
+       *                       approve it (the web UI shows an inline Approve/Deny prompt). On approval
+       *                       the code runs; otherwise the agent is told it was denied.
+       *   'allow'           = pre-authorize code execution so it runs without a prompt — this is what a
+       *                       user who "granted the code-execution permission" expects. The one safety
+       *                       invariant kept is the prompt-injection net: an untrusted-content-derived
+       *                       call still falls through to the gate, never blanket-allowed.
+       *   'deny'            = code execution is disabled; every such call is refused.
+       * Backward-compatible: the default 'ask' preserves the existing approval behaviour.
+       */
+      codeExecution: z
+        .object({
+          approval: z.enum(['ask', 'allow', 'deny']).default('ask'),
+          /** How long (ms) a code-execution approval waits for the user before timing out (deny). */
+          timeoutMs: z.number().int().positive().default(120_000),
         })
         .prefault({}),
       /** Host-level execution tools (terminal, process_start, execute_code) used by NON-admin users:

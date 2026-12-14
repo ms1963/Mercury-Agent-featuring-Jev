@@ -228,14 +228,35 @@ function editResend(ui) {
   ui.input.focus();
 }
 
+/** The code/command text to show in a code-execution approval card, from the tool's arguments. */
+function approvalCodeText(d) {
+  const a = d.args || {};
+  const code = a.code ?? a.script ?? a.command ?? a.cmd ?? a.source;
+  if (typeof code === 'string' && code.trim()) return code;
+  return typeof d.args === 'string' ? d.args : JSON.stringify(d.args ?? {}, null, 2);
+}
+
 function approvalCard(d) {
-  const card = h('div.approval', {}, h('strong', {}, `${t('chat.approvalNeeded')}: ${d.title}`), h('div.small', {}, d.detail));
+  const isCode = d.kind === 'code';
+  const title = isCode ? t('chat.codeApprovalNeeded', 'Code execution needs your approval') : `${t('chat.approvalNeeded')}: ${d.title}`;
+  const card = h('div.approval' + (isCode ? '.approval-code' : ''), { 'data-approval-id': d.id },
+    h('strong', {}, title),
+    d.tool ? h('div.small.muted', {}, h('code', {}, d.tool)) : null);
+  // For a code-execution approval, show the actual code/command the agent wants to run.
+  if (isCode) card.append(h('pre.approval-codeblock', {}, h('code', {}, approvalCodeText(d))));
+  else card.append(h('div.small', {}, d.detail));
   const resolve = (approved) => safe(async () => {
     await api(`/api/approvals/${d.id}`, { body: { approved } });
-    card.replaceChildren(h('span.small', {}, `${d.title}: ${approved ? '✔' : '✖'}`));
+    card.replaceChildren(h('span.small' + (approved ? '' : '.error'), {}, `${isCode ? t('chat.codeExecution', 'Code execution') : d.title}: ${approved ? '✔ ' + t('chat.approve') : '✖ ' + t('chat.deny')}`));
   });
   card.append(h('div.row', {}, h('button.primary', { onclick: resolve(true) }, t('chat.approve')), h('button', { onclick: resolve(false) }, t('chat.deny'))));
   return card;
+}
+
+/** Reflect an approval.resolved event (resolved elsewhere, by timeout, or on re-attach) in its card. */
+function markApprovalResolved(b, d) {
+  const card = b.extra.querySelector(`[data-approval-id="${d.id}"]`);
+  if (card) card.replaceChildren(h('span.small' + (d.approved ? '' : '.error'), {}, `${t('chat.approvalNeeded')}: ${d.approved ? '✔' : '✖'}`));
 }
 
 /** Build the collapsible Activity strip from the accumulated bus events. */
@@ -313,6 +334,7 @@ function makeStatusStrip() {
 function showEvent(b, e, rootRun) {
   const d = e.data || {};
   if (e.type === 'approval.request') { b.extra.append(approvalCard(d)); return; }
+  if (e.type === 'approval.resolved') { markApprovalResolved(b, d); return; }
   if (e.type === 'debug.paused') { b.extra.append(h('span.chip', {}, `⏸ ${d.kind} (Observability → resume)`)); return; }
   b.events.push(e);
   renderActivity(b, rootRun);

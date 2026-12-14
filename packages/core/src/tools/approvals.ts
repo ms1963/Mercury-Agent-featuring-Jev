@@ -68,8 +68,10 @@ export class ApprovalService {
     const handler = this.handlers.get(meta.platform);
     // With a handler we await it directly. Without one we register a pending request that an API/UI
     // resolver (POST /api/approvals/:id) can answer, falling back to a timeout-deny — now a short,
-    // configurable wait instead of the previous hard-coded 5 minutes.
-    const waitMs = handler ? this.timeoutMs : this.noHandlerTimeoutMs;
+    // configurable wait instead of the previous hard-coded 5 minutes. A per-request `timeoutMs`
+    // (e.g. the code-execution gate's longer window) overrides the service default when provided.
+    const baseWait = handler ? this.timeoutMs : this.noHandlerTimeoutMs;
+    const waitMs = typeof req.timeoutMs === 'number' && req.timeoutMs > 0 ? req.timeoutMs : baseWait;
     const decision = handler
       ? await handler(full).catch(() => false)
       : await new Promise<boolean>((resolve) => {

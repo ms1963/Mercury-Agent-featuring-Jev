@@ -26,6 +26,11 @@ export interface ApprovalRequest {
   args?: unknown;
   /** Only an admin may resolve this request (e.g. host-level execution by a non-admin user). */
   requireAdmin?: boolean;
+  /** Optional per-request wait before timing out (ms); overrides the service default. Used by the
+   *  code-execution gate so a human has longer to review code than a routine approval (v5.5.0). */
+  timeoutMs?: number;
+  /** Optional category tag surfaced to front-ends (e.g. 'code' → render an inline code-approval card). */
+  kind?: string;
 }
 
 export interface ToolContext {

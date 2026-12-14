@@ -7,6 +7,39 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.5.0] - 2026-12-14
+
+### Added
+
+- **Code-execution approval gate.** When Mercury's own agent invokes a code-execution tool (toolsets
+  `code`/`exec`/`process`), the turn now pauses and asks the user to approve or deny it
+  inline in the web chat, showing the code that is about to run in a syntax-styled block. New config
+  `tools.codeExecution.approval` = `ask` (default) | `allow` | `deny`, plus
+  `tools.codeExecution.timeoutMs` (default 120000). `deny` blocks; `allow` runs non-tainted calls
+  straight through; `ask` always routes through the approval seam. Inline Approve/Deny card with live
+  resolution in the chat UI (`chat.js` + `styles.css`); new `approval.resolved` bus event and
+  per-request approval timeout override.
+- **Robust presentation (.pptx) generation tool + skill.** New built-in tool `generate_pptx` turns a
+  structured outline (title, optional subtitle/author/theme, JSON `slides` array) into a valid
+  PowerPoint file via python-pptx and **validates by re-parsing** the generated file (slide count and
+  minimum text length) so a corrupt or empty deck is reported as a failure. Three brand themes
+  (`mercury`, `light`, `dark`). Companion authoring guide `skills/pptx-deck/SKILL.md` + standalone
+  `gen_pptx.py`.
+- **Per-session LLM selection + model configuration in the LLM panel.** New
+  `GET /api/llm/models` (list configured providers + model profiles + active/default) and
+  `POST /api/llm/models` (admin: register a provider if new + a model profile, persist to
+  `config.yaml`, and register live so it is immediately selectable; raw `apiKey` locks the config file
+  to 0600, `apiKeyEnv` preferred). `POST /api/llm/active` extended with an optional `persist` flag.
+  The LLM panel gained a configured-models table, an add-model form, and a persist checkbox; new
+  sessions can be run on a selected model (`POST /api/chat` `model`), with a safe fallback to the
+  default/fallback chain.
+
+### Fixed
+
+- **Code-execution approvals could never be answered.** `security.apiAnswerablePlatforms` defaulted to
+  empty, so the web platform was not treated as answerable and Mercury refused a code-execution tool
+  even after the user granted permission. The default is now `['web']`.
+
 ## [5.4.0] - 2026-12-14
 
 ### Fixed

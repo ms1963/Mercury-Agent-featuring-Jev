@@ -359,6 +359,16 @@ nav a.active {
   border-radius: var(--radius-pill); background: var(--code);
 }
 .approval { border: 1px solid var(--accent); border-radius: var(--radius-sm); padding: var(--space-2); margin: var(--space-2) 0; background: var(--accent-soft); }
+.approval-code { border-left-width: 3px; }
+.approval-codeblock {
+  margin: var(--space-2) 0; padding: var(--space-2) var(--space-3);
+  background: var(--code); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  overflow-x: auto; max-height: 240px; overflow-y: auto;
+}
+.approval-codeblock code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--fs-1); white-space: pre; color: var(--text, inherit);
+}
 
 /* Elevated composer with a proper send affordance */
 .composer { max-width: 860px; width: 100%; margin: 0 auto; }

@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **121 built-in tools**, registered automatically at startup
+Mercury ships **122 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -20,7 +20,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Browser automation | 6 |
 | Code & sandbox | 1 |
 | Code hosting & CI | 7 |
-| Data | 8 |
+| Data | 9 |
 | Database | 1 |
 | Decisions & reasoning | 3 |
 | Documentation | 2 |
@@ -41,7 +41,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **121** |
+| **Total** | **122** |
 
 ## Agents & workflows
 
@@ -89,6 +89,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | `csv_parse` | Parse CSV (inline or file) into JSON objects using the header row. Also reports column names and row count. |
 | `document_generate` | Generate a document file from Markdown or HTML source and attach it to the reply. Output formats: pdf, docx (Word), html, pptx (PowerPoint — splits on headings / "---" slide breaks), md. PDF/DOCX/PPTX use host pandoc (+ libreoffice for PDF). |
 | `document_text` | Extract text from a document (PDF via pdftotext, Word .docx, Excel .xlsx, PowerPoint .pptx, HTML, plain text). |
+| `generate_pptx` | Generate a valid PowerPoint (.pptx) from a structured outline using python-pptx and attach it to the reply. Takes a title plus a JSON `slides` array ([{title, bullets:[...], notes?}]); populates the title + body placeholders, applies the Mercury brand theme, and VALIDATES the output by re-parsing it (slide count + non-empty text) before returning. Use this instead of document_generate(to="pptx") for reliable, non-empty decks. |
 | `json_query` | Extract a value from JSON (inline or a file) with a path like "items[0].name". |
 | `spreadsheet_generate` | Generate an Excel .xlsx spreadsheet from structured data and attach it to the reply. Provide either rows (a JSON array of objects or of arrays) or csv (CSV text). Optional header (column names) and sheet_name. |
 | `sqlite_query` | Run SQL against a SQLite database file in the workspace. Read-only unless write=true. |
