@@ -91,7 +91,13 @@ modified. See [EXTENDING.md](EXTENDING.md#calendar-adapter-v510).
 
 ---
 
-## 2a. Internationalization (new in v2.1.0 — English + German)
+## 3. Enhancement & fix log (chronological)
+
+Each entry below is a dated enhancement or fix, in chronological order. Entry IDs are **stable `§2<letter>` anchors** that are also cited from source comments, tests and the other docs, so they are never renumbered once assigned — new work always takes the next free letter. The one historical letter-reuse (cross-platform install scripts, which originally shared `§2c` with the voice entry) is disambiguated as `§2c.1`.
+
+---
+
+### §2a — Internationalization (new in v2.1.0 — English + German)
 
 Mercury now ships a **complete bilingual (EN/DE) surface**, built on the i18n convention that already
 existed in the repo rather than a competing mechanism:
@@ -128,7 +134,7 @@ existed in the repo rather than a competing mechanism:
 
 ---
 
-## 2b. Self-extending tools / dynamic tool synthesis (new — Mercury-only extra)
+### §2b — Self-extending tools / dynamic tool synthesis (new — Mercury-only extra)
 
 A capability **neither Hermes nor the earlier Mercury had**: Mercury can **draft a brand-new tool**
 when a capability is repeatedly needed but no registered tool provides it. This is deliberately a
@@ -177,7 +183,7 @@ is documented in **[`ARCHITECTURE.md`](./ARCHITECTURE.md) §5.25 ("Self-extendin
 
 ---
 
-## 2c. Hands-free voice mode in the web chat UI (new — ChatLLM-style)
+### §2c — Hands-free voice mode in the web chat UI (new — ChatLLM-style)
 
 **Status: SHIPPED in v2.2.1** (commit `30210dd`).
 
@@ -228,7 +234,7 @@ header, GUIDE version note, STATUS §0d, README) alongside every workspace `pack
 
 ---
 
-## 2c. Cross-platform install / configure / deploy + teardown scripts (new)
+### §2c.1 — Cross-platform install / configure / deploy + teardown scripts (new)
 
 Mercury now ships **cross-platform operator scripts** under `scripts/` covering **Linux, macOS, and
 Windows**, so a user can go from a clean machine to a running, auto-starting service (and back to a
@@ -288,7 +294,7 @@ clean machine) without hand-editing unit files.
 
 ---
 
-## 2d. Clear, fail-fast error when a cloud LLM provider has no API key (fix)
+### §2d — Clear, fail-fast error when a cloud LLM provider has no API key (fix)
 
 **Reported symptom.** After `mercury-setup.sh` with OpenRouter credentials, `mercury chat` returned:
 
@@ -330,7 +336,7 @@ the shadowing caveat in the message; and that a local `ollama` provider is not b
 
 ---
 
-## 2e. Budget management CLI (`mercury budget`) (new)
+### §2e — Budget management CLI (`mercury budget`) (new)
 
 **Context.** Mercury already enforced per-user / per-model token & cost budgets at request time
 (`BudgetService` in `packages/core/src/budgets/budgets.ts`: `check`/`record`/`report`, consulted by the
@@ -368,7 +374,7 @@ recorded consumption.
 
 ---
 
-## 2f. Fail-fast on a MALFORMED provider API key (Web UI 401 fix) (fix)
+### §2f — Fail-fast on a MALFORMED provider API key (Web UI 401 fix) (fix)
 
 **Context.** §2d added a fail-fast guard for a **missing** API key, and §2c hardened the *install
 scripts* against a malformed/shadowing `OPENROUTER_API_KEY`. A third case remained open: a key that IS
@@ -399,7 +405,7 @@ actionable error that names `sk-or-v1-`, the shadow cause, and `mercury serve`.
 
 ---
 
-## 2g. Confirm-and-queue FIFO session turn queue (new)
+### §2g — Confirm-and-queue FIFO session turn queue (new)
 
 **Context.** Mercury had no FIFO queue for turns submitted while a session was already busy
 processing a prior turn. The CLI REPL (`packages/cli/src/repl.ts`) is strictly serial — it awaits each
@@ -446,7 +452,7 @@ runs into the same session; `/queue` lists and cancels, and bypasses the queue w
 
 ---
 
-## 2h. Real download links for agent-produced files (`offer_download`) (fix)
+### §2h — Real download links for agent-produced files (`offer_download`) (fix)
 
 **Context.** Asked to "generate a game, store it as a file, and give me a download link", the agent
 replied with a Markdown link like `[Download Checkers Game ZIP](sandbox:/checkers.zip)`. That link is
@@ -498,7 +504,7 @@ is zipped into a valid `game.zip` (kind `"other"`, `application/zip`) containing
 
 ---
 
-## 2i. Web UI improvements — Phase 1: navigation grouping, mobile drawer, unified Settings (new)
+### §2i — Web UI improvements — Phase 1: navigation grouping, mobile drawer, unified Settings (new)
 
 **Context.** The dependency-free vanilla-JS SPA (`packages/server/public/`) was lean but had three
 structural weaknesses, not bugs: (1) `buildNav()` rendered all ~28 panels as a single flat `<a>` list
@@ -545,7 +551,7 @@ render path, mobile drawer hamburger/backdrop, chat sharing the settings store).
 
 ---
 
-## 2j. Web UI improvements — Phase 2: chat conversation switcher, per-message actions, richer markdown, activity trace (new)
+### §2j — Web UI improvements — Phase 2: chat conversation switcher, per-message actions, richer markdown, activity trace (new)
 
 **Context.** The second of the five-phase Web UI plan (`mercury_webui_recommendations.md`) targets the
 chat surface itself. Before this, the chat screen had no way to switch/continue conversations without
@@ -604,7 +610,7 @@ state, and preserved SSE/approvals/stop/feedback paths).
 
 ---
 
-## 2k. Web UI improvements — Phase 3: modal helper, schema-driven tool form, toast variants (new)
+### §2k — Web UI improvements — Phase 3: modal helper, schema-driven tool form, toast variants (new)
 
 **Context.** The third of the five-phase Web UI plan (`mercury_webui_recommendations.md`) targets the
 interaction rough edges. Before this, the SPA leaned on native `window.prompt()` / `window.confirm()` in
@@ -658,7 +664,7 @@ and that `/api/tools` exposes the parameter schema.
 
 ---
 
-## 2l. Web UI improvements — Phase 4: polish, loading/empty states, status semantics, accessibility (new)
+### §2l — Web UI improvements — Phase 4: polish, loading/empty states, status semantics, accessibility (new)
 
 **Context.** The fourth of the five-phase Web UI plan (`mercury_webui_recommendations.md`) targets visual
 polish and accessibility. The SPA had no spacing/type-scale tokens, bare "thinking…"/empty text while
@@ -693,7 +699,7 @@ density model/persistence, icon set, and a11y/styles source guards. New `a11y.*`
 **Status: SHIPPED in v3.0.0.** Verified via the test suite and `npm run build`. Dependency-free; all existing behaviour
 (routing, SSE, themes, admin filtering, i18n parity, chat, modals, toasts) preserved.
 
-## 2m. Web UI improvements — Phase 5: split + lazy-load admin panels, catalog caching (new)
+### §2m — Web UI improvements — Phase 5: split + lazy-load admin panels, catalog caching (new)
 
 **Context.** The fifth and final phase of the Web UI plan (`mercury_webui_recommendations.md`) targets
 code health. `js/panels-admin.js` had grown to ~905 lines holding 20 `render*` panels in one eagerly
@@ -725,7 +731,7 @@ core module). i18n parity preserved (no new strings required).
 local modules only); all existing behaviour (routing, SSE, themes, admin filtering, i18n parity, chat,
 modals, toasts) preserved.
 
-## 2n. Knowledge document file ingestion (new)
+### §2n — Knowledge document file ingestion (new)
 
 **Context.** The knowledge store (`packages/core/src/memory/knowledge.ts`) already did hybrid FTS5 BM25 +
 vector-cosine RRF recall with provenance, but documents could only enter it as **pasted text**
@@ -769,7 +775,7 @@ never a placeholder), and the HTTP raw-body + base64 upload end-to-end with reca
 **Status: SHIPPED in v3.0.1.** Verified via `tests/knowledge-ingest.test.ts` and `npm run build`.
 Dependency-free (reuses the existing `pdftotext`/`unzip` host-binary approach; no new npm dependencies).
 
-## 2o. CI / Docker build broken by stale workspace cross-dependency ranges (fix)
+### §2o — CI / Docker build broken by stale workspace cross-dependency ranges (fix)
 
 **Context.** This is a monorepo of npm workspaces (`@mercury/core`, `@mercury/runtime`, `@mercury/server`,
 `@mercury/mcp`, `@mercury/tools`, `@mercury/gateway`, `@mercury/cli`). Each workspace declares its siblings
@@ -800,7 +806,7 @@ surfacing as a red CI run after the push.
 (only the VM-only SC-24 artefact test fails; it passes on a clean CI checkout). Dependency-free (the guard
 test uses a small built-in caret/tilde range check, no `semver` dependency).
 
-## 2p. Web UI: beautify slash-command & help output rendering (fix)
+### §2p — Web UI: beautify slash-command & help output rendering (fix)
 
 **Context.** Slash/control commands are defined in `packages/core/src/agent/commands.ts`. Their text outputs
 use monospace **column alignment** via `String.padEnd(...)` and newlines (e.g. the `/help` command list
@@ -835,7 +841,7 @@ with `<table>`; XSS input escaped to `&lt;script&gt;`), plus a source-level guar
 **Status: SHIPPED (Unreleased).** Verified via `npx vitest run tests/webui-chat.test.ts` (39 passed),
 `npm run build` (exit 0), and `npx eslint .` (exit 0). Dependency-free, static-asset-only change.
 
-## 2q. Coding-agent reliability backbone — Phase 1 (new)
+### §2q — Coding-agent reliability backbone — Phase 1 (new)
 
 **Context.** Mercury already ships the Tier-1 coding tools (`read_file`, `write_file`, `edit_file`,
 `list_dir`, `find_files`, `search_files`, `terminal`, `git_*`, `execute_code`, …), but they lacked the
@@ -891,7 +897,7 @@ untouched.
 permission modes / git_branch+worktree+blame / repo_map / PR-CI tools are deferred to later phases.
 Dependency-free (Node built-ins only).
 
-## 2r. Coding-agent reliability tools — Phase 2 (new)
+### §2r — Coding-agent reliability tools — Phase 2 (new)
 
 **Context.** Phase 1 (§2q) laid the discipline backbone (path policy, read-before-write, output limiter,
 result conventions, edit helpers). Phase 2 adds the reliability *tools* a self-contained coding agent needs on
@@ -958,7 +964,7 @@ self-checkpointed, unknown id, path confinement). SC-24 (`security-gaps-residual
 chokepoint (a per-session/per-run mode override API is deferred). git_branch/worktree/blame, repo_map and
 PR-CI tools remain deferred to later phases. Dependency-free (Node built-ins + the project's own toolchain).
 
-## 2s. Coding-agent code-hosting/CI, git, repo-map & docs tools — Phase 3 (new)
+### §2s — Coding-agent code-hosting/CI, git, repo-map & docs tools — Phase 3 (new)
 
 **Context.** Phases 1–2 (§2q/§2r) gave the agent its reliability backbone and the core editing/verification
 tools. Phase 3 adds the remaining tools a self-contained coding agent needs to collaborate on a real
@@ -1020,7 +1026,7 @@ SC-24 (`security-gaps-residual.test.ts`) is untouched.
 `repo_map` is a pragmatic regex extractor (not a full parser) by design; `docs_lookup` currently covers
 npm/JavaScript packages; subagent toolset restriction is coarse-grained (toolset-level, not per-tool).
 
-## 2t. Coding-agent domain tools — view_image, notebooks, db_query, package_info (Phase 4, new)
+### §2t — Coding-agent domain tools — view_image, notebooks, db_query, package_info (Phase 4, new)
 
 **Context.** Phases 1–3 (§2q/§2r/§2s) delivered the reliability backbone, core editing/verification, and
 the git/repo-map/forge/docs toolset. Phase 4 adds the remaining optional "domain" tools from the spec (§9)
@@ -1086,7 +1092,7 @@ in-test loopback server). SC-24 (`security-gaps-residual.test.ts`) is untouched.
 SQLite + PostgreSQL via their CLIs (no MySQL/other driver); `notebook_run` executes the whole notebook (per-
 cell targeting narrows only the reported outputs).
 
-## 2u. ACP editor integration — real streaming, request_permission, client-mediated fs, real cancel (new)
+### §2u — ACP editor integration — real streaming, request_permission, client-mediated fs, real cancel (new)
 
 **Context.** The ACP server (roadmap #16, Tier-3 item #9) already shipped: `mercury acp serve` runs a
 newline-delimited JSON-RPC 2.0 agent over stdio with `initialize` / `session/new` / `session/list` /
@@ -1158,7 +1164,7 @@ allow-always grants (collapse to allow/deny). **Honesty:** the pure transport/di
 helpers are unit-tested offline; the full adapter wired to a real Mercury instance and a real external ACP
 client (e.g. Zed) is NOT integration-tested.
 
-## 2v. Live agentic-status feedback + traffic-light signal (CLI & Web UI) (new)
+### §2v — Live agentic-status feedback + traffic-light signal (CLI & Web UI) (new)
 
 **Context.** Both front-ends showed a *static* "Working…" / "Working" indicator while a turn ran — no sense of
 what the agent was actually doing, how long it had been going, or whether it was busy, finished, or paused
@@ -1249,7 +1255,7 @@ so streamed output is untouched. Pure ANSI + Node built-ins (no new deps); non-T
 `NO_COLOR` behaviour unchanged. `tests/agent-status.test.ts` gains two regression tests: repeated `stop()`
 emits only one teardown clear, and a post-release `update`/`log` neither clears nor repaints the line.
 
-## 2w. Web UI "Enable self-extending tools" button did nothing (new)
+### §2w — Web UI "Enable self-extending tools" button did nothing (new)
 
 **Context.** A user reported that clicking **Enable** in the Self-Extending Tools admin panel appeared to do
 nothing — the status badge stayed "off (safe)" and the button kept reading "Enable".
@@ -1288,7 +1294,7 @@ to the isolated temp dir so the file write stays hermetic. SC-24 is untouched.
 **Honesty.** Verified by the VM unit test and by static reading of the client handler + server route + the
 synthesizer's live `isEnabled()` gate. NOT verified in a live browser or on the user's Mac.
 
-## 2x. Web UI: action buttons needed a manual refresh to show their effect (toast ReferenceError + another stale file-only toggle) (fix)
+### §2x — Web UI: action buttons needed a manual refresh to show their effect (toast ReferenceError + another stale file-only toggle) (fix)
 
 **Context.** After §2w a user reported the symptom persisted and asked to check other buttons: pressing
 **Enable** in Self-Extending Tools still showed "Enable"; only switching to another area and back (or hitting
@@ -1347,7 +1353,7 @@ dependency-free vanilla JS (no build step).
 **Honesty.** Both fixes verified in a live browser on the VM (self-extend and integrations toggles now update
 immediately, no console errors) and by the two VM unit tests. NOT verified on the user's Mac.
 
-## 2y. Web UI design-system overhaul — tokens, elevation, polished components (refactor)
+### §2y — Web UI design-system overhaul — tokens, elevation, polished components (refactor)
 
 **Context.** The user asked for the Web UI to be made "stunning, easy to comprehend, efficient, effective,
 comprehensive." A review (`UI_REVIEW_v3.2.0.md`, kept out of the repo) found the architecture sound
@@ -1401,7 +1407,7 @@ in-browser rendering on the VM in both light and dark themes (auth hero, gradien
 tokenized surfaces — no console errors). Not verified on the user's Mac. This subtask does NOT bump versions,
 tag, or publish — a later subtask cuts the v3.2.0 release.
 
-## 2z. Web UI: adapter enable/disable, self-extend toggle, and read-only feature settings made editable (fix)
+### §2z — Web UI: adapter enable/disable, self-extend toggle, and read-only feature settings made editable (fix)
 
 **Context.** A user running the Web UI reported three problems: (1) on the **Integrations** tab the enable/disable
 buttons for *adapters* did nothing; (2) the **Self-Extending Tools** Enable/Disable button did nothing when pressed;
@@ -1464,7 +1470,7 @@ the sole failure being SC-24, which fails *locally only* due to an untracked git
 on clean CI), plus the live in-browser verification above for the already-working toggles. Not verified on the
 user's Mac. This subtask does NOT bump versions, tag, or publish.
 
-## 2aa. Web UI: seven reported post-v3.2.1 problems + adapter settings made editable (fix)
+### §2aa — Web UI: seven reported post-v3.2.1 problems + adapter settings made editable (fix)
 
 **Context.** After the v3.2.1 release a user reported seven concrete Web UI problems. Analysing each in
 source, three were genuine *read-only / missing-UI* gaps (no control existed at all), two *work in source*
@@ -1540,7 +1546,7 @@ and its server endpoint are wired.
 stale/broken build (RESOLVE_FAILED `@mercury/core`, OpenRouter 401), which these source fixes do not address.
 Verified by the full unit suite locally. This subtask does NOT bump versions, tag, or publish.
 
-## 2ab. Runs panel: blinking status light + clickable run detail with intermediate & final results (fix)
+### §2ab — Runs panel: blinking status light + clickable run detail with intermediate & final results (fix)
 
 **Reported.** *"When I run a workflow, the associated agents are displayed in the panel Runs. Signal
 running workflows with a blinking light (red when running, green when completed, yellow on error). Let
@@ -1590,7 +1596,7 @@ Verified by the full unit suite locally (only the pre-existing SC-24 local-only 
 passes on clean CI). New client controls are covered by source-level guard tests + a clean build — not
 by live-browser verification. This subtask does NOT bump versions, tag, or publish.
 
-## 2ac. Web UI: admin Learning / Evaluations on-off toggles + empty-state sweep (new)
+### §2ac — Web UI: admin Learning / Evaluations on-off toggles + empty-state sweep (new)
 
 **Context.** Two admin panels showed a live on/off status badge but gave no way to flip it from the
 Web UI — `renderLearning` (`GET /api/learning`) printed `badge(data.enabled, 'learning ON', 'off
@@ -1645,7 +1651,7 @@ suite locally (only the pre-existing SC-24 local-only failure remains, which pas
 clean `npm run build` (exit 0). New client controls are covered by source-level guard tests, not by
 live-browser verification. This subtask does NOT bump versions, tag, or publish.
 
-## 2ad. Web UI: make workflow Templates leverageable — create a workflow from a template (new)
+### §2ad — Web UI: make workflow Templates leverageable — create a workflow from a template (new)
 
 **Context.** The Workflows panel's **Templates** card was a read-only table (Type, Description). A
 user correctly assumed templates should be leveraged to create a new runnable workflow — that IS the
@@ -1702,7 +1708,7 @@ which passes on clean CI) and a clean `npm run build` (exit 0). New client contr
 source-level guard tests, not by live-browser verification. This subtask does NOT bump versions, tag,
 or publish.
 
-## 2ae. Web UI: version shown beside the app name + version-based JS cache-busting (new/fix)
+### §2ae — Web UI: version shown beside the app name + version-based JS cache-busting (new/fix)
 
 **Context.** Two related Web UI issues shipped together in v3.6.0.
 
@@ -2141,7 +2147,7 @@ no-op when no media was produced.
 **Constraints honored.** Tests added; docs updated here; no UI strings touched (EN/DE parity unaffected);
 `tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure); passes `npx eslint .`.
 
-## 2ap. Release v4.1.0 — skill lifecycle (delete + compliance), easy distilling, help detail & scrolling
+### §2ap — Release v4.1.0 — skill lifecycle (delete + compliance), easy distilling, help detail & scrolling
 
 Grouped release covering skill-management safety, discoverability of distilling, help-content completeness, and
 web-UI scrolling ergonomics. All user-facing strings and help content shipped with EN+DE parity.
@@ -2198,7 +2204,7 @@ multi-skill all-or-nothing install guarantee.
 **Constraints honored.** Tests added; this subsection documents the work; new UI strings + help content ship EN/DE;
 `tests/security-gaps-residual.test.ts` untouched (SC-24 remains the sole expected failure); passes `npx eslint .`.
 
-## 2aq. Release v4.2.0 — per-tool enable/disable + document/execution/media tools
+### §2aq — Release v4.2.0 — per-tool enable/disable + document/execution/media tools
 
 Grouped release adding fine-grained per-tool control on top of the existing per-category/toolset control, and
 three new tool families (documents, execution, media), all registered in the built-in registry so the new toggles
@@ -2360,7 +2366,7 @@ failure); passes `npm run build` + `npx eslint .` + full `vitest`.
 
 ---
 
-## 2ar. Release v4.3.0 — copy-to-clipboard in the Web UI chat (new)
+### §2au — Release v4.3.0 — copy-to-clipboard in the Web UI chat (new)
 
 **Context.** The Web UI chat let you copy a single assistant reply (hover **Copy** action) and
 individual fenced code blocks, but there was no copy affordance on user messages or tool/command
@@ -2397,7 +2403,7 @@ parity); `tests/webui-styles.test.ts` cache-bust expectation updated to v430;
 
 ---
 
-## 2as. Release v4.3.1 — copy controls made discoverable (fix)
+### §2av — Release v4.3.1 — copy controls made discoverable (fix)
 
 **Context.** The copy controls shipped in 4.3.0 were present in the DOM and functionally correct, but
 users reported seeing no copy buttons at all. Two discoverability defects caused this: the per-message
@@ -2427,7 +2433,7 @@ expected failure); passes `npm run build` + `npx eslint .` + full `vitest`.
 
 ---
 
-## 2au. Release v5.2.0 — chat message actions moved to an in-flow bottom bar (no body-text overlap) (fix)
+### §2aw — Release v5.2.0 — chat message actions moved to an in-flow bottom bar (no body-text overlap) (fix)
 
 **Context.** A full-system usability pass found that the per-message copy/action controls
 (`.msg-actions`) were still laid out as a `position: absolute; top; right` overlay anchored inside the
@@ -2458,7 +2464,7 @@ expected failure). Passes `npm run build` + `npx eslint .` + full `vitest` (1 fa
 
 ---
 
-## 2av. Release v5.3.0 — Companion rename + background skills, per-user workspace, on-the-fly LLM panel, config-driven LLM default/fallback chain, routing-ready selectModel seam, clearer copy buttons
+### §2ax — Release v5.3.0 — Companion rename + background skills, per-user workspace, on-the-fly LLM panel, config-driven LLM default/fallback chain, routing-ready selectModel seam, clearer copy buttons
 
 Eight features plus a QA/consistency pass, shipped together:
 
@@ -2491,7 +2497,7 @@ untouched (SC-24 remains the sole expected failure). Passes `npm run build` + `n
 
 ---
 
-## 2aw. Release v5.3.1 — Unified text-based proactive skills + companion derivation
+### §2ay — Release v5.3.1 — Unified text-based proactive skills + companion derivation
 
 The proactive companion no longer runs a fixed set of hardcoded TypeScript branches. **Proactive
 skills are now the same text-based AgentSkills.io `SKILL.md` skills as the Skills panel**, so there is
@@ -2522,7 +2528,7 @@ Tests: `tests/proactive-daemon.test.ts` rewritten to load real bundled `SKILL.md
 
 ---
 
-## 2ax. Release v5.3.3 — Web UI chat data-loss fixes (session pointer, queued turns, blank bubbles)
+### §2az — Release v5.3.3 — Web UI chat data-loss fixes (session pointer, queued turns, blank bubbles)
 
 A user reported the chat window "swallowing" some prompts and answers and even "deleting a session".
 Read-only investigation confirmed the **database is healthy**: 32 sessions with sane message counts,
@@ -2567,7 +2573,58 @@ Tests: `tests/webui-dataloss.test.ts` added in the repo's static-source style, a
 
 ---
 
-## 3. Vendor-specific (out of scope — match only if you choose to)
+### §2ba — Release v5.3.4: "Continue in chat" always reopened the same session (split ES-module identity)
+
+**Symptom (user report).** "I wrote a chat, then a new session. In the Sessions panel I clicked
+'Continue in chat' and both chats were empty. In another browser tab the chats were there, but
+'Continue in chat' always opened the same chat no matter which one I selected."
+
+**Deep analysis.** Three symptoms, one root cause plus one amplifier.
+
+Root cause — *split module identity*. `app.js` is served by `index.html` with a cache-bust query
+(`/js/app.js?v=<version>`) and, per the §2ae cache-bust design, appends that same `?v=` to every
+*dynamically* imported panel. The chat panel is therefore loaded as `./chat.js?v=<version>`. But the
+Sessions panel (`packages/server/public/js/panels-work.js`) has a **static** import
+`import { openSession } from './chat.js'`, which the browser resolves relative to `panels-work.js`
+*without* inheriting the query — i.e. `./chat.js` (unversioned). The ES-module registry keys modules by
+resolved URL, so `./chat.js` and `./chat.js?v=<version>` are **two distinct module instances**, each
+with its own module-level `const chat = { sessionId, ... }`.
+
+Consequence: when "Continue" calls `openSession(id)`, it writes `chat.sessionId` in the *unversioned*
+instance. Navigation then re-renders the chat panel, which is the *versioned* instance; its
+`loadHistory()` reads a `chat.sessionId` that `openSession` never touched — still holding whatever was
+active at page load (or cleared to `undefined` by a prior "New session" click). So:
+
+- "Always the same chat regardless of selection" — the versioned instance's stale `sessionId` is loaded
+  every time, ignoring the id just written by `openSession`.
+- "Freshly selected session is empty" — if the stale pointer was `undefined` (e.g. right after clicking
+  "New session"), `loadHistory()` short-circuits to the empty state.
+- "Different in another tab" — a second tab starts with `chat.sessionId` seeded from `localStorage`, so
+  its stale pointer differs from the first tab's, but the same instance-mismatch still pins it to one
+  chat.
+
+Both writers (`openSession` → `setSession`, and the in-chat switcher) already persist the pointer to
+`localStorage` under `mercury.session`. That shared key is the one channel both module instances —
+and both browser tabs — can see.
+
+**Fix.** `renderChat()` now re-reads `chat.sessionId` from `localStorage` immediately before calling
+`loadHistory()`, treating `localStorage` as the single source of truth for the active session. Whichever
+instance or tab last selected a session (via `openSession`, the switcher, or "New session", which clears
+the key) wins on the next render. The in-chat switcher path was already correct (it runs inside the
+versioned instance), so this change only repairs the cross-module / cross-tab "Continue" flow and does
+not alter switcher behaviour.
+
+**Data integrity.** The SQLite database was verified healthy — all sessions and messages intact; nothing
+was deleted or lost server-side. The reported loss was entirely a client-side pointer/rendering defect.
+
+**Guards.** `tests/webui-dataloss.test.ts` block G asserts (a) `renderChat` re-reads
+`localStorage.getItem('mercury.session')` directly before `await loadHistory(ui)`, and (b) `openSession`
+still delegates to `setSession`, which persists the pointer to `localStorage`. `tests/webui-styles.test.ts`
+pins the `v=v5.3.4` cache-bust token.
+
+---
+
+## 4. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
 (cosmetic animated pets), `whatsapp-cloud` (WhatsApp Business Cloud specifics). These are tied to
@@ -2575,7 +2632,7 @@ Nous Research's ecosystem or are cosmetic; they are not parity obligations.
 
 ---
 
-## 4. Prioritized roadmap to close the gaps
+## 5. Prioritized roadmap to close the gaps
 
 Ordered by value-to-effort for a self-hosted agentic platform. Each tier is independent.
 
@@ -2805,61 +2862,13 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
 
 ---
 
-## 5. Caveats
+## 6. Caveats
 
 - This is a **CLI-surface** comparison: a command's presence does not prove equivalent depth, and its
   absence in one column does not prove the capability is wholly missing (it may exist as a library
   without a dedicated command).
 - The Hermes side is the Nous Research Hermes Agent installed on this host at the time of writing; a
   different Hermes version may expose a different command set.
-- The Mercury side is this repository at **v3.0.0**. Re-run `hermes --help` and `mercury help` to
+- The Mercury side is this repository at **v5.3.4**. Re-run `hermes --help` and `mercury help` to
   refresh this diff after either side changes.
 
-### §2au — Release v5.3.4: "Continue in chat" always reopened the same session (split ES-module identity)
-
-**Symptom (user report).** "I wrote a chat, then a new session. In the Sessions panel I clicked
-'Continue in chat' and both chats were empty. In another browser tab the chats were there, but
-'Continue in chat' always opened the same chat no matter which one I selected."
-
-**Deep analysis.** Three symptoms, one root cause plus one amplifier.
-
-Root cause — *split module identity*. `app.js` is served by `index.html` with a cache-bust query
-(`/js/app.js?v=<version>`) and, per the §2ae cache-bust design, appends that same `?v=` to every
-*dynamically* imported panel. The chat panel is therefore loaded as `./chat.js?v=<version>`. But the
-Sessions panel (`packages/server/public/js/panels-work.js`) has a **static** import
-`import { openSession } from './chat.js'`, which the browser resolves relative to `panels-work.js`
-*without* inheriting the query — i.e. `./chat.js` (unversioned). The ES-module registry keys modules by
-resolved URL, so `./chat.js` and `./chat.js?v=<version>` are **two distinct module instances**, each
-with its own module-level `const chat = { sessionId, ... }`.
-
-Consequence: when "Continue" calls `openSession(id)`, it writes `chat.sessionId` in the *unversioned*
-instance. Navigation then re-renders the chat panel, which is the *versioned* instance; its
-`loadHistory()` reads a `chat.sessionId` that `openSession` never touched — still holding whatever was
-active at page load (or cleared to `undefined` by a prior "New session" click). So:
-
-- "Always the same chat regardless of selection" — the versioned instance's stale `sessionId` is loaded
-  every time, ignoring the id just written by `openSession`.
-- "Freshly selected session is empty" — if the stale pointer was `undefined` (e.g. right after clicking
-  "New session"), `loadHistory()` short-circuits to the empty state.
-- "Different in another tab" — a second tab starts with `chat.sessionId` seeded from `localStorage`, so
-  its stale pointer differs from the first tab's, but the same instance-mismatch still pins it to one
-  chat.
-
-Both writers (`openSession` → `setSession`, and the in-chat switcher) already persist the pointer to
-`localStorage` under `mercury.session`. That shared key is the one channel both module instances —
-and both browser tabs — can see.
-
-**Fix.** `renderChat()` now re-reads `chat.sessionId` from `localStorage` immediately before calling
-`loadHistory()`, treating `localStorage` as the single source of truth for the active session. Whichever
-instance or tab last selected a session (via `openSession`, the switcher, or "New session", which clears
-the key) wins on the next render. The in-chat switcher path was already correct (it runs inside the
-versioned instance), so this change only repairs the cross-module / cross-tab "Continue" flow and does
-not alter switcher behaviour.
-
-**Data integrity.** The SQLite database was verified healthy — all sessions and messages intact; nothing
-was deleted or lost server-side. The reported loss was entirely a client-side pointer/rendering defect.
-
-**Guards.** `tests/webui-dataloss.test.ts` block G asserts (a) `renderChat` re-reads
-`localStorage.getItem('mercury.session')` directly before `await loadHistory(ui)`, and (b) `openSession`
-still delegates to `setSession`, which persists the pointer to `localStorage`. `tests/webui-styles.test.ts`
-pins the `v=v5.3.4` cache-bust token.

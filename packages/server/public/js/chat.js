@@ -838,7 +838,7 @@ export async function renderChat(view) {
     companion.el);
   view.append(layout);
   applyCompanion(isCompanionCollapsed());
-  // §2au single-source-of-truth session sync. The Sessions-panel "Continue" button lives in
+  // §2ba single-source-of-truth session sync. The Sessions-panel "Continue" button lives in
   // panels-work.js, which statically imports openSession from the UNVERSIONED ./chat.js, while this
   // panel runs as the VERSIONED ./chat.js?v=<ver> instance (see the cache-bust note in app.js). Those
   // are two separate module instances, each with its own in-memory `chat` object, so a sessionId

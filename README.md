@@ -8,9 +8,24 @@ A self-hosted, extensible **agentic AI platform** in TypeScript.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.1.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.3.4-6f42c1.svg)
 
 ---
+
+> **What's new in v5.3.4 — a reliable chat Web UI + a unified proactive companion.** The chat
+> panel's data-loss and session defects are fixed: "Continue in chat" now reopens the session you
+> picked (the root cause was a split ES-module identity between the versioned and unversioned
+> `chat.js`, resolved by re-reading the shared `localStorage` session pointer every render), freshly
+> selected sessions render their history, queued turns surface their answers, blank tool-step bubbles
+> are filtered, and the run-settings (⚙) / conversation-switcher (🗂) popovers are no longer clipped
+> under the sidebar (v5.2.0–v5.3.4; `docs/GAPS.md` §2aw–§2ba). Proactive skills became one unified
+> **AgentSkills.io** model — every companion skill is now a `SKILL.md` that appears in the Skills
+> panel with a **Proactive** badge, the companion can **derive** new skills from your profile, and
+> operators can add their own. v5.3.0 renamed **Duet → Companion**, added a per-user workspace, an
+> on-the-fly **LLM** panel, a config-driven LLM default + ordered fallback chain, and stocks/travel
+> background skills; v5.1.0 added the **morning briefing** chief-of-staff digest and a working
+> file-backed **calendar adapter** (20 built-in adapters). The database was verified healthy
+> throughout the data-loss work — nothing was lost server-side.
 
 > **What's new in v5.1.0 — Duet alignment: your proactive chief of staff.** A new
 > **morning briefing** proactive skill aggregates the day into one digest — top priorities
