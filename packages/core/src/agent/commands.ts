@@ -69,6 +69,17 @@ export class CommandProcessor {
   }
 
   /**
+   * True for a registered control/slash command (e.g. /help, /queue, /stop) — these bypass the
+   * turn queue and run inline. A `/<skill>` invocation is NOT a control command (it is an agent
+   * turn), so callers that treat a turn specially (e.g. the web background-agent path) can tell
+   * the two apart.
+   */
+  isControlCommand(input: string): boolean {
+    const name = /^\/([\w-]+)/.exec(input.trim())?.[1];
+    return !!name && this.defs.has(name);
+  }
+
+  /**
    * Handle one user turn. Creates a session when none is given.
    *
    * Slash commands (control verbs like /stop, /queue, /help, /new ...) always run

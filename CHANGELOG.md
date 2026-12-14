@@ -7,6 +7,35 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.4.0] - 2026-12-14
+
+### Fixed
+
+- **Switching sessions no longer kills the in-flight generation.** The chat SSE handler used to wire
+  `stream.onClose(() => controller.abort())`, so when the browser's EventSource closed — which happens
+  the moment the user switches to another session — the in-progress turn was aborted. Because the
+  assistant message is only persisted on completion, the prompt and all streamed output were lost and
+  never saved. A *passive* disconnect (navigating away) was being treated as an *active* cancel (the
+  Stop button). Generation is now decoupled from the SSE connection, so a turn runs to completion and
+  persists its message regardless of whether any client is watching.
+
+### Added
+
+- **Session-scoped background agent orchestrator** (`packages/server/src/agents/orchestrator.ts`). A
+  `SessionAgent` runs one turn for a session in the background, buffering its delta text and stream
+  events and forwarding them live to any number of attached clients; detaching a client only removes
+  it and never aborts the run (the only abort paths are the Stop button and an explicit delete). The
+  `AgentOrchestrator` creates agents lazily (one per session, reused while live), enforces a
+  max-concurrency limit (`server.maxConcurrentAgents`, default 8), and auto-cleans finished agents
+  after a short TTL. New control API: `POST /api/chat/attach` (re-attach to a live session agent and
+  replay its buffered output; 204 when nothing is running), `GET /api/agents` (list, scoped to the
+  caller; admins see all), and `POST /api/agents/:sessionId/:op` (`pause` | `resume` | `delete`).
+  `/api/sessions` and `/api/sessions/:id` now report per-session `running` state.
+- **Frontend re-attach + processing indicator.** Opening a session whose generation is still running
+  replays the partial output and continues streaming to completion, instead of showing a dead/empty
+  bubble. A steel-blue processing spinner (brand palette) marks still-generating sessions in the
+  in-chat switcher and the Sessions panel. New i18n key `sessions.processing` (en + de).
+
 ## [5.3.4] - 2026-12-14
 
 ### Fixed

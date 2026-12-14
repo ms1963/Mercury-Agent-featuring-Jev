@@ -2,18 +2,16 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { SCOPES, ensureUserWorkspace, listUserWorkspace, type Attachment, type MercuryEvent } from '@mercury/core';
+import { SCOPES, ensureUserWorkspace, listUserWorkspace, newId, type Attachment } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { checkForUpdate } from '../update-check.js';
+import { AgentOrchestrator, OrchestratorBusyError } from '../agents/orchestrator.js';
 
 type Body = Record<string, unknown>;
 const str = (v: unknown, name: string): string => {
   if (typeof v !== 'string' || !v.trim()) throw new HttpError(400, `${name} is required`);
   return v;
 };
-
-/** Events forwarded to the chat stream for the runs a request started (incl. subagents). */
-const STREAM_EVENTS = new Set(['run.start', 'run.end', 'tool.call', 'tool.result', 'tool.denied', 'approval.request', 'approval.resolved', 'subagent.spawn', 'subagent.end', 'decision', 'guardrail', 'thought', 'debug.paused', 'agent.status']);
 
 /** Product version reported by /health (read once from the server package manifest). */
 const VERSION = (() => {
@@ -28,6 +26,29 @@ const VERSION = (() => {
 const INLINE_MIME = /^(image\/(png|jpe?g|gif|webp|bmp)|audio\/[\w.+-]+|video\/(mp4|webm|ogg)|application\/pdf)$/i;
 
 export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx): void {
+  // Session-scoped background agent orchestrator (§2bb): decouples the generation from the SSE
+  // connection so switching sessions no longer aborts an in-flight turn. Config-tunable, sane defaults.
+  const orchestrator = new AgentOrchestrator(m.bus, {
+    maxConcurrent: (m.config.server as { maxConcurrentAgents?: number }).maxConcurrentAgents ?? 8,
+    errorMapper: (err) => publicError(err, 'the request failed; see server logs'),
+  });
+
+  /** True iff a background agent is still generating a turn for this session. */
+  const sessionRunning = (sessionId: string): { running: boolean; runId?: string } => {
+    const a = orchestrator.forSession(sessionId);
+    return a ? { running: true, runId: a.runId } : { running: false };
+  };
+
+  /**
+   * Ownership guard for a session's background agent: non-admins may only control their own
+   * sessions. Fails closed with 404 so other users' session ids are not confirmed to exist.
+   */
+  const assertSessionOwner = (p: { userId: string; role: string }, sessionId: string): void => {
+    if (p.role === 'admin') return;
+    const row = m.db.get<{ user_id: string | null }>('SELECT user_id FROM sessions WHERE id = ?', sessionId);
+    if (!row || row.user_id !== p.userId) throw new HttpError(404, 'session not found');
+  };
+
   /**
    * Ownership guard for run-scoped endpoints: the caller must own the run (or be an admin).
    * The owner comes from the runs table, falling back to the time-travel trace metadata.
@@ -128,35 +149,91 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
       if (!att || m.attachments.owner(id) !== p.userId) throw new HttpError(404, `attachment ${id} not found`);
       attachments.push(await m.attachments.process(att));
     }
-    const opts = { principal: p, input, platform: 'web', sessionId: b.sessionId as string | undefined, model: b.model as string | undefined, pattern: b.pattern as string | undefined, personality: b.personality as string | undefined, attachments };
+    // Slash/control commands (e.g. /help, /queue) must run inline on the request — they are not a
+    // background generation and some have no run at all. A session that is already busy enqueues the
+    // turn inside commands.handle; that path returns a quick "queued" ack and the real turn drains
+    // detached (commands.handle already strips the request signal/onDelta). Only a brand-new turn on
+    // an idle session becomes a background SessionAgent the stream attaches to.
+    const rawSessionId = b.sessionId as string | undefined;
+    const isControl = m.commands.isControlCommand(input);
+    const sessionBusy = rawSessionId ? m.queue.isBusy(rawSessionId) : false;
+    const opts = { principal: p, input, platform: 'web', sessionId: rawSessionId, model: b.model as string | undefined, pattern: b.pattern as string | undefined, personality: b.personality as string | undefined, attachments };
     if (!b.stream) return m.commands.handle(opts);
 
     const stream = sse(req, reply);
-    const runs = new Set<string>();
-    const off = m.bus.on('*', (e: MercuryEvent) => {
-      if (e.type === 'run.start' && e.userId === p.userId && (!e.data.parentRunId || runs.has(String(e.data.parentRunId)))) runs.add(e.runId!);
-      if (e.runId && runs.has(e.runId) && STREAM_EVENTS.has(e.type)) stream.send('event', e);
-    });
-    const controller = new AbortController();
-    stream.onClose(() => {
-      off();
-      controller.abort();
-    });
+    // Inline path: control commands and turns that will be queued behind a busy session. These run on
+    // the request but — unlike before — a client disconnect NEVER aborts them (no controller wired to
+    // onClose), so the fix (passive disconnect must not kill generation) holds here too.
+    if (isControl || sessionBusy) {
+      try {
+        const r = await m.commands.handle({ ...opts, onDelta: (text: string) => stream.send('delta', { text }) });
+        stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued });
+      } catch (err) {
+        req.log.error({ err }, 'chat stream failed');
+        stream.send('error', { error: publicError(err, 'the request failed; see server logs') });
+      } finally {
+        stream.end();
+      }
+      return;
+    }
+
+    // Background path: a fresh turn on an idle session. Resolve the session id up front (so the agent
+    // and later re-attach can be keyed by it) and run the generation inside a SessionAgent that is NOT
+    // tied to this request's lifetime. The stream merely attaches; closing it detaches the client only.
+    const sessionId = rawSessionId ?? newId('ses');
     try {
-      const r = await m.commands.handle({ ...opts, signal: controller.signal, onDelta: (text: string) => stream.send('delta', { text }) });
-      stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued });
+      const agent = orchestrator.start({ sessionId, userId: p.userId, run: ({ onDelta, signal }) => m.commands.handle({ ...opts, sessionId, signal, onDelta }) });
+      // Detach only — the generation keeps running to completion and persists its message regardless.
+      stream.onClose(agent.attach(stream));
+      // Keep the SSE response open until the turn finishes (or the client disconnects, which detaches).
+      await agent.done;
     } catch (err) {
       req.log.error({ err }, 'chat stream failed');
-      stream.send('error', { error: publicError(err, 'the request failed; see server logs') });
+      stream.send('error', { error: err instanceof OrchestratorBusyError ? err.message : publicError(err, 'the request failed; see server logs') });
     } finally {
-      off();
       stream.end();
     }
+  });
+
+  // Re-attach to an in-flight session agent (§2bb): the web UI calls this on opening a session so a
+  // turn that is still generating (because the user had switched away) replays its buffered output and
+  // continues live, instead of showing a dead/empty bubble. Lazy: 204 when nothing is running.
+  app.post('/api/chat/attach', async (req, reply) => {
+    const p = auth(req, 'chat');
+    const sessionId = str((req.body as Body).sessionId, 'sessionId');
+    assertSessionOwner(p, sessionId);
+    const agent = orchestrator.forSession(sessionId);
+    if (!agent) return reply.code(204).send();
+    const stream = sse(req, reply);
+    const detach = agent.attach(stream);
+    stream.onClose(detach);
+    await agent.done;
+    stream.end();
   });
   app.post('/api/runs/:id/stop', async (req) => {
     const p = auth(req, 'chat');
     // Non-admins can only stop their own runs (the agent filters by user id).
     return { stopped: m.agent.stop((req.params as Body).id as string, p.role === 'admin' ? undefined : p.userId) };
+  });
+
+  // ---- session-agent orchestrator control (§2bb) ------------------------------
+  // List live/recent background session agents. Scoped to the caller; admins see all.
+  app.get('/api/agents', async (req) => {
+    const p = auth(req, 'chat');
+    return { agents: orchestrator.list(p.role === 'admin' ? undefined : p.userId) };
+  });
+  // Pause / resume / delete a session's background agent. Pause stops forwarding to attached clients
+  // but keeps the agent alive and buffering; resume forwards again and replays the buffer; delete
+  // aborts and removes it. Non-admins may only control their own sessions.
+  app.post('/api/agents/:sessionId/:op', async (req) => {
+    const p = auth(req, 'chat');
+    const sessionId = (req.params as Body).sessionId as string;
+    const op = (req.params as Body).op as string;
+    assertSessionOwner(p, sessionId);
+    if (op === 'pause') return { ok: orchestrator.pause(sessionId) };
+    if (op === 'resume') return { ok: orchestrator.resume(sessionId) };
+    if (op === 'delete') return { ok: orchestrator.delete(sessionId) };
+    throw new HttpError(400, 'unknown operation; use pause|resume|delete');
   });
   // ---- session turn queue (confirm-and-queue FIFO) ----------------------------
   // Turns submitted via POST /api/chat while a session is already running a turn are
@@ -241,9 +318,13 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     // Admins see every user's sessions (mirrors /api/approvals and /api/runs); regular users see only
     // their own. Without this an admin's Sessions panel looked empty whenever their own runs were under
     // a different principal (e.g. gateway/paired identities), which read as "I see no sessions".
-    return p.role === 'admin'
-      ? { sessions: m.db.all('SELECT id, title, platform, model, created_at, updated_at FROM sessions ORDER BY updated_at DESC LIMIT 200') }
-      : { sessions: m.db.all('SELECT id, title, platform, model, created_at, updated_at FROM sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 200', p.userId) };
+    const sessions = p.role === 'admin'
+      ? m.db.all('SELECT id, title, platform, model, created_at, updated_at FROM sessions ORDER BY updated_at DESC LIMIT 200')
+      : m.db.all('SELECT id, title, platform, model, created_at, updated_at FROM sessions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 200', p.userId);
+    // §2bb: session ids with a background agent still generating → the switcher shows a "processing"
+    // badge/spinner on them (scoped to the caller; admins see all live agents).
+    const running = orchestrator.list(p.role === 'admin' ? undefined : p.userId).filter((a) => a.state !== 'done').map((a) => a.sessionId);
+    return { sessions, running };
   });
   app.get('/api/sessions/:id', async (req) => {
     const p = auth(req, 'memory.read');
@@ -254,7 +335,10 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     // rows are intermediate tool-step turns (they hold tool_calls, not a reply) and must not
     // surface as blank bubbles in the Web UI. Double-safety with the client-side skip.
     const messages = m.db.all("SELECT id, role, content, name, attachments, run_id, created_at FROM messages WHERE session_id = ? AND (role = 'user' OR (role = 'assistant' AND TRIM(content) <> '')) ORDER BY seq", id);
-    return { session, messages };
+    // §2bb: tell the client whether a background agent is still generating a turn for this session,
+    // so it can re-attach to the live stream (replay partial output) instead of showing a dead turn.
+    const { running, runId } = sessionRunning(id);
+    return { session, messages, running, runId };
   });
   app.patch('/api/sessions/:id', async (req) => {
     const p = auth(req, 'memory.write');

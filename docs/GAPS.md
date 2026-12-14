@@ -2624,6 +2624,69 @@ pins the `v=v5.3.4` cache-bust token.
 
 ---
 
+### §2bb — Release v5.4.0: switching sessions killed the in-flight generation (SSE onClose aborted the run) — session-scoped background agent orchestrator
+
+**Symptom (user report).** "I asked something, then switched to another session while it was still
+answering. When I came back the answer was gone — the prompt and the half-written reply had vanished,
+and nothing was saved." Long generations could never be left to run in the background.
+
+**Deep analysis — root cause.** In `packages/server/src/routes/core.ts` the chat SSE handler tied the
+lifetime of the generation to the lifetime of the browser's EventSource connection:
+
+```
+const controller = new AbortController();
+stream.onClose(() => { controller.abort(); });
+const r = await m.commands.handle({ ...opts, signal: controller.signal, onDelta: (t) => stream.send('delta', { text: t }) });
+```
+
+Switching sessions tears down the chat EventSource, so `onClose` fired and `controller.abort()`
+cancelled the turn mid-flight. Because `m.commands.handle` only persists the user+assistant messages
+to the `messages` table *on completion*, an aborted turn wrote nothing — the prompt and all streamed
+output were lost. A *passive* disconnect (the user navigating away) must not be treated as an
+*active* cancel (the Stop button).
+
+**Fix — decouple generation from the SSE connection with a session-scoped background agent.** New
+module `packages/server/src/agents/orchestrator.ts`:
+
+- A **`SessionAgent`** owns the background execution of one turn for a session. It buffers the
+  concatenated delta text and the ordered stream events it emits, subscribes to the event bus to
+  claim its run (root `run.start` for the session+user, then the `parentRunId` descendant chain for
+  subagents), and forwards live output to any number of attached clients. It keeps running to
+  completion — persisting its assistant message exactly as before — no matter how many clients
+  detach. **Detaching a client only removes it; it never aborts.** The sole abort paths are the
+  explicit Stop button (`/api/runs/:id/stop`) and the orchestrator `delete` control op.
+- **`attach(client)`** replays the buffered partial output (delta with `replace:true`, then events)
+  so a client joining mid-run — or returning to the session later — is caught up immediately, then
+  streamed live; if the turn already finished it replays the terminal `done`/`error`.
+- An **`AgentOrchestrator`** owns a map of agents keyed by session, creates them **lazily** (one per
+  session, reused while live), enforces a max-concurrency limit (`server.maxConcurrentAgents`,
+  default 8 → `OrchestratorBusyError` / HTTP 503), and auto-cleans finished agents after a short TTL
+  (default 120 s, unref'd timer) so the map does not leak. It exposes `pause` (stop forwarding but
+  keep buffering), `resume` (forward again + replay the buffer), and `delete` (abort + remove).
+
+The chat route now runs a fresh idle-session turn inside a `SessionAgent`; the SSE stream merely
+**attaches** (`stream.onClose(agent.attach(stream))` — detach only). Slash/control commands and turns
+that queue behind a busy session still run inline, but with **no** controller wired to `onClose`, so
+a disconnect never aborts them either. New endpoints: `POST /api/chat/attach` (re-attach to a live
+session agent; 204 when nothing is running), `GET /api/agents` (list, scoped to the caller; admins
+see all) and `POST /api/agents/:sessionId/:op` (`pause|resume|delete`). `/api/sessions` and
+`/api/sessions/:id` now report per-session `running` state so the UI can show it.
+
+**Frontend.** On opening a session, `chat.js` consults the running-state and, if a background turn is
+live, calls `attachToSession()` to replay the partial output and continue streaming to completion —
+the in-flight turn's not-yet-persisted user message is reconstructed from the `run.start` input.
+Switching sessions no longer aborts the previous session's generation, and returning shows the
+completed/partial output. A steel-blue processing spinner (brand palette) marks still-generating
+sessions in the in-chat switcher and the Sessions panel. New i18n key `sessions.processing`
+(en + de).
+
+**Guards.** `tests/session-orchestrator.test.ts` covers: a generation whose SSE client disconnects
+is **not** aborted — the run completes and the assistant message is persisted; the orchestrator
+lazily creates one agent per session and reuses/cleans it up; `pause`/`resume`/`delete` behave; and a
+client attaching mid-run receives the replayed buffer.
+
+---
+
 ## 4. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex
@@ -2869,6 +2932,6 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
   without a dedicated command).
 - The Hermes side is the Nous Research Hermes Agent installed on this host at the time of writing; a
   different Hermes version may expose a different command set.
-- The Mercury side is this repository at **v5.3.4**. Re-run `hermes --help` and `mercury help` to
+- The Mercury side is this repository at **v5.4.0**. Re-run `hermes --help` and `mercury help` to
   refresh this diff after either side changes.
 

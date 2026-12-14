@@ -22,7 +22,7 @@ import {
   wrapCodeBlocks,
 } from './chat-helpers.js';
 
-const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, recorder: null, listener: null, lastUser: '', voiceComposed: false, speakingBtn: null, turnSeq: 0 };
+const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, attach: null, recorder: null, listener: null, lastUser: '', voiceComposed: false, speakingBtn: null, turnSeq: 0 };
 
 // Hands-free voice state, persisted via the shared settings store so the Settings panel and the
 // chat voice toggles read/write the SAME localStorage keys (no duplicated state).
@@ -420,7 +420,103 @@ async function send(ui, text, fromVoice = false) {
   }
 }
 
+/** Abort the current live re-attach stream (if any) and clear any attach-driven busy state. */
+function detachAttach(ui) {
+  if (chat.attach) { chat.attach.abort(); chat.attach = null; }
+  // Only reset busy if the busy state was owned by an attach (not an active local send()).
+  if (ui && chat.running && chat.running.attach) { chat.running = null; ui.setBusy(false); }
+}
+
+/**
+ * Re-attach to a session's in-flight background agent (§2bb). When a session is opened whose
+ * generation is still running (the user had switched away), replay its buffered partial output and
+ * continue live so the answer is never lost or shown as a dead/empty bubble. The server is lazy: a
+ * 204 (nothing running) makes stream() throw on the empty body, which we swallow — the already
+ * rendered history is then the correct view. Guarded by turnSeq + sessionId so a stale attach from a
+ * previously opened session can never write into the current view. Detaching NEVER aborts the run.
+ */
+function attachToSession(ui, sessionId) {
+  if (!sessionId) return;
+  detachAttach(ui);
+  const controller = new AbortController();
+  chat.attach = controller;
+  const myTurn = chat.turnSeq;
+  const mine = () => chat.turnSeq === myTurn && chat.sessionId === sessionId && !controller.signal.aborted;
+  // Reflect that the session is still processing: show Stop; the Stop button (chat.running.runId)
+  // truly stops the run, while aborting this controller merely detaches.
+  chat.running = { controller, runId: null, attach: true };
+  ui.setBusy(true);
+  let b = null;         // assistant bubble, created lazily on first streamed output
+  let userShown = false;
+  let out = '';
+  let rootRun = null;
+  const ensureBubble = () => {
+    if (b) return b;
+    ui.clearEmpty();
+    b = bubble('assistant', `_${t('chat.thinking')}_`);
+    ui.messages.append(b.el);
+    ui.messages.scrollTop = ui.messages.scrollHeight;
+    return b;
+  };
+  const settle = () => { if (chat.running && chat.running.controller === controller) { chat.running = null; ui.setBusy(false); } ui.statusStrip.ready(); };
+  (async () => {
+    try {
+      await stream('/api/chat/attach', { sessionId }, (type, d) => {
+        if (!mine()) return;
+        if (type === 'delta') {
+          // replace:true is the server's buffer replay (full text so far); plain deltas append.
+          out = d.replace ? d.text : out + d.text;
+          const bb = ensureBubble();
+          bb.raw = out;
+          bb.body.innerHTML = renderBody(out);
+          hydrateAttachments(bb.body);
+        } else if (type === 'event') {
+          if (d.type === 'run.start') {
+            if (!rootRun) { rootRun = d.runId; if (chat.running) chat.running.runId = rootRun; }
+            // The in-flight turn's user message is not persisted until the turn finishes, so it is
+            // absent from the restored history; derive the user bubble from the run input instead.
+            if (!userShown) {
+              userShown = true;
+              const input = d.data && d.data.input;
+              if (input) {
+                const ub = bubble('user', input);
+                fillUserActions(ub);
+                if (b) ui.messages.insertBefore(ub.el, b.el); else ui.messages.append(ub.el);
+                chat.lastUser = input;
+              }
+            }
+          }
+          const bb = ensureBubble();
+          if (d.type === 'agent.status') ui.statusStrip.update(d.data || {});
+          else showEvent(bb, d, rootRun);
+        } else if (type === 'done') {
+          const bb = ensureBubble();
+          bb.raw = d.output || out;
+          const isCmd = !!d.command && !d.runId;
+          bb.body.innerHTML = isCmd ? renderCommand(bb.raw) : renderBody(bb.raw);
+          hydrateAttachments(bb.body);
+          if (d.usage) bb.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
+          bb.meta.append(playButton(bb.raw));
+          if (d.runId) bb.meta.append(...feedbackButtons(d.runId));
+          fillAssistantActions(bb, ui);
+          settle();
+        } else if (type === 'error') {
+          ensureBubble().body.innerHTML = `<span class="error">${esc(t('common.error'))}: ${esc(d.error)}</span>`;
+          settle();
+        }
+        ui.messages.scrollTop = ui.messages.scrollHeight;
+      }, controller.signal);
+    } catch {
+      // 204 (nothing running), an aborted detach, or a transient error — keep the rendered history.
+    } finally {
+      if (chat.attach === controller) chat.attach = null;
+      settle();
+    }
+  })();
+}
+
 async function loadHistory(ui) {
+  detachAttach(ui); // opening/reloading a session tears down any previous session's live re-attach
   if (!chat.sessionId) return ui.showEmpty();
   let r;
   try {
@@ -450,8 +546,11 @@ async function loadHistory(ui) {
     ui.messages.append(b.el);
   }
   chat.lastUser = lastUserText(r.messages);
-  if (!r.messages.length) ui.showEmpty();
+  if (!r.messages.length && !r.running) ui.showEmpty();
   ui.messages.scrollTop = ui.messages.scrollHeight;
+  // The session still has a background turn generating (the user had switched away): re-attach to
+  // the live agent to replay its partial output and continue streaming to completion.
+  if (r.running) attachToSession(ui, chat.sessionId);
 }
 
 /** Submit a message through the same path the Send button uses (so auto-send is identical to a click). */
@@ -679,12 +778,18 @@ export async function renderChat(view) {
     closePopover(switchPopover);
   };
   const refreshSwitcher = safe(async () => {
-    const rows = normalizeSessions(await api('/api/sessions'));
+    const resp = await api('/api/sessions');
+    const rows = normalizeSessions(resp);
+    // Sessions with a live background agent still generating (§2bb) get a processing spinner badge.
+    const running = new Set(resp && Array.isArray(resp.running) ? resp.running : []);
     if (!rows.length) { switchList.replaceChildren(h('p.muted.small', {}, t('sessions.title'))); return; }
     switchList.replaceChildren(...rows.slice(0, 30).map((s) => {
       const open = h('button.ghost.switch-open', { title: t('sessions.continue'), onclick: safe(() => loadSessionInto(s.id)) },
-        h('span.switch-title', {}, s.title), s.updated_at ? h('span.small.muted', {}, when(s.updated_at)) : null);
+        h('span.switch-title', {}, s.title),
+        running.has(s.id) ? h('span.session-spinner', { title: t('sessions.processing') }) : null,
+        s.updated_at ? h('span.small.muted', {}, when(s.updated_at)) : null);
       if (s.id === chat.sessionId) open.classList.add('active');
+      if (running.has(s.id)) open.classList.add('session-processing');
       const rename = h('button.ghost', { title: t('sessions.rename'), onclick: safe(async () => {
         const title = await promptDialog(t('sessions.rename'), { defaultValue: s.title || '' });
         if (title !== null) { await api(`/api/sessions/${s.id}`, { method: 'PATCH', body: { title } }); refreshSwitcher(); }

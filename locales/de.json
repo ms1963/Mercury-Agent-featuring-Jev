@@ -185,7 +185,8 @@
     "title": "Sitzungen",
     "rename": "Umbenennen",
     "continue": "Im Chat fortsetzen",
-    "deleted": "Sitzung gelöscht"
+    "deleted": "Sitzung gelöscht",
+    "processing": "Wird im Hintergrund verarbeitet"
   },
   "runs": {
     "title": "Agentenläufe",

@@ -185,7 +185,8 @@
     "title": "Sessions",
     "rename": "Rename",
     "continue": "Continue in chat",
-    "deleted": "Session deleted"
+    "deleted": "Session deleted",
+    "processing": "Processing in background"
   },
   "runs": {
     "title": "Agent runs",

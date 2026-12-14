@@ -639,6 +639,12 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 .switch-open.active { background: var(--accent-soft); }
 .switch-title { font-size: 13px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Session processing indicator (§2bb): a background agent is still generating for this session.
+   Steel-blue ring on a navy track, matching the brand palette. */
+.session-spinner { display: inline-block; width: 11px; height: 11px; margin-left: 6px; vertical-align: -1px; border-radius: 50%; border: 2px solid rgba(91, 123, 180, 0.3); border-top-color: #5b7bb4; animation: session-spin 0.8s linear infinite; }
+.switch-open.session-processing .switch-title { color: #5b7bb4; }
+@keyframes session-spin { to { transform: rotate(360deg); } }
+
 /* Attachments */
 .attachments { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: 6px; }
 .attachments .chip button { border: 0; background: none; padding: 0 0 0 4px; }

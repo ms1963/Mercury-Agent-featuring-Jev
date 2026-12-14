@@ -40,8 +40,12 @@ export async function renderSessions(view, go) {
   const load = async () => {
     const r = await api(`/api/sessions${q.value ? `?q=${encodeURIComponent(q.value)}` : ''}`);
     const rows = r.sessions ?? r.hits.map((x) => ({ id: x.sessionId, title: `${x.title} — ${x.snippet}`, updated_at: x.createdAt }));
+    // Sessions with a live background agent still generating (§2bb) get a processing spinner badge.
+    const running = new Set(Array.isArray(r.running) ? r.running : []);
     list.replaceChildren(table(rows, [
-      [t('common.name'), (s) => s.title || s.id],
+      [t('common.name'), (s) => running.has(s.id)
+        ? h('span', {}, s.title || s.id, h('span.session-spinner', { title: t('sessions.processing') }))
+        : (s.title || s.id)],
       ['Platform', (s) => s.platform],
       ['Updated', (s) => when(s.updated_at)],
       [t('common.actions'), (s) => h('span', {},
