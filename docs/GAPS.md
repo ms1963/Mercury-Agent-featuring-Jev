@@ -2814,3 +2814,52 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
   different Hermes version may expose a different command set.
 - The Mercury side is this repository at **v3.0.0**. Re-run `hermes --help` and `mercury help` to
   refresh this diff after either side changes.
+
+### §2au — Release v5.3.4: "Continue in chat" always reopened the same session (split ES-module identity)
+
+**Symptom (user report).** "I wrote a chat, then a new session. In the Sessions panel I clicked
+'Continue in chat' and both chats were empty. In another browser tab the chats were there, but
+'Continue in chat' always opened the same chat no matter which one I selected."
+
+**Deep analysis.** Three symptoms, one root cause plus one amplifier.
+
+Root cause — *split module identity*. `app.js` is served by `index.html` with a cache-bust query
+(`/js/app.js?v=<version>`) and, per the §2ae cache-bust design, appends that same `?v=` to every
+*dynamically* imported panel. The chat panel is therefore loaded as `./chat.js?v=<version>`. But the
+Sessions panel (`packages/server/public/js/panels-work.js`) has a **static** import
+`import { openSession } from './chat.js'`, which the browser resolves relative to `panels-work.js`
+*without* inheriting the query — i.e. `./chat.js` (unversioned). The ES-module registry keys modules by
+resolved URL, so `./chat.js` and `./chat.js?v=<version>` are **two distinct module instances**, each
+with its own module-level `const chat = { sessionId, ... }`.
+
+Consequence: when "Continue" calls `openSession(id)`, it writes `chat.sessionId` in the *unversioned*
+instance. Navigation then re-renders the chat panel, which is the *versioned* instance; its
+`loadHistory()` reads a `chat.sessionId` that `openSession` never touched — still holding whatever was
+active at page load (or cleared to `undefined` by a prior "New session" click). So:
+
+- "Always the same chat regardless of selection" — the versioned instance's stale `sessionId` is loaded
+  every time, ignoring the id just written by `openSession`.
+- "Freshly selected session is empty" — if the stale pointer was `undefined` (e.g. right after clicking
+  "New session"), `loadHistory()` short-circuits to the empty state.
+- "Different in another tab" — a second tab starts with `chat.sessionId` seeded from `localStorage`, so
+  its stale pointer differs from the first tab's, but the same instance-mismatch still pins it to one
+  chat.
+
+Both writers (`openSession` → `setSession`, and the in-chat switcher) already persist the pointer to
+`localStorage` under `mercury.session`. That shared key is the one channel both module instances —
+and both browser tabs — can see.
+
+**Fix.** `renderChat()` now re-reads `chat.sessionId` from `localStorage` immediately before calling
+`loadHistory()`, treating `localStorage` as the single source of truth for the active session. Whichever
+instance or tab last selected a session (via `openSession`, the switcher, or "New session", which clears
+the key) wins on the next render. The in-chat switcher path was already correct (it runs inside the
+versioned instance), so this change only repairs the cross-module / cross-tab "Continue" flow and does
+not alter switcher behaviour.
+
+**Data integrity.** The SQLite database was verified healthy — all sessions and messages intact; nothing
+was deleted or lost server-side. The reported loss was entirely a client-side pointer/rendering defect.
+
+**Guards.** `tests/webui-dataloss.test.ts` block G asserts (a) `renderChat` re-reads
+`localStorage.getItem('mercury.session')` directly before `await loadHistory(ui)`, and (b) `openSession`
+still delegates to `setSession`, which persists the pointer to `localStorage`. `tests/webui-styles.test.ts`
+pins the `v=v5.3.4` cache-bust token.

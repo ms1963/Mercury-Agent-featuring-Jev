@@ -7,6 +7,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.3.4] - 2026-12-14
+
+### Fixed
+
+- **Sessions panel "Continue in chat" no longer always reopens the same conversation, and a freshly
+  selected session no longer appears empty.** Root cause was a split ES-module identity: the chat panel
+  is loaded by `app.js` with a cache-bust query (`./chat.js?v=<version>`), but the Sessions panel
+  (`panels-work.js`) statically imports `openSession` from the *unversioned* `./chat.js`. The browser
+  treats those two URLs as two separate modules, each with its own in-memory `chat` object. So the
+  session id written by "Continue" (`openSession`) lived in one instance, while the chat panel read a
+  *stale* `chat.sessionId` from the other instance — which is why every "Continue" click reopened
+  whatever chat was last active, and why a just-selected session rendered blank. The chat panel now
+  re-reads the session pointer from `localStorage` (the shared source of truth both instances already
+  write) on every render, so whichever instance or browser tab last selected a session wins. The
+  database was verified healthy throughout — no chats or sessions were lost or deleted server-side.
+  Covered by new regression guards in `tests/webui-dataloss.test.ts` (block G).
+
 ## [5.3.3] - 2026-12-14
 
 ### Fixed

@@ -838,6 +838,15 @@ export async function renderChat(view) {
     companion.el);
   view.append(layout);
   applyCompanion(isCompanionCollapsed());
+  // §2au single-source-of-truth session sync. The Sessions-panel "Continue" button lives in
+  // panels-work.js, which statically imports openSession from the UNVERSIONED ./chat.js, while this
+  // panel runs as the VERSIONED ./chat.js?v=<ver> instance (see the cache-bust note in app.js). Those
+  // are two separate module instances, each with its own in-memory `chat` object, so a sessionId
+  // written by openSession never reaches THIS instance's `chat.sessionId`. That is the root cause of
+  // "Continue always reopened the same chat regardless of which session I clicked" and of a freshly
+  // selected session rendering empty. Both writers DO persist the pointer to localStorage, so we treat
+  // localStorage as the single source of truth and re-read it on every (re)render into the chat panel.
+  chat.sessionId = localStorage.getItem('mercury.session') || undefined;
   await loadHistory(ui);
   ui.statusStrip.ready(); // initial resting state: green / ready for input
   autoGrow(ui.input);

@@ -91,3 +91,23 @@ describe('F — server history route excludes empty assistant content (routes/co
     expect(serverCore).toMatch(/ORDER BY seq/);
   });
 });
+
+describe('G — v5.3.4 cross-module/cross-tab session sync (chat.js / panels-work.js)', () => {
+  // The Sessions-panel "Continue" button imports openSession from the UNVERSIONED ./chat.js, while the
+  // chat panel renders in the VERSIONED ./chat.js?v=<ver> instance — two module instances, two separate
+  // in-memory `chat.sessionId`s. "Continue" therefore always reopened the same stale chat and freshly
+  // selected sessions looked empty. renderChat must re-read the pointer from localStorage (the shared
+  // source of truth) before loading history so whichever instance/tab wrote it wins.
+  it('renderChat re-reads chat.sessionId from localStorage immediately before loadHistory', () => {
+    // The re-sync line must be directly followed by the history load, so the rendered session always
+    // reflects whatever openSession (any instance/tab) last persisted.
+    expect(chat).toMatch(
+      /chat\.sessionId\s*=\s*localStorage\.getItem\('mercury\.session'\)[^\n]*\n\s*await loadHistory\(ui\)/,
+    );
+  });
+  it('openSession still persists the pointer to localStorage (the cross-instance channel)', () => {
+    // setSession writes localStorage; openSession delegates to it. This is what makes the re-sync work.
+    expect(chat).toMatch(/function setSession\(id\)\s*\{[\s\S]*?localStorage\.setItem\('mercury\.session', id\)/);
+    expect(chat).toMatch(/export const openSession = \(id\) => setSession\(id\)/);
+  });
+});
