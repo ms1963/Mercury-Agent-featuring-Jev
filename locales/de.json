@@ -281,7 +281,21 @@
     "credAdd": "+ Hinzufügen",
     "trust": "Vertrauen",
     "trust_untrusted": "nicht vertrauenswürdig",
-    "trust_trusted": "vertrauenswürdig"
+    "trust_trusted": "vertrauenswürdig",
+    "approvalState": "Freigabestatus",
+    "stateGreen": "Grün",
+    "stateYellow": "Gelb",
+    "stateRed": "Rot",
+    "stateGreenHint": "Immer erlaubt - der Agent darf dieses Tool ohne Rückfrage aufrufen.",
+    "stateYellowHint": "Freigabe nötig - jeder Aufruf wartet auf eine menschliche Freigabe.",
+    "stateRedHint": "Gesperrt - dieses Tool kann nie aufgerufen werden.",
+    "legendTitle": "Freigabe-Ampel",
+    "legendReadOnly": "Nur lesbar - nur ein Admin kann Tool-Status ändern.",
+    "setAll": "Alle in dieser Kategorie setzen:",
+    "defaultRed": "standard rot",
+    "defaultRedHint": "Standardmäßig gesperrt - auf grün oder gelb setzen, um es zu erlauben.",
+    "override": "überschrieben",
+    "overrideHint": "Ein Admin hat den Freigabestatus dieses Tools gesetzt."
   },
   "scheduler": {
     "title": "Geplante Aufgaben",

@@ -479,22 +479,29 @@ export const ConfigSchema = z.object({
            *  being denied by the unattended fast-path (the "refused even though permission granted" bug). */
           apiAnswerablePlatforms: z.array(z.string()).default(['web']),
           /**
-           * Guardrail scope for routing tool calls to approval (new in v5.6.0).
-           *   'security' (default) = ONLY security-relevant calls are ever routed to an approval prompt:
-           *                          tools that execute code/scripts/python (toolsets code/exec/process),
-           *                          the `terminal` toolset, or any tool that touches OS/host functions
-           *                          (hostAccess). Every OTHER tool that an admin has ENABLED in the
-           *                          Tools & MCP panel runs without a prompt — even a tool flagged
-           *                          risk:'dangerous' or needing per-arg approval — so agents are not
-           *                          blocked by approval fatigue for ordinary data/file/web/memory work.
-           *                          Hard invariants are preserved: a policy hard-deny still denies, an
-           *                          admin approval rule ('deny'/'ask'/'gate'/'allow') still applies, and
-           *                          the prompt-injection safety net (untrusted-content-derived sensitive
-           *                          calls) still routes to the gate.
-           *   'all'      = legacy behaviour: dangerous/sensitive NON-execution tools can also require
-           *                approval under the configured mode/rules, exactly as before v5.6.0.
+           * Per-tool TRAFFIC-LIGHT approval state (new in v5.6.1, replaces the v5.6.0 `gatedScope`).
+           * A map of tool name -> 'green' | 'yellow' | 'red' holding ADMIN OVERRIDES only (empty by
+           * default). The effective state for any tool is resolved by `effectiveToolState(tool, config)`:
+           *   1. an explicit entry here wins (admin's deliberate choice), otherwise
+           *   2. the DEFAULT applies: 'red' for every tool in the `exec` toolset and for `delete_file`
+           *      (the destructive file tool), and 'green' for every other tool.
+           *
+           * Semantics, enforced in the tool executor's approval pipeline:
+           *   GREEN  = the agent may ALWAYS call the tool without an approval prompt. The discretionary
+           *            approval reasons (risk:'dangerous', per-arg needsApproval, policy 'approve',
+           *            permission-mode 'ask') are cleared, and — because an explicit GREEN is a
+           *            deliberate admin decision — the v5.5.0 code-execution gate is bypassed for it.
+           *   YELLOW = the agent may call the tool ONLY after a human approves it (routed to the
+           *            approval gate on every call), regardless of mode/rules.
+           *   RED    = the tool can NEVER be called; every call is denied outright.
+           *
+           * HARD INVARIANTS are preserved and are NOT weakened by GREEN: a policy hard-deny still
+           * denies; the prompt-injection safety net (an untrusted-content-derived sensitive call)
+           * still routes to the gate even for a GREEN tool; the non-admin host-access boundary
+           * (`tools.hostAccess.nonAdmin`) still applies; and an admin approval rule (`rules` below,
+           * 'deny'/'ask'/'gate'/'allow') still overrides the GREEN convenience default.
            */
-          gatedScope: z.enum(['security', 'all']).default('security'),
+          toolStates: z.record(z.string(), z.enum(['green', 'yellow', 'red'])).default({}),
           /**
            * Admin-predetermined approval rules for tool calls. Because config is admin-controlled, this
            * lets an admin decide IN ADVANCE which gated tools non-admins may run, instead of every call

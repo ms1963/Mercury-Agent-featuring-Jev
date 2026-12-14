@@ -7,6 +7,50 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.6.1] - 2026-12-15
+
+### Added
+
+- **Per-tool traffic-light approval model (`tools.approvals.toolStates`).** Every tool now carries a
+  three-state approval light, set by an admin in the Tools & MCP panel (or via the CLI
+  `mercury tools state <tool> <green|yellow|red>`):
+  - **GREEN** - the agent may always call the tool without an approval prompt.
+  - **YELLOW** - every call is routed to a human approval gate.
+  - **RED** - the tool is blocked and can never be called (hard deny).
+
+  Defaults: all tools are GREEN except the `exec` toolset (`run_python`, `run_shell_script`,
+  `run_application`) and `delete_file`, which default to RED. Admin overrides are stored as a
+  `toolName -> state` map in `tools.approvals.toolStates` (empty by default; an override that equals
+  the tool's default is cleared, keeping config minimal). New helpers `defaultToolState()` /
+  `effectiveToolState()` in `packages/core/src/tools/tool-state.ts`.
+- **Tools & MCP panel UI.** Each tool row shows a three-segment red/yellow/green control (admin-only;
+  read-only for non-admins), a per-category "set all" control, a state badge that marks default-red and
+  admin-overridden tools, and a legend. `GET /api/tools` now returns `state` and `stateExplicit` per
+  tool; the new `POST /api/tools/state` endpoint (auth `tools.manage`) sets or clears an override live.
+- i18n: 14 new EN/DE strings for the traffic-light control, legend and badges (full parity).
+
+### Changed
+
+- **Retired `tools.approvals.gatedScope`** (introduced in v5.6.0) and folded it into the tri-state
+  model. The old `security`/`all` scope enum is removed from the schema. Behaviour change: terminal /
+  host-access / code-execution tools are no longer special-cased as always-gated by scope - they follow
+  their traffic-light state like any other tool (the `exec` toolset defaults to RED, so those tools are
+  blocked by default rather than merely prompted). A GREEN code-execution tool bypasses the v5.5.0
+  code-execution gate by deliberate admin choice; YELLOW and default code-exec tools still go through it.
+
+### Security
+
+- Every hard invariant is preserved and GREEN cannot bypass them: a policy hard-deny still blocks; the
+  prompt-injection safety net (untrusted-content-derived sensitive calls) still routes to the gate; the
+  non-admin host-access boundary still applies; and an admin approval rule (`deny`/`ask`/`gate`/`allow`)
+  still wins. RED is a hard deny evaluated before any approval routing. Implemented in
+  `packages/core/src/tools/executor.ts` (`approve()`), `packages/core/src/tools/tool-state.ts` and
+  `packages/core/src/config/schema.ts`; round-trips through `GET`/`POST /api/settings`
+  (`tools.approvals.toolStates`) and `POST /api/tools/state`. New tests in
+  `tests/approval-tristate.test.ts` (replacing `tests/approval-security-scope.test.ts`); the gating /
+  perf / replay suites now mark the tools they exercise YELLOW instead of using `gatedScope`. See
+  [`docs/GAPS.md`](docs/GAPS.md) §2be.
+
 ## [5.6.0] - 2026-12-14
 
 ### Added

@@ -2,6 +2,7 @@
 import { api, badge, h, json, safe, stream, t, table, toast, when , apiCached} from './core.js';
 import { confirmDialog, promptDialog, dangerConfirm, runToolForm, modal } from './modal.js';
 import { openSession } from './chat.js';
+import { isAdmin } from './panels-common.js';
 
 const field = (placeholder, attrs = {}) => h('input', { placeholder, ...attrs });
 const refreshBtn = (fn) => h('button', { onclick: safe(fn) }, t('common.refresh'));
@@ -364,6 +365,14 @@ export async function renderTools(view) {
   const load = async () => {
     const [r, mcp] = await Promise.all([apiCached('/api/tools'), api('/api/mcp')]);
     const toggle = (payload) => safe(async () => (await api('/api/tools/toggle', { body: payload }), load()));
+    const admin = isAdmin();
+    // Set one tool's traffic-light approval state (green/yellow/red), then reload the panel.
+    const setState = (tool, st) => safe(async () => (await api('/api/tools/state', { body: { tool, state: st } }), load()));
+    // Set every tool in a category to one traffic-light state in one go.
+    const setCatState = (tools, st) => safe(async () => {
+      await Promise.all(tools.map((x) => api('/api/tools/state', { body: { tool: x.name, state: st } })));
+      load();
+    });
     const runTool = (tool) => safe(async () => {
       const args = await runToolForm(tool.name, tool.parameters);
       if (args === null) return;
@@ -437,17 +446,38 @@ export async function renderTools(view) {
     const byCat = new Map();
     for (const x of r.tools) byCat.set(x.toolset, [...(byCat.get(x.toolset) ?? []), x]);
     const setEnabled = new Map(r.toolsets.map((s) => [s.name, s.enabled]));
+    // Per-tool traffic-light approval control (v5.6.1): three segments the admin picks between —
+    //   green  = agent may always call it without approval,
+    //   yellow = every call is routed to a human for approval,
+    //   red    = the tool can never be called.
+    // Non-admins see the current state read-only. The chosen segment is highlighted (.is-active).
+    const LIGHT_SEGS = [
+      ['green', t('tools.stateGreen', 'Green'), t('tools.stateGreenHint', 'Always allowed — the agent may call this tool without asking.')],
+      ['yellow', t('tools.stateYellow', 'Yellow'), t('tools.stateYellowHint', 'Needs approval — every call waits for a human to approve it.')],
+      ['red', t('tools.stateRed', 'Red'), t('tools.stateRedHint', 'Blocked — this tool can never be called.')],
+    ];
+    const lightControl = (x) => h('div.tool-light', { role: 'group', 'aria-label': t('tools.approvalState', 'Approval state') },
+      ...LIGHT_SEGS.map(([st, label, hint]) => h(`button.tl-seg.tl-${st}${x.state === st ? '.is-active' : ''}`, {
+        type: 'button', title: hint, 'aria-pressed': String(x.state === st),
+        disabled: !admin || undefined,
+        onclick: admin ? setState(x.name, st) : undefined,
+      }, label)));
     const toolRow = (x) => {
       const mark = x.via === 'tool-on' ? h('span.badge.on', { title: 'enabled despite its category being off' }, 'tool-on')
         : x.via === 'tool-off' ? h('span.badge.off', { title: 'disabled despite its category being on' }, 'tool-off') : null;
+      // An effective red with no explicit admin override is a built-in default (exec tools, delete_file).
+      const defaultRed = x.state === 'red' && !x.stateExplicit;
+      const stateFlag = defaultRed ? h('span.badge.off', { title: t('tools.defaultRedHint', 'Blocked by default — set it green or yellow to allow it.') }, t('tools.defaultRed', 'default red'))
+        : x.stateExplicit ? h('span.badge.on', { title: t('tools.overrideHint', 'An admin set this tool\u2019s approval state.') }, t('tools.override', 'override')) : null;
       const danger = String(x.risk || '').toLowerCase() === 'dangerous';
-      return h(`div.tool-item.${x.enabled ? 'is-on' : 'is-off'}${danger ? '.is-danger' : ''}`, {},
-        h('span.tool-dot', { title: x.enabled ? t('common.enabled', 'enabled') : t('common.disabled', 'disabled') }),
+      return h(`div.tool-item.state-${x.state}.${x.enabled ? 'is-on' : 'is-off'}${danger ? '.is-danger' : ''}`, {},
+        h('span.tool-dot', { title: `${t('tools.approvalState', 'Approval state')}: ${x.state}` }),
         h('div.tool-info', {},
           h('div.tool-headline', {},
-            h('code.tool-name', {}, x.name), mark, riskChip(x.risk)),
+            h('code.tool-name', {}, x.name), mark, stateFlag, riskChip(x.risk)),
           x.description ? h('div.tool-desc', {}, x.description) : null),
         h('div.tool-actions', {},
+          lightControl(x),
           h(`button.tool-toggle.${x.enabled ? 'ghost' : 'primary'}`, { onclick: toggle({ tool: x.name, enabled: !x.enabled }) }, x.enabled ? t('common.disable') : t('common.enable')),
           h('button.tool-run', { onclick: runTool(x) }, t('common.run'))));
     };
@@ -468,7 +498,11 @@ export async function renderTools(view) {
               h('span.cat-count-n', {}, String(onCount)), h('span.cat-count-d', {}, `/${tools.length}`)),
             h('span.cat-meter', { 'aria-hidden': 'true' }, h('span.cat-meter-fill', { style: `width:${pct}%` })),
             h(`button.cat-toggle.${on ? 'ghost' : 'primary'}`, { onclick: (e) => { e.preventDefault(); toggle({ toolset: cat, enabled: !on })(); } }, on ? t('common.disable') : t('common.enable')))),
-        h('div.cat-body', {}, ...tools.sort((a, b) => a.name.localeCompare(b.name)).map(toolRow)));
+        h('div.cat-body', {},
+          admin ? h('div.cat-setall', {},
+            h('span.cat-setall-label.small', {}, t('tools.setAll', 'Set all in this category:')),
+            ...LIGHT_SEGS.map(([st, label, hint]) => h(`button.tl-seg.tl-${st}`, { type: 'button', title: hint, onclick: setCatState(tools, st) }, label))) : null,
+          ...tools.sort((a, b) => a.name.localeCompare(b.name)).map(toolRow)));
     });
     const totalOn = r.tools.filter((x) => x.enabled).length;
     const mcpOn = (mcp.servers || []).filter((s) => s.connected).length;
@@ -484,6 +518,16 @@ export async function renderTools(view) {
         stat(r.tools.length, t('tools.statTotal', 'Tools')),
         stat(cats.length, t('tools.statCategories', 'Categories')),
         stat(mcpOn, t('tools.statServers', 'MCP'))));
+    // Traffic-light legend: explains what each per-tool state means (the control on every tool row).
+    const legendItem = (st, label, desc) => h(`div.tools-legend-item.tl-legend-${st}`, {},
+      h('span.tools-legend-dot', { 'aria-hidden': 'true' }),
+      h('span.tools-legend-text', {}, h('b', {}, label), ' — ', desc));
+    const legend = h('div.card.tools-legend', {},
+      h('span.tools-legend-title.small', {}, t('tools.legendTitle', 'Approval traffic-light')),
+      legendItem('green', t('tools.stateGreen', 'Green'), t('tools.stateGreenHint', 'Always allowed — the agent may call this tool without asking.')),
+      legendItem('yellow', t('tools.stateYellow', 'Yellow'), t('tools.stateYellowHint', 'Needs approval — every call waits for a human to approve it.')),
+      legendItem('red', t('tools.stateRed', 'Red'), t('tools.stateRedHint', 'Blocked — this tool can never be called.')),
+      admin ? null : h('span.tools-legend-ro.small.muted', {}, t('tools.legendReadOnly', 'Read-only — only an admin can change tool states.')));
     const catsCard = h('div.card.tools-cats', {}, ...catSections);
     const mcpCard = h('div.card.mcp-card', {},
       h('h3', {}, t('tools.mcpServers')),
@@ -501,7 +545,7 @@ export async function renderTools(view) {
         h('div.mcp-connect-foot', {},
           h('label.mcp-field', {}, h('span.mcp-field-label.small', {}, t('tools.trust', 'Trust')), trustSel),
           h('button.primary.mcp-connect-btn', { onclick: connect }, t('tools.connect')))));
-    body.replaceChildren(head, catsCard, mcpCard);
+    body.replaceChildren(head, legend, catsCard, mcpCard);
   };
   view.append(h('h2', {}, t('nav.tools')), body);
   await load();

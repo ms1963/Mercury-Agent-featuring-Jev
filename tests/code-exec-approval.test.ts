@@ -97,7 +97,7 @@ describe('tools.codeExecution.approval policy', () => {
   });
 
   it("'deny' blocks code and never runs it", async () => {
-    const cfg = ConfigSchema.parse({ tools: { codeExecution: { approval: 'deny' } } });
+    const cfg = ConfigSchema.parse({ tools: { codeExecution: { approval: 'deny' }, approvals: { toolStates: { execute_code_test: 'yellow' } } } });
     const { executor, registry, bus } = makeExecutor(cfg);
     const approvals = new ApprovalService(bus);
     const ran = { value: false };
@@ -109,7 +109,7 @@ describe('tools.codeExecution.approval policy', () => {
   });
 
   it("'ask' (default) forces the human approval path and honours APPROVE", async () => {
-    const cfg = ConfigSchema.parse({}); // ask is the default
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { execute_code_test: 'yellow' } } } }); // ask is the default
     expect(cfg.tools.codeExecution.approval).toBe('ask');
     const { executor, registry, bus } = makeExecutor(cfg);
     const approvals = new ApprovalService(bus);
@@ -129,7 +129,7 @@ describe('tools.codeExecution.approval policy', () => {
   });
 
   it("'ask' honours DENY (code never runs)", async () => {
-    const cfg = ConfigSchema.parse({});
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { execute_code_test: 'yellow' } } } });
     const { executor, registry, bus } = makeExecutor(cfg);
     const approvals = new ApprovalService(bus);
     approvals.setHandler('cli', async () => false); // human denies
@@ -141,7 +141,7 @@ describe('tools.codeExecution.approval policy', () => {
   });
 
   it("'ask' forces a prompt even in auto approvals mode (does not silently run)", async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'auto' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'auto', toolStates: { execute_code_test: 'yellow' } } } });
     const { executor, registry, bus } = makeExecutor(cfg);
     const approvals = new ApprovalService(bus);
     let asked = false;
@@ -160,7 +160,7 @@ describe('tools.codeExecution.approval policy', () => {
 
 describe('web is API-answerable by default (reported bug fix)', () => {
   it('a code approval on web with no interactive handler is answerable (waits) and honours the API resolve', async () => {
-    const cfg = ConfigSchema.parse({});
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { execute_code_test: 'yellow' } } } });
     // Build the approval service exactly as the runtime does, from the config default.
     const approvals = new ApprovalService(new EventBus(), { apiAnswerablePlatforms: cfg.tools.approvals.apiAnswerablePlatforms });
     expect(approvals.isAnswerable('web')).toBe(true);

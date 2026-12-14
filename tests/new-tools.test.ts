@@ -42,6 +42,10 @@ describe('exec toolset (run_python / run_shell_script / run_application)', () =>
   it('runs Python once the exec toolset is enabled (with approval)', async () => {
     ctx.m.tools.setToolsetEnabled('exec', true);
     ctx.m.config.tools.approvals.mode = 'manual';
+    // The exec toolset is red-by-default under the v5.6.1 traffic-light model; an admin who wants it
+    // callable marks its tools green (which also bypasses the v5.5.0 code-execution gate). Persists
+    // across the following tests in this block (shared config from beforeAll).
+    ctx.m.config.tools.approvals.toolStates = { run_python: 'green', run_shell_script: 'green', run_application: 'green' };
     const r = await run('run_python', { code: 'print("hello-exec")' });
     expect(r.ok).toBe(true);
     expect(r.result.content).toContain('hello-exec');

@@ -2787,6 +2787,52 @@ untrusted-derived sensitive call still gates; `gatedScope='all'` restores legacy
 `tests/approvals-perf.test.ts` now run under `gatedScope='all'` since they exercise the full legacy
 machinery.
 
+> **Superseded by §2be (v5.6.1).** The `gatedScope` scope enum described above was retired in v5.6.1
+> and folded into the per-tool traffic-light model. It is kept here for historical context only.
+
+### §2be — Release v5.6.1: per-tool traffic-light approval model (red/yellow/green), retiring gatedScope
+
+**The problem (restated).** v5.6.0's `gatedScope` was a single global switch: it exempted every
+non-security tool from approval at once, with no per-tool control and no way to say "this specific
+tool is dangerous, always ask" or "this one is blocked entirely". Admins wanted a per-tool decision.
+
+**The model.** Every tool now has a three-state approval light, resolved by `effectiveToolState(tool,
+config)` in `packages/core/src/tools/tool-state.ts`:
+
+- **GREEN** - the agent may always call the tool without an approval prompt.
+- **YELLOW** - every call is routed to a human approval gate (auto/smart mode cannot fast-path it).
+- **RED** - the tool is blocked and can never be called (a hard deny before any approval routing).
+
+**Defaults.** `defaultToolState(tool)` returns RED for the `exec` toolset (`DEFAULT_RED_TOOLSETS`) and
+for `delete_file` (`DEFAULT_RED_TOOLS`), GREEN for everything else. Admin overrides live in
+`tools.approvals.toolStates` (a `toolName -> 'green'|'yellow'|'red'` map, empty by default); an
+override that equals the tool's default is removed so config stays minimal.
+
+**Precedence in `approve()`** (`packages/core/src/tools/executor.ts`), after the capability and
+policy-hard-deny checks: (2a') a RED tool is denied outright; (2c) a GREEN code-execution tool bypasses
+the v5.5.0 code-execution gate (YELLOW/default ones still go through it); (2d) GREEN clears the
+discretionary approval reasons (dangerous / per-arg needsApproval / policy-approve / permission-ask)
+only when no admin rule matches and the call is neither untrusted-derived nor a non-admin host call;
+YELLOW forces a reason and then routes to a human (an admin `deny` rule still blocks it).
+
+**Hard invariants preserved (GREEN cannot bypass).** A policy hard-deny still blocks; the
+prompt-injection safety net (untrusted-content-derived sensitive calls) still routes to the gate; the
+non-admin host-access boundary still applies; and an admin approval rule (`deny`/`ask`/`gate`/`allow`)
+still wins over a GREEN convenience clear.
+
+**Surfaces.** `GET /api/tools` returns `state` + `stateExplicit` per tool; `POST /api/tools/state`
+(auth `tools.manage`) sets/clears an override live and persists it. The Tools & MCP panel
+(`packages/server/public/js/panels-work.js`) renders a three-segment control per tool (admin-only), a
+per-category "set all", state badges and a legend. CLI: `mercury tools state <tool> <green|yellow|red>`
+and tri-state tags in `mercury tools list`. 14 new EN/DE strings.
+
+**Implementation / tests.** `tool-state.ts` (new), `schema.ts` (`gatedScope` removed,
+`toolStates` added), `executor.ts` (tri-state precedence), `manage.ts`, `commands.ts`,
+`panels-work.js`, `styles.css`, `locales/{en,de}.json`. Guards: `tests/approval-tristate.test.ts`
+(defaults, GREEN/YELLOW/RED behaviour, explicit overrides, every hard invariant), replacing
+`tests/approval-security-scope.test.ts`. The gating / perf / replay suites now mark the tools they
+exercise YELLOW (via `tools.approvals.toolStates`) instead of using the retired `gatedScope`.
+
 ---
 
 ## 4. Vendor-specific (out of scope — match only if you choose to)

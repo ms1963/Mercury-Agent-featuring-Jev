@@ -111,6 +111,7 @@ export * from './tools/approvals.js';
 export * from './tools/executor.js';
 export * from './tools/registry.js';
 export * from './tools/services.js';
+export * from './tools/tool-state.js';
 export * from './tools/types.js';
 export * from './types/common.js';
 export * from './types/messages.js';

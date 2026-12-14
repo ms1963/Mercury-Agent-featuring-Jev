@@ -22,6 +22,7 @@ import { scanForInjection, spotlight } from '../security/injection.js';
 import { errorMessage, truncate } from '../types/common.js';
 import type { JsonSchema, ToolCall } from '../types/messages.js';
 import type { ToolRegistry } from './registry.js';
+import { effectiveToolState } from './tool-state.js';
 import type { AnyTool, ToolContext, ToolResult } from './types.js';
 
 /**
@@ -218,6 +219,9 @@ export class ToolExecutor {
   /** Decide whether a call may run, consulting grants, policy-as-code, the smart gate and/or a human. */
   private async approve(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, state: RunSecurityState): Promise<{ ok: boolean; reason: string }> {
     const taintedCtx = state.untrustedSeen || this.taint?.isTainted(ctx.runId) || false;
+    // Per-tool traffic-light state (v5.6.1): green = always allowed, yellow = always gated to a human,
+    // red = never callable. Resolved once here and consulted throughout the pipeline below.
+    const toolState = effectiveToolState(tool, this.config);
 
     // (1) Least-privilege: a tool declaring a capability must hold a live, scoped grant for the
     // task — the agent holds no standing keys. Absent/expired/revoked grant → hard deny.
@@ -240,6 +244,15 @@ export class ToolExecutor {
       return { ok: false, reason: `blocked by policy${verdict.rule?.id ? ` ${verdict.rule.id}` : ''}: ${verdict.reason}` };
     }
 
+    // (2a') Traffic-light RED (v5.6.1): the tool is marked red (blocked) in Tools & MCP — either by an
+    // explicit admin override or by the default (the `exec` toolset and `delete_file`). A red tool can
+    // never be called; deny outright before any approval routing.
+    if (toolState === 'red') {
+      this.audit?.record(ctx.principal.username, 'tool.blocked', tool.name, { state: 'red', runId: ctx.runId });
+      this.bus.emit({ type: 'policy.denied', runId: ctx.runId, data: { tool: tool.name, rule: 'toolState:red', reason: 'tool is marked red (blocked)' } });
+      return { ok: false, reason: `${tool.name} is blocked (marked red in Tools & MCP)` };
+    }
+
     // (2b) Coding-agent permission mode (plan/default/auto-edit/yolo): a coarse mode-based gate
     // layered on top of the normal pipeline. A `deny` short-circuits here; `ask` forces approval
     // (adds a reason below); `allow` auto-approves — but NEVER overrides the untrusted-derived
@@ -258,7 +271,9 @@ export class ToolExecutor {
     // derived call, kept for the gate); 'ask' forces the human approval path so the web UI prompts.
     const isCodeExec = CODE_EXEC_TOOLSETS.has(tool.toolset ?? '');
     let codeExecAsk = false;
-    if (isCodeExec) {
+    // A GREEN tool is a deliberate admin decision to always allow it, so it bypasses the v5.5.0
+    // code-execution gate. YELLOW/default code-exec tools still go through this gate.
+    if (isCodeExec && toolState !== 'green') {
       const codePolicy = this.config.tools.codeExecution.approval;
       const taintedSensitive = taintedCtx && !!tool.sensitive;
       if (codePolicy === 'deny') {
@@ -298,25 +313,20 @@ export class ToolExecutor {
       return { ok: true, reason: `permission mode ${permMode}: ${perm.reason}` };
     }
 
-    // (2d) Security-scope guardrail (v5.6.0): when tools.approvals.gatedScope is 'security' (default),
-    // a tool that an admin has ENABLED but that is NOT security-relevant runs WITHOUT an approval prompt.
-    // Security-relevant means it executes code/scripts/python (toolsets code/exec/process), is the
-    // `terminal` toolset, or touches OS/host functions (hostAccess). For every other enabled tool we
-    // drop the convenience reasons (dangerous / per-arg needsApproval / policy-approve / permission-ask)
-    // so agents are not blocked by approval fatigue. Hard invariants are preserved and intentionally
-    // NOT cleared: a policy hard-deny already returned above; the untrusted-content-derived sensitive
-    // safety net (untrustedDerived) still routes to the gate; and any admin approval rule still applies
-    // — so we only clear when NO admin rule matches this call (an admin's explicit standing choice,
-    // 'deny'/'ask'/'gate'/'allow', always overrides this convenience default via the rule logic below).
-    const securityRelevant = isCodeExec || tool.toolset === 'terminal' || !!tool.hostAccess;
-    if (
-      this.config.tools.approvals.gatedScope === 'security' &&
-      !securityRelevant &&
-      !untrustedDerived &&
-      this.matchApprovalRule(tool, ctx) === undefined
-    ) {
+    // (2d) Traffic-light GREEN/YELLOW resolution (v5.6.1, replaces the v5.6.0 gatedScope guardrail).
+    // GREEN = the admin's deliberate decision to always allow this tool: drop the discretionary approval
+    // reasons (dangerous / per-arg needsApproval / policy-approve / permission-ask) so the agent is not
+    // blocked by approval fatigue. Hard invariants are preserved and intentionally NOT cleared: a policy
+    // hard-deny already returned above; the untrusted-content-derived sensitive safety net
+    // (untrustedDerived) still routes to the gate; the non-admin host-access boundary (hostGate) still
+    // applies; and any admin approval rule still wins — so we only clear when NO admin rule matches this
+    // call ('deny'/'ask'/'gate'/'allow' always override this convenience default via the rule logic below).
+    if (toolState === 'green' && !untrustedDerived && !hostGate && this.matchApprovalRule(tool, ctx) === undefined) {
       reasons.length = 0;
     }
+    // YELLOW = always route to a human on every call, regardless of mode/rules. Force a reason so the
+    // routing below cannot fast-path it; the admin host-access / injection invariants above still stand.
+    if (toolState === 'yellow') reasons.push(`${tool.name} is marked yellow in Tools & MCP; your approval is required`);
 
     if (!reasons.length) return { ok: true, reason: 'not required' };
 
@@ -352,6 +362,14 @@ export class ToolExecutor {
     if (codeExecAsk) {
       const codeRule = this.matchApprovalRule(tool, ctx);
       if (codeRule === 'deny') return { ok: false, reason: `approval denied by admin rule (${reason})` };
+      return askOrFastPath(hostGate);
+    }
+
+    // YELLOW (v5.6.1) always routes to a human: auto/smart mode must never fast-path it. An admin `deny`
+    // rule still blocks; every other case asks the human (the host-access gate requires an admin answer).
+    if (toolState === 'yellow') {
+      const yellowRule = this.matchApprovalRule(tool, ctx);
+      if (yellowRule === 'deny') return { ok: false, reason: `approval denied by admin rule (${reason})` };
       return askOrFastPath(hostGate);
     }
 

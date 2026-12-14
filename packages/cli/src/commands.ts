@@ -4,7 +4,7 @@ import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
+import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
 import type { Mercury } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { flag, type Args } from './args.js';
@@ -82,7 +82,24 @@ export async function auditCmd(m: Mercury, a: Args): Promise<void> {
 }
 
 export async function toolsCmd(m: Mercury, a: Args): Promise<void> {
-  const [, sub = 'list', name] = a._;
+  const [, sub = 'list', name, stateArg] = a._;
+  // `state <tool> <green|yellow|red>` sets the per-tool traffic-light approval state (v5.6.1):
+  //   green = always allowed, yellow = always needs a human approval, red = never callable.
+  // Storing the computed default clears the override, keeping tools.approvals.toolStates minimal.
+  if (sub === 'state') {
+    const target = need(name, 'mercury tools state <tool> <green|yellow|red>');
+    const tool = m.tools.get(target);
+    if (!tool) throw new Error(`unknown tool "${target}"`);
+    if (!stateArg) return out(`${target}: ${effectiveToolState(tool, m.config)}${m.config.tools.approvals.toolStates[target] ? '' : ' (default)'}`);
+    const next = stateArg as ToolTrafficState;
+    if (!['green', 'yellow', 'red'].includes(next)) throw new Error('state must be green, yellow or red');
+    const states = { ...m.config.tools.approvals.toolStates };
+    if (next === defaultToolState(tool)) delete states[target];
+    else states[target] = next;
+    m.config.tools.approvals.toolStates = states;
+    setConfigValue('tools.approvals.toolStates', states, m.configFile);
+    return out(`tool ${target} set to ${next}${states[target] ? '' : ' (default)'} (saved to config)`);
+  }
   // enable/disable accepts EITHER a single tool name OR a whole toolset/category name. A tool name
   // wins if it is both (tools are uniquely named). Per-tool toggles persist tools.disabled AND
   // tools.enabled (the two override lists); category toggles persist tools.toolsets.<name>.
@@ -115,10 +132,12 @@ export async function toolsCmd(m: Mercury, a: Args): Promise<void> {
     lines.push(`\n${cat}  [category ${ts[0]!.toolsetEnabled ? 'on' : 'OFF'}]`);
     for (const s of ts.sort((x, y) => x.name.localeCompare(y.name))) {
       const mark = s.via === 'tool-off' ? ' [tool-off]' : s.via === 'tool-on' ? ' [tool-on]' : '';
-      lines.push(`  ${s.enabled ? '[x]' : '[ ]'} ${s.name}${mark}`);
+      const light = effectiveToolState(s, m.config);
+      const lightTag = `(${light}${m.config.tools.approvals.toolStates[s.name] ? '*' : ''})`;
+      lines.push(`  ${s.enabled ? '[x]' : '[ ]'} ${lightTag.padEnd(9)} ${s.name}${mark}`);
     }
   }
-  return out(`${lines.join('\n').trim()}\n\n${states.length} tools. Toggle: mercury tools enable|disable <tool|toolset>`);
+  return out(`${lines.join('\n').trim()}\n\n${states.length} tools. (green)=always allowed  (yellow)=needs approval  (red)=blocked  *=admin override\nToggle: mercury tools enable|disable <tool|toolset>   Traffic-light: mercury tools state <tool> <green|yellow|red>`);
 }
 
 export async function skillsCmd(m: Mercury, a: Args): Promise<void> {

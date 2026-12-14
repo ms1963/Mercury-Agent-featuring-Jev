@@ -11,10 +11,10 @@
  *
  * All deterministic: the smart gate is a local stub (no network LLM).
  *
- * NOTE (v5.6.0): these exercise the FULL legacy gating machinery, so they run with
- * tools.approvals.gatedScope='all'. Under the new default 'security' scope, a non-execution
- * dangerous/sensitive tool is auto-approved without a prompt — that default is covered by
- * tests/approval-security-scope.test.ts.
+ * NOTE (v5.6.1): these exercise the FULL gating machinery. Under the new per-tool traffic-light
+ * model every tool defaults to GREEN (auto-allowed), so tools that must be routed through the
+ * approval path here are marked YELLOW via tools.approvals.toolStates. The green/red defaults and
+ * the tri-state precedence are covered by tests/approval-tristate.test.ts.
  */
 import { describe, it, expect, vi } from 'vitest';
 import {
@@ -116,7 +116,7 @@ const call = (name: string, args: Record<string, unknown> = { x: '1' }) => ({ id
 
 describe('manual mode with an interactive handler', () => {
   it('honours a human APPROVE', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { danger_do: 'yellow' } } } });
     const { executor, registry, bus } = makeExecutor(cfg);
     const approvals = new ApprovalService(bus);
     approvals.setHandler('cli', async () => true); // human approves
@@ -129,7 +129,7 @@ describe('manual mode with an interactive handler', () => {
   });
 
   it('honours a human DENY (tool never runs)', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { danger_do: 'yellow' } } } });
     const { executor, registry, bus } = makeExecutor(cfg);
     const approvals = new ApprovalService(bus);
     approvals.setHandler('cli', async () => false); // human denies
@@ -146,7 +146,7 @@ describe('manual mode with an interactive handler', () => {
 
 describe('unanswerable request (manual mode, no handler, non-API platform)', () => {
   it('DENIES a dangerous call fast via unattended=gate (never auto-allowed)', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all' } } }); // mode manual, unattended gate (defaults)
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { danger_do: 'yellow' } } } }); // mode manual, unattended gate (defaults)
     const { judgment } = gateStub({ approve: true }); // even a permissive gate must NOT allow a dangerous unanswerable call
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const approvals = new ApprovalService(bus); // no handler for 'web'
@@ -160,7 +160,7 @@ describe('unanswerable request (manual mode, no handler, non-API platform)', () 
   });
 
   it('lets the gate decide a NON-dangerous approval-required call (approve)', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { mod_act: 'yellow' } } } });
     const { judgment, calls } = gateStub({ approve: true });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const approvals = new ApprovalService(bus);
@@ -174,7 +174,7 @@ describe('unanswerable request (manual mode, no handler, non-API platform)', () 
   });
 
   it('denies a NON-dangerous approval-required call when the gate rejects', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { mod_act: 'yellow' } } } });
     const { judgment } = gateStub({ approve: false });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const ran = { value: false };
@@ -187,7 +187,7 @@ describe('unanswerable request (manual mode, no handler, non-API platform)', () 
   });
 
   it('NEVER gate-allows an untrusted-derived sensitive call (injection safety net)', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { mod_act: 'yellow' } } } });
     const { judgment } = gateStub({ approve: true }); // permissive gate
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const ran = { value: false };
@@ -200,7 +200,7 @@ describe('unanswerable request (manual mode, no handler, non-API platform)', () 
   });
 
   it('unattended=deny denies every unanswerable gated call immediately', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', unattended: 'deny' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { mod_act: 'yellow' }, unattended: 'deny' } } });
     const { judgment } = gateStub({ approve: true });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const ran = { value: false };
@@ -217,7 +217,7 @@ describe('unanswerable request (manual mode, no handler, non-API platform)', () 
 
 describe('apiAnswerablePlatforms', () => {
   it('treats a declared platform as answerable and honours the API resolution', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', apiAnswerablePlatforms: ['web'] } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { toolStates: { danger_do: 'yellow' }, apiAnswerablePlatforms: ['web'] } } });
     const { executor, registry, bus } = makeExecutor(cfg);
     const approvals = new ApprovalService(bus, { apiAnswerablePlatforms: ['web'] });
     const ran = { value: false };
@@ -238,7 +238,7 @@ describe('apiAnswerablePlatforms', () => {
 
 describe('auto and smart modes', () => {
   it('auto mode auto-approves a non-dangerous approval-required call without the gate', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', mode: 'auto' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'auto' } } });
     const { judgment, calls } = gateStub({ approve: false });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const ran = { value: false };
@@ -251,7 +251,7 @@ describe('auto and smart modes', () => {
   });
 
   it('auto mode consults the gate for an untrusted-derived sensitive call', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', mode: 'auto' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'auto' } } });
     const { judgment, calls } = gateStub({ approve: false });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const ran = { value: false };
@@ -264,7 +264,7 @@ describe('auto and smart modes', () => {
   });
 
   it('smart mode approves a non-dangerous call when the gate approves', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', mode: 'smart' } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'smart' } } });
     const { judgment } = gateStub({ approve: true });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const ran = { value: false };
@@ -280,7 +280,7 @@ describe('auto and smart modes', () => {
 
 describe('admin-predetermined approval rules', () => {
   it("rule 'allow' pre-authorizes a dangerous tool for a non-admin", async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', rules: [{ tool: 'danger_*', decision: 'allow' }] } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { rules: [{ tool: 'danger_*', decision: 'allow' }] } } });
     const { executor, registry, bus } = makeExecutor(cfg);
     const ran = { value: false };
     registry.register(dangerTool(ran));
@@ -292,7 +292,7 @@ describe('admin-predetermined approval rules', () => {
   });
 
   it("rule 'deny' blocks a tool even when a handler would approve", async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', rules: [{ toolset: 'test', decision: 'deny' }] } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { rules: [{ toolset: 'test', decision: 'deny' }] } } });
     const { executor, registry, bus } = makeExecutor(cfg);
     const approvals = new ApprovalService(bus);
     approvals.setHandler('cli', async () => true);
@@ -305,7 +305,7 @@ describe('admin-predetermined approval rules', () => {
   });
 
   it("rule 'allow' does NOT escalate an untrusted-derived sensitive call (falls to the gate)", async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', rules: [{ tool: 'mod_act', decision: 'allow' }] } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { rules: [{ tool: 'mod_act', decision: 'allow' }] } } });
     const { judgment, calls } = gateStub({ approve: false });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const ran = { value: false };
@@ -318,7 +318,7 @@ describe('admin-predetermined approval rules', () => {
   });
 
   it("appliesTo='non-admin' leaves admins on the normal path", async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', rules: [{ tool: 'danger_*', decision: 'deny', appliesTo: 'non-admin' }] } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { rules: [{ tool: 'danger_*', decision: 'deny', appliesTo: 'non-admin' }], toolStates: { danger_do: 'yellow' } } } });
     const { executor, registry, bus } = makeExecutor(cfg);
     const approvals = new ApprovalService(bus);
     approvals.setHandler('cli', async () => true); // admin can answer
@@ -331,7 +331,7 @@ describe('admin-predetermined approval rules', () => {
   });
 
   it("rule 'gate' consults the gate", async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { gatedScope: 'all', rules: [{ tool: 'danger_*', decision: 'gate' }] } } });
+    const cfg = ConfigSchema.parse({ tools: { approvals: { rules: [{ tool: 'danger_*', decision: 'gate' }] } } });
     const { judgment, calls } = gateStub({ approve: true });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const ran = { value: false };

@@ -5,7 +5,7 @@
  */
 import { chmodSync } from 'node:fs';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { installSkills, insights, redactDeep, setConfigValue, buildTrace, getFallbackChain, loadProactiveSkills, createProvider, normalizeProfile, type MercuryEvent, type ModelProfile, type ProviderConfig } from '@mercury/core';
+import { installSkills, insights, redactDeep, setConfigValue, buildTrace, getFallbackChain, loadProactiveSkills, createProvider, normalizeProfile, effectiveToolState, defaultToolState, type MercuryEvent, type ModelProfile, type ProviderConfig, type ToolTrafficState } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -35,8 +35,27 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
       toolsets: m.tools.toolsets(),
       // `parameters` (the tool's JSON schema) powers the schema-driven run-tool form in the web UI.
       // `via` ('tool-off'|'tool-on'|'category') lets the UI mark a per-tool override vs its category.
-      tools: m.tools.list().map((t) => ({ name: t.name, description: t.description, toolset: t.toolset, risk: t.risk, source: t.source, enabled: m.tools.isEnabled(t), via: state.get(t.name)?.via ?? 'category', parameters: t.parameters })),
+      // `state` is the effective traffic-light (green/yellow/red); `stateExplicit` is true when an admin
+      // has set an override (vs the computed default) so the UI can flag defaults distinctly.
+      tools: m.tools.list().map((t) => ({ name: t.name, description: t.description, toolset: t.toolset, risk: t.risk, source: t.source, enabled: m.tools.isEnabled(t), via: state.get(t.name)?.via ?? 'category', state: effectiveToolState(t, m.config), stateExplicit: m.config.tools.approvals.toolStates[t.name] !== undefined, parameters: t.parameters })),
     };
+  });
+  app.post('/api/tools/state', async (req) => {
+    auth(req, 'tools.manage');
+    const b = req.body as Body;
+    const name = String(b.tool ?? '');
+    const next = String(b.state ?? '') as ToolTrafficState;
+    if (!name) throw new HttpError(400, 'a tool name is required');
+    if (!['green', 'yellow', 'red'].includes(next)) throw new HttpError(400, 'state must be green, yellow or red');
+    const tool = m.tools.list().find((t) => t.name === name);
+    if (!tool) throw new HttpError(404, `unknown tool "${name}"`);
+    const states = { ...m.config.tools.approvals.toolStates };
+    // Keep the override map minimal: storing the default value just clears the explicit entry.
+    if (next === defaultToolState(tool)) delete states[name];
+    else states[name] = next;
+    m.config.tools.approvals.toolStates = states;
+    setConfigValue('tools.approvals.toolStates', states, m.configFile);
+    return { ok: true, state: next, stateExplicit: states[name] !== undefined };
   });
   app.post('/api/tools/toggle', async (req) => {
     auth(req, 'tools.manage');

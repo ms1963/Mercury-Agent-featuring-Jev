@@ -578,6 +578,47 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 .tool-item.is-danger.is-on { background: color-mix(in srgb, var(--danger) 6%, transparent); }
 .tool-item.is-danger:hover { background: color-mix(in srgb, var(--danger) 11%, transparent); }
 
+/* ---- Per-tool traffic-light approval control (v5.6.1) ------------------- */
+/* The tool dot reflects the effective approval state (green/yellow/red). */
+.tool-item.state-green .tool-dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 26%, transparent); }
+.tool-item.state-yellow .tool-dot { background: #e2a500; box-shadow: 0 0 0 3px color-mix(in srgb, #e2a500 30%, transparent); }
+.tool-item.state-red .tool-dot { background: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 28%, transparent); }
+
+/* Three-segment red/yellow/green control. The active segment is filled with its colour. */
+.tool-light { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-pill); overflow: hidden; flex: 0 0 auto; }
+.tl-seg {
+  font-size: 11px; font-weight: 700; padding: 4px 10px; border: 0; background: var(--code); color: var(--muted);
+  cursor: pointer; line-height: 1.5; transition: background .14s ease, color .14s ease;
+}
+.tl-seg + .tl-seg { border-left: 1px solid var(--border); }
+.tl-seg:disabled { cursor: default; }
+.tl-seg.tl-green.is-active { background: var(--ok); color: #fff; }
+.tl-seg.tl-yellow.is-active { background: #e2a500; color: #11161c; }
+.tl-seg.tl-red.is-active { background: var(--danger); color: #fff; }
+.tl-seg:not(:disabled):hover { color: var(--text); }
+.tl-seg.tl-green:not(:disabled):hover { background: color-mix(in srgb, var(--ok) 22%, transparent); }
+.tl-seg.tl-yellow:not(:disabled):hover { background: color-mix(in srgb, #e2a500 24%, transparent); }
+.tl-seg.tl-red:not(:disabled):hover { background: color-mix(in srgb, var(--danger) 20%, transparent); }
+
+/* Category-level "set all tools to ..." row inside an expanded category. */
+.cat-setall {
+  display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3); margin-bottom: var(--space-2);
+  background: var(--elev); border: 1px dashed var(--border); border-radius: var(--radius-sm);
+}
+.cat-setall-label { color: var(--muted); font-weight: 600; }
+.cat-setall .tl-seg { border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.cat-setall .tl-seg + .tl-seg { margin-left: 4px; }
+
+/* Traffic-light legend card above the categories. */
+.tools-legend { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.tools-legend-title { font-weight: 700; color: var(--text); }
+.tools-legend-item { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-1); color: var(--muted); }
+.tools-legend-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+.tl-legend-green .tools-legend-dot { background: var(--ok); }
+.tl-legend-yellow .tools-legend-dot { background: #e2a500; }
+.tl-legend-red .tools-legend-dot { background: var(--danger); }
+
 /* ---- MCP section -------------------------------------------------------- */
 .mcp-card .mcp-endpoint { margin: 0 0 var(--space-3); }
 
