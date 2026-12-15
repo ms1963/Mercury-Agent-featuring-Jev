@@ -2,7 +2,7 @@
 name: pptx-deck
 description: Build a valid, non-empty PowerPoint (.pptx) deck from a structured outline, with the Mercury brand theme and automatic validation. Use when the user asks for a slide deck, presentation or .pptx.
 metadata:
-  version: 1
+  version: 2
   author: mercury
   tags:
     - documents
@@ -16,6 +16,13 @@ metadata:
 
 Generate a real, validated PowerPoint instead of a fragile Markdown->pptx conversion (which can emit
 an empty deck when the outline is malformed).
+
+## Procedure
+
+1. Turn the user's request into an outline: one deck title + one entry per content slide (title + bullets, optional notes).
+2. Call the `generate_pptx` tool with that outline (preferred path below).
+3. Confirm the returned validation report (non-empty, expected slide count) before presenting the file.
+4. If the tool is unavailable, fall back to the standalone script.
 
 ## Preferred: the `generate_pptx` tool
 
@@ -62,3 +69,10 @@ non-zero if python-pptx is missing.
 
 Needs `python3` with `python-pptx` (`pip install python-pptx`). An image update wipes pip-installed
 packages, so reinstall it if `generate_pptx` reports the package missing.
+
+## Gotchas
+
+- Never present a deck you did not validate. Confirm `ok: true` and that the slide count equals one title slide plus one per `slides` entry.
+- A malformed/empty outline yields an empty deck — give every slide a non-empty title and at least one bullet.
+- If the tool errors with the package missing, reinstall python-pptx (see above) and retry; do not hand back a broken file.
+- Keep bullets short (one idea each); put longer prose in `notes`, not in a single giant bullet.
