@@ -24,3 +24,36 @@ like `${GITHUB_TOKEN}`, `${SLACK_BOT_TOKEN}` or `${POSTGRES_URL}`, which are res
 environment at connect time; put them in `~/.mercury/.env`. `mercury mcp enable` reports any required
 variables that are unset. All preset servers are registered as `untrusted` — their tool output is
 treated as untrusted and stays subject to policy/approval.
+
+## Connecting ppt-mcp (macOS)
+
+`ppt-mcp` is a PowerPoint automation MCP server that drives the PowerPoint desktop app on macOS.
+Because it is not one of Mercury's curated presets, add it as a custom server (`mercury mcp enable`
+only works for curated presets):
+
+1. Install the `uv` toolchain (provides `uvx`), which runs the server without a manual install:
+
+   ```bash
+   brew install uv
+   ```
+
+2. Register the server in Mercury's config. The JSON value is parsed by Mercury's config loader
+   (`coerceValue`), so pass it as a single JSON object:
+
+   ```bash
+   mercury config set mcp.servers.powerpoint '{"command":"uvx","args":["ppt-mcp"],"enabled":true}'
+   ```
+
+3. Verify it is configured and connected:
+
+   ```bash
+   mercury mcp status
+   ```
+
+4. On first run, macOS shows an **Automation** permission prompt asking Mercury (or your terminal) to
+   control "Microsoft PowerPoint". Approve it — PowerPoint automation fails silently until this is
+   granted (re-check under System Settings -> Privacy & Security -> Automation).
+
+PowerPoint itself must be installed and running on the Mac. The server's tools then appear as
+`mcp_powerpoint_<tool>` and, like every MCP server, are registered `untrusted` and remain subject to
+Mercury's policy/approval rules.

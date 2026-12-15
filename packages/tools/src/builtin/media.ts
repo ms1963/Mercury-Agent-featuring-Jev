@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
-import { defineTool, errorMessage, safeFetch, type AnyTool, type ToolContext, type ToolResult } from '@mercury/core';
+import { defineTool, errorMessage, safeFetch, secretResolverFromConfig, defaultSecretRunner, type AnyTool, type MercuryConfig, type ToolContext, type ToolResult } from '@mercury/core';
 import { bool, num, params, resolvePath, str, strEnum } from '../util.js';
 import { webSearch } from './web.js';
 
@@ -134,6 +134,97 @@ export const imageGenerate = defineTool<{ prompt: string; size?: string }>({
     const png = await generateImage(ctx, a.prompt, a.size ?? '1024x1024');
     const att = await ctx.services.attachments.save(ctx.principal.userId, 'image.png', png, 'image/png');
     return { content: `Generated image ${att.id}.`, attachments: [att] };
+  },
+});
+
+/**
+ * Native OpenAI `gpt-image-1` generation (v5.8.0). Distinct from the provider-pluggable
+ * `image_generate` tool above: this one is a self-contained, always-available `generate_image`
+ * tool that targets OpenAI's `gpt-image-1` model directly and reads its API key through the
+ * project's `${SECRET:...}` resolution mechanism (secret name `openai_api_key`, default `env`
+ * backend), so no plaintext key is ever written into the config. The result is saved to the
+ * user's attachment store and returned as an inline image.
+ */
+
+/** Sizes accepted by OpenAI `gpt-image-1`. */
+export const GPT_IMAGE_SIZES = ['1024x1024', '1536x1024', '1024x1536', 'auto'] as const;
+export type GptImageSize = (typeof GPT_IMAGE_SIZES)[number];
+
+/** The default `${SECRET:...}` reference used to resolve the OpenAI key for generate_image. */
+export const OPENAI_IMAGE_KEY_REF = '${SECRET:openai_api_key}';
+
+/** Build the JSON request body for an OpenAI `gpt-image-1` image generation. Pure (testable). */
+export function gptImageRequestBody(prompt: string, size: GptImageSize, model = 'gpt-image-1'): Record<string, unknown> {
+  return { model, prompt, size, n: 1 };
+}
+
+/**
+ * Resolve the OpenAI API key for generate_image WITHOUT ever persisting/logging it:
+ *   1. expand `${SECRET:openai_api_key}` through the configured secret backends (default `env`), then
+ *   2. fall back to the conventional `OPENAI_API_KEY` env var.
+ * Returns undefined when no key is available so the caller can fail with a clear, non-crashing error.
+ */
+export function resolveOpenAiImageKey(config: MercuryConfig, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  try {
+    const resolver = secretResolverFromConfig(config.secrets, { runner: defaultSecretRunner, env });
+    const { value, refs } = resolver.expand(OPENAI_IMAGE_KEY_REF);
+    if (refs.every((r) => r.resolved) && value && value !== OPENAI_IMAGE_KEY_REF) return value;
+  } catch {
+    /* fall through to env fallback */
+  }
+  const fallback = env.OPENAI_API_KEY;
+  return fallback && fallback.trim() ? fallback : undefined;
+}
+
+export const generateImageTool = defineTool<{ prompt: string; size?: GptImageSize; filename?: string }>({
+  name: 'generate_image',
+  description:
+    'Generate an image from a text prompt using OpenAI gpt-image-1 and attach it to the reply. Requires an OpenAI API key, resolved via ${SECRET:openai_api_key} (or the OPENAI_API_KEY env var). Use this when the user asks you to CREATE/DRAW/RENDER a new image; use show_image to find an existing photo and show_molecule for chemical structures.',
+  toolset: 'media',
+  risk: 'safe',
+  parameters: params(
+    {
+      prompt: str('What the image should depict (be specific about subject, style, composition)'),
+      size: strEnum([...GPT_IMAGE_SIZES], 'Image size (default "1024x1024")'),
+      filename: str('Base filename without extension (default "generated-image")'),
+    },
+    ['prompt'],
+  ),
+  async execute(a, ctx): Promise<ToolResult> {
+    const prompt = (a.prompt ?? '').trim();
+    if (!prompt) return { content: 'generate_image needs a non-empty prompt.', isError: true };
+    const key = resolveOpenAiImageKey(ctx.services.config);
+    if (!key) {
+      return {
+        content:
+          'generate_image needs an OpenAI API key. Store it as the secret `openai_api_key` (e.g. set the OPENAI_API_KEY environment variable, referenced in config as ${SECRET:openai_api_key}).',
+        isError: true,
+      };
+    }
+    const size = (GPT_IMAGE_SIZES as readonly string[]).includes(a.size ?? '') ? (a.size as GptImageSize) : '1024x1024';
+    try {
+      const res = await safeFetch('https://api.openai.com/v1/images/generations', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(gptImageRequestBody(prompt, size)),
+        signal: ctx.signal,
+      });
+      const data = (await res.json()) as { data?: Array<{ b64_json?: string }>; error?: { message?: string } };
+      const b64 = data.data?.[0]?.b64_json;
+      if (!res.ok || !b64) {
+        return { content: `Image generation failed: ${data.error?.message ?? `HTTP ${res.status}`}`, isError: true };
+      }
+      const base = (a.filename ?? 'generated-image').replace(/[^\w.-]/g, '_') || 'generated-image';
+      const png = Buffer.from(b64, 'base64');
+      const att = await ctx.services.attachments.save(ctx.principal.userId, `${base}.png`, png, 'image/png');
+      return {
+        content: `Generated image ${att.id} with gpt-image-1 (${size}, ${png.length} bytes).`,
+        attachments: [att],
+        data: { model: 'gpt-image-1', size, bytes: png.length, attachmentId: att.id },
+      };
+    } catch (e) {
+      return { content: `Could not generate image: ${errorMessage(e)}`, isError: true };
+    }
   },
 });
 
@@ -400,4 +491,4 @@ export const openVideo = defineTool<{ path: string }>({
   },
 });
 
-export const mediaTools: AnyTool[] = [imageGenerate, textToSpeech, speechToText, describeImage, showMolecule, showImage, playVideo, playAudio, openImage, openAudio, openVideo];
+export const mediaTools: AnyTool[] = [imageGenerate, generateImageTool, textToSpeech, speechToText, describeImage, showMolecule, showImage, playVideo, playAudio, openImage, openAudio, openVideo];

@@ -2835,6 +2835,37 @@ exercise YELLOW (via `tools.approvals.toolStates`) instead of using the retired 
 
 ---
 
+### §2bf — Release v5.8.0: native `generate_image` tool (OpenAI gpt-image-1) + ppt-mcp (macOS) docs
+
+**Two things shipped together in v5.8.0.**
+
+**1. `generate_image` tool.** A native media tool that creates a NEW image from a text prompt via
+OpenAI's `gpt-image-1` model and attaches the resulting PNG to the reply. It is distinct from (and
+complements) the pre-existing provider-pluggable `image_generate` tool: `generate_image` targets
+`gpt-image-1` directly and resolves its API key through Mercury's `${SECRET:...}` mechanism (secret
+name `openai_api_key`, default `env` backend; `resolveOpenAiImageKey` in
+`packages/tools/src/builtin/media.ts`), falling back to the `OPENAI_API_KEY` env var, so no plaintext
+key is ever written into config. A missing key fails with a clear, non-crashing error. The tool is in
+the `media` toolset with `risk: 'safe'`, so it inherits the **GREEN** traffic-light default
+(`defaultToolState`), and is auto-surfaced in both the CLI (`mercury tools list`) and the Web UI Tools
+& MCP panel (`panels-work.js` shows a localized EN/DE hint). Pure helpers (`gptImageRequestBody`,
+`resolveOpenAiImageKey`, `GPT_IMAGE_SIZES`) are offline-tested in `tests/generate-image.test.ts`. New
+EN/DE strings: `tools.generateImageLabel`, `tools.generateImageHint`, `tools.generateImageNoKey`.
+
+**2. Docs: "Connecting ppt-mcp (macOS)".** A documentation-only section added to the MCP help topic
+(`docs/help/mcp.md` + DE mirror `docs/help/de/mcp.md`): install `uv` (`brew install uv`), register the
+server as a custom (non-preset) entry with
+`mercury config set mcp.servers.powerpoint '{"command":"uvx","args":["ppt-mcp"],"enabled":true}'`
+(parsed by the config loader's `coerceValue`), verify with `mercury mcp status`, and approve the macOS
+Automation permission prompt on first run.
+
+**Version bump.** 5.7.0 -> 5.8.0 across root + 7 `packages/*/package.json`, internal `@mercury/*`
+ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
+`index.html` cache-bust (`styles.css?v=v5.8.0`, `app.js?v=5.8.0`). Tests updated:
+`tests/webui-styles.test.ts` (cache token → `v5.8.0`).
+
+---
+
 ## 4. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

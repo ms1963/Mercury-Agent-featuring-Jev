@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.8.0] - 2026-12-15
+
+### Added
+
+- **Native `generate_image` tool (OpenAI gpt-image-1).** A self-contained media tool that creates a
+  new image from a text prompt via OpenAI's `gpt-image-1` model and attaches the PNG to the reply.
+  It reads its API key through Mercury's `${SECRET:...}` resolution mechanism (secret name
+  `openai_api_key`, default `env` backend), falling back to the `OPENAI_API_KEY` environment
+  variable, so no plaintext key is ever written into the config. A missing key fails with a clear,
+  non-crashing error. The tool defaults to the GREEN traffic-light state and is surfaced in both the
+  CLI (`mercury tools list`) and the Web UI Tools & MCP panel (with a localized EN/DE hint). It is
+  distinct from the pre-existing provider-pluggable `image_generate` tool, which it complements.
+- **Docs: "Connecting ppt-mcp (macOS)".** A new section in the MCP help topic (EN + DE) explaining
+  how to drive the PowerPoint desktop app on macOS via the `ppt-mcp` MCP server: install `uv`
+  (`brew install uv`), register the server as a custom entry with
+  `mercury config set mcp.servers.powerpoint '{"command":"uvx","args":["ppt-mcp"],"enabled":true}'`,
+  verify with `mercury mcp status`, and approve the macOS Automation permission prompt on first run.
+
 ## [5.7.0] - 2026-12-15
 
 ### Fixed

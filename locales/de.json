@@ -250,6 +250,9 @@
   },
   "tools": {
     "title": "Werkzeuge",
+    "generateImageLabel": "Bild erzeugen",
+    "generateImageHint": "Erzeuge ein neues Bild aus einem Text-Prompt mit OpenAI gpt-image-1. Benötigt einen OpenAI-API-Schlüssel, der als Secret openai_api_key hinterlegt ist.",
+    "generateImageNoKey": "Kein OpenAI-API-Schlüssel konfiguriert. Hinterlege ihn als Secret openai_api_key (oder setze OPENAI_API_KEY).",
     "toolsets": "Werkzeuggruppen",
     "mcpServers": "MCP-Server",
     "connect": "Verbinden",

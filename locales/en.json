@@ -250,6 +250,9 @@
   },
   "tools": {
     "title": "Tools",
+    "generateImageLabel": "Generate image",
+    "generateImageHint": "Create a new image from a text prompt with OpenAI gpt-image-1. Needs an OpenAI API key stored as the secret openai_api_key.",
+    "generateImageNoKey": "No OpenAI API key configured. Store it as the secret openai_api_key (or set OPENAI_API_KEY).",
     "toolsets": "Toolsets",
     "mcpServers": "MCP servers",
     "connect": "Connect",
