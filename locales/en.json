@@ -1,4 +1,26 @@
 {
+  "update": {
+    "checking": "Checking for updates…",
+    "unknown": "unknown",
+    "versions": "Current: {current} · Latest: {latest}",
+    "button": "Update to v{latest}",
+    "upToDate": "You are on the latest version.",
+    "confirm": "Update Mercury to the latest version now? The service will restart.",
+    "failed": "Could not start the update.",
+    "unavailable": "Version status unavailable.",
+    "selfIntro": "Update Mercury to the latest GitHub release. The button is enabled only when a newer version is available; the service restarts and keeps running on the new version.",
+    "macNote": "On a Mac started without a service manager, the new version is downloaded and built, but you may need to restart Mercury manually to run it.",
+    "doneToast": "Update complete — Mercury is running the new version.",
+    "phaseIdle": "No update in progress.",
+    "phaseQueued": "Update queued…",
+    "phaseFetching": "Fetching the latest release…",
+    "phaseCheckout": "Switching to the new version…",
+    "phaseInstalling": "Installing dependencies…",
+    "phaseBuilding": "Building…",
+    "phaseRestarting": "Restarting Mercury…",
+    "phaseDone": "Update complete.",
+    "phaseError": "Update failed."
+  },
   "app": {
     "name": "Mercury",
     "tagline": "Agentic AI platform",

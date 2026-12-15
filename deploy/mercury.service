@@ -10,6 +10,10 @@ User=ubuntu
 WorkingDirectory=/home/ubuntu/mercury
 # HOME must be set so Mercury finds ~/.mercury (.env, config.yaml, mercury.db).
 Environment=HOME=/home/ubuntu
+# Self-update (§2bg): this unit is hardened (NoNewPrivileges) and cannot restart itself, so the
+# server only writes ~/.mercury/.update-trigger; the unsandboxed mercury-update.path/.service pair
+# performs the git/npm/build + restart. Remove this line to let the server spawn the update directly.
+Environment=MERCURY_SELF_UPDATE_MODE=pathunit
 # No TZ is pinned here on purpose: the scheduler evaluates cron/natural-language times
 # in the process's local time zone, and the service inherits the HOST computer's zone
 # (/etc/localtime) so Mercury's time zone always matches the machine it runs on.

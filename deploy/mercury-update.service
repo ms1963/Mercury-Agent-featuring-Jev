@@ -1,0 +1,21 @@
+[Unit]
+Description=Mercury Agent self-update (runs scripts/self-update.sh outside the hardened server sandbox)
+# Deliberately NOT sandboxed like mercury.service: the update needs git/npm/network and must be able
+# to `sudo -n systemctl restart mercury`. It runs in its OWN cgroup, so restarting mercury.service
+# does not kill it mid-update. Triggered by mercury-update.path when the server writes the trigger file.
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/mercury
+Environment=HOME=/home/ubuntu
+Environment=MERCURY_REPO_DIR=/home/ubuntu/mercury
+Environment=MERCURY_DATA_DIR=/home/ubuntu/.mercury
+Environment=MERCURY_SERVICE_NAME=mercury
+ExecStart=/usr/bin/env bash /home/ubuntu/mercury/scripts/self-update.sh
+# Keep a short log trail; the script also writes JSON progress to ~/.mercury/update-status.json.
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

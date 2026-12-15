@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { SCOPES, ensureUserWorkspace, listUserWorkspace, newId, type Attachment } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { checkForUpdate } from '../update-check.js';
+import { getVersionStatus, readGithubToken, readUpdateProgress, startUpdate } from '../self-update.js';
 import { AgentOrchestrator, OrchestratorBusyError } from '../agents/orchestrator.js';
 
 type Body = Record<string, unknown>;
@@ -68,6 +69,32 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
   app.get('/api/version/latest', async (req) => {
     auth(req);
     return checkForUpdate(VERSION);
+  });
+
+  // ---- self-update (§2bg) -------------------------------------------------
+  // Version status for the Settings "Updates" panel: running version vs the newest GitHub release
+  // (tags fallback, optional PAT). Authenticated (any logged-in user); never throws.
+  app.get('/api/update/status', async (req) => {
+    auth(req);
+    return getVersionStatus(VERSION, { token: readGithubToken() });
+  });
+  // Progress of an in-flight/last self-update (admin only — exposes server-side operation detail).
+  app.get('/api/update/progress', async (req) => {
+    auth(req, 'config.manage');
+    return readUpdateProgress(m.config.dataDir);
+  });
+  // Trigger a self-update to the latest release (admin only — runs shell commands and restarts the
+  // service). 409 when already up to date, 503 when the latest version can't be determined. Returns
+  // immediately; the UI polls /api/update/progress. The restart keeps Mercury running on the new build.
+  app.post('/api/update', async (req) => {
+    auth(req, 'config.manage');
+    const status = await getVersionStatus(VERSION, { token: readGithubToken() });
+    if (!status.latest) throw new HttpError(503, status.error ? `cannot determine the latest version: ${status.error}` : 'cannot determine the latest version');
+    if (!status.updateAvailable) throw new HttpError(409, `already on the latest version (${VERSION})`);
+    const repoDir = process.env.MERCURY_REPO_DIR ?? process.cwd();
+    const progress = startUpdate({ dataDir: m.config.dataDir, repoDir, tag: status.latest });
+    if (progress.phase === 'error') throw new HttpError(500, progress.message ?? 'failed to start the update');
+    return { started: true, tag: status.latest, mode: process.env.MERCURY_SELF_UPDATE_MODE === 'pathunit' ? 'pathunit' : 'spawn', progress };
   });
 
   // ---- auth ---------------------------------------------------------------

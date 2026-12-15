@@ -7,7 +7,35 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [5.8.0] - 2026-12-15
+## [5.9.0] - 2026-12-15
+
+### Added
+
+- **Self-update from the Settings panel (§2bg).** The Settings → Updates area now has an admin-only
+  self-update control alongside the existing read-only "Check for updates" button. It shows
+  `Current: X.Y.Z · Latest: A.B.C` and an **Update to vA.B.C** button that is enabled only when the
+  running version is behind the latest GitHub release. Clicking it runs a detached update (git fetch,
+  checkout of the latest release tag, `npm install`, `npm run build`, restart) and the panel polls a
+  progress endpoint, showing each phase and warning that the service restarts. After the update
+  Mercury keeps running on the new version and the version line refreshes.
+  - New backend endpoints in `packages/server/src/routes/core.ts`:
+    - `GET /api/update/status` — authenticated (any user); compares the running version (from
+      `packages/server/package.json`) against the newest GitHub release of
+      `ms1963/Mercury-Agent-featuring-Jev`, with a tags fallback when there is no published release,
+      an optional GitHub token, a ~5-minute success cache, and graceful offline handling (never
+      throws).
+    - `POST /api/update` — admin-gated (`config.manage`); refuses with 409 when already current and
+      503 when the latest version cannot be determined, otherwise starts the detached update.
+    - `GET /api/update/progress` — admin-gated; reads the progress file the update script writes.
+  - New module `packages/server/src/self-update.ts` holds the DOM-free, dependency-free logic
+    (version status, progress-file I/O, update kickoff) and is covered by `tests/self-update.test.ts`.
+  - Two restart strategies (`MERCURY_SELF_UPDATE_MODE`): on the VM's hardened systemd unit the server
+    only writes a trigger file that a separate, unsandboxed `mercury-update.path`/`.service` pair acts
+    on (so the updater survives the restart); elsewhere (e.g. a Mac started directly) the server
+    spawns `scripts/self-update.sh` itself and best-effort restarts, otherwise the UI tells the user
+    to restart Mercury manually.
+  - New help topic `docs/help/updates.md` (and German `docs/help/de/updates.md`); new EN/DE i18n
+    strings under the `update` namespace.
 
 ### Added
 

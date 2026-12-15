@@ -1,0 +1,12 @@
+[Unit]
+Description=Watch for a Mercury self-update trigger file and start mercury-update.service
+# The hardened mercury.service cannot escalate privileges or restart itself. Instead, POST /api/update
+# writes ~/.mercury/.update-trigger; this path unit notices the write and starts the (unsandboxed)
+# mercury-update.service to perform the git/npm/build + restart.
+
+[Path]
+PathModified=/home/ubuntu/.mercury/.update-trigger
+Unit=mercury-update.service
+
+[Install]
+WantedBy=multi-user.target

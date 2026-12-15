@@ -6,6 +6,7 @@ import { api, h, loadLocale, safe, state, t, toast , apiCached} from './core.js'
 import { applyTheme, settings } from './settings.js';
 import { isAdmin } from './panels-common.js';
 import { fetchUpdateStatus, formatUpdateMessage } from './update-check.js';
+import { fetchVersionStatus, fetchUpdateProgress, triggerUpdate, isUpdateAvailable, formatVersionLine, updateButtonLabel, formatProgressMessage } from './self-update.js';
 
 const card = (title, ...children) => h('div.card', {}, title ? h('h3', {}, title) : null, ...children);
 const fieldRow = (label, control) => h('label.settings-row', {}, h('span', {}, label), control);
@@ -100,11 +101,68 @@ export async function renderSettings(view) {
       updateLink.append(h('a', { href: status.url, target: '_blank', rel: 'noopener' }, status.url));
     }
   });
+  // Self-update (§2bg) — admins only. Shows the running vs latest version and an "Update to vX.Y.Z"
+  // button that is ENABLED only when the running version is behind GitHub. Clicking it POSTs
+  // /api/update and polls /api/update/progress; the service restarts and comes back on the new version.
+  let selfUpdateBlock = null;
+  if (isAdmin()) {
+    const versionLine = h('p.small.muted', {}, t('update.checking', 'Checking for updates…'));
+    const progressLine = h('p.small.muted', {}, '');
+    const updateBtn = h('button.primary', { disabled: true }, t('update.button', 'Update'));
+    let polling = false;
+    const renderStatus = (status) => {
+      versionLine.textContent = formatVersionLine(status, t);
+      updateBtn.textContent = updateButtonLabel(status, t);
+      updateBtn.disabled = !isUpdateAvailable(status) || polling;
+    };
+    const poll = async () => {
+      // Poll progress until the update reports done/error; tolerate the brief restart gap (errors are
+      // swallowed by fetchUpdateProgress, so the loop simply keeps trying).
+      for (let i = 0; i < 300 && polling; i++) {
+        const p = await fetchUpdateProgress(api);
+        progressLine.textContent = formatProgressMessage(p, t);
+        if (p && p.done) {
+          polling = false;
+          if (p.phase === 'done') toast(t('update.doneToast', 'Update complete — Mercury is running the new version.'));
+          // Refresh the version line after completion.
+          renderStatus(await fetchVersionStatus(api));
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      polling = false;
+    };
+    updateBtn.onclick = safe(async () => {
+      if (!confirm(t('update.confirm', 'Update Mercury to the latest version now? The service will restart.'))) return;
+      polling = true;
+      updateBtn.disabled = true;
+      progressLine.textContent = t('update.phaseQueued', 'Update queued…');
+      const r = await triggerUpdate(api);
+      if (!r || !r.started) {
+        polling = false;
+        progressLine.textContent = (r && r.error) ? r.error : t('update.failed', 'Could not start the update.');
+        updateBtn.disabled = false;
+        return;
+      }
+      poll();
+    });
+    // Load the status when the panel opens.
+    fetchVersionStatus(api).then(renderStatus).catch(() => { versionLine.textContent = t('update.unavailable', 'Version status unavailable.'); });
+    selfUpdateBlock = h('div', {},
+      h('hr'),
+      h('p.small.muted', {}, t('update.selfIntro', 'Update Mercury to the latest GitHub release. The button is enabled only when a newer version is available; the service restarts and keeps running on the new version.')),
+      versionLine,
+      updateBtn,
+      progressLine,
+      h('p.small.muted', {}, t('update.macNote', 'On a Mac started without a service manager, the new version is downloaded and built, but you may need to restart Mercury manually to run it.')));
+  }
+
   const updatesCard = card(t('settings.updates', 'Updates'),
     h('p.small.muted', {}, t('settings.updateIntro', 'Check whether the latest released version of Mercury is running.')),
     checkUpdate,
     updateResult,
-    updateLink);
+    updateLink,
+    selfUpdateBlock);
 
   view.append(
     h('h2', {}, t('settings.title')),

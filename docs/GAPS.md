@@ -2866,6 +2866,54 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 
 ---
 
+### §2bg — Release v5.9.0: self-update from the Settings panel
+
+**What shipped.** The read-only update *check* (§2af) is extended into a real **self-update** driven
+from Settings → Updates. For admins, the panel now shows `Current: X.Y.Z · Latest: A.B.C` and an
+**Update to vA.B.C** button that is enabled only when the running version is behind the latest GitHub
+release. Clicking it triggers a detached update and polls progress; the service restarts and comes
+back on the new version.
+
+**Backend (`packages/server/src/self-update.ts`, routes in `routes/core.ts`).** DOM-free,
+dependency-free logic (so it unit-tests under the plain Node env, like update-check.ts):
+- `getVersionStatus(current)` / `fetchLatestTag` — compares the running version (from
+  `packages/server/package.json`, the same value `/health` reports) to the newest GitHub release of
+  `ms1963/Mercury-Agent-featuring-Jev`. Tries `releases/latest`, then falls back to the `tags` list
+  (highest semver) when there is no published release. Optional GitHub token (`readGithubToken`:
+  `MERCURY_GITHUB_TOKEN`/`GITHUB_TOKEN`/`GH_TOKEN`, then the platform secrets file). ~5-minute success
+  cache; never throws (on failure `latest` is null and `error` is set).
+- `startUpdate` + progress-file I/O (`readUpdateProgress`/`writeUpdateProgress` over
+  `<dataDir>/update-status.json`). Never throws.
+- Routes: `GET /api/update/status` (auth, any user), `GET /api/update/progress` (admin,
+  `config.manage`), `POST /api/update` (admin; 409 when already current, 503 when latest unknown).
+
+**Restart strategy — two modes (`MERCURY_SELF_UPDATE_MODE`).** The VM runs under a HARDENED systemd
+unit (`NoNewPrivileges`, `RestrictSUIDSGID`, `ProtectSystem=strict`), so the server cannot sudo or
+restart itself and any child it spawns dies with it on restart. Therefore:
+- `pathunit` (VM, set in `deploy/mercury.service`): the server only writes a trigger file
+  `~/.mercury/.update-trigger`; a separate, unsandboxed `mercury-update.path` + `mercury-update.service`
+  pair (`deploy/`) runs `scripts/self-update.sh` (git fetch/checkout tag, npm install, build,
+  `sudo -n systemctl restart mercury`). Being in its own cgroup it survives the restart, so Mercury
+  returns on the new version automatically.
+- `spawn` (default, e.g. a Mac started directly): the server spawns `scripts/self-update.sh` detached;
+  it pulls+builds and best-effort restarts, otherwise the UI tells the user to restart manually.
+
+**UI (`public/js/self-update.js` pure helpers + `panels-settings.js` wiring).** Admin-only block in
+the existing Updates card; status loaded on panel open; button disabled unless `updateAvailable`;
+progress polled every 2s until done/error; restart warned in the confirm. New help topic
+`docs/help/updates.md` (+ DE mirror); EN/DE i18n under the `update` namespace.
+
+**Could NOT be verified from the VM:** the Mac-side (spawn-mode) restart path, and a real git-checkout
+against a genuinely newer release — the mechanism was exercised only via the unit tests and a
+dry-run; no newer release than the one being shipped exists to update *to*.
+
+**Version bump.** 5.8.0 -> 5.9.0 across root + 7 `packages/*/package.json`, internal `@mercury/*`
+ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
+`index.html` cache-bust (`styles.css?v=v5.9.0`, `app.js?v=5.9.0`). Tests:
+`tests/self-update.test.ts` (new), `tests/webui-styles.test.ts` (cache token → `v5.9.0`).
+
+---
+
 ## 4. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

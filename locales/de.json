@@ -1,4 +1,26 @@
 {
+  "update": {
+    "checking": "Suche nach Updates…",
+    "unknown": "unbekannt",
+    "versions": "Aktuell: {current} · Neueste: {latest}",
+    "button": "Auf v{latest} aktualisieren",
+    "upToDate": "Sie verwenden die neueste Version.",
+    "confirm": "Mercury jetzt auf die neueste Version aktualisieren? Der Dienst wird neu gestartet.",
+    "failed": "Das Update konnte nicht gestartet werden.",
+    "unavailable": "Versionsstatus nicht verfügbar.",
+    "selfIntro": "Aktualisiert Mercury auf das neueste GitHub-Release. Die Schaltfläche ist nur aktiv, wenn eine neuere Version verfügbar ist; der Dienst startet neu und läuft anschließend mit der neuen Version weiter.",
+    "macNote": "Auf einem Mac, der ohne Dienstmanager gestartet wurde, wird die neue Version heruntergeladen und gebaut, aber Sie müssen Mercury möglicherweise manuell neu starten, um sie auszuführen.",
+    "doneToast": "Update abgeschlossen — Mercury läuft jetzt mit der neuen Version.",
+    "phaseIdle": "Kein Update in Bearbeitung.",
+    "phaseQueued": "Update in Warteschlange…",
+    "phaseFetching": "Neuestes Release wird abgerufen…",
+    "phaseCheckout": "Wechsel zur neuen Version…",
+    "phaseInstalling": "Abhängigkeiten werden installiert…",
+    "phaseBuilding": "Wird gebaut…",
+    "phaseRestarting": "Mercury wird neu gestartet…",
+    "phaseDone": "Update abgeschlossen.",
+    "phaseError": "Update fehlgeschlagen."
+  },
   "app": {
     "name": "Mercury",
     "tagline": "Agentische KI-Plattform",
