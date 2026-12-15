@@ -250,6 +250,8 @@ describe('server', () => {
     process.env.MERCURY_HOME = ctx.dir;
     try {
       const get = () => (call('GET', '/api/distilled-skills', adminToken) as Promise<{ json: () => { enabled: boolean; config: { autoApprove: boolean; matchMinSimilarity: number } } }>).then((r) => r.json());
+      // Normalize to a known baseline (distilling is on by default as of v5.7.0).
+      await call('POST', '/api/distilled-skills/toggle', adminToken, { enabled: false });
       expect((await get()).enabled).toBe(false);
 
       // Toggle on: persists skills.distill.enabled AND flips the live config the distiller reads.
@@ -277,7 +279,8 @@ describe('server', () => {
     const prevHome = process.env.MERCURY_HOME;
     process.env.MERCURY_HOME = ctx.dir;
     try {
-      // Off by default; the GET reflects the live config.
+      // Normalize to a known baseline (learning is on by default as of v5.7.0); the GET reflects the live config.
+      await call('POST', '/api/learning/toggle', adminToken, { enabled: false });
       expect((await call('GET', '/api/learning', adminToken)).json().enabled).toBe(false);
 
       // Enabling flips BOTH the live config the LearningService reads and the next GET.

@@ -85,8 +85,18 @@ function toSchedule(r: Row): Schedule {
 export function computeNextRun(kind: ScheduleKind, spec: string, from = new Date(), lastRun?: string, tz?: string): string | undefined {
   if (kind === 'cron') return nextCronRun(spec, from, tz).toISOString();
   if (kind === 'interval') {
+    const at = spec.indexOf('@');
+    const minTime = from.getTime() + 1000;
+    // Anchored interval ("<ms>@<anchorISO>"): runs land on the anchor's phase.
+    if (at >= 0) {
+      const ms = Number(spec.slice(0, at));
+      const anchorMs = new Date(spec.slice(at + 1)).getTime();
+      if (!lastRun && anchorMs >= from.getTime()) return new Date(anchorMs).toISOString();
+      const k = Math.max(0, Math.ceil((minTime - anchorMs) / ms));
+      return new Date(anchorMs + k * ms).toISOString();
+    }
     const base = lastRun ? new Date(lastRun).getTime() : from.getTime();
-    return new Date(Math.max(base + Number(spec), from.getTime() + 1000)).toISOString();
+    return new Date(Math.max(base + Number(spec), minTime)).toISOString();
   }
   return lastRun ? undefined : spec;
 }

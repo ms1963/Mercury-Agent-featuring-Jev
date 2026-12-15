@@ -48,11 +48,49 @@ export function parseSchedule(input: string, now = new Date()): ScheduleSpec | u
   const text = input.trim().toLowerCase().replace(/\s+/g, ' ');
   if (isValidCron(text)) return { kind: 'cron', spec: text, description: `cron "${text}"` };
 
+  // Explicit one-shot: "once at 13:00", "once tomorrow at 9am", "once 2026-12-01 10:00".
+  // Strip the "once" keyword and resolve the remainder to a single point in time.
+  if (text.startsWith('once ')) {
+    const rest = text.slice(5).trim();
+    const sub = parseSchedule(rest, now);
+    if (sub && sub.kind === 'once') return sub;
+    const tod = parseTimeOfDay(rest.replace(/^at /, ''));
+    if (tod) {
+      const at = new Date(now);
+      at.setHours(tod[0], tod[1], 0, 0);
+      if (at <= now) at.setDate(at.getDate() + 1);
+      return { kind: 'once', spec: at.toISOString(), description: `once at ${at.toISOString()}` };
+    }
+    return undefined;
+  }
+
   // "in 10 minutes"
   let m = /^in (\d+) ?([a-z]+)$/.exec(text);
   if (m && unitMs(m[2]!)) {
     const at = new Date(now.getTime() + Number(m[1]) * unitMs(m[2]!)!);
     return { kind: 'once', spec: at.toISOString(), description: `once at ${at.toISOString()}` };
+  }
+
+  // "every hour starting with 11:00" / "every 2 hours starting at 9am" / "every 30m from 2026-12-01 08:00"
+  // Anchored interval: the first run lands on the start time, then repeats every N units from there.
+  m = /^every (\d+)? ?([a-z]+) (?:starting|start|beginning|begin|from) (?:with |at |on )?(.+)$/.exec(text);
+  if (m && unitMs(m[2]!) && !DAYS[m[2]!] && m[2] !== 'weekday') {
+    const ms = Number(m[1] ?? 1) * unitMs(m[2]!)!;
+    let anchor: Date | undefined;
+    const tod = parseTimeOfDay(m[3]!.trim());
+    if (tod) {
+      // Anchor is a phase origin, not a first-run time, so keep today's time even if it
+      // already passed — computeNextRun aligns the next tick to it (e.g. 11:00 -> 15:00).
+      anchor = new Date(now);
+      anchor.setHours(tod[0], tod[1], 0, 0);
+    } else {
+      const isoA = m[3]!.trim().replace(/^at /, '').replace(' ', 'T');
+      const d = new Date(isoA);
+      if (/^\d{4}-\d{2}-\d{2}/.test(isoA) && !Number.isNaN(d.getTime())) anchor = d;
+    }
+    if (anchor) {
+      return { kind: 'interval', spec: `${ms}@${anchor.toISOString()}`, description: `every ${m[1] ?? 1} ${m[2]} starting ${anchor.toISOString()}` };
+    }
   }
 
   // "every 2 hours" / "every 30m" / "every minute"

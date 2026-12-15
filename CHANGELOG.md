@@ -7,6 +7,43 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.7.0] - 2026-12-15
+
+### Fixed
+
+- **Tools & MCP panel no longer collapses after a traffic-light change.** Marking a tool
+  red/yellow/green while inside an expanded category used to re-render the whole panel and snap the
+  view back to the top-level category list. `renderTools` now preserves every open `<details>`
+  category (via a `data-cat` marker) and the scroll position across the re-render, so an admin can
+  set several tools in a row without losing their place.
+
+### Changed
+
+- **Learning and self-distilling skills are now ON by default.** Both subsystems analyse only local
+  finished-run history (routing stats, failure playbooks, and skill distillation from winning run
+  traces) with no LLM or network cost, so there was no reason to ship them disabled and leave their
+  panels empty. Distilled skills still require governance approval before the planner reuses them
+  (`skills.distill.autoApprove` stays `false`). Proactive mode remains opt-in because it spawns
+  paid subagents.
+
+### Added
+
+- **"What Mercury has learned about you" card in the Learning panel.** Surfaces the durable facts
+  the profile learner distils from session reflection (category, value, confidence, source, time).
+  This runs continuously and independently of the learning toggle, so the panel now shows real,
+  continuously-produced activity out of the box. `GET /api/learning` returns `learned` and
+  `learnedEnabled`.
+- **Richer natural-language schedules.** The scheduler parser now understands explicit one-shots
+  ("once at 13:00", "once tomorrow at 9am") and anchored intervals ("every hour starting with
+  11:00", "every 2 hours starting at 9am"). An anchored interval's first run lands on the start
+  time and subsequent runs keep that phase (encoded as `<ms>@<anchorISO>`; honoured by
+  `computeNextRun`).
+- **Edit existing scheduled tasks from the Web UI.** The Scheduled Tasks panel has an inline editor
+  to change a task's name, schedule (`when`) and instruction (`task`); saving re-registers the job
+  and recomputes its next run via `PATCH /api/schedules/:id`.
+- i18n: new EN/DE strings for the learned-facts card, the Edit action and the run-started toast
+  (full parity).
+
 ## [5.6.1] - 2026-12-15
 
 ### Added

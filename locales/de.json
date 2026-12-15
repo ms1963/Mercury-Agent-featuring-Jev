@@ -175,7 +175,8 @@
     "loading": "Lädt…",
     "view": "Ansehen",
     "enabled": "aktiv",
-    "disabled": "inaktiv"
+    "disabled": "inaktiv",
+    "edit": "Bearbeiten"
   },
   "modal": {
     "confirmTitle": "Bitte bestätigen",
@@ -303,7 +304,8 @@
     "task": "Aufgabe",
     "history": "Verlauf",
     "runNow": "Jetzt ausführen",
-    "next": "Nächster Lauf"
+    "next": "Nächster Lauf",
+    "runStarted": "Lauf gestartet — siehe Verlauf"
   },
   "integrations": {
     "title": "Integrationen",
@@ -445,7 +447,16 @@
     "resolved": "Behoben",
     "enable": "Aktivieren",
     "disable": "Deaktivieren",
-    "toggled": "Einstellung gespeichert"
+    "toggled": "Einstellung gespeichert",
+    "learnedTitle": "Was Mercury über dich gelernt hat",
+    "learnedIntro": "Dauerhafte Fakten, die Mercury aus der Reflexion vergangener Sitzungen destilliert hat (Vorlieben, Interessen, Teams, Produkte, Präferenzen). Dies wird nach deinen Chats automatisch ergänzt — unabhängig vom Lern-Schalter oben — und enthält nie etwas, das du nicht gesagt hast. Proaktive Skills und maßgeschneiderte Vorschläge greifen darauf zurück.",
+    "learnedOff": "Das Profil-Lernen ist ausgeschaltet, daher wird aus deinen Sitzungen nichts gelernt.",
+    "learnedCategory": "Kategorie",
+    "learnedCategoryCol": "Kategorie",
+    "learnedValue": "Gelernt",
+    "learnedConfidence": "Konfidenz",
+    "learnedSource": "Quelle",
+    "learnedEmpty": "Noch nichts gelernt. Chatte ein paar Mal mit Mercury — nach jedem Austausch reflektiert es und speichert hier dauerhafte Fakten."
   },
   "proactive": {
     "title": "Proaktiv",

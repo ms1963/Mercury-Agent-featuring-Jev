@@ -175,7 +175,8 @@
     "loading": "Loading…",
     "view": "View",
     "enabled": "enabled",
-    "disabled": "disabled"
+    "disabled": "disabled",
+    "edit": "Edit"
   },
   "modal": {
     "confirmTitle": "Please confirm",
@@ -303,7 +304,8 @@
     "task": "Task",
     "history": "History",
     "runNow": "Run now",
-    "next": "Next run"
+    "next": "Next run",
+    "runStarted": "Run started — see History"
   },
   "integrations": {
     "title": "Integrations",
@@ -481,7 +483,16 @@
     "resolved": "Resolved",
     "enable": "Enable",
     "disable": "Disable",
-    "toggled": "Setting saved"
+    "toggled": "Setting saved",
+    "learnedTitle": "What Mercury has learned about you",
+    "learnedIntro": "Durable facts Mercury distilled from reflecting on your past sessions (likes, interests, teams, products, preferences). This is appended automatically after your chats — it is independent of the learning toggle above and never includes anything you did not say. Proactive skills and tailored suggestions draw on it.",
+    "learnedOff": "Profile learning is turned off, so nothing is being learned from your sessions.",
+    "learnedCategory": "Category",
+    "learnedCategoryCol": "Category",
+    "learnedValue": "Learned",
+    "learnedConfidence": "Confidence",
+    "learnedSource": "Source",
+    "learnedEmpty": "Nothing learned yet. Chat with Mercury a few times — after each exchange it reflects and records durable facts here."
   },
   "distill": {
     "title": "Distilled Skills",

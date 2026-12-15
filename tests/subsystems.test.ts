@@ -1,6 +1,6 @@
 /** Tools, polyglot tools, memory, router, budgets, scheduler, workflows, skills. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { isValidCron, nextCronRun, parseSchedule, type Principal } from '@mercury/core';
+import { computeNextRun, isValidCron, nextCronRun, parseSchedule, type Principal } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { makeMercury } from './helpers.js';
 
@@ -88,6 +88,32 @@ describe('scheduler', () => {
     const next = nextCronRun('0 9 * * *', new Date('2026-01-01T10:00:00'));
     expect(next.getDate()).toBe(2);
     expect(next.getHours()).toBe(9);
+  });
+
+  it('parses explicit one-shot "once at TIME"', () => {
+    const now = new Date('2026-01-01T09:00:00');
+    const a = parseSchedule('once at 13:00', now);
+    expect(a?.kind).toBe('once');
+    expect(new Date(a!.spec).getHours()).toBe(13);
+    // Already-passed time rolls to the next day.
+    const b = parseSchedule('once at 08:00', now);
+    expect(b?.kind).toBe('once');
+    expect(new Date(b!.spec).getTime()).toBeGreaterThan(now.getTime());
+  });
+
+  it('parses anchored interval "every … starting with TIME"', () => {
+    const now = new Date('2026-01-01T09:00:00');
+    const s = parseSchedule('every hour starting with 11:00', now);
+    expect(s?.kind).toBe('interval');
+    expect(s!.spec).toMatch(/^3600000@/);
+    // First run lands on the anchor when it is still in the future.
+    const first = computeNextRun(s!.kind, s!.spec, now);
+    expect(new Date(first!).getHours()).toBe(11);
+    // After the anchor has passed, the next run aligns to the anchor's hourly phase.
+    const later = new Date('2026-01-01T14:10:00');
+    const next = computeNextRun(s!.kind, s!.spec, later);
+    expect(new Date(next!).getHours()).toBe(15);
+    expect(new Date(next!).getMinutes()).toBe(0);
   });
 
   it('creates, pauses, resumes, runs and deletes a task', async () => {

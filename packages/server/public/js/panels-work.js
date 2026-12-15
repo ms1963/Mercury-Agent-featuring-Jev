@@ -363,6 +363,11 @@ const riskChip = (risk) => {
 export async function renderTools(view) {
   const body = h('div.tools-panel');
   const load = async () => {
+    // Preserve which categories the user has expanded (and the scroll position) across the full
+    // re-render below. Without this, marking a tool red/yellow/green inside an open category would
+    // collapse every <details> and snap the view back to the top-level categories list.
+    const openCats = new Set([...body.querySelectorAll('details.tool-cat[open]')].map((d) => d.dataset.cat));
+    const prevScroll = (document.scrollingElement || document.documentElement).scrollTop;
     const [r, mcp] = await Promise.all([apiCached('/api/tools'), api('/api/mcp')]);
     const toggle = (payload) => safe(async () => (await api('/api/tools/toggle', { body: payload }), load()));
     const admin = isAdmin();
@@ -487,7 +492,7 @@ export async function renderTools(view) {
       const onCount = tools.filter((x) => x.enabled).length;
       const pct = tools.length ? Math.round((onCount / tools.length) * 100) : 0;
       const hasDanger = tools.some((x) => String(x.risk || '').toLowerCase() === 'dangerous');
-      return h(`details.tool-cat.${on ? 'cat-on' : 'cat-off'}`, {},
+      return h(`details.tool-cat.${on ? 'cat-on' : 'cat-off'}`, { 'data-cat': cat, open: openCats.has(cat) || undefined },
         h('summary.cat-summary', {},
           h('span.cat-main', {},
             h('span.cat-light', { 'aria-hidden': 'true' }),
@@ -546,6 +551,8 @@ export async function renderTools(view) {
           h('label.mcp-field', {}, h('span.mcp-field-label.small', {}, t('tools.trust', 'Trust')), trustSel),
           h('button.primary.mcp-connect-btn', { onclick: connect }, t('tools.connect')))));
     body.replaceChildren(head, legend, catsCard, mcpCard);
+    // Restore scroll so marking a tool deep in a long list doesn't jump the view to the top.
+    if (prevScroll) (document.scrollingElement || document.documentElement).scrollTop = prevScroll;
   };
   view.append(h('h2', {}, t('nav.tools')), body);
   await load();

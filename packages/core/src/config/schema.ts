@@ -395,12 +395,16 @@ export const ConfigSchema = z.object({
       /**
        * Self-distilling skills: the agent distills reusable, parameterized skills from its own
        * successful/upvoted run traces, governs them (review → approve, versioned, promote/demote
-       * by success-rate & cost) and reuses an approved matching skill to run proven paths. OFF by
-       * default (opt-in, backward-compatible): nothing is distilled, matched or recorded until enabled.
+       * by success-rate & cost) and reuses an approved matching skill to run proven paths.
+       * ON by default (v5.7.0): distillation is a purely local, deterministic analysis of a finished
+       * run's own tool-call trace (no LLM/network cost), and newly distilled skills land in a review
+       * queue — the planner only reuses a skill once an admin APPROVES it (autoApprove stays off),
+       * so enabling it changes nothing the agent does until a human approves. Previously off-by-default,
+       * which left the Distilled Skills panel permanently empty.
        */
       distill: z
         .object({
-          enabled: z.boolean().default(false),
+          enabled: z.boolean().default(true),
           /** Skip governance review and mark newly distilled skills `approved` immediately. */
           autoApprove: z.boolean().default(false),
           /** A winning run must have made at least this many tool calls to distil a skill from it. */
@@ -975,7 +979,10 @@ export const ConfigSchema = z.object({
    */
   learning: z
     .object({
-      enabled: z.boolean().default(false),
+      // On by default (v5.7.0): the learning service only analyses finished-run history on the
+      // `run.end` event (routing stats + failure playbooks) — no LLM or network cost — so there is
+      // no reason to hide it. Previously off-by-default, which left the Learning panel empty.
+      enabled: z.boolean().default(true),
       /** 1a — inject a hint from the most similar past successful run into the run-start context. */
       hints: z
         .object({

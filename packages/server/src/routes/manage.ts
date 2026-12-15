@@ -927,11 +927,22 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
   app.get('/api/learning', async (req) => {
     auth(req, 'audit.read');
     const lc = m.config.learning;
+    // Durable facts Mercury has learned about the user from session reflection (always-on; gated only
+    // by the profile switches). Surfaced here so the Learning panel shows real, continuously-produced
+    // activity even before routing stats/playbooks accumulate. Newest first; capped for the UI.
+    const load = m.profile.load();
+    const learned = m.config.profile.enabled
+      ? [...load.profile.learned]
+          .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')))
+          .slice(0, 200)
+      : [];
     return {
       enabled: lc.enabled,
       config: { hints: lc.hints.enabled, routing: lc.routing.enabled, playbooks: lc.playbooks.enabled },
       routeStats: m.learning.routeStats(),
       playbooks: m.learning.playbooks(100),
+      learned,
+      learnedEnabled: m.config.profile.enabled && m.config.profile.learnFromReflection,
     };
   });
   app.get('/api/learning/stats', async (req) => {

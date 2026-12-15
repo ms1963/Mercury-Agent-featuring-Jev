@@ -153,7 +153,26 @@ export const renderLearning = (view) => panel(view, t('learning.title', 'Learnin
       [t('learning.resolved', 'Resolved'), (x) => x.successes],
     ]));
 
-  return [statusCard, statsCard, playbookCard];
+  // What Mercury has learned about the user from session reflection. This runs ALWAYS (independent of
+  // the learning toggle above, gated only by the profile switches), so it is the one card that shows
+  // real, continuously-produced activity out of the box.
+  const learned = Array.isArray(data.learned) ? data.learned : [];
+  const catBadge = (c) => h('span.badge', { title: t('learning.learnedCategory', 'Category') }, c || 'other');
+  const learnedCard = card(t('learning.learnedTitle', 'What Mercury has learned about you'),
+    h('p.small.muted', {}, t('learning.learnedIntro', 'Durable facts Mercury distilled from reflecting on your past sessions (likes, interests, teams, products, preferences). This is appended automatically after your chats — it is independent of the learning toggle above and never includes anything you did not say. Proactive skills and tailored suggestions draw on it.')),
+    data.learnedEnabled === false
+      ? h('p.small.muted', {}, t('learning.learnedOff', 'Profile learning is turned off, so nothing is being learned from your sessions.'))
+      : learned.length
+        ? table(learned, [
+          [t('learning.learnedCategoryCol', 'Category'), (x) => catBadge(x.category)],
+          [t('learning.learnedValue', 'Learned'), (x) => h('span.small', {}, x.value || '')],
+          [t('learning.learnedConfidence', 'Confidence'), (x) => badge(Number(x.confidence) >= 0.5, `${Math.round(Number(x.confidence || 0) * 100)}%`, `${Math.round(Number(x.confidence || 0) * 100)}%`)],
+          [t('learning.learnedSource', 'Source'), (x) => h('span.small.muted', {}, x.provenance || 'reflection')],
+          ['Time', (x) => x.timestamp ? when(x.timestamp) : h('span.small.muted', {}, '—')],
+        ])
+        : h('p.small.muted', {}, t('learning.learnedEmpty', 'Nothing learned yet. Chat with Mercury a few times — after each exchange it reflects and records durable facts here.')));
+
+  return [statusCard, learnedCard, statsCard, playbookCard];
 });
 
 /**

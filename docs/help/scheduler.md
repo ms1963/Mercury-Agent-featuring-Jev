@@ -6,7 +6,18 @@ Schedule recurring or one-off agent tasks with natural language or cron:
 mercury schedule add --when "every weekday at 9am" Summarise my inbox
 mercury schedule add --when "0 */6 * * *" Check the build status
 mercury schedule add --when "in 20 minutes" Remind me to stretch
+mercury schedule add --when "once at 13:00" Send the daily report
+mercury schedule add --when "every hour starting with 11:00" Poll the queue
 ```
+Supported phrasings include: `in 10 minutes`, `every 2 hours`, `every weekday at 9am`,
+`daily/weekly/hourly`, `tomorrow at 8`, and an absolute `at 2026-12-01 10:00`. Two richer forms:
+
+- **One-shot** — `once at 13:00`, `once tomorrow at 9am`, `once 2026-12-01 10:00`. Runs exactly once
+  at that time (a time already past today rolls to tomorrow).
+- **Anchored interval** — `every hour starting with 11:00`, `every 2 hours starting at 9am`. The first
+  run lands on the start time and every repeat keeps that phase (so `every hour starting with 11:00`
+  fires at :00 each hour, not at a drifting offset).
+
 Results are delivered to the originating platform (CLI log, web, Telegram, …). Manage with
 `mercury schedule list|edit|pause|resume|delete|run` or the Scheduler panel. If a schedule cannot be
 parsed, use a 5-field cron expression.

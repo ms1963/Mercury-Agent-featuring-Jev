@@ -6,7 +6,18 @@ Planen Sie wiederkehrende oder einmalige Agenten-Aufgaben mit natürlicher Sprac
 mercury schedule add --when "every weekday at 9am" Summarise my inbox
 mercury schedule add --when "0 */6 * * *" Check the build status
 mercury schedule add --when "in 20 minutes" Remind me to stretch
+mercury schedule add --when "once at 13:00" Send the daily report
+mercury schedule add --when "every hour starting with 11:00" Poll the queue
 ```
+Unterstützte Formulierungen sind u. a.: `in 10 minutes`, `every 2 hours`, `every weekday at 9am`,
+`daily/weekly/hourly`, `tomorrow at 8` und ein absolutes `at 2026-12-01 10:00`. Zwei reichhaltigere Formen:
+
+- **Einmalig** — `once at 13:00`, `once tomorrow at 9am`, `once 2026-12-01 10:00`. Läuft genau einmal
+  zu dieser Zeit (eine heute bereits vergangene Zeit rückt auf morgen).
+- **Verankertes Intervall** — `every hour starting with 11:00`, `every 2 hours starting at 9am`. Der erste
+  Lauf fällt auf die Startzeit, und jede Wiederholung behält diese Phase bei (so feuert
+  `every hour starting with 11:00` zu jeder vollen Stunde, nicht mit einem driftenden Versatz).
+
 Ergebnisse werden an die ursprüngliche Plattform geliefert (CLI-Log, Web, Telegram, …). Verwalten Sie sie mit
 `mercury schedule list|edit|pause|resume|delete|run` oder dem Planer-Panel. Wenn eine Planung nicht
 geparst werden kann, verwenden Sie einen Cron-Ausdruck mit 5 Feldern.
