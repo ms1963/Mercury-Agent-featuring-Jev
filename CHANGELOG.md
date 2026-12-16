@@ -7,6 +7,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.11.0] - 2026-12-16
+
+### Added
+
+- **Documentation index (`docs/README.md`).** A single table of contents that groups every guide and
+  help topic by audience (**user** / **developer** / **administrator**) and by task, linked prominently
+  from the README. All links verified to resolve.
+- **HTTP-API reference now covers the self-update endpoints.** `docs/GUIDE.md` Appendix C documents
+  `GET /api/version/latest`, `GET /api/update/status`, `POST /api/update` and `GET /api/update/progress`
+  (grounded in `packages/server/src/routes/core.ts`).
+- **CLI update path documented.** `docs/help/updates.md` (and its German mirror) gained a
+  "Updating from the command line — `mercury update`" section covering the
+  `git pull --ff-only` → `npm install` → `npm run build` flow and its no-auto-restart behaviour.
+
+### Changed
+
+- **Documentation overhaul (§2bi).** All user-facing docs — `README.md`, `docs/GUIDE.md`,
+  `docs/HANDBOOK.md`, the `docs/*.md` guides and the 45 `docs/help/` topics (with German mirrors) —
+  were reviewed for readability, completeness and correctness, grounded strictly in what the source
+  supports. No runtime code changed.
+
+### Fixed
+
+- **README correctness.** Release badge `v5.3.4` → `v5.11.0`; adapter count corrected `19` → `20` (the
+  registry registers 20 adapters) with the missing `Calendar` adapter added to the Gateway row; and the
+  malformed Tools table cell (unescaped `|` in `mercury tools enable|disable`) rewritten so the Markdown
+  table renders correctly.
+
 ## [5.10.0] - 2026-12-15
 
 ### Changed

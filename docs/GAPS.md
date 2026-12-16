@@ -2957,6 +2957,51 @@ cache token → `v5.10.0`.
 
 ---
 
+### §2bi — Release v5.11.0: documentation overhaul (audience-indexed, grounded, API/update gaps filled)
+
+**What shipped.** A full review of all user-facing documentation — the GitHub `README.md`, the two
+reference manuals (`docs/GUIDE.md`, `docs/HANDBOOK.md`), the `docs/*.md` guides and the 45 `docs/help/`
+topics (with their German mirrors) — for readability, completeness and correctness, grounded strictly
+in what the source actually supports (CLI dispatch in `packages/cli/src/bin.ts`, server routes in
+`packages/server/src/routes/*`, the config schema, the tool/adapter registries). No runtime code
+changed.
+
+**New: a documentation index (`docs/README.md`).** The headline deliverable — a table of contents that
+groups every guide and help topic by audience (**user** / **developer** / **administrator**) and by
+task, so everything is discoverable from one page. Linked prominently from the top of the README's
+Documentation section. All of its links were verified to resolve against real files.
+
+**README correctness fixes.**
+- Release badge `v5.3.4` → `v5.11.0`; added a current "What's new in v5.11.0" note.
+- Adapter count corrected `19` → `20` in both the subtitle and the Gateway feature-matrix row, and the
+  missing `Calendar` (file-backed) adapter added to the list — the registry
+  (`packages/gateway/src/registry.ts`) registers 20 adapter factories.
+- Fixed the malformed Tools feature-matrix row: the unescaped `|` inside
+  `mercury tools enable|disable <tool>` (which broke the Markdown table cell) rewritten as
+  `mercury tools enable`/`disable <tool>`.
+
+**Gaps filled (grounded).**
+- `docs/GUIDE.md` Appendix C (HTTP API) gained the self-update endpoints added in v5.9.0:
+  `GET /api/version/latest`, `GET /api/update/status`, `POST /api/update` (admin, `config.manage`;
+  `409` already-current, `503` latest-unknown) and `GET /api/update/progress` — verified against
+  `packages/server/src/routes/core.ts`.
+- `docs/help/updates.md` (+ German mirror) gained a "Updating from the command line — `mercury update`"
+  section documenting the `git pull --ff-only` → `npm install` → `npm run build` CLI path and that it
+  does **not** restart a running server (verified against `updateCmd` in `packages/cli/src/commands.ts`).
+
+**Verified-already (no change needed).** Editor/IDE integration (Zed via ACP, VS Code/Neovim/Zed via
+LSP, tools via MCP) is already documented end-to-end and accurately in `docs/help/acp.md`,
+`docs/help/lsp.md` and `docs/help/mcp.md` (the latter including the macOS ppt-mcp setup); the traffic-
+light approvals, scheduler, learning, skills and self-distilling docs were checked against source and
+left intact.
+
+**Version bump.** 5.10.0 -> 5.11.0 across root + 7 `packages/*/package.json`, internal `@mercury/*`
+ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
+`index.html` cache-bust (`styles.css?v=v5.11.0`, `app.js?v=5.11.0`); `tests/webui-styles.test.ts`
+cache token → `v5.11.0`.
+
+---
+
 ## 4. Vendor-specific (out of scope — match only if you choose to)
 
 `portal` (Nous Portal login/model/tool-gateway), `claw` (OpenClaw migration), `pets` / petdex

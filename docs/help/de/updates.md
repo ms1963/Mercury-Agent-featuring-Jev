@@ -35,6 +35,27 @@ Abschluss wird die Versionszeile auf die neue Version aktualisiert.
 Nur Administratoren können ein Update auslösen, und nur, wenn tatsächlich eine neuere Version
 existiert.
 
+## Update über die Kommandozeile — `mercury update`
+
+Wenn du Mercury aus einem Git-Checkout betreibst und das Terminal bevorzugst, aktualisiert
+`mercury update` den Code an Ort und Stelle:
+
+1. `git pull --ff-only` im Installationsverzeichnis (nur Fast-Forward — bricht ab, wenn der
+   Arbeitsbaum abgewichen ist oder lokale Änderungen enthält).
+2. `npm install`.
+3. `npm run build`.
+
+```bash
+mercury update
+```
+
+Jeder Befehl wird beim Ausführen ausgegeben, zum Schluss erscheint *Updated. Config migrations run
+automatically on next start.* Anders als das Selbst-Update aus dem Einstellungs-Panel **startet
+`mercury update` einen laufenden Server nicht neu** — stoppe und starte Mercury danach
+(oder `systemctl restart mercury`), um die neue Version auszuführen. Außerdem zieht es den neuesten
+Commit deines aktuellen Branches statt einen bestimmten Release-Tag auszuchecken; nutze es also, wenn
+du `main` verfolgst, und das Einstellungs-Panel, um zwischen getaggten Releases zu wechseln.
+
 ## Wie der Neustart funktioniert
 
 - **Auf der VM / unter Linux mit systemd** — Mercury läuft unter einem gehärteten `mercury`-Dienst,

@@ -2167,6 +2167,21 @@ Admin-only routes require the `admin` role.
 | `DELETE` | `/api/mcp/:name` | Remove an MCP server. |
 | `*` | `/mcp` | Streamable-HTTP MCP endpoint (bearer token, `mcp` scope). |
 
+### Updates / self-update
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/version/latest` | Latest released version from GitHub (releases, falling back to tags); cached ~5 min. Any authenticated user. |
+| `GET` | `/api/update/status` | `{ current, latest, updateAvailable }` — compares the running version with the latest release. Any authenticated user; never throws. |
+| `POST` | `/api/update` | Trigger a self-update to the latest release (admin, scope `config.manage`). `409` if already current, `503` if the latest version is unknown. |
+| `GET` | `/api/update/progress` | Current update phase (admin) — fetching / switching / installing / building / restarting / complete. |
+
+The restart behaviour depends on `MERCURY_SELF_UPDATE_MODE` and the environment: under systemd the
+server writes a trigger file that a separate, unsandboxed `mercury-update` path/service pair acts on
+(git checkout of the tag → `npm install` → `npm run build` → `systemctl restart mercury`); started
+directly (e.g. on a Mac) the server spawns the update script itself (best-effort restart). See the
+[`updates`](help/updates.md) help topic.
+
 ---
 
 ## Appendix D — Data directory layout
