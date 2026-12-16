@@ -6,7 +6,9 @@ import { api, h, loadLocale, safe, state, t, toast , apiCached} from './core.js'
 import { applyTheme, settings } from './settings.js';
 import { isAdmin } from './panels-common.js';
 import { fetchUpdateStatus, formatUpdateMessage } from './update-check.js';
-import { fetchVersionStatus, fetchUpdateProgress, triggerUpdate, isUpdateAvailable, formatVersionLine, updateButtonLabel, formatProgressMessage } from './self-update.js';
+// Versioned (§2bj): static imports don't inherit app.js's ?v, and the CDN caches JS for hours — a stale
+// self-update.js lacking the new exports would break this whole panel after an update.
+import { fetchVersionStatus, fetchUpdateProgress, triggerUpdate, isUpdateAvailable, formatVersionLine, updateButtonLabel, formatProgressMessage, progressSeverity, waitForVersionChange } from './self-update.js?v=5.11.1';
 
 const card = (title, ...children) => h('div.card', {}, title ? h('h3', {}, title) : null, ...children);
 const fieldRow = (label, control) => h('label.settings-row', {}, h('span', {}, label), control);
@@ -103,48 +105,88 @@ export async function renderSettings(view) {
   });
   // Self-update (§2bg) — admins only. Shows the running vs latest version and an "Update to vX.Y.Z"
   // button that is ENABLED only when the running version is behind GitHub. Clicking it POSTs
-  // /api/update and polls /api/update/progress; the service restarts and comes back on the new version.
+  // /api/update and polls /api/update/progress (riding out the restart gap). §2bj: only a REAL restart
+  // counts as success — the panel then polls /health until the new version answers and reloads;
+  // "built but not restarted" is a warning with the exact next step; a failure shows the script's reason.
   let selfUpdateBlock = null;
   if (isAdmin()) {
     const versionLine = h('p.small.muted', {}, t('update.checking', 'Checking for updates…'));
+    const originLine = h('p.small.warn', { hidden: true }, '');
     const progressLine = h('p.small.muted', {}, '');
     const updateBtn = h('button.primary', { disabled: true }, t('update.button', 'Update'));
+    const SEVERITY_CLASS = { success: 'ok', warning: 'warn', error: 'error', info: 'muted' };
+    const showProgress = (text, severity) => {
+      progressLine.textContent = text;
+      progressLine.className = `small ${SEVERITY_CLASS[severity] || 'muted'}`;
+    };
+    const fetchHealth = async () => {
+      const res = await fetch('/health', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    };
     let polling = false;
+    let runningVersion = '';
     const renderStatus = (status) => {
+      if (status && status.current) runningVersion = status.current;
       versionLine.textContent = formatVersionLine(status, t);
       updateBtn.textContent = updateButtonLabel(status, t);
       updateBtn.disabled = !isUpdateAvailable(status) || polling;
+      originLine.textContent = status && status.originWarning ? `${t('update.originWarning', 'Warning:')} ${status.originWarning}` : '';
+      originLine.hidden = !originLine.textContent;
     };
-    const poll = async () => {
-      // Poll progress until the update reports done/error; tolerate the brief restart gap (errors are
-      // swallowed by fetchUpdateProgress, so the loop simply keeps trying).
-      for (let i = 0; i < 300 && polling; i++) {
+    // After a real restart: wait (tolerating downtime) until /health reports a new version, then reload
+    // so the browser runs the new UI too.
+    const finishAfterRestart = async (fromVersion) => {
+      showProgress(t('update.restartingWait', 'Mercury is restarting — waiting for the new version to answer…'), { variant: 'info' });
+      const r = await waitForVersionChange(fetchHealth, fromVersion, { timeoutMs: 180000, intervalMs: 2000 });
+      if (r.changed) {
+        showProgress(t('update.reloading', 'Mercury {version} is running — reloading the page…').replace('{version}', r.version), { variant: 'success' });
+        toast(t('update.doneToast', 'Update complete — Mercury is running the new version.'), { variant: 'success' });
+        setTimeout(() => location.reload(), 1500);
+        return;
+      }
+      showProgress(r.version
+        ? t('update.noVersionChange', 'Mercury still reports version {version}. Restart it manually (Ctrl+C in its Terminal and run mercury serve again, or re-run scripts/mercury-setup.sh).').replace('{version}', r.version)
+        : t('update.notBack', 'Mercury did not come back. Start it again (mercury serve, or launchctl kickstart -k gui/$(id -u)/com.mercury.agent) and check ~/.mercury/logs/self-update.log and ~/.mercury/logs/mercury-server.log.'), 'warning');
+      updateBtn.disabled = false;
+    };
+    const poll = async (fromVersion) => {
+      // Poll progress until the update reports done/error. While Mercury restarts the endpoint is
+      // unreachable; fetchUpdateProgress reports that as not-done, so the loop keeps waiting.
+      for (let i = 0; i < 450 && polling; i++) {
         const p = await fetchUpdateProgress(api);
-        progressLine.textContent = formatProgressMessage(p, t);
+        const severity = progressSeverity(p);
+        showProgress(formatProgressMessage(p, t), severity);
         if (p && p.done) {
           polling = false;
-          if (p.phase === 'done') toast(t('update.doneToast', 'Update complete — Mercury is running the new version.'));
-          // Refresh the version line after completion.
+          if (severity === 'success') return finishAfterRestart(fromVersion);
+          if (severity === 'error') toast(t('update.failedToast', 'The update failed — see the Updates section in Settings.'), { variant: 'error' });
+          else toast(t('update.restartNeededToast', 'Update installed — restart Mercury to run it.'), { variant: 'info' });
           renderStatus(await fetchVersionStatus(api));
           return;
         }
         await new Promise((r) => setTimeout(r, 2000));
       }
-      polling = false;
+      if (polling) {
+        polling = false;
+        showProgress(t('update.timeout', 'No final status after 15 minutes. Check ~/.mercury/update-status.json and ~/.mercury/logs/self-update.log.'), 'warning');
+        updateBtn.disabled = false;
+      }
     };
     updateBtn.onclick = safe(async () => {
       if (!confirm(t('update.confirm', 'Update Mercury to the latest version now? The service will restart.'))) return;
       polling = true;
       updateBtn.disabled = true;
-      progressLine.textContent = t('update.phaseQueued', 'Update queued…');
+      showProgress(t('update.phaseQueued', 'Update queued…'), { variant: 'info' });
+      const fromVersion = runningVersion || (await fetchHealth().then((x) => x.version).catch(() => ''));
       const r = await triggerUpdate(api);
       if (!r || !r.started) {
         polling = false;
-        progressLine.textContent = (r && r.error) ? r.error : t('update.failed', 'Could not start the update.');
+        showProgress(`${t('update.failed', 'Could not start the update.')}${r && r.error ? ` ${r.error}` : ''}`, 'error');
         updateBtn.disabled = false;
         return;
       }
-      poll();
+      poll(fromVersion);
     });
     // Load the status when the panel opens.
     fetchVersionStatus(api).then(renderStatus).catch(() => { versionLine.textContent = t('update.unavailable', 'Version status unavailable.'); });
@@ -152,6 +194,7 @@ export async function renderSettings(view) {
       h('hr'),
       h('p.small.muted', {}, t('update.selfIntro', 'Update Mercury to the latest GitHub release. The button is enabled only when a newer version is available; the service restarts and keeps running on the new version.')),
       versionLine,
+      originLine,
       updateBtn,
       progressLine,
       h('p.small.muted', {}, t('update.macNote', 'On a Mac started without a service manager, the new version is downloaded and built, but you may need to restart Mercury manually to run it.')));

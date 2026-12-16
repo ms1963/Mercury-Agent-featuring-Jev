@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { SCOPES, ensureUserWorkspace, listUserWorkspace, newId, type Attachment } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { checkForUpdate } from '../update-check.js';
-import { getVersionStatus, readGithubToken, readUpdateProgress, startUpdate } from '../self-update.js';
+import { defaultRepoDir, getVersionStatus, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, startUpdate } from '../self-update.js';
 import { AgentOrchestrator, OrchestratorBusyError } from '../agents/orchestrator.js';
 
 type Body = Record<string, unknown>;
@@ -22,6 +22,9 @@ const VERSION = (() => {
     return 'unknown';
   }
 })();
+
+/** The checkout the self-update works on: MERCURY_REPO_DIR, else the repo this server was built from. */
+const updateRepoDir = (): string => process.env.MERCURY_REPO_DIR ?? defaultRepoDir();
 
 /** Attachment MIME types that are safe to render inline in the browser (no active content). */
 const INLINE_MIME = /^(image\/(png|jpe?g|gif|webp|bmp)|audio\/[\w.+-]+|video\/(mp4|webm|ogg)|application\/pdf)$/i;
@@ -73,10 +76,13 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
 
   // ---- self-update (§2bg) -------------------------------------------------
   // Version status for the Settings "Updates" panel: running version vs the newest GitHub release
-  // (tags fallback, optional PAT). Authenticated (any logged-in user); never throws.
+  // (tags fallback, optional PAT). Authenticated (any logged-in user); never throws. Admins also get
+  // `originWarning` when the checkout's origin is not the release repo (§2bj).
   app.get('/api/update/status', async (req) => {
-    auth(req);
-    return getVersionStatus(VERSION, { token: readGithubToken() });
+    const p = auth(req);
+    const status = await getVersionStatus(VERSION, { token: readGithubToken() });
+    const warning = p.role === 'admin' ? originWarning(readOriginUrl(updateRepoDir())) : undefined;
+    return warning ? { ...status, originWarning: warning } : status;
   });
   // Progress of an in-flight/last self-update (admin only — exposes server-side operation detail).
   app.get('/api/update/progress', async (req) => {
@@ -91,8 +97,7 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const status = await getVersionStatus(VERSION, { token: readGithubToken() });
     if (!status.latest) throw new HttpError(503, status.error ? `cannot determine the latest version: ${status.error}` : 'cannot determine the latest version');
     if (!status.updateAvailable) throw new HttpError(409, `already on the latest version (${VERSION})`);
-    const repoDir = process.env.MERCURY_REPO_DIR ?? process.cwd();
-    const progress = startUpdate({ dataDir: m.config.dataDir, repoDir, tag: status.latest });
+    const progress = startUpdate({ dataDir: m.config.dataDir, repoDir: updateRepoDir(), tag: status.latest, currentVersion: VERSION });
     if (progress.phase === 'error') throw new HttpError(500, progress.message ?? 'failed to start the update');
     return { started: true, tag: status.latest, mode: process.env.MERCURY_SELF_UPDATE_MODE === 'pathunit' ? 'pathunit' : 'spawn', progress };
   });

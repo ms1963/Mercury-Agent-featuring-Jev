@@ -16,12 +16,15 @@
  *     dir; a separate, unsandboxed `mercury-update.path`/`.service` pair runs scripts/self-update.sh
  *     (git fetch/checkout tag, npm install, npm run build, `sudo -n systemctl restart mercury`).
  *   - Elsewhere (default, e.g. a Mac started directly) the server spawns scripts/self-update.sh itself,
- *     detached; the script pulls+builds and best-effort restarts, otherwise the UI tells the user to
- *     restart Mercury manually to run the new version.
+ *     detached; the script pulls+builds and restarts (§2bj): via launchd (`launchctl kickstart -k`)
+ *     when the LaunchAgent runs this server, otherwise by re-executing the recorded command line
+ *     (PID/cwd/argv passed below). When no restart could be issued the progress record says so
+ *     (`restarted: false`) and the UI shows the exact manual step.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { compareSemver } from './update-check.js';
 
 /** The default GitHub repository (owner/name) whose releases are the source of truth for "latest". */
@@ -35,6 +38,12 @@ export const UPDATE_STATUS_FILE = 'update-status.json';
 
 /** The trigger file (under the data dir) written in `pathunit` mode; a systemd .path unit watches it. */
 export const UPDATE_TRIGGER_FILE = '.update-trigger';
+
+/** The file (under the data dir) holding the server's command line, one argv entry per line (§2bj). */
+export const UPDATE_ARGV_FILE = '.update-server-argv';
+
+/** The launchd label scripts/mercury-setup.sh installs (~/Library/LaunchAgents/com.mercury.agent.plist). */
+export const DEFAULT_LAUNCHD_LABEL = 'com.mercury.agent';
 
 /** The shape returned by `getVersionStatus`. `latest` is null when the check could not run. */
 export interface VersionStatus {
@@ -66,6 +75,8 @@ export interface UpdateProgress {
   ok: boolean;
   done: boolean;
   message?: string;
+  /** Set by the script on `done`: true only when a restart was actually issued (§2bj). */
+  restarted?: boolean;
 }
 
 /** Two ways the server can kick off the update (see the module doc comment). */
@@ -207,6 +218,7 @@ export function readUpdateProgress(
       ok: parsed.ok !== false,
       done: typeof parsed.done === 'boolean' ? parsed.done : phase === 'done' || phase === 'error' || phase === 'idle',
       message: typeof parsed.message === 'string' ? parsed.message : undefined,
+      ...(typeof parsed.restarted === 'boolean' ? { restarted: parsed.restarted } : {}),
     };
   } catch {
     return idleProgress();
@@ -227,6 +239,87 @@ export function writeUpdateProgress(
   }
 }
 
+/** Absolute path of the argv file for a given data dir (written in `spawn` mode). */
+export function serverArgvPath(dataDir: string): string {
+  return join(dataDir, UPDATE_ARGV_FILE);
+}
+
+/**
+ * The launchd label of the job running this server, for `launchctl kickstart -k gui/<uid>/<label>`.
+ * MERCURY_LAUNCHD_LABEL wins; otherwise launchd's XPC_SERVICE_NAME, but only when it looks like a real
+ * job label (a Terminal-started process inherits "0" or an "application.*" app id, which are not
+ * kickstartable); otherwise the label mercury-setup.sh installs.
+ */
+export function resolveLaunchdLabel(env: NodeJS.ProcessEnv = process.env): string {
+  const explicit = (env.MERCURY_LAUNCHD_LABEL ?? '').trim();
+  if (/^[A-Za-z0-9._-]+$/.test(explicit)) return explicit;
+  const xpc = (env.XPC_SERVICE_NAME ?? '').trim();
+  if (/^[A-Za-z0-9._-]+$/.test(xpc) && xpc !== '0' && !xpc.startsWith('application.')) return xpc;
+  return DEFAULT_LAUNCHD_LABEL;
+}
+
+/**
+ * Default checkout to update when MERCURY_REPO_DIR is unset: the repo this module was built from
+ * (packages/server/dist/self-update.js → three levels up), falling back to the process cwd. Using the
+ * cwd alone broke the Mac case where `mercury serve` is started from another directory (§2bj).
+ */
+export function defaultRepoDir(
+  moduleUrl: string = import.meta.url,
+  cwd: string = process.cwd(),
+  exists: (p: string) => boolean = existsSync,
+): string {
+  try {
+    const root = resolve(dirname(fileURLToPath(moduleUrl)), '..', '..', '..');
+    if (exists(join(root, 'scripts', 'self-update.sh'))) return root;
+  } catch {
+    /* non-file URL — fall back to the cwd */
+  }
+  return cwd;
+}
+
+/**
+ * Is `origin` the release repository? Accepts the canonical repo and its GitHub redirect alias
+ * (ms1963/mercury_agent). Returns a warning string otherwise, undefined when fine or unknown.
+ */
+export function originWarning(originUrl: string | undefined, repo: string = DEFAULT_REPO): string | undefined {
+  const url = (originUrl ?? '').trim();
+  if (!url) return undefined;
+  const norm = url.toLowerCase().replace(/\.git$/, '');
+  if (norm.endsWith(repo.toLowerCase()) || norm.endsWith('ms1963/mercury_agent')) return undefined;
+  return `this checkout's origin is ${url}, not https://github.com/${repo}; the update looks for release tags there`;
+}
+
+/**
+ * The `origin` URL of a checkout, read from `<repoDir>/.git/config` (no git process needed), with
+ * any embedded credentials stripped. Undefined when absent/unreadable. Never throws.
+ */
+export function readOriginUrl(
+  repoDir: string,
+  readFileFn: (p: string) => string = (p) => readFileSync(p, 'utf8'),
+): string | undefined {
+  try {
+    let inOrigin = false;
+    for (const raw of readFileFn(join(repoDir, '.git', 'config')).split(/\r?\n/)) {
+      const line = raw.trim();
+      if (line.startsWith('[')) { inOrigin = /^\[remote\s+"origin"\]$/.test(line); continue; }
+      const m = inOrigin ? /^url\s*=\s*(.+)$/.exec(line) : null;
+      if (m) return m[1].trim().replace(/\/\/[^/@\s]+@/, '//');
+    }
+  } catch {
+    /* not a plain git checkout (or unreadable) */
+  }
+  return undefined;
+}
+
+/** Process facts passed to the script so it can restart the server (injectable for tests). */
+export interface ServerProcessInfo {
+  execPath: string;
+  execArgv: string[];
+  argv: string[];
+  pid: number;
+  cwd: string;
+}
+
 /** Options for `startUpdate`; side-effecting functions are injectable for testing. */
 export interface StartUpdateOpts {
   dataDir: string;
@@ -235,6 +328,12 @@ export interface StartUpdateOpts {
   mode?: UpdateMode;
   now?: () => number;
   env?: NodeJS.ProcessEnv;
+  /** Running version (passed to the script's downgrade guard as MERCURY_CURRENT_VERSION). */
+  currentVersion?: string;
+  /** This server's process facts (defaults to the live `process`), used in `spawn` mode. */
+  processInfo?: ServerProcessInfo;
+  /** Injectable existence check for the script (defaults to existsSync), used in `spawn` mode. */
+  existsFn?: (p: string) => boolean;
   /** Injectable file writer (defaults to writeFileSync); used for the progress + trigger files. */
   writeFileFn?: (p: string, data: string) => void;
   /** Injectable process spawner (defaults to child_process.spawn), used in `spawn` mode. */
@@ -260,17 +359,55 @@ export function startUpdate(opts: StartUpdateOpts): UpdateProgress {
       writeFileFn(join(opts.dataDir, UPDATE_TRIGGER_FILE), JSON.stringify({ tag: opts.tag, at }));
     } else {
       const spawnFn = opts.spawnFn ?? spawn;
+      const existsFn = opts.existsFn ?? existsSync;
       const script = join(opts.repoDir, 'scripts', 'self-update.sh');
-      const child = spawnFn('bash', [script], {
-        cwd: opts.repoDir,
-        detached: true,
-        stdio: 'ignore',
-        env: {
-          ...(opts.env ?? process.env),
-          MERCURY_UPDATE_TAG: opts.tag,
-          MERCURY_DATA_DIR: opts.dataDir,
-          MERCURY_REPO_DIR: opts.repoDir,
-        },
+      if (!existsFn(script)) {
+        throw new Error(`self-update script not found at ${script}; set MERCURY_REPO_DIR to your Mercury checkout and restart Mercury`);
+      }
+      const baseEnv = opts.env ?? process.env;
+      const proc: ServerProcessInfo = opts.processInfo ?? {
+        execPath: process.execPath,
+        execArgv: process.execArgv,
+        argv: process.argv,
+        pid: process.pid,
+        cwd: process.cwd(),
+      };
+      // The exact command line to relaunch this server with (node + flags + script + args), one per
+      // line so the bash 3.2 script can read it without word splitting.
+      const argvFile = serverArgvPath(opts.dataDir);
+      const argvLines = [proc.execPath, ...proc.execArgv, ...proc.argv.slice(1)];
+      let argvOk = !argvLines.some((a) => /[\r\n]/.test(a));
+      if (argvOk) {
+        try {
+          writeFileFn(argvFile, argvLines.join('\n') + '\n');
+        } catch {
+          argvOk = false;
+        }
+      }
+      const env: NodeJS.ProcessEnv = {
+        ...baseEnv,
+        MERCURY_UPDATE_TAG: opts.tag,
+        MERCURY_DATA_DIR: opts.dataDir,
+        MERCURY_REPO_DIR: opts.repoDir,
+        // launchd starts jobs with a bare PATH; tell the script where this node (and its npm) live.
+        MERCURY_NODE_BIN_DIR: dirname(proc.execPath),
+        MERCURY_SERVER_PID: String(proc.pid),
+        MERCURY_SERVER_CWD: proc.cwd,
+        MERCURY_LAUNCHD_LABEL: resolveLaunchdLabel(baseEnv),
+        ...(argvOk ? { MERCURY_SERVER_ARGV_FILE: argvFile } : {}),
+        ...(opts.currentVersion ? { MERCURY_CURRENT_VERSION: opts.currentVersion } : {}),
+      };
+      const child = spawnFn('bash', [script], { cwd: opts.repoDir, detached: true, stdio: 'ignore', env });
+      // If the script dies before reporting anything (e.g. bash missing), don't leave the UI on "queued".
+      const markFailed = (message: string): void => {
+        const cur = readUpdateProgress(opts.dataDir);
+        if (cur.phase === 'queued' && cur.startedAt === at) {
+          writeUpdateProgress(opts.dataDir, { phase: 'error', tag: opts.tag, startedAt: at, updatedAt: now(), ok: false, done: true, message }, writeFileFn);
+        }
+      };
+      child.on?.('error', (err: Error) => markFailed(`could not start the update script: ${err.message}`));
+      child.on?.('exit', (code: number | null) => {
+        if (code) markFailed(`the update script exited with code ${code} before reporting progress (see ${join(opts.dataDir, 'logs', 'self-update.log')})`);
       });
       child.unref();
     }

@@ -3000,6 +3000,71 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.0`, `app.js?v=5.11.0`); `tests/webui-styles.test.ts`
 cache token → `v5.11.0`.
 
+### §2bj — Release v5.11.1: self-update works on macOS (restart, PATH, preflight, no silent downgrade)
+
+**Report.** "The update button on my Mac didn't work." The Mac could not be inspected, so every defect
+below was established from the source; each failure mode now ends in a clear, actionable message.
+
+**Defects found and fixed.**
+- **No restart on macOS.** `restart_service()` in `scripts/self-update.sh` only knew
+  `MERCURY_RESTART_CMD` and `systemctl`, so on a Mac the script built the new version and then wrote
+  `done` / `ok:true` while the old version kept running. Now, after the (Linux-only) systemd branch:
+  (a) **launchd** — when `launchctl print gui/<uid>/<label>` succeeds and its `pid =` equals the
+  server's PID, `launchctl kickstart -k gui/<uid>/<label>` (label from `MERCURY_LAUNCHD_LABEL`, which
+  the server derives from `XPC_SERVICE_NAME` only when that is a real job label — not `0`, not
+  `application.*` — else `com.mercury.agent`, the label `mercury-setup.sh` installs); (b) **direct
+  re-exec** for a Terminal-started server — the server writes its full command line
+  (`execPath` + `execArgv` + `argv[1..]`, one entry per line, bash-3.2 readable) to
+  `<dataDir>/.update-server-argv` and passes `MERCURY_SERVER_PID`/`MERCURY_SERVER_CWD`; the script sends
+  SIGTERM, waits up to `MERCURY_RESTART_TIMEOUT` (20 s, zombie-aware), then SIGKILL, and relaunches the
+  same command detached with `nohup` (output `~/.mercury/logs/mercury-server.log`). "Restarted" is
+  reported only when a restart was actually issued (`restarted: true|false` in the progress record).
+- **launchd's bare PATH.** A LaunchAgent starts with `/usr/bin:/bin:/usr/sbin:/sbin`, which lacks
+  Homebrew's `node`/`npm`, so `npm install` failed. The server now passes `MERCURY_NODE_BIN_DIR`
+  (`dirname(process.execPath)`); the script prepends it plus `/opt/homebrew/bin` and `/usr/local/bin`;
+  the plist written by `scripts/mercury-setup.sh` gains an explicit `PATH`.
+- **No preflight.** git/node/npm, the repo directory and "is a git checkout" are checked **before** any
+  fetch or checkout, so a missing tool fails with *"npm not found on PATH (…) … Nothing was changed."*
+  instead of leaving a half-updated tree.
+- **Silent downgrade risk.** A requested tag that is missing (also after a targeted tag fetch on a
+  shallow clone) now fails, naming the checkout's `origin` and the release repository
+  (`https://github.com/ms1963/Mercury-Agent-featuring-Jev`) with the exact `git remote set-url`
+  command. The newest-tag fallback applies only when no tag was requested, and a target older than the
+  installed version is refused (*"refusing to downgrade …"*).
+- **Repository mismatch.** `install.sh`, `scripts/mercury-setup.sh` and `scripts/mercury-setup.ps1`
+  defaulted to `ms1963/mercury_agent.git` (a GitHub redirect to the same repository, so it works, but
+  without the release page); they now default to `Mercury-Agent-featuring-Jev.git` (the `MERCURY_REPO`
+  override is kept). README's malformed `git@github.com/…` clone URL fixed. `GET /api/update/status`
+  adds `originWarning` for admins when `origin` (read from `.git/config`, credentials stripped) is not
+  the release repository; the panel shows it in amber.
+- **Wrong checkout when started elsewhere.** `POST /api/update` used `process.cwd()` as the repo, so a
+  `mercury serve` started from another directory spawned a non-existent script and the UI sat on
+  "queued" forever. The default is now the checkout the server was built from (`defaultRepoDir()`,
+  `MERCURY_REPO_DIR` still wins); a missing script is a clear error, and a script that dies before
+  reporting turns "queued" into an error.
+- **UI ended polling during the restart.** `fetchUpdateProgress` mapped any request failure to
+  `idle`/`done`, so the loop stopped exactly when the server went down. It now reports `unreachable`
+  (not done) and keeps waiting. Results are coloured: green only after a real restart (then the panel
+  polls `/health` until the version changes and reloads the page), amber "installed but not running
+  yet — Mercury must be restarted" with the script's exact step, red with the script's reason.
+  `self-update.js` is imported with `?v=` so a CDN-cached old copy cannot break the panel.
+
+**Unchanged.** The VM's `pathunit` mode (trigger file → `mercury-update.path`/`.service` →
+`sudo -n systemctl restart mercury`), `MERCURY_UPDATE_DRYRUN`, and the routes' auth gates. The whole
+script body now lives in `main()`, so the mid-run `git checkout` cannot alter the running script.
+
+**Tests.** `tests/self-update.test.ts` runs the real script against a throwaway bare origin with
+stubbed `npm`/`launchctl` (systemd never reachable): launchd kickstart, launchd PID mismatch, re-exec
+(old PID gets SIGTERM, same argv relaunched), no-restart message, npm-missing preflight (HEAD
+unchanged), missing tag (no fallback), downgrade guard, DRYRUN, malformed tag; plus spawn-mode env/argv
+file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure client helpers.
+`bash -n` and `shellcheck` are clean.
+
+**Version bump.** 5.11.0 -> 5.11.1 across root + 7 `packages/*/package.json`, internal `@mercury/*`
+ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
+`index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
+cache token → `v5.11.1`.
+
 ---
 
 ## 4. Vendor-specific (out of scope — match only if you choose to)

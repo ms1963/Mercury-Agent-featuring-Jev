@@ -7,6 +7,40 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.11.1] - 2026-12-16
+
+### Fixed
+
+- **Settings-panel self-update now works on macOS (§2bj).** On a Mac the update used to build the new
+  version and then report success while the old version kept running (the script only knew
+  `systemctl`). It now restarts Mercury via `launchctl kickstart -k gui/<uid>/com.mercury.agent` when
+  the LaunchAgent from `scripts/mercury-setup.sh` runs the server, and otherwise (a `mercury serve`
+  started in a Terminal) stops the old process and relaunches the same command line in the background
+  (output in `~/.mercury/logs/mercury-server.log`). A restart is reported only when one was issued.
+- **launchd PATH.** The update finds Homebrew's `node`/`npm` even under launchd's bare PATH (the
+  server passes its node directory; `/opt/homebrew/bin` and `/usr/local/bin` are added), and
+  `scripts/mercury-setup.sh` now writes a `PATH` into the LaunchAgent plist.
+- **Preflight before touching anything.** Missing git/node/npm, a missing repo directory or a
+  non-git install fail up front with an actionable message ending in "Nothing was changed."
+- **No silent downgrade.** A requested release tag that `origin` does not have now fails, naming the
+  origin and the release repository with the exact `git remote set-url` fix; Mercury never falls back
+  to an older tag and refuses a downgrade.
+- **Wrong checkout / stuck on "queued".** The server now updates the checkout it was built from (not
+  the current directory), reports a missing script clearly, and turns an early script exit into an
+  error instead of an endless "queued".
+- **Web UI.** Polling no longer stops while Mercury restarts; after a real restart the panel waits for
+  `/health` to report the new version and reloads. "Installed but not restarted" is shown as an amber
+  warning with the exact next step, failures in red with the script's reason, and admins see a
+  warning when the checkout's `origin` is not the release repository.
+
+### Changed
+
+- `install.sh`, `scripts/mercury-setup.sh` and `scripts/mercury-setup.ps1` default to
+  `https://github.com/ms1963/Mercury-Agent-featuring-Jev.git` (`MERCURY_REPO` still overrides); the
+  README clone URL is fixed.
+- Docs: `docs/help/updates.md` (+ German mirror) "How the restart works" and Troubleshooting,
+  `docs/GUIDE.md` self-update paragraph, `docs/GAPS.md` §2bj.
+
 ## [5.11.0] - 2026-12-16
 
 ### Added

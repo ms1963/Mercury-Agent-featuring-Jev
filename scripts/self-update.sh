@@ -1,49 +1,89 @@
 #!/usr/bin/env bash
 #
-# Mercury self-update script (§2bg).
+# Mercury self-update script (§2bg; macOS restart + preflight hardening §2bj).
 #
-# Performs an in-place update of a Mercury checkout to a target release tag and then best-effort
-# restarts the running service so Mercury keeps running on the new version. It is invoked in one of
-# two ways (see packages/server/src/self-update.ts):
+# Performs an in-place update of a Mercury checkout to a target release tag and then restarts the
+# running server so Mercury keeps running on the new version. It is invoked in one of two ways (see
+# packages/server/src/self-update.ts):
 #   - pathunit mode (the hardened VM): started by the unsandboxed `mercury-update.service`, which is
 #     fired by `mercury-update.path` when the server writes the trigger file. The tag comes from
 #     $MERCURY_UPDATE_TAG or, failing that, from the trigger file's JSON.
-#   - spawn mode (default, e.g. a Mac started directly): the server spawns this script detached with
-#     $MERCURY_UPDATE_TAG / $MERCURY_DATA_DIR / $MERCURY_REPO_DIR set.
+#   - spawn mode (default, e.g. a Mac): the server spawns this script detached (own session, so it
+#     survives the server exiting) with $MERCURY_UPDATE_TAG / $MERCURY_DATA_DIR / $MERCURY_REPO_DIR
+#     plus the restart hints $MERCURY_NODE_BIN_DIR, $MERCURY_SERVER_PID, $MERCURY_SERVER_CWD,
+#     $MERCURY_SERVER_ARGV_FILE (one argv entry per line) and $MERCURY_LAUNCHD_LABEL.
+#
+# Restart strategy, first match wins (a restart is only reported when one was actually issued):
+#   1. $MERCURY_RESTART_CMD, if set.
+#   2. Linux + systemctl: `sudo -n systemctl restart <service>`, then `systemctl --user restart`.
+#   3. macOS + launchd: `launchctl kickstart -k gui/<uid>/<label>` when that job runs this server.
+#   4. Direct re-exec (an instance started by hand): SIGTERM the old PID, wait (bounded, then
+#      SIGKILL), start the same command line again detached with nohup, output to $DATA_DIR/logs/.
 #
 # Progress is written as JSON to $MERCURY_DATA_DIR/update-status.json after every phase so the Web UI
-# (GET /api/update/progress) can poll it. Set MERCURY_UPDATE_DRYRUN=1 to walk the phases without
-# touching git/npm/the service (used by the test harness / a safe manual smoke test).
+# (GET /api/update/progress) can poll it; command output goes to $DATA_DIR/logs/self-update.log.
+# Set MERCURY_UPDATE_DRYRUN=1 to walk the phases without touching git/npm/the service.
 #
-# The script never prints secrets. It tolerates being started from either cgroup.
+# Portability: must run under macOS /bin/bash 3.2 — no mapfile/readarray, no associative arrays, no
+# ${var,,}. The whole body lives in main(), which bash parses completely before running, so the
+# `git checkout` below can never change the script text while it executes. Never prints secrets.
 set -uo pipefail
 
 REPO_DIR="${MERCURY_REPO_DIR:-/home/ubuntu/mercury}"
 DATA_DIR="${MERCURY_DATA_DIR:-${HOME:-/home/ubuntu}/.mercury}"
 TRIGGER_FILE="$DATA_DIR/.update-trigger"
 STATUS_FILE="$DATA_DIR/update-status.json"
+LOG_DIR="$DATA_DIR/logs"
+UPDATE_LOG="$LOG_DIR/self-update.log"
+RESTART_LOG="$LOG_DIR/mercury-server.log"
 SERVICE_NAME="${MERCURY_SERVICE_NAME:-mercury}"
 DRYRUN="${MERCURY_UPDATE_DRYRUN:-0}"
-
-mkdir -p "$DATA_DIR" 2>/dev/null || true
-
-# Resolve the target tag: explicit env wins, else read "tag" out of the trigger file's JSON.
-TAG="${MERCURY_UPDATE_TAG:-}"
-if [ -z "$TAG" ] && [ -f "$TRIGGER_FILE" ]; then
-  TAG="$(sed -n 's/.*"tag"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$TRIGGER_FILE" | head -n1)"
-fi
+PLATFORM="${MERCURY_UPDATE_PLATFORM:-$(uname -s 2>/dev/null || echo unknown)}"
+LAUNCHD_LABEL="${MERCURY_LAUNCHD_LABEL:-com.mercury.agent}"
+SERVER_PID="${MERCURY_SERVER_PID:-}"
+SERVER_CWD="${MERCURY_SERVER_CWD:-}"
+ARGV_FILE="${MERCURY_SERVER_ARGV_FILE:-}"
+RESTART_TIMEOUT="${MERCURY_RESTART_TIMEOUT:-20}"
+RESTART_SETTLE="${MERCURY_RESTART_SETTLE:-3}"
+EXPECTED_REPO="${MERCURY_UPDATE_REPO:-ms1963/Mercury-Agent-featuring-Jev}"
+# Extra PATH dirs (Homebrew on Apple Silicon / Intel). An explicitly empty value disables them.
+EXTRA_PATH_DIRS="${MERCURY_UPDATE_EXTRA_PATH-/usr/local/bin:/opt/homebrew/bin}"
 
 STARTED_AT="$(date +%s)000"
+TAG=""
+RESTART_DETAIL=""
+RESTART_HINT=""
 
-# progress <phase> <ok:true|false> <done:true|false> <message>
+# Prepend a directory to PATH if it exists and is not already on it.
+add_path() {
+  [ -n "$1" ] && [ -d "$1" ] || return 0
+  case ":$PATH:" in *":$1:"*) ;; *) PATH="$1:$PATH" ;; esac
+}
+
+# Make sure git/node/npm are found even when Mercury was started by launchd with the bare system PATH.
+fix_path() {
+  local d oldifs="$IFS"
+  IFS=:
+  for d in $EXTRA_PATH_DIRS; do add_path "$d"; done
+  IFS="$oldifs"
+  add_path "${MERCURY_NODE_BIN_DIR:-}"
+  export PATH
+}
+
+# JSON-escape a one-line message (backslashes, quotes; control whitespace becomes spaces).
+json_escape() {
+  printf '%s' "$1" | tr '\n\r\t' '   ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+# progress <phase> <ok:true|false> <done:true|false> <message> [restarted:true|false]
 progress() {
-  local phase="$1" ok="$2" done="$3" msg="${4:-}"
-  local now
+  local phase="$1" ok="$2" done="$3" msg now extra=""
+  msg="$(json_escape "${4:-}")"
   now="$(date +%s)000"
-  # msg is script-controlled; strip any stray double-quotes defensively for valid JSON.
-  msg="${msg//\"/}"
-  printf '{\n  "phase": "%s",\n  "tag": "%s",\n  "startedAt": %s,\n  "updatedAt": %s,\n  "ok": %s,\n  "done": %s,\n  "message": "%s"\n}\n' \
-    "$phase" "$TAG" "$STARTED_AT" "$now" "$ok" "$done" "$msg" > "$STATUS_FILE" 2>/dev/null || true
+  if [ -n "${5:-}" ]; then extra="$(printf ',\n  "restarted": %s' "$5")"; fi
+  printf '{\n  "phase": "%s",\n  "tag": "%s",\n  "startedAt": %s,\n  "updatedAt": %s,\n  "ok": %s,\n  "done": %s,\n  "message": "%s"%s\n}\n' \
+    "$phase" "$TAG" "$STARTED_AT" "$now" "$ok" "$done" "$msg" "$extra" > "$STATUS_FILE" 2>/dev/null || true
+  printf '[%s] %s: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$phase" "${4:-}" >> "$UPDATE_LOG" 2>/dev/null || true
 }
 
 fail() {
@@ -51,59 +91,237 @@ fail() {
   exit 1
 }
 
-# Layered, best-effort restart. Returns 0 if a restart was issued, non-zero if none was possible.
-restart_service() {
-  if [ -n "${MERCURY_RESTART_CMD:-}" ]; then
-    eval "$MERCURY_RESTART_CMD" && return 0 || return 1
-  fi
-  if command -v systemctl >/dev/null 2>&1; then
-    # Preferred on the VM: a transient job in systemd's own cgroup (survives this process exiting).
-    if sudo -n systemctl restart "$SERVICE_NAME" >/dev/null 2>&1; then return 0; fi
-    if systemctl --user restart "$SERVICE_NAME" >/dev/null 2>&1; then return 0; fi
-  fi
+# Strip a leading v and any -prerelease/+build suffix: "v5.11.1-rc1" -> "5.11.1".
+ver_core() {
+  local v="${1#v}"
+  v="${v#V}"; v="${v%%-*}"; v="${v%%+*}"
+  printf '%s' "$v"
+}
+
+# ver_lt A B — true when version A is strictly lower than B (numeric MAJOR.MINOR.PATCH).
+ver_lt() {
+  local a b i ai bi
+  local -a A B
+  a="$(ver_core "$1")"; b="$(ver_core "$2")"
+  IFS=. read -r -a A <<< "$a"
+  IFS=. read -r -a B <<< "$b"
+  for i in 0 1 2; do
+    ai="${A[$i]:-0}"; bi="${B[$i]:-0}"
+    ai="${ai//[!0-9]/}"; bi="${bi//[!0-9]/}"
+    [ -n "$ai" ] || ai=0
+    [ -n "$bi" ] || bi=0
+    if [ "$ai" -lt "$bi" ]; then return 0; fi
+    if [ "$ai" -gt "$bi" ]; then return 1; fi
+  done
   return 1
 }
 
-if [ "$DRYRUN" = "1" ]; then
-  progress "fetching" "true" "false" "dry run"
-  sleep 1
-  progress "building" "true" "false" "dry run"
-  sleep 1
-  progress "done" "true" "true" "dry run complete (no changes applied)"
+# A process counts as alive unless it is gone or a zombie (an exited child not yet reaped).
+pid_alive() {
+  local st
+  [ -n "$1" ] || return 1
+  kill -0 "$1" 2>/dev/null || return 1
+  st="$(ps -o stat= -p "$1" 2>/dev/null | tr -d ' ')"
+  case "$st" in Z*) return 1 ;; esac
+  return 0
+}
+
+# Fail before touching the repo when the tools or the checkout are missing, so a failure can never
+# leave a half-updated tree behind.
+preflight() {
+  command -v git >/dev/null 2>&1 || fail "git not found on PATH ($PATH). Install git (on macOS: xcode-select --install), then retry. Nothing was changed."
+  command -v node >/dev/null 2>&1 || fail "node not found on PATH ($PATH). Mercury was probably started by launchd without PATH; re-run scripts/mercury-setup.sh or add PATH to the LaunchAgent plist. Nothing was changed."
+  command -v npm >/dev/null 2>&1 || fail "npm not found on PATH ($PATH). Mercury was probably started by launchd without PATH; re-run scripts/mercury-setup.sh or add PATH to the LaunchAgent plist. Nothing was changed."
+  [ -d "$REPO_DIR" ] || fail "repo directory not found: $REPO_DIR. Set MERCURY_REPO_DIR to your Mercury checkout. Nothing was changed."
+  { [ -e "$REPO_DIR/.git" ] && git -C "$REPO_DIR" rev-parse --git-dir >/dev/null 2>&1; } \
+    || fail "$REPO_DIR is not a git checkout, so it cannot be self-updated. Reinstall from git (install.sh) or update manually. Nothing was changed."
+}
+
+# Print the tag ref name for a version ("5.11.1" -> "v5.11.1" or "5.11.1") if it exists locally.
+find_tag() {
+  if git rev-parse -q --verify "refs/tags/v$1^{commit}" >/dev/null 2>&1; then printf 'v%s' "$1"; return 0; fi
+  if git rev-parse -q --verify "refs/tags/$1^{commit}" >/dev/null 2>&1; then printf '%s' "$1"; return 0; fi
+  return 1
+}
+
+# Read the server's command line (one arg per line), stop the old process and start it again.
+# Returns 0 when the relaunched process is up, 1 when no relaunch was possible, 2 when it died.
+reexec_server() {
+  local n=0 line waited=0 newpid cwd
+  local -a args
+  [ -n "$SERVER_PID" ] && [ -n "$ARGV_FILE" ] && [ -s "$ARGV_FILE" ] || return 1
+  while IFS= read -r line || [ -n "$line" ]; do
+    args[n]="$line"
+    n=$((n + 1))
+  done < "$ARGV_FILE"
+  [ "$n" -gt 0 ] || return 1
+  if [ ! -x "${args[0]}" ]; then
+    RESTART_HINT="the recorded node binary (${args[0]}) is no longer executable"
+    return 1
+  fi
+  cwd="$SERVER_CWD"
+  [ -n "$cwd" ] && [ -d "$cwd" ] || cwd="$REPO_DIR"
+
+  if pid_alive "$SERVER_PID"; then
+    kill -TERM "$SERVER_PID" 2>/dev/null || true
+    while pid_alive "$SERVER_PID" && [ "$waited" -lt "$RESTART_TIMEOUT" ]; do
+      sleep 1
+      waited=$((waited + 1))
+    done
+    if pid_alive "$SERVER_PID"; then
+      kill -KILL "$SERVER_PID" 2>/dev/null || true
+      sleep 1
+    fi
+    if pid_alive "$SERVER_PID"; then
+      RESTART_HINT="the old Mercury process (PID $SERVER_PID) could not be stopped"
+      return 1
+    fi
+  fi
+
+  (
+    cd "$cwd" || exit 1
+    unset MERCURY_UPDATE_TAG MERCURY_SERVER_PID MERCURY_SERVER_CWD MERCURY_SERVER_ARGV_FILE \
+      MERCURY_UPDATE_DRYRUN MERCURY_CURRENT_VERSION MERCURY_UPDATE_PLATFORM
+    exec nohup "${args[@]}" >> "$RESTART_LOG" 2>&1 < /dev/null
+  ) &
+  newpid=$!
+  sleep "$RESTART_SETTLE"
+  if ! pid_alive "$newpid"; then
+    RESTART_HINT="the relaunched Mercury exited right away (see $RESTART_LOG)"
+    return 2
+  fi
+  RESTART_DETAIL="in the background as PID $newpid; output now goes to $RESTART_LOG"
+  return 0
+}
+
+# Layered restart. Returns 0 only if a restart was actually issued.
+restart_service() {
+  local domain info jobpid rc
+  if [ -n "${MERCURY_RESTART_CMD:-}" ]; then
+    if eval "$MERCURY_RESTART_CMD" >> "$UPDATE_LOG" 2>&1; then RESTART_DETAIL="via MERCURY_RESTART_CMD"; return 0; fi
+    RESTART_HINT="MERCURY_RESTART_CMD failed"
+    return 1
+  fi
+  if [ "$PLATFORM" = "Linux" ] && command -v systemctl >/dev/null 2>&1; then
+    # Preferred on the VM: a transient job in systemd's own cgroup (survives this process exiting).
+    if sudo -n systemctl restart "$SERVICE_NAME" >/dev/null 2>&1; then RESTART_DETAIL="via systemd"; return 0; fi
+    if systemctl --user restart "$SERVICE_NAME" >/dev/null 2>&1; then RESTART_DETAIL="via systemd (user)"; return 0; fi
+  fi
+  if [ "$PLATFORM" = "Darwin" ] && command -v launchctl >/dev/null 2>&1; then
+    domain="gui/$(id -u)"
+    if info="$(launchctl print "$domain/$LAUNCHD_LABEL" 2>/dev/null)"; then
+      jobpid="$(printf '%s\n' "$info" | sed -n 's/^[[:space:]]*pid = \([0-9][0-9]*\).*/\1/p' | head -n1)"
+      if [ -z "$SERVER_PID" ] || [ "$jobpid" = "$SERVER_PID" ]; then
+        if launchctl kickstart -k "$domain/$LAUNCHD_LABEL" >> "$UPDATE_LOG" 2>&1; then
+          RESTART_DETAIL="via launchd ($LAUNCHD_LABEL)"
+          return 0
+        fi
+        # launchd owns this server: a manual re-exec would race its KeepAlive, so stop here.
+        RESTART_HINT="launchctl kickstart failed. Restart it with: launchctl kickstart -k $domain/$LAUNCHD_LABEL"
+        return 1
+      fi
+    fi
+  fi
+  reexec_server
+  rc=$?
+  return "$rc"
+}
+
+# The exact next step shown in the UI when no automatic restart happened.
+manual_restart_hint() {
+  local h="Restart it: stop the running Mercury (Ctrl+C in the Terminal running 'mercury serve') and start it again"
+  if [ "$PLATFORM" = "Darwin" ] && [ -f "${HOME:-}/Library/LaunchAgents/$LAUNCHD_LABEL.plist" ]; then
+    h="$h, or run: launchctl kickstart -k gui/$(id -u)/$LAUNCHD_LABEL"
+  elif [ "$PLATFORM" = "Linux" ]; then
+    h="$h, or run: sudo systemctl restart $SERVICE_NAME"
+  fi
+  printf '%s.' "$h"
+}
+
+main() {
+  local origin target current shallow rc
+
+  mkdir -p "$DATA_DIR" "$LOG_DIR" 2>/dev/null || true
+  : > "$UPDATE_LOG" 2>/dev/null || true
+
+  # Resolve the target tag: explicit env wins, else read "tag" out of the trigger file's JSON.
+  TAG="${MERCURY_UPDATE_TAG:-}"
+  if [ -z "$TAG" ] && [ -f "$TRIGGER_FILE" ]; then
+    TAG="$(sed -n 's/.*"tag"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$TRIGGER_FILE" | head -n1)"
+  fi
+  case "$TAG" in
+    *[!0-9A-Za-z._+-]*) local bad="$TAG"; TAG=""; fail "invalid release tag requested: $bad" ;;
+  esac
+  TAG="${TAG#v}"
+
+  if [ "$DRYRUN" = "1" ]; then
+    progress "fetching" "true" "false" "dry run"
+    sleep 1
+    progress "building" "true" "false" "dry run"
+    sleep 1
+    progress "done" "true" "true" "dry run complete (no changes applied)"
+    exit 0
+  fi
+
+  fix_path
+  preflight
+  cd "$REPO_DIR" || fail "cannot enter $REPO_DIR. Nothing was changed."
+
+  current="${MERCURY_CURRENT_VERSION:-}"
+  if [ -z "$current" ] && [ -f package.json ]; then
+    current="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' package.json | head -n1)"
+  fi
+  origin="$(git remote get-url origin 2>/dev/null || echo 'no origin remote')"
+
+  progress "fetching" "true" "false" "fetching release tags from $origin"
+  git fetch --tags --force origin >> "$UPDATE_LOG" 2>&1 \
+    || fail "git fetch from $origin failed (offline, or no access to the repository). Nothing was changed."
+
+  target=""
+  if [ -n "$TAG" ]; then
+    target="$(find_tag "$TAG")" || target=""
+    shallow="$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)"
+    if [ -z "$target" ] && [ "$shallow" = "true" ]; then
+      # A shallow clone can lack a tag's commit; fetch exactly that tag.
+      git fetch --depth=1 origin "+refs/tags/v$TAG:refs/tags/v$TAG" >> "$UPDATE_LOG" 2>&1 \
+        || git fetch --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG" >> "$UPDATE_LOG" 2>&1 || true
+      target="$(find_tag "$TAG")" || target=""
+    fi
+    [ -n "$target" ] || fail "release tag v$TAG was not found in this checkout's origin ($origin); the releases are published at https://github.com/$EXPECTED_REPO. Point origin there: git -C $REPO_DIR remote set-url origin https://github.com/$EXPECTED_REPO.git and retry. Nothing was changed."
+  else
+    target="$(git tag -l 'v*' --sort=-v:refname | head -n1)"
+    [ -n "$target" ] || fail "no release tag found in origin ($origin). Nothing was changed."
+  fi
+
+  if [ -n "$current" ] && ver_lt "$target" "$current"; then
+    fail "refusing to downgrade: $target is older than the installed $current. Nothing was changed."
+  fi
+
+  progress "checkout" "true" "false" "checking out $target"
+  git checkout -f "$target" >> "$UPDATE_LOG" 2>&1 \
+    || fail "git checkout $target failed (see $UPDATE_LOG). Nothing was changed."
+
+  progress "installing" "true" "false" "installing dependencies (npm install)"
+  npm install --no-audit --no-fund >> "$UPDATE_LOG" 2>&1 \
+    || fail "npm install failed (see $UPDATE_LOG). The code is at $target but not built; fix the cause, then run: cd $REPO_DIR && npm install && npm run build, and restart Mercury."
+
+  progress "building" "true" "false" "building (npm run build)"
+  npm run build >> "$UPDATE_LOG" 2>&1 \
+    || fail "npm run build failed (see $UPDATE_LOG). The code is at $target but not built; fix the cause, then run: cd $REPO_DIR && npm run build, and restart Mercury."
+
+  progress "restarting" "true" "false" "restarting Mercury to run $target"
+  restart_service
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    progress "done" "true" "true" "updated to $target and restarted $RESTART_DETAIL" "true"
+  elif [ "$rc" -eq 2 ]; then
+    progress "done" "false" "true" "updated to $target, but $RESTART_HINT. $(manual_restart_hint)" "false"
+  elif [ -n "$RESTART_HINT" ]; then
+    progress "done" "true" "true" "updated to $target and built, but not restarted: $RESTART_HINT. $(manual_restart_hint)" "false"
+  else
+    progress "done" "true" "true" "updated to $target and built, but Mercury could not be restarted automatically. $(manual_restart_hint)" "false"
+  fi
   exit 0
-fi
+}
 
-cd "$REPO_DIR" 2>/dev/null || fail "repo directory not found: $REPO_DIR"
-
-progress "fetching" "true" "false" "fetching latest release from GitHub"
-git fetch --tags --force origin >/dev/null 2>&1 || fail "git fetch failed"
-
-# Determine the checkout target: the requested tag (prefixed with v if that is how it is tagged), else
-# the newest tag by version sort.
-TARGET=""
-if [ -n "$TAG" ]; then
-  if git rev-parse -q --verify "refs/tags/v$TAG" >/dev/null 2>&1; then TARGET="v$TAG";
-  elif git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then TARGET="$TAG"; fi
-fi
-if [ -z "$TARGET" ]; then
-  TARGET="$(git tag -l 'v*' --sort=-v:refname | head -n1)"
-fi
-[ -n "$TARGET" ] || fail "no release tag found to update to"
-
-progress "checkout" "true" "false" "checking out $TARGET"
-git checkout -f "$TARGET" >/dev/null 2>&1 || fail "git checkout $TARGET failed"
-
-progress "installing" "true" "false" "installing dependencies (npm install)"
-npm install --no-audit --no-fund >/dev/null 2>&1 || fail "npm install failed"
-
-progress "building" "true" "false" "building (npm run build)"
-npm run build >/dev/null 2>&1 || fail "npm run build failed"
-
-progress "restarting" "true" "false" "restarting Mercury to run $TARGET"
-if restart_service; then
-  # On the VM the restart replaces the server; this helper (separate cgroup) continues and records done.
-  progress "done" "true" "true" "updated to $TARGET and restarted"
-else
-  progress "done" "true" "true" "updated to $TARGET; please restart Mercury to run the new version"
-fi
-exit 0
+main "$@"

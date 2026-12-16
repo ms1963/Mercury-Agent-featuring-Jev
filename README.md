@@ -8,9 +8,14 @@ A self-hosted, extensible **agentic AI platform** in TypeScript.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.11.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.11.1-6f42c1.svg)
 
 ---
+
+> **v5.11.1 — the Settings → Updates button now works on macOS.** It restarts Mercury via launchd
+> (or relaunches a Terminal-started `mercury serve`), finds Homebrew's `node`/`npm` under launchd,
+> checks its tools before touching anything, never downgrades, and tells you the exact next step when
+> a manual restart is needed. See [docs/help/updates.md](docs/help/updates.md).
 
 > **What's new in v5.11.0 — a documentation overhaul.** Every guide was reviewed for
 > readability, completeness and correctness against what the source actually supports, and a new
@@ -92,7 +97,7 @@ See [docs/PROVIDERS.md](docs/PROVIDERS.md) for one-line setups.
 Requires **Node.js ≥ 22.5** (uses the built-in `node:sqlite`).
 
 ```bash
-git clone git@github.com/ms1963/mercury_agent.git mercury && cd mercury
+git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury && cd mercury
 npm install && npm run build
 node packages/cli/dist/bin.js setup            # interactive: admin user + LLM provider
 node packages/cli/dist/bin.js serve            # web UI + API on http://localhost:3000

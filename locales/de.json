@@ -9,7 +9,7 @@
     "failed": "Das Update konnte nicht gestartet werden.",
     "unavailable": "Versionsstatus nicht verfügbar.",
     "selfIntro": "Aktualisiert Mercury auf das neueste GitHub-Release. Die Schaltfläche ist nur aktiv, wenn eine neuere Version verfügbar ist; der Dienst startet neu und läuft anschließend mit der neuen Version weiter.",
-    "macNote": "Auf einem Mac, der ohne Dienstmanager gestartet wurde, wird die neue Version heruntergeladen und gebaut, aber Sie müssen Mercury möglicherweise manuell neu starten, um sie auszuführen.",
+    "macNote": "Auf einem Mac startet Mercury nach dem Update selbst neu: über launchd, wenn es mit scripts/mercury-setup.sh installiert wurde, sonst durch erneutes Ausführen desselben Befehls. Ist beides nicht möglich, meldet dieses Panel das und zeigt den genauen Neustart-Schritt.",
     "doneToast": "Update abgeschlossen — Mercury läuft jetzt mit der neuen Version.",
     "phaseIdle": "Kein Update in Bearbeitung.",
     "phaseQueued": "Update in Warteschlange…",
@@ -19,7 +19,17 @@
     "phaseBuilding": "Wird gebaut…",
     "phaseRestarting": "Mercury wird neu gestartet…",
     "phaseDone": "Update abgeschlossen.",
-    "phaseError": "Update fehlgeschlagen."
+    "phaseError": "Update fehlgeschlagen.",
+    "phaseUnreachable": "Mercury startet neu — warte, bis es wieder erreichbar ist...",
+    "restartNeeded": "Die neue Version ist installiert, läuft aber noch nicht — Mercury muss neu gestartet werden.",
+    "restartNeededToast": "Update installiert — starten Sie Mercury neu, um es zu verwenden.",
+    "failedToast": "Das Update ist fehlgeschlagen — siehe Abschnitt Updates in den Einstellungen.",
+    "restartingWait": "Mercury startet neu — warte auf die Antwort der neuen Version...",
+    "reloading": "Mercury {version} läuft — die Seite wird neu geladen...",
+    "noVersionChange": "Mercury meldet weiterhin Version {version}. Starten Sie es manuell neu (Strg+C im Terminal und erneut mercury serve, oder scripts/mercury-setup.sh erneut ausführen).",
+    "notBack": "Mercury ist nicht wieder erreichbar. Starten Sie es erneut (mercury serve oder launchctl kickstart -k gui/$(id -u)/com.mercury.agent) und prüfen Sie ~/.mercury/logs/self-update.log und ~/.mercury/logs/mercury-server.log.",
+    "timeout": "Nach 15 Minuten kein Endstatus. Prüfen Sie ~/.mercury/update-status.json und ~/.mercury/logs/self-update.log.",
+    "originWarning": "Warnung:"
   },
   "app": {
     "name": "Mercury",

@@ -52,7 +52,7 @@ param(
   [string]$AdminUser = $(if ($env:MERCURY_ADMIN_USER) { $env:MERCURY_ADMIN_USER } else { '' }),
   [string]$AdminPass = $env:MERCURY_ADMIN_PASS,
   [string]$Dir = $(if ($env:MERCURY_DIR) { $env:MERCURY_DIR } else { Join-Path $HOME 'mercury' }),
-  [string]$Repo = $(if ($env:MERCURY_REPO) { $env:MERCURY_REPO } else { 'https://github.com/ms1963/mercury_agent.git' }),
+  [string]$Repo = $(if ($env:MERCURY_REPO) { $env:MERCURY_REPO } else { 'https://github.com/ms1963/Mercury-Agent-featuring-Jev.git' }),
   [switch]$NoDeploy,
   [switch]$Yes
 )

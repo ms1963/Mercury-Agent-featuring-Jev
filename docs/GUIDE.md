@@ -2172,15 +2172,20 @@ Admin-only routes require the `admin` role.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/version/latest` | Latest released version from GitHub (releases, falling back to tags); cached ~5 min. Any authenticated user. |
-| `GET` | `/api/update/status` | `{ current, latest, updateAvailable }` — compares the running version with the latest release. Any authenticated user; never throws. |
+| `GET` | `/api/update/status` | `{ current, latest, updateAvailable }` — compares the running version with the latest release. Any authenticated user; never throws. Admins also get `originWarning` when the checkout's `origin` is not the release repository. |
 | `POST` | `/api/update` | Trigger a self-update to the latest release (admin, scope `config.manage`). `409` if already current, `503` if the latest version is unknown. |
-| `GET` | `/api/update/progress` | Current update phase (admin) — fetching / switching / installing / building / restarting / complete. |
+| `GET` | `/api/update/progress` | Current update phase (admin) — fetching / switching / installing / building / restarting / complete — plus `restarted: true\|false` once done. |
 
 The restart behaviour depends on `MERCURY_SELF_UPDATE_MODE` and the environment: under systemd the
 server writes a trigger file that a separate, unsandboxed `mercury-update` path/service pair acts on
-(git checkout of the tag → `npm install` → `npm run build` → `systemctl restart mercury`); started
-directly (e.g. on a Mac) the server spawns the update script itself (best-effort restart). See the
-[`updates`](help/updates.md) help topic.
+(git checkout of the tag → `npm install` → `npm run build` → `systemctl restart mercury`). Elsewhere
+(e.g. on a Mac) the server spawns the update script itself and passes its PID, working directory,
+command line and node directory: the script checks git/node/npm and the checkout **before** touching
+anything, refuses a missing tag or a downgrade, then restarts via `launchctl kickstart -k
+gui/<uid>/com.mercury.agent` when the LaunchAgent runs this server, or otherwise stops the old process
+and relaunches the same command line in the background (log: `~/.mercury/logs/mercury-server.log`).
+`restarted: false` means the new version is built but must be started by hand; the panel shows the
+exact step. See the [`updates`](help/updates.md) help topic.
 
 ---
 

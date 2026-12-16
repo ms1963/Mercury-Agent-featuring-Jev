@@ -9,7 +9,7 @@
     "failed": "Could not start the update.",
     "unavailable": "Version status unavailable.",
     "selfIntro": "Update Mercury to the latest GitHub release. The button is enabled only when a newer version is available; the service restarts and keeps running on the new version.",
-    "macNote": "On a Mac started without a service manager, the new version is downloaded and built, but you may need to restart Mercury manually to run it.",
+    "macNote": "On a Mac, Mercury restarts itself after the update: via launchd when it was installed with scripts/mercury-setup.sh, otherwise by relaunching the same command. If neither is possible, this panel says so and shows the exact restart step.",
     "doneToast": "Update complete — Mercury is running the new version.",
     "phaseIdle": "No update in progress.",
     "phaseQueued": "Update queued…",
@@ -19,7 +19,17 @@
     "phaseBuilding": "Building…",
     "phaseRestarting": "Restarting Mercury…",
     "phaseDone": "Update complete.",
-    "phaseError": "Update failed."
+    "phaseError": "Update failed.",
+    "phaseUnreachable": "Mercury is restarting — waiting for it to come back...",
+    "restartNeeded": "The new version is installed but not running yet — Mercury must be restarted.",
+    "restartNeededToast": "Update installed — restart Mercury to run it.",
+    "failedToast": "The update failed — see the Updates section in Settings.",
+    "restartingWait": "Mercury is restarting — waiting for the new version to answer...",
+    "reloading": "Mercury {version} is running — reloading the page...",
+    "noVersionChange": "Mercury still reports version {version}. Restart it manually (Ctrl+C in its Terminal and run mercury serve again, or re-run scripts/mercury-setup.sh).",
+    "notBack": "Mercury did not come back. Start it again (mercury serve, or launchctl kickstart -k gui/$(id -u)/com.mercury.agent) and check ~/.mercury/logs/self-update.log and ~/.mercury/logs/mercury-server.log.",
+    "timeout": "No final status after 15 minutes. Check ~/.mercury/update-status.json and ~/.mercury/logs/self-update.log.",
+    "originWarning": "Warning:"
   },
   "app": {
     "name": "Mercury",

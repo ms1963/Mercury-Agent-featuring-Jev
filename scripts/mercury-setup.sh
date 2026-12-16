@@ -25,7 +25,7 @@
 #      unless --no-deploy. Poll http://localhost:3000 and report.
 #
 # Env/flags for unattended runs (flags override env):
-#   MERCURY_REPO           repo URL (default https://github.com/ms1963/mercury_agent.git)
+#   MERCURY_REPO           repo URL (default https://github.com/ms1963/Mercury-Agent-featuring-Jev.git)
 #   MERCURY_DIR            install dir (default ~/mercury)
 #   MERCURY_PROVIDER       openrouter|ollama
 #   MERCURY_MODEL          model id (default per provider)
@@ -53,7 +53,7 @@ VOICE="${MERCURY_VOICE:-}"
 ADMIN_USER="${MERCURY_ADMIN_USER:-}"
 ADMIN_PASS="${MERCURY_ADMIN_PASS:-}"
 INSTALL_DIR="${MERCURY_DIR:-$HOME/mercury}"
-REPO_URL="${MERCURY_REPO:-https://github.com/ms1963/mercury_agent.git}"
+REPO_URL="${MERCURY_REPO:-https://github.com/ms1963/Mercury-Agent-featuring-Jev.git}"
 OLLAMA_BASE="${MERCURY_OLLAMA_BASE:-http://localhost:11434/v1}"
 NO_DEPLOY=0
 USE_SYSTEM_UNIT=0
@@ -374,6 +374,9 @@ UNIT
     PLIST_DIR="$HOME/Library/LaunchAgents"; mkdir -p "$PLIST_DIR"
     PLIST_PATH="$PLIST_DIR/${PLIST_LABEL}.plist"
     GEN_PLIST="$INSTALL_DIR/mercury.generated.plist"
+    # launchd starts jobs with a bare PATH (/usr/bin:/bin:/usr/sbin:/sbin), which lacks Homebrew's
+    # node/npm — the in-app self-update (§2bj) needs them, so give the job an explicit PATH.
+    LAUNCHD_PATH="$(dirname "$NODE_BIN"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     cat > "$GEN_PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -389,7 +392,7 @@ UNIT
     <string>--port</string><string>3000</string>
   </array>
   <key>WorkingDirectory</key><string>$INSTALL_DIR</string>
-  <key>EnvironmentVariables</key><dict><key>HOME</key><string>$HOME</string></dict>
+  <key>EnvironmentVariables</key><dict><key>HOME</key><string>$HOME</string><key>PATH</key><string>$LAUNCHD_PATH</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
 </dict>
