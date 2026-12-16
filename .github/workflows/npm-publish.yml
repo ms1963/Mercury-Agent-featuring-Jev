@@ -116,12 +116,14 @@ jobs:
         if: steps.meta.outputs.published == 'false'
         run: |
           VERSION="${{ steps.meta.outputs.version }}"
-          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+          # npm processes a new upload (and its provenance) before serving it; this took over 2 minutes
+          # for v5.13.2, so allow up to 10.
+          for i in $(seq 1 60); do
             if [ "$(npm view "$PACKAGE@$VERSION" version 2>/dev/null)" = "$VERSION" ]; then
-              echo "$PACKAGE@$VERSION is live; dist-tags: $(npm view "$PACKAGE" dist-tags --json | tr -d ' \n')"
+              echo "$PACKAGE@$VERSION is live after ~$(( (i - 1) * 10 ))s; dist-tags: $(npm view "$PACKAGE" dist-tags --json | tr -d ' \n')"
               exit 0
             fi
             sleep 10
           done
-          echo "::error::$PACKAGE@$VERSION did not appear on the registry within 2 minutes"
+          echo "::error::$PACKAGE@$VERSION did not appear on the registry within 10 minutes"
           exit 1

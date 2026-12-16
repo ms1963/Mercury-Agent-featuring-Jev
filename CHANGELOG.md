@@ -7,6 +7,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- *Publish to npm* workflow: the registry check now waits up to 10 minutes. The v5.13.2 run published the package
+  (with provenance) but its 2-minute check timed out while npm was still processing the upload.
+
 ## [5.13.2] - 2026-12-16
 
 ### Added

@@ -16,9 +16,11 @@ marker that is deliberately left failing.
   npx runs get a hint. Live on this VM: a real global install of 5.13.1 in a temporary npm prefix reported "Up to date",
   refused the non-existent `next` channel and version `9.9.9`, and `mercury update 5.13.0` installed 5.13.0
   (`mercury version` → 5.13.0).
-- **npm publish on release tags** (`.github/workflows/npm-publish.yml`). Structure checked offline (YAML parse and step
-  checks in `tests/npm-update.test.ts`); its first real run is the `v5.13.2` tag push, and the run and the registry check
-  are recorded in the v5.13.2 GitHub release notes.
+- **npm publish on release tags** (`.github/workflows/npm-publish.yml`, live). The `v5.13.2` tag push ran it (run
+  49897957453): tag/version check, build, eslint, release tests, staging and `npm publish --provenance` succeeded;
+  `mercury-agent-jev@5.13.2` is on the registry as `latest` with an SLSA provenance attestation. The final
+  "Verify on the registry" step timed out after 2 minutes because npm was still processing the upload; the window is now
+  10 minutes (fixed on `main` after the tag).
 - **Not verified:** the npm path on macOS and Windows (only Linux was exercised; the Windows prefix layout is unit-tested).
 
 ## 0-prev. New in v5.13.1 — policy `approve` binds GREEN tools, package on the npm registry
