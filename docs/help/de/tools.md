@@ -123,6 +123,12 @@ Harte Verbote haben auch gegenüber GRÜN Vorrang: Grants, Policy-Verbote, Verbo
 Berechtigungsmodus, `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` und
 Admin-Verbotsregeln.
 
+Seit v5.13.1 gilt eine Policy-as-Code-Regel mit `effect: approve` auch für GRÜNE Tools: Genau der
+Aufruf, auf den die Regel passt (etwa eine Zahlung über dem Limit oder eine Mail an eine externe
+Domain), braucht eine Freigabe; alle anderen Aufrufe des Tools laufen weiter ohne Rückfrage. Ist
+niemand da, der antworten kann, entscheidet `tools.approvals.unattended` (`deny` lehnt ab, `gate`
+überlässt die Entscheidung der intelligenten Prüfung).
+
 ## Bearbeiten und Löschen (v5.12.0)
 
 - MCP-Server: **Bearbeiten** (JSON-Konfiguration; maskierte Zugangsdaten bleiben erhalten) und

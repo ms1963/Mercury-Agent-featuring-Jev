@@ -1,14 +1,25 @@
-# Mercury — Build Status (honest snapshot, 2026-12-16, through v5.13.0)
+# Mercury — Build Status (honest snapshot, 2026-12-16, through v5.13.1)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.13.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 111 files, 2009 passed, 1 failed, 3 skipped (2013 tests).
+Gates for v5.13.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 112 files, 2020 passed, 1 failed, 3 skipped (2024 tests).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
 
-## 0. New in v5.13.0 — four adapters and voice verified live, installable package, launch cleanup
+## 0. New in v5.13.1 — policy `approve` binds GREEN tools, package on the npm registry
+
+- **Policy `approve` rules now prompt for GREEN tools** (offline-tested, `tests/policy-approve-green.test.ts`, 11 tests).
+  Before, the GREEN short-circuit in `approve()` returned before an `approve` verdict was considered, so a GREEN payment
+  above the cap ran without asking (the known gap from v5.13.0). Now a matching `approve` rule asks a human; calls the rule
+  does not match still run without a prompt. Unattended: `deny` refuses, `wait` queues, `gate` uses the smart gate but fails
+  closed for dangerous tools, untrusted-derived calls and non-admin host access. `deny` still beats `approve`. Bus event
+  `policy.approval` (state `green`) and audit `policy.approve`.
+- **npm registry publish** (live-verified): `mercury-agent-jev@5.13.0` was published on 2026-12-16 (dist-tag `latest`);
+  `npx -y mercury-agent-jev@5.13.0 version` in a clean directory printed `mercury 5.13.0`. 5.13.1 is published the same way.
+
+## 0-prev. New in v5.13.0 — four adapters and voice verified live, installable package, launch cleanup
 
 Live tests on 2026-12-16 against real servers on this VM (LLM: OpenRouter `deepseek/deepseek-v4.1-flash-1017`),
 driven by `scripts/gateway-livetest/` (ngIRCd, Conduit Matrix homeserver, GreenMail):
@@ -31,13 +42,13 @@ driven by `scripts/gateway-livetest/` (ngIRCd, Conduit Matrix homeserver, GreenM
   `tool.green.override`, run `run_b966d8f4657b445ca4b5`).
 - **Self-extend pending tools survive a restart** (`.pending/<id>.json`); live: pending → restart → approve → edit → run → delete.
 - **Installable package:** `scripts/npm-stage.mjs` builds `mercury-agent-jev`; the release `.tgz` passed global install,
-  `mercury version`, `serve`, web UI, i18n and `npx -p`. Publishing to the npm registry is pending a token.
+  `mercury version`, `serve`, web UI, i18n and `npx -p`. Published to the npm registry on 2026-12-16 (see v5.13.1 above).
 - **UI fixes:** workflow edit dialog wording; Jev calibration shown as `n` and Brier score instead of raw JSON;
   object answers no longer render as `[object Object]`; replay timeline no longer double-numbered.
-- **Known gap (documented, unchanged):** a policy rule with `effect: approve` does not prompt for a GREEN tool, because
-  GREEN is binding (v5.12.0). `deny` rules block every tool. See GAPS §2bm.
+- **Known gap at the time:** a policy rule with `effect: approve` did not prompt for a GREEN tool, because
+  GREEN is binding (v5.12.0). Closed in v5.13.1 (GAPS §2bn).
 
-## 0-prev. New in v5.12.0 — GREEN is binding, Jev made visible, edit/delete user items
+## 0-prev2. New in v5.12.0 — GREEN is binding, Jev made visible, edit/delete user items
 
 - **GREEN is binding** (live root cause confirmed in the audit DB, fix offline-tested). `web_read` is
   a sensitive tool. After untrusted output (`web_search`), a GREEN call used to fall through to the Jev

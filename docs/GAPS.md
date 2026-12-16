@@ -3065,6 +3065,20 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bn — Release v5.13.1: policy `approve` binds GREEN tools, npm registry publish
+
+- **Gap (from §2bm):** a policy rule with `effect: approve` never prompted for a GREEN tool, because the GREEN
+  short-circuit (step 2d of `approve()`) returned before an `approve` verdict was considered. **Closed:** in the GREEN
+  branch, after the `deny` check, a triggered `approve` verdict emits `policy.approval` (state `green`), records audit
+  `policy.approve` and goes through `greenPolicyApproval()`: a human is asked when one can answer (or
+  `tools.approvals.unattended: wait` queues the request); `unattended: deny` refuses; `unattended: gate` uses the smart
+  gate but fails closed for dangerous tools, untrusted-derived calls and host access by non-admins. Calls the rule does
+  not match still run without a prompt, so GREEN stays binding for everything else. `deny` still beats `approve`;
+  `security.policies.enabled: false` turns the rules off. Tests: `tests/policy-approve-green.test.ts` (11).
+- **Gap (from §2bm):** the package was not on the npm registry. **Closed:** `mercury-agent-jev@5.13.0` published on
+  2026-12-16 (dist-tag `latest`); `npx -y mercury-agent-jev@5.13.0 version` printed `mercury 5.13.0` in a clean
+  directory. README, HANDBOOK and ANNOUNCEMENT install lines now use `npm install -g mercury-agent-jev`.
+
 ### §2bm — Release v5.13.0: live-verified gateways and voice, installable package, launch cleanup
 
 - **Gap:** the README headlined "20 gateways" while STATUS said every chat gateway and voice were offline-tested only.
@@ -3075,7 +3089,7 @@ cache token → `v5.11.1`.
   **Closed:** nick fallback and `ERROR` reconnect; auto-join on invite and start-time filter (`tests/gateway-live-fixes.test.ts`).
 - **Gap:** no installable package; `npx` impossible. **Closed (partly):** `scripts/npm-stage.mjs` builds `mercury-agent-jev`
   with the workspace packages bundled; the `.tgz` release asset installs with `npm install -g <URL>` and `npx -p <URL>`.
-  **Open:** publishing to the npm registry needs an npm token.
+  **Open:** publishing to the npm registry needs an npm token. *(Closed in §2bn.)*
 - **Gap:** pending synthesized tools were lost on restart. **Closed:** `PersistentSynthRegistry` (`tests/synth-pending-persist.test.ts`).
 - **Gap:** outdated launch texts (ANNOUNCEMENT v0.1.0, old repo URL, 549 tests) and no contributor on-ramp.
   **Closed:** rewritten ANNOUNCEMENT and CONTRIBUTING, issue/PR templates, labels, starter issues.
@@ -3083,6 +3097,7 @@ cache token → `v5.11.1`.
   the GREEN short-circuit (step 2d) returns before policy `approve` verdicts are considered; YELLOW prompts anyway.
   `deny` rules do block GREEN tools. The README examples use `deny`, and tell users to mark tools yellow for
   case-by-case sign-off. Proposed fix: let a triggered policy `approve` rule prompt even for GREEN tools.
+  *(Closed in §2bn: implemented as proposed.)*
 
 ### §2bl — Release v5.12.0: GREEN is binding, Jev made visible, edit/delete user items
 

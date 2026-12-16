@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.13.0"
+node packages/cli/dist/bin.js version      # → "mercury 5.13.1"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1392,7 +1392,8 @@ task-bound — no standing keys; ephemeral credentials are minted in memory and 
 (`PolicyCodeEngine`) evaluates `allow`/`deny`/`approve` rules (strictest wins) before sensitive tool
 actions, e.g. "no payments over €100 without approval" (`GET /api/policies`, `POST /api/policies/test`,
 `security.policies`). **Taint tracking** marks and propagates untrusted tool output and lets policy
-rules gate on `whenTainted`. The **replayable audit trail** (`buildTrace`, `GET /api/runs/:id/trace`)
+rules gate on `whenTainted`. Since v5.13.1 a matching `approve` rule asks a human even for a GREEN tool; calls it
+does not match keep running without a prompt. The **replayable audit trail** (`buildTrace`, `GET /api/runs/:id/trace`)
 turns a run into an ordered "why did you do that?" explanation. Managed from the **Governance** panel;
 see [SECURITY.md](SECURITY.md) and [PERMISSIONS.md](PERMISSIONS.md).
 
@@ -1654,11 +1655,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.13.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.13.1`). | — |
 
-> **Version note.** This guide documents the **5.13.0** release (every workspace `package.json` is `5.13.0`).
+> **Version note.** This guide documents the **5.13.1** release (every workspace `package.json` is `5.13.1`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.13.0` and tracks the release automatically.
+> package.json, so it reports `mercury 5.13.1` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a

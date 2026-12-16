@@ -263,3 +263,10 @@ such override is audited as `tool.green.override`. **Trade-off:** marking a sens
 the untrusted-output prompt. The defence is that untrusted tool output is screened by the Jev injection
 classifier (`security.injection.toolOutput`: `block` by default, `warn`, `off`). Keep tools YELLOW if you
 want a human in the loop.
+
+**Policy `approve` rules (v5.13.1).** A policy-as-code rule with `effect: approve` is binding for GREEN
+tools too, like `deny`: the single call the rule matches is routed to a human (audit `policy.approve`,
+bus event `policy.approval` with `state: green`); calls the rule does not match still run without a
+prompt. A non-admin host-access call needs an admin's answer. With no approver available,
+`tools.approvals.unattended` applies: `deny` refuses; `gate` fails closed for host, dangerous and
+untrusted-derived calls and otherwise asks the smart gate.

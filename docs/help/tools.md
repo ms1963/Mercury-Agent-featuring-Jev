@@ -116,6 +116,11 @@ In **Tools & MCP**, an admin marks each tool GREEN, YELLOW or RED:
 Hard denials still win over GREEN: grants, policy deny, permission-mode deny,
 `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` and admin deny rules.
 
+Since v5.13.1 a policy-as-code rule with `effect: approve` also applies to GREEN tools: the one call
+the rule matches (for example a payment above the cap, or mail to an external domain) asks for
+sign-off; every other call of that tool still runs without a prompt. With nobody there to answer,
+`tools.approvals.unattended` decides (`deny` refuses, `gate` lets the smart gate decide).
+
 ## Editing and deleting (v5.12.0)
 
 - MCP servers: **Edit** (JSON config; masked credentials are kept) and **×** delete.

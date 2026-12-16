@@ -19,16 +19,20 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.13.0
+## What's new in v5.13.1
 
-This edition of the handbook documents **Mercury Agent v5.13.0**, the current release. **v5.13.0 (GAPS §2bm)**:
+This edition of the handbook documents **Mercury Agent v5.13.1**, the current release. **v5.13.1 (GAPS §2bn)**:
+
+- **Policy `approve` rules now bind GREEN tools.** When a policy rule with `effect: approve` matches a call (for example the built-in payment cap above the threshold, or an email to an outside domain), Mercury asks a human even if the tool is GREEN. Calls the rule does not match still run without a prompt. With nobody to ask, `tools.approvals.unattended` decides: `deny` refuses, `wait` queues the request, `gate` lets the smart gate decide but fails closed for dangerous tools, untrusted-derived calls and host access by non-admins. `deny` rules still win over everything. Audited as `policy.approve`. See §8.2.
+- **On the npm registry:** `npm install -g mercury-agent-jev` (or `npx mercury-agent-jev version`). The release `.tgz` is still attached to each GitHub release.
+
+**Previously, v5.13.0 (GAPS §2bm)**:
 
 - **Verified live:** webhook, email, IRC and Matrix gateways, and Piper/Whisper voice (2026-12-16). IRC and Matrix bugs found by the live tests are fixed. Telegram, Discord, Slack and the other hosted adapters are offline-tested only.
-- **Installable package:** `npm install -g https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v5.13.0/mercury-agent-jev-5.13.0.tgz`.
+- **Installable package** `mercury-agent-jev` (release `.tgz`; published to the npm registry on 2026-12-16).
 - **Pending self-extend tools survive restarts.** UI fixes in the workflow dialog, the Jev decisions card and the replay timeline.
-- **Policy note:** `effect: approve` rules do not prompt for GREEN tools (GREEN is binding); use `deny`, or mark the tool yellow.
 
-**Previously, v5.12.0 (GAPS §2bl)**:
+**Before that, v5.12.0 (GAPS §2bl)**:
 
 - **GREEN is binding.** A tool marked GREEN in Tools & MCP runs with no prompt and no smart gate, even after untrusted content. YELLOW always asks; RED is always blocked. Hard denials still win (grants, policy deny, permission-mode deny, `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny`, admin deny rules). Overrides are audited as `tool.green.override`. The trade-off: the Jev injection classifier screens untrusted tool output instead (`security.injection.toolOutput`: `block` | `warn` | `off`). See §8.2.
 - **Jev made visible.** `mercury decisions status`, `GET /api/decisions/status` and the Settings card *Decision layer (Jev)* show the provider chain, key presence, the last Jev decision, 24-hour counts and fallbacks. `mercury decisions check` / `POST /api/decisions/check` make one real Jev decision and one real chat completion. Fallbacks log a warning and emit `decision.fallback`. Help topic: [`decisions`](./help/decisions.md).
@@ -1592,17 +1596,20 @@ Every tool carries an admin-set approval light that sits on top of the mode abov
 
 | Light | Meaning | Default for |
 |---|---|---|
-| **GREEN** | The agent may call the tool **without a prompt** — the discretionary reasons (risk `dangerous`, per-argument `needsApproval`, a policy `approve`, a permission-mode `ask`) are cleared, and a GREEN code-execution tool also skips the code-execution gate. | every tool not listed below |
+| **GREEN** | The agent may call the tool **without a prompt and without the smart gate** (binding since v5.12.0) — the discretionary reasons (risk `dangerous`, per-argument `needsApproval`, untrusted context, a permission-mode `ask`, admin rules `ask`/`gate`, code-execution `ask`) are cleared. Exception since v5.13.1: a call that a policy `approve` rule matches still asks a human. | every tool not listed below |
 | **YELLOW** | **Every call asks a human**, whatever `tools.approvals.mode` says (`auto`/`smart` never fast-path it). An admin `deny` rule — or one of the earlier hard denies below — still blocks it. | — |
 | **RED** | The tool can **never** be called — a hard deny before any approval routing (event `policy.denied`, rule `toolState:red`). | the `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file` |
 
 Set a light in the **Tools & MCP** panel (the three-segment control on each tool row, or "set all" per category; admin-only), with `mercury tools state <tool> green|yellow|red` (no state argument prints the current one), or with `POST /api/tools/state` (scope `tools.manage`); `GET /api/tools` reports `state` and `stateExplicit` for each tool. Only overrides are stored, in `tools.approvals.toolStates` (a `toolName → state` map, empty by default). This replaces v5.6.0's `tools.approvals.gatedScope`, which is retired.
 
-> **🛠 For admins — GREEN is a convenience, not a bypass.** A GREEN light never overrides the hard
-> invariants: a policy-as-code `deny` still blocks; a call derived from **untrusted content** to a
-> tool flagged *sensitive* (it acts on the outside world) still goes to the gate; a **non-admin
-> host-access** call still needs an admin (`tools.hostAccess.nonAdmin`: `approve` (default) | `deny` |
-> `allow`); and any matching **admin approval rule** still wins.
+> **🛠 For admins — GREEN is binding, but not a bypass of hard denials.** A GREEN light never overrides
+> the hard denials: capability grants, a policy-as-code `deny`, a permission-mode `deny`,
+> `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` and an admin approval rule
+> `deny`. Since v5.12.0 GREEN otherwise runs without a prompt, even after untrusted content (overrides
+> are audited as `tool.green.override`; untrusted tool output is screened by the Jev injection
+> classifier instead). Since v5.13.1 a matching policy-as-code **`approve`** rule (for example the
+> payment cap) still asks a human for that one call; with nobody to answer, `tools.approvals.unattended`
+> decides and `gate` fails closed for dangerous, untrusted-derived and non-admin host calls.
 
 **The full decision order** for one tool call (from `packages/core/src/tools/executor.ts`):
 
@@ -1612,7 +1619,7 @@ Set a light in the **Tools & MCP** panel (the three-segment control on each tool
 4. **Permission mode** (`tools.approvals.permissionMode`: `plan` read-only | `default` | `auto-edit` | `yolo`) — `deny` blocks; `ask` adds a reason; `allow` approves unless the call is untrusted-derived, a non-admin host call, or hit by an admin `deny` rule. A small set of hard-deny shell patterns (e.g. `rm -rf /`, `git push --force`, disk formatting) is blocked in every mode.
 5. **Code-execution gate** (`tools.codeExecution.approval`: `ask` (default) | `allow` | `deny`) for the `code`, `exec` and `process` toolsets when the light is not GREEN — `deny` refuses, `allow` runs (except an untrusted-derived call), `ask` always asks a human.
 6. **Collect reasons** — non-admin host access, a `dangerous` tool, per-argument `needsApproval`, untrusted-derived, code-execution `ask`, policy `approve`, permission-mode `ask`.
-7. **GREEN** clears those reasons (unless untrusted-derived, host-gated, or an admin rule matches); **YELLOW** adds one so a human is always asked. No reasons left → the call runs.
+7. **GREEN** runs the call (after an admin `deny` rule check) and clears those reasons; only a matching policy `approve` rule still goes to a human (v5.13.1). **YELLOW** adds a reason so a human is always asked. No reasons left → the call runs.
 8. **Admin approval rules** (`tools.approvals.rules`, first match wins; fields `tool` glob, `toolset`, `risk`, `appliesTo` = `non-admin` (default) | `admin` | `all`, `decision` = `allow` | `deny` | `gate` | `ask`).
 9. **`tools.approvals.mode`** — `manual` / `smart` / `auto` / `deny` as in the table above.
 

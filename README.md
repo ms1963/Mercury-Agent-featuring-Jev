@@ -11,7 +11,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.13.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.13.1-6f42c1.svg)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
@@ -80,9 +80,10 @@ security:
         maxAmount: 50
 ```
 
-Rules can also use `effect: approve`, but in v5.13.0 that prompt only fires for tools that are not
-green (a green tool runs without asking, as configured). For case-by-case sign-off, mark the tool
-yellow.
+Rules can also use `effect: approve`. Since v5.13.1 the call such a rule matches asks for sign-off
+even when the tool is green; calls the rule does not match still run without a prompt. With nobody
+there to answer, `tools.approvals.unattended` decides (`deny` refuses, `gate` lets the smart gate
+decide). For sign-off on every call of a tool, mark it yellow.
 
 ![Governance panel: the rules above next to the two built-in rules, with a policy tester](docs/screenshots/policy-as-code.png)
 
@@ -143,19 +144,20 @@ the Jev decision engine is verified live with `mercury decisions check`. See [ST
 Requires **Node.js ≥ 22.5** (Mercury uses the built-in `node:sqlite`).
 
 ```bash
-# 1. One line: clones into ~/.mercury-src, builds, and links the `mercury` command
+# 1. From npm: the prebuilt package, no clone, no build
+npm install -g mercury-agent-jev
+
+# 2. Or try it without installing
+npx mercury-agent-jev version
+
+# 3. Or the one-line installer: clones into ~/.mercury-src, builds, and links the `mercury` command
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
-
-# 2. Or the prebuilt package from the GitHub release (no clone, no build)
-npm install -g https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v5.13.0/mercury-agent-jev-5.13.0.tgz
-
-# 3. Or try it without installing
-npx -p https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v5.13.0/mercury-agent-jev-5.13.0.tgz mercury version
 ```
 
-The npm package is named `mercury-agent-jev`. Publishing it to the npm registry is pending; once it
-is there, `npx mercury-agent-jev` and `npm i -g mercury-agent-jev` will work as well. An npm install
-updates with `npm i -g` of the newer release (the Settings → Updates button needs a git checkout).
+The npm package is [`mercury-agent-jev`](https://www.npmjs.com/package/mercury-agent-jev); the same
+tarball is attached to every GitHub release (`npm install -g <release .tgz URL>` works offline from a
+mirror). Update an npm install with `npm i -g mercury-agent-jev@latest` (the Settings → Updates
+button needs a git checkout).
 
 Then, with any install:
 

@@ -34,7 +34,7 @@ plugins).
 3. Keep the build and tests green:
    ```bash
    npm run build
-   npm test            # the full offline suite (2013 tests in 111 files; 3 skipped, 1 known residual-gap marker SC-24 fails by design) must pass
+   npm test            # the full offline suite (2024 tests in 112 files; 3 skipped, 1 known residual-gap marker SC-24 fails by design) must pass
    npx eslint .
    ```
 4. **Add or update tests** for any behavior you change. The suite runs offline against a

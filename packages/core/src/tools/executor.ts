@@ -312,6 +312,7 @@ export class ToolExecutor {
     // (2d) Traffic-light GREEN is OBLIGATORY (v5.12.0): the admin's marking in Tools & MCP is the final
     // word. After the hard denials above (capability grant, policy-as-code deny, RED, permission-mode
     // deny, hostAccess.nonAdmin=deny, codeExecution.approval=deny) and an admin approval rule 'deny',
+    // and unless a policy-as-code 'approve' rule matches the call (v5.13.1, routed to a human below),
     // a GREEN call ALWAYS runs: no human prompt and no smart gate, regardless of taint, needsApproval,
     // risk, approvals.mode, admin rules 'ask'/'gate', codeExecution 'ask' or the non-admin host gate.
     // Screening of untrusted content for GREEN tools is done on the tool OUTPUT by the Jev injection
@@ -320,6 +321,16 @@ export class ToolExecutor {
     if (toolState === 'green') {
       const greenRule = this.matchApprovalRule(tool, ctx);
       if (greenRule === 'deny') return { ok: false, reason: `approval denied by admin rule (${tool.name} is green, but an admin 'deny' rule matches)` };
+      // (v5.13.1) A policy-as-code `approve` rule is binding for GREEN as well, just as `deny` is. A rule
+      // is the admin's explicit, argument-level condition ("payments over 100 EUR", "email to an
+      // external domain"), more specific than the per-tool colour, so the ONE matching call goes to a
+      // human. Calls the rule does not match keep running without a prompt.
+      if (verdict?.decision === 'approve') {
+        const why = `policy${verdict.rule?.id ? ` ${verdict.rule.id}` : ''} requires approval: ${verdict.reason} (${tool.name} is green, but a policy rule asks for sign-off)`;
+        this.bus.emit({ type: 'policy.approval', runId: ctx.runId, data: { tool: tool.name, rule: verdict.rule?.id, reason: verdict.reason, state: 'green' } });
+        this.audit?.record(ctx.principal.username, 'policy.approve', tool.name, { rule: verdict.rule?.id, reason: verdict.reason, state: 'green', runId: ctx.runId });
+        return this.greenPolicyApproval(tool, args, ctx, state, taintedCtx, why, hostGate, untrustedDerived);
+      }
       const overridden: string[] = [];
       if (untrustedDerived) overridden.push('untrusted-derived sensitive call');
       if (hostGate) overridden.push('non-admin host access');
@@ -518,6 +529,34 @@ export class ToolExecutor {
     const n = this.runawayCount(name) - 1;
     if (n > 0) this.runaway.set(name, n);
     else this.runaway.delete(name);
+  }
+
+  /**
+   * (v5.13.1) Route a GREEN call that a policy-as-code `approve` rule matched. A human is asked when one
+   * can answer (or unattended=wait). With nobody to answer, unattended=deny refuses and unattended=gate
+   * fails closed for host/dangerous/untrusted-derived calls and otherwise lets the smart gate decide —
+   * a policy-approve call is never auto-allowed unchecked.
+   */
+  private async greenPolicyApproval(
+    tool: AnyTool,
+    args: Record<string, unknown>,
+    ctx: ToolContext,
+    state: RunSecurityState,
+    taintedCtx: boolean,
+    reason: string,
+    requireAdmin: boolean,
+    untrustedDerived: boolean,
+  ): Promise<{ ok: boolean; reason: string }> {
+    const answerable = ctx.approvalAnswerable?.() ?? true;
+    const unattended = this.config.tools.approvals.unattended;
+    if (answerable || unattended === 'wait') return this.askHuman(tool, args, ctx, reason, requireAdmin);
+    if (unattended === 'deny') return { ok: false, reason: `approval required (${reason}) but no approver is available (unattended=deny)` };
+    if (requireAdmin || untrustedDerived || tool.risk === 'dangerous') {
+      const why = requireAdmin ? 'host access' : tool.risk === 'dangerous' ? 'dangerous tool' : 'untrusted-derived';
+      return { ok: false, reason: `approval required (${reason}) but no approver is available; denied (unattended=gate, ${why})` };
+    }
+    const g = await this.gateDecision(tool, args, ctx, state, taintedCtx);
+    return g.approve ? { ok: true, reason: `no approver; gate approved policy call (p=${g.probability})` } : { ok: false, reason: `no approver; gate rejected policy call (p=${g.probability})` };
   }
 
   private async askHuman(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, reason: string, requireAdmin: boolean): Promise<{ ok: boolean; reason: string }> {

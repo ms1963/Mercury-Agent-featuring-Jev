@@ -7,6 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.13.1] - 2026-12-16
+
+### Fixed
+- Policy rules with `effect: approve` now prompt for GREEN tools when they match (GAPS §2bn). Before, GREEN returned
+  before the `approve` verdict was considered, so for example a GREEN payment above the payment cap ran without asking.
+  Calls the rule does not match still run without a prompt. Unattended runs follow `tools.approvals.unattended`
+  (`deny` refuses, `wait` queues, `gate` fails closed for dangerous tools, untrusted-derived calls and non-admin host
+  access). `deny` still beats `approve`. Emits `policy.approval` and audit `policy.approve`.
+
+### Changed
+- `mercury-agent-jev` is on the npm registry: `npm install -g mercury-agent-jev` or `npx mercury-agent-jev`.
+  README, HANDBOOK and ANNOUNCEMENT install lines updated; the release `.tgz` stays attached.
+
 ## [5.13.0] - 2026-12-16
 
 ### Added
