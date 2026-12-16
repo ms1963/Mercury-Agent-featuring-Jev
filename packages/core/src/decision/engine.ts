@@ -21,12 +21,50 @@ export interface CalibrationReport {
   bins: CalibrationBin[];
 }
 
+/** A decision that was answered by a later provider in the chain because an earlier one failed. */
+export interface DecisionFallback {
+  at: string;
+  purpose: string;
+  /** The provider(s) that failed, in chain order. */
+  from: string[];
+  /** The provider that finally answered, or null when every provider failed. */
+  to: string | null;
+  error: string;
+}
+
+/** Snapshot of the decision layer for the admin status view (v5.12.0). */
+export interface DecisionEngineStatus {
+  /** Available providers in fallback order. */
+  chain: string[];
+  /** Every configured provider (available or not) in order. */
+  configured: Array<{ name: string; available: boolean }>;
+  jevInChain: boolean;
+  lastJev: { at: string; model: string | null; purpose: string; latencyMs: number | null } | null;
+  last24h: { total: number; byPurpose: Record<string, number>; byProvider: Record<string, number> };
+  /** Fallbacks/failures are tracked in memory since `trackedSince` (process start). */
+  fallbacks: { last24h: number; failures24h: number; sinceStart: number; trackedSince: string; last: DecisionFallback | null };
+}
+
+type WarnLogger = { warn(msg: string, meta?: Record<string, unknown>): void };
+
 export class DecisionEngine {
+  /** Recent fallbacks/failures (bounded ring) for the status view; counts survive until restart. */
+  private readonly fallbackLog: DecisionFallback[] = [];
+  private fallbackTotal = 0;
+  private readonly trackedSince = nowIso();
+  private lastWarnAt = 0;
+  static readonly FALLBACK_LOG_MAX = 2000;
+
   constructor(
     private providers: DecisionProvider[],
     private bus?: EventBus,
     private db?: Db,
+    private logger?: WarnLogger,
   ) {}
+
+  setLogger(logger: WarnLogger): void {
+    this.logger = logger;
+  }
 
   /** Names of providers in fallback order (only available ones). */
   chain(): string[] {
@@ -39,17 +77,68 @@ export class DecisionEngine {
 
   async decide(req: DecisionRequest): Promise<DecisionResult> {
     const errors: string[] = [];
+    const failed: string[] = [];
     for (const p of this.providers) {
       if (!p.available()) continue;
       try {
         const result = await p.decide(req);
         result.id = this.log(req, result);
+        // A later provider answered because an earlier one (e.g. Jev) failed: make it loud (v5.12.0).
+        if (failed.length) this.recordFallback(req, failed, result.provider, errors.join('; '));
         return result;
       } catch (err) {
+        failed.push(p.name);
         errors.push(`${p.name}: ${errorMessage(err)}`);
       }
     }
-    throw new Error(`All decision providers failed: ${errors.join('; ')}`);
+    if (failed.length) this.recordFallback(req, failed, null, errors.join('; '));
+    throw new Error(`All decision providers failed: ${errors.join('; ') || 'no provider available'}`);
+  }
+
+  /** Log a warning (rate-limited to one per 30 s), emit `decision.fallback` and count it. */
+  private recordFallback(req: DecisionRequest, from: string[], to: string | null, error: string): void {
+    const fb: DecisionFallback = { at: nowIso(), purpose: req.purpose ?? 'adhoc', from, to, error: error.slice(0, 500) };
+    this.fallbackTotal++;
+    this.fallbackLog.push(fb);
+    if (this.fallbackLog.length > DecisionEngine.FALLBACK_LOG_MAX) this.fallbackLog.shift();
+    this.bus?.emit({ type: 'decision.fallback', runId: req.runId, data: { ...fb } });
+    const now = Date.now();
+    if (now - this.lastWarnAt >= 30_000) {
+      this.lastWarnAt = now;
+      this.logger?.warn(to ? `Decision provider fallback: ${from.join(', ')} failed, answered by ${to}` : `All decision providers failed (${from.join(', ')})`, { purpose: fb.purpose, error: fb.error });
+    }
+  }
+
+  /** Admin status snapshot: chain, last real Jev call, 24 h counts, fallbacks. */
+  status(now = new Date()): DecisionEngineStatus {
+    const since = new Date(now.getTime() - 24 * 3600_000).toISOString();
+    const chain = this.chain();
+    const lastJevRow = this.db?.get<{ created_at: string; model: string | null; purpose: string; latency_ms: number | null }>(
+      "SELECT created_at, model, purpose, latency_ms FROM decisions WHERE provider = 'jev' ORDER BY created_at DESC, rowid DESC LIMIT 1",
+    );
+    const byPurpose: Record<string, number> = {};
+    const byProvider: Record<string, number> = {};
+    let total = 0;
+    for (const r of this.db?.all<{ purpose: string; provider: string; n: number }>('SELECT purpose, provider, COUNT(*) AS n FROM decisions WHERE created_at >= ? GROUP BY purpose, provider', since) ?? []) {
+      byPurpose[r.purpose] = (byPurpose[r.purpose] ?? 0) + r.n;
+      byProvider[r.provider] = (byProvider[r.provider] ?? 0) + r.n;
+      total += r.n;
+    }
+    const recent = this.fallbackLog.filter((f) => f.at >= since);
+    return {
+      chain,
+      configured: this.providers.map((p) => ({ name: p.name, available: p.available() })),
+      jevInChain: chain.includes('jev'),
+      lastJev: lastJevRow ? { at: lastJevRow.created_at, model: lastJevRow.model, purpose: lastJevRow.purpose, latencyMs: lastJevRow.latency_ms } : null,
+      last24h: { total, byPurpose, byProvider },
+      fallbacks: {
+        last24h: recent.filter((f) => f.to !== null).length,
+        failures24h: recent.filter((f) => f.to === null).length,
+        sinceStart: this.fallbackTotal,
+        trackedSince: this.trackedSince,
+        last: this.fallbackLog[this.fallbackLog.length - 1] ?? null,
+      },
+    };
   }
 
   async choice(state: unknown, instructions: string, criteria: Record<string, string>, purpose = 'adhoc', runId?: string): Promise<ChoiceAnswer & { id?: string; provider: string }> {
@@ -95,6 +184,11 @@ export class DecisionEngine {
     });
     const brier = rows.length ? rows.reduce((s, r) => s + (r.confidence - r.outcome) ** 2, 0) / rows.length : null;
     return { purpose: purpose ?? 'all', n: rows.length, brier, bins };
+  }
+
+  /** Log a decision made outside decide() (e.g. the live `decisions check`) so status() reflects it. */
+  record(req: DecisionRequest, result: DecisionResult): string {
+    return this.log(req, result);
   }
 
   private log(req: DecisionRequest, result: DecisionResult): string {

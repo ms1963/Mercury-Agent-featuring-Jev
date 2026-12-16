@@ -101,3 +101,10 @@ LLM runners and real local compile/test runners. What is **not** verified in CI:
 drafts produced by a real production LLM, and execution inside the full polyglot/Docker host sandbox
 (CI exercises the lighter host child-process compile/test path). Treat real-LLM authoring and
 production-sandbox execution as experimental.
+
+## Editing and deleting synthesized tools (v5.12.0)
+
+Admins can change a synthesized tool's description (`PATCH /api/selfextend/:id`, Web UI **Edit**,
+`mercury selfextend edit <id> --description d`). They can also delete it: the record, its folder and
+the live registration are removed (`DELETE /api/selfextend/:id`, `mercury selfextend delete <id>`).
+Both actions are audited (`synth.edited`, `synth.deleted`).

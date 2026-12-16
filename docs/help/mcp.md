@@ -57,3 +57,13 @@ only works for curated presets):
 PowerPoint itself must be installed and running on the Mac. The server's tools then appear as
 `mcp_powerpoint_<tool>` and, like every MCP server, are registered `untrusted` and remain subject to
 Mercury's policy/approval rules.
+
+## Saving, editing and deleting servers (v5.12.0)
+
+- `POST /api/mcp` with `persist: true` saves a custom server to `config.yaml`.
+- `PUT /api/mcp/:name` (Web UI **Edit**) changes the config and reconnects. Credentials are returned
+  masked, and a masked value keeps the stored secret.
+- `DELETE /api/mcp/:name` removes a saved custom server from config; a curated preset is disabled
+  instead.
+- CLI: `mercury mcp edit <server> --set key=value[,key=value]` and `mercury mcp remove <server>`.
+- Changes are audited (`mcp.add`, `mcp.edit`, `mcp.delete`).

@@ -3065,6 +3065,13 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bl — Release v5.12.0: GREEN is binding, Jev made visible, edit/delete user items
+
+- **Gap:** GREEN in Tools & MCP was not binding. A GREEN sensitive tool fell back to the Jev smart gate after untrusted output, which caused repeated prompts for `web_read`. **Closed:** GREEN skips the prompt and the gate; hard denials still apply; overrides are audited (`tool.green.override`); Jev screens untrusted tool output instead.
+- **Gap:** there was no way to see whether Jev was really used. **Closed:** `decisions status|check` (CLI, API, Settings card) and loud fallbacks (`decision.fallback`).
+- **Gap:** user-defined skills, workflows, distilled skills, synthesized tools, MCP servers and plugins could not be edited or deleted consistently. **Closed:** API + Web UI + CLI with owner/admin checks and audit records; built-ins stay read-only.
+- **Gap:** STATUS.md was stale (v5.1.0). **Closed:** rewritten; `tests/docs-version-pointers.test.ts` guards the version pointers.
+
 ### §2bk — Release v5.11.2: HANDBOOK brought up to date (plus GUIDE/README consistency pass)
 
 **Finding.** Although §2bi lists `docs/HANDBOOK.md` among the reviewed manuals, v5.11.0 did not change

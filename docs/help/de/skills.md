@@ -46,3 +46,12 @@ skills:
 ```
 
 Das Web-UI-Panel **Destillierte Skills** (Admin) zeigt Status, Prüfwarteschlange und Skill-Statistiken.
+
+## Bearbeiten und Löschen (v5.12.0)
+
+Selbst angelegte Skills (Quelle `user`) können von ihrem Autor oder einem Admin bearbeitet
+(Beschreibung, Tags, Inhalt) und gelöscht werden: in der Web UI mit **Bearbeiten** / **Löschen** oder mit
+`mercury skills edit <name> [--description d] [--tags a,b] [--body-file f]` und
+`mercury skills remove <name>`. Eingebaute Skills sind schreibgeschützt (HTTP 403) und tragen das
+Abzeichen *eingebaut*. Destillierte Skills:
+`mercury skills distilled list|edit <id> [--name n] [--trigger t]|delete <id>`.

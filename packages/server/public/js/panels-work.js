@@ -144,7 +144,7 @@ function parseAgents(text) {
     })
     .filter((a) => a.name);
 }
-function openWorkflowForm(types, defaultType, reload) {
+function openWorkflowForm(types, defaultType, reload, existing) {
   return modal((done) => {
     const err = h('p.error.modal-error');
     const name = h('input.modal-input', { placeholder: 'my-workflow', autocomplete: 'off' });
@@ -152,14 +152,24 @@ function openWorkflowForm(types, defaultType, reload) {
     const typeSel = h('select.modal-input', {}, (types || []).map((ty) => h('option', { value: ty.type, selected: ty.type === defaultType || undefined }, ty.type)));
     const agents = h('textarea.modal-input', { rows: 4 }, 'agent');
     agents.value = 'agent';
+    if (existing) {
+      name.value = existing.name; name.readOnly = true;
+      desc.value = existing.description || '';
+      agents.value = (existing.agents || []).map((a) => (a.role ? `${a.name}: ${a.role}` : a.name)).join('\n') || 'agent';
+    }
     const submit = safe(async () => {
       err.textContent = '';
       const nm = name.value.trim();
       if (!NAME_RE.test(nm)) { err.textContent = t('workflows.nameHint'); return; }
       const spec = { name: nm, description: desc.value.trim() || undefined, type: typeSel.value, agents: parseAgents(agents.value) };
       try {
-        await api('/api/workflows', { body: spec });
-        toast(t('workflows.created'), { variant: 'success' });
+        if (existing) {
+          await api(`/api/workflows/${encodeURIComponent(nm)}`, { method: 'PUT', body: { ...existing, ...spec, source: undefined } });
+          toast(t('common.saved'), { variant: 'success' });
+        } else {
+          await api('/api/workflows', { body: spec });
+          toast(t('workflows.created'), { variant: 'success' });
+        }
         done(true);
         reload();
       } catch (e) {
@@ -168,7 +178,7 @@ function openWorkflowForm(types, defaultType, reload) {
     });
     const row = h('div.modal-actions', {},
       h('button.ghost', { onclick: () => done(null) }, t('common.cancel', 'Cancel')),
-      h('button.primary', { onclick: submit }, t('common.create')));
+      h('button.primary', { onclick: submit }, existing ? t('common.save') : t('common.create')));
     return [
       h('p.modal-body', {}, t('workflows.createIntro')),
       h('label.modal-field', {}, h('span.modal-label', {}, `${t('common.name')} *`), h('span.modal-hint.small', {}, t('workflows.nameHint')), name),
@@ -178,7 +188,7 @@ function openWorkflowForm(types, defaultType, reload) {
       err,
       row,
     ];
-  }, { title: t('workflows.createTitle'), cancelValue: null });
+  }, { title: existing ? `${t('common.edit', 'Edit')}: ${existing.name}` : t('workflows.createTitle'), cancelValue: null });
 }
 
 export async function renderWorkflows(view) {
@@ -239,7 +249,15 @@ export async function renderWorkflows(view) {
     h('h2', {}, t('workflows.title')),
     h('div.card', {},
       h('div.row', {}, h('button.primary', { onclick: newWorkflow }, t('workflows.newWorkflow'))),
-      table(r.workflows, [[t('common.name'), (w) => w.name], ['Type', (w) => w.type], [t('common.description'), (w) => w.description], [t('common.actions'), (w) => h('button.primary', { onclick: run(w.name) }, t('common.run'))]])),
+      table(r.workflows, [[t('common.name'), (w) => h('span', {}, w.name, ' ', w.source === 'bundled' ? h('span.badge', { title: t('workflows.builtinHint', 'Built-in workflows are read-only.') }, t('skills.builtin', 'built-in')) : null)], ['Type', (w) => w.type], [t('common.description'), (w) => w.description], [t('common.actions'), (w) => h('span', {},
+        h('button.primary', { onclick: run(w.name) }, t('common.run')),
+        w.source === 'bundled' ? null : h('button', { onclick: safe(async () => { await openWorkflowForm(r.templates, w.type, reload, w); }) }, t('common.edit', 'Edit')),
+        w.source === 'bundled' ? null : h('button.danger', { onclick: safe(async () => {
+          if (!(await dangerConfirm(t('workflows.confirmDelete', 'Delete this workflow? This cannot be undone.'), { expected: w.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') }))) return;
+          await api(`/api/workflows/${encodeURIComponent(w.name)}`, { method: 'DELETE' });
+          toast(t('workflows.deleted', 'Workflow deleted'), { variant: 'success' });
+          reload();
+        }) }, t('common.delete')))]])),
     h('div.card', {}, h('h3', {}, t('workflows.templates')), table(r.templates, [['Type', (x) => x.type], [t('common.description'), (x) => x.description], [t('common.actions'), (x) => h('button', { onclick: useTemplate(x.type) }, t('workflows.useTemplate'))]])),
     h('div.card', {}, h('h3', {}, t('runs.live')), out), result,
     pastCard);
@@ -318,22 +336,41 @@ export async function renderSkills(view) {
       // Delete is offered only for user-created skills; built-in (bundled/external) skills are
       // read-only and the server also refuses to delete them.
       [t('common.actions'), (s) => s.source === 'user'
-        ? h('button.danger', { onclick: safe(async () => {
+        ? h('span', {},
+          h('button', { onclick: () => safe(open)(s.name) }, t('common.edit', 'Edit')),
+          h('button.danger', { onclick: safe(async () => {
             if (await dangerConfirm(t('skills.confirmDelete', 'Delete this skill? This cannot be undone.'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) {
               await api(`/api/skills/${encodeURIComponent(s.name)}`, { method: 'DELETE' });
               toast(t('skills.deleted', 'Skill deleted'), { variant: 'success' });
               detail.replaceChildren();
               load();
             }
-          }) }, t('common.delete'))
-        : h('span.small.muted', {}, t('skills.builtin', 'built-in'))],
+          }) }, t('common.delete')))
+        : h('span.badge', { title: t('skills.builtinHint', 'Built-in skills are read-only. Create a new skill to customise one.') }, t('skills.builtin', 'built-in'))],
     ]));
   };
+  // Edit form (v5.12.0): user skills get description/tags/body editing; built-ins open read-only.
   const open = async (name) => {
-    const r = await api(`/api/skills/${encodeURIComponent(name)}`);
-    const ta = h('textarea', { rows: 16, value: r.body ?? '' });
-    detail.replaceChildren(h('div.card', {}, h('h3', {}, name), ta, h('p.small.muted', {}, (r.files || []).join(', ')),
-      h('button.primary', { onclick: safe(async () => (await api(`/api/skills/${encodeURIComponent(name)}`, { method: 'PUT', body: { body: ta.value } }), toast(t('common.saved')))) }, t('common.save'))));
+    const [r, all] = await Promise.all([api(`/api/skills/${encodeURIComponent(name)}`), api('/api/skills')]);
+    const meta = (all.skills || []).find((x) => x.name === name) || {};
+    const ro = meta.source !== 'user';
+    const ta = h('textarea', { rows: 16, value: r.body ?? '', readOnly: ro || undefined });
+    const dIn = h('input.grow', { value: meta.description ?? '', readOnly: ro || undefined, placeholder: t('common.description') });
+    const tIn = h('input.grow', { value: (meta.tags || []).join(', '), readOnly: ro || undefined, placeholder: t('skills.tags', 'tags (comma-separated)') });
+    const save = safe(async () => {
+      await api(`/api/skills/${encodeURIComponent(name)}`, { method: 'PUT', body: { body: ta.value, description: dIn.value, tags: tIn.value } });
+      toast(t('common.saved'), { variant: 'success' });
+      load();
+    });
+    detail.replaceChildren(h('div.card', {},
+      h('h3', {}, name, ' ', ro ? h('span.badge', {}, t('skills.builtin', 'built-in')) : h('span.badge.on', {}, t('skills.yours', 'user'))),
+      ro ? h('p.small.muted', {}, t('skills.builtinHint', 'Built-in skills are read-only. Create a new skill to customise one.')) : null,
+      h('label.modal-field', {}, h('span.modal-label', {}, t('common.description')), dIn),
+      h('label.modal-field', {}, h('span.modal-label', {}, t('skills.tags', 'tags (comma-separated)')), tIn),
+      h('label.modal-field', {}, h('span.modal-label', {}, t('skills.body')), ta),
+      h('p.small.muted', {}, (r.files || []).join(', ')),
+      ro ? null : h('button.primary', { onclick: save }, t('common.save'))));
+    detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const src = field(t('skills.install'), { className: 'grow' });
   const name = field(t('common.name'));
@@ -538,7 +575,7 @@ export async function renderTools(view) {
     const mcpCard = h('div.card.mcp-card', {},
       h('h3', {}, t('tools.mcpServers')),
       mcp.serverEndpoint ? h('p.mcp-endpoint.small', {}, h('span.muted', {}, 'Mercury MCP endpoint: '), h('code', {}, location.origin + mcp.serverEndpoint)) : null,
-      h('div.table-wrap', {}, table(mcp.servers, [[t('common.name'), (s) => s.name], [t('common.status'), (s) => badge(s.connected)], ['Tools', (s) => h('span.small', { title: s.error ?? '' }, s.error ? `error: ${s.error}` : s.tools.length)], ['', (s) => h('button.danger', { onclick: safe(async () => { if (await dangerConfirm(t('tools.deleteServer', 'Disconnect and remove this MCP server?'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) (await api(`/api/mcp/${s.name}`, { method: 'DELETE' }), load()); }) }, '×')]])),
+      h('div.table-wrap', {}, table(mcp.servers, [[t('common.name'), (s) => s.name], [t('common.status'), (s) => badge(s.connected)], ['Tools', (s) => h('span.small', { title: s.error ?? '' }, s.error ? `error: ${s.error}` : s.tools.length)], ['', (s) => h('span', {}, admin && s.config ? h('button', { title: t('tools.editServerHint', 'Edit this server (JSON config; masked values are kept)'), onclick: safe(async () => { const txt = await promptDialog(t('tools.editServer', 'Edit MCP server config (JSON)'), { title: s.name, multiline: true, defaultValue: JSON.stringify(s.config, null, 2) }); if (txt === null) return; let cfg; try { cfg = JSON.parse(txt); } catch { toast(t('tools.badJson', 'Invalid JSON'), { variant: 'error' }); return; } await api(`/api/mcp/${encodeURIComponent(s.name)}`, { method: 'PUT', body: { config: cfg } }); toast(t('common.saved'), { variant: 'success' }); load(); }) }, t('common.edit', 'Edit')) : null, h('button.danger', { onclick: safe(async () => { if (await dangerConfirm(t('tools.deleteServer', 'Disconnect and remove this MCP server?'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) (await api(`/api/mcp/${encodeURIComponent(s.name)}`, { method: 'DELETE' }), load()); }) }, '×'))]])),
       h('div.mcp-connect', {},
         h('div.mcp-connect-top', {},
           h('label.mcp-field', {}, h('span.mcp-field-label.small', {}, t('common.name')), mName),
@@ -551,7 +588,25 @@ export async function renderTools(view) {
         h('div.mcp-connect-foot', {},
           h('label.mcp-field', {}, h('span.mcp-field-label.small', {}, t('tools.trust', 'Trust')), trustSel),
           h('button.primary.mcp-connect-btn', { onclick: connect }, t('tools.connect')))));
-    body.replaceChildren(head, legend, catsCard, mcpCard);
+    // Installed plugins (v5.12.0, admin): uninstall live — the plugin's tools are unregistered at once.
+    let pluginsCard = null;
+    if (admin) {
+      const pl = await api('/api/plugins').catch(() => ({ plugins: [] }));
+      pluginsCard = h('div.card', {}, h('h3', {}, t('tools.plugins', 'Plugins')),
+        h('p.small.muted', {}, t('tools.pluginsIntro', 'Locally installed plugins. Uninstalling removes the plugin folder and unregisters its tools immediately.')),
+        table(pl.plugins || [], [
+          [t('common.name'), (x) => h('code', {}, x.name)],
+          ['Version', (x) => x.version ?? ''],
+          [t('common.status'), (x) => badge(!!x.loaded, t('common.loaded', 'loaded'), x.error ? 'error' : 'off')],
+          ['', (x) => h('button.danger', { onclick: safe(async () => {
+            if (!(await dangerConfirm(t('tools.confirmUninstall', 'Uninstall this plugin and remove its tools?'), { expected: x.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') }))) return;
+            await api(`/api/plugins/${encodeURIComponent(x.name)}`, { method: 'DELETE' });
+            toast(t('tools.pluginRemoved', 'Plugin uninstalled'), { variant: 'success' });
+            load();
+          }) }, t('common.delete'))],
+        ]));
+    }
+    body.replaceChildren(head, legend, catsCard, mcpCard, ...(pluginsCard ? [pluginsCard] : []));
     // Restore scroll so marking a tool deep in a long list doesn't jump the view to the top.
     if (prevScroll) (document.scrollingElement || document.documentElement).scrollTop = prevScroll;
   };

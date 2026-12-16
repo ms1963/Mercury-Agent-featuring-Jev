@@ -1,7 +1,8 @@
 /**
  * Self-correcting patterns:
- *  - reflexion: answer → judge (decision engine score) → if below threshold, verbal
- *    self-critique becomes a "lesson" for the next attempt (max 2 retries).
+ *  - reflexion: answer → judge (decision engine score) → if below threshold, the decision engine's
+ *    shouldRetry verdict decides whether to try again; if so, a verbal self-critique becomes a
+ *    "lesson" for the next attempt (max 2 retries).
  *  - critic:    draft → independent critic review → revised answer.
  */
 import type { ChatMessage } from '../../types/messages.js';
@@ -25,6 +26,14 @@ export const reflexionPattern: Pattern = {
       ctx.emit('reflexion.attempt', { attempt, score });
       if (score > best.score) best = { output: r.output, score };
       if (score >= 0.6) break;
+      // v5.12.0: after a low answer_score, ask the decision engine (Jev) whether another attempt is
+      // worthwhile (decision.thresholds.retry). A confident "no" stops the loop instead of burning two
+      // more full attempts; the best answer so far is returned.
+      if (attempt < 2) {
+        const rr = await ctx.judgment.shouldRetry(ctx.task, r.output, ctx.runId);
+        ctx.emit('reflexion.retry', { attempt, retry: rr.retry, probability: rr.probability });
+        if (!rr.retry) break;
+      }
       const critique = await ctx.complete([
         { role: 'system', content: 'You review an AI answer. In 1-3 sentences, state what was wrong or missing and how to do better next time.' },
         { role: 'user', content: `Task: ${ctx.task}\n\nAnswer:\n${r.output}` },

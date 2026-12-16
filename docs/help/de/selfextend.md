@@ -111,3 +111,10 @@ ist: die Qualität der von einem echten Produktions-LLM erzeugten Entwürfe und 
 der vollständigen polyglotten/Docker-Host-Sandbox (CI übt den leichteren
 Host-Kindprozess-Kompilier-/Test-Pfad aus). Betrachte das Verfassen durch ein echtes LLM und die
 Produktions-Sandbox-Ausführung als experimentell.
+
+## Synthetisierte Tools bearbeiten und löschen (v5.12.0)
+
+Admins können die Beschreibung eines synthetisierten Tools ändern (`PATCH /api/selfextend/:id`,
+Web UI **Bearbeiten**, `mercury selfextend edit <id> --description d`). Sie können es auch löschen:
+Datensatz, Ordner und Live-Registrierung werden entfernt (`DELETE /api/selfextend/:id`,
+`mercury selfextend delete <id>`). Beides wird protokolliert (`synth.edited`, `synth.deleted`).

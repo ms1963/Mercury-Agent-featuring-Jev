@@ -14,7 +14,8 @@
  * NOTE (v5.6.1): these exercise the FULL gating machinery. Under the new per-tool traffic-light
  * model every tool defaults to GREEN (auto-allowed), so tools that must be routed through the
  * approval path here are marked YELLOW via tools.approvals.toolStates. The green/red defaults and
- * the tri-state precedence are covered by tests/approval-tristate.test.ts.
+ * the tri-state precedence are covered by tests/approval-tristate.test.ts. Since v5.12.0 GREEN is
+ * obligatory (no prompt, no gate after the hard denials), so GREEN cases assert that the call runs.
  */
 import { describe, it, expect, vi } from 'vitest';
 import {
@@ -250,7 +251,7 @@ describe('auto and smart modes', () => {
     expect(calls.length).toBe(0); // auto never consulted the gate for a safe, non-tainted call
   });
 
-  it('auto mode consults the gate for an untrusted-derived sensitive call', async () => {
+  it('auto mode no longer gates an untrusted-derived sensitive GREEN call (v5.12.0: GREEN is obligatory)', async () => {
     const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'auto' } } });
     const { judgment, calls } = gateStub({ approve: false });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
@@ -259,8 +260,8 @@ describe('auto and smart modes', () => {
     const approvals = new ApprovalService(bus);
     const ctx = ctxFor({ platform: 'web', approvals });
     const res = await executor.execute(call('mod_act'), ctx, freshState(true));
-    expect(res.ok).toBe(false); // gate rejected
-    expect(calls.length).toBe(1);
+    expect(res.ok).toBe(true); // green: runs; untrusted OUTPUT is screened by the Jev injection classifier instead
+    expect(calls.length).toBe(0);
   });
 
   it('smart mode approves a non-dangerous call when the gate approves', async () => {
@@ -304,7 +305,7 @@ describe('admin-predetermined approval rules', () => {
     expect(ran.value).toBe(false);
   });
 
-  it("rule 'allow' does NOT escalate an untrusted-derived sensitive call (falls to the gate)", async () => {
+  it("rule 'allow' on a GREEN tool runs an untrusted-derived sensitive call without the gate (v5.12.0)", async () => {
     const cfg = ConfigSchema.parse({ tools: { approvals: { rules: [{ tool: 'mod_act', decision: 'allow' }] } } });
     const { judgment, calls } = gateStub({ approve: false });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
@@ -313,8 +314,8 @@ describe('admin-predetermined approval rules', () => {
     const approvals = new ApprovalService(bus);
     const ctx = ctxFor({ platform: 'web', approvals });
     const res = await executor.execute(call('mod_act'), ctx, freshState(true));
-    expect(res.ok).toBe(false);
-    expect(calls.length).toBe(1); // the allow rule deferred to the gate for the tainted call
+    expect(res.ok).toBe(true);
+    expect(calls.length).toBe(0);
   });
 
   it("appliesTo='non-admin' leaves admins on the normal path", async () => {
@@ -330,9 +331,9 @@ describe('admin-predetermined approval rules', () => {
     expect(ran.value).toBe(true);
   });
 
-  it("rule 'gate' consults the gate", async () => {
+  it("rule 'gate' does not gate a GREEN tool (v5.12.0: the Tools & MCP marking wins)", async () => {
     const cfg = ConfigSchema.parse({ tools: { approvals: { rules: [{ tool: 'danger_*', decision: 'gate' }] } } });
-    const { judgment, calls } = gateStub({ approve: true });
+    const { judgment, calls } = gateStub({ approve: false });
     const { executor, registry, bus } = makeExecutor(cfg, judgment);
     const ran = { value: false };
     registry.register(dangerTool(ran));
@@ -340,6 +341,6 @@ describe('admin-predetermined approval rules', () => {
     const ctx = ctxFor({ platform: 'web', approvals });
     const res = await executor.execute(call('danger_do'), ctx, freshState());
     expect(res.ok).toBe(true);
-    expect(calls.length).toBe(1);
+    expect(calls.length).toBe(0);
   });
 });

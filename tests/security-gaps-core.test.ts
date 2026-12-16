@@ -138,12 +138,22 @@ describe('executor', () => {
   const exec = (p: typeof userP, name: string, args: Record<string, unknown>) =>
     ctx.m.executor.execute({ id: `c${Math.random()}`, name, arguments: args } as never, directToolContext(ctx.m, p, 'sgtest'), { untrustedSeen: false, userRequest: 'test' } as never);
 
-  it('a non-admin terminal call in auto mode needs an admin approval', async () => {
+  it('a non-admin call of a YELLOW terminal needs an admin approval', async () => {
+    ctx.m.config.tools.approvals.mode = 'auto';
+    ctx.m.config.tools.approvals.toolStates.terminal = 'yellow';
+    seen.length = 0;
+    const r = await exec(userP, 'terminal', { command: 'echo hi' });
+    delete ctx.m.config.tools.approvals.toolStates.terminal;
+    expect(r.ok).toBe(false);
+    expect(seen[0]).toMatchObject({ requireAdmin: true, tool: 'terminal' });
+  });
+  it('a non-admin call of a GREEN terminal runs without a prompt (v5.12.0: GREEN is obligatory; override audited)', async () => {
     ctx.m.config.tools.approvals.mode = 'auto';
     seen.length = 0;
     const r = await exec(userP, 'terminal', { command: 'echo hi' });
-    expect(r.ok).toBe(false);
-    expect(seen[0]).toMatchObject({ requireAdmin: true, tool: 'terminal' });
+    expect(r.ok).toBe(true);
+    expect(seen).toHaveLength(0);
+    expect(ctx.m.audit.query({ action: 'tool.green.override', target: 'terminal', limit: 5 }).total).toBeGreaterThan(0);
   });
   it('tools.hostAccess.nonAdmin=deny refuses without asking', async () => {
     ctx.m.config.tools.hostAccess.nonAdmin = 'deny';

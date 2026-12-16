@@ -58,3 +58,9 @@ skills:
 
 The web **Distilled Skills** panel shows status, lets you toggle distilling and auto-approve, and
 lists distilled skills with their approve/retire controls.
+
+## Editing and deleting distilled skills (v5.12.0)
+
+Admins can rename a distilled skill or change its trigger (`PATCH /api/distilled-skills/:id`, Web UI
+**Edit**, `mercury skills distilled edit <id> --name n --trigger t`), and can delete it
+(`DELETE /api/distilled-skills/:id`, `mercury skills distilled delete <id>`). Both actions are audited.

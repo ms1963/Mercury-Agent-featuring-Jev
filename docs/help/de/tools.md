@@ -107,3 +107,29 @@ als kleinen zusammengesetzten Plan aus, mit zwischengespeicherten Ergebnissen (T
 Rekursionsschutz. Tiefe und Schritt-Budgets stammen aus `composition` in der Konfiguration
 (`maxDepth`, `maxSteps`, `cache`). Ein zusammengesetzter Schritt, der auf einen bereits im Stack
 befindlichen Skill zurückgreift, wird abgelehnt, sodass Kompositionen nicht endlos laufen können.
+
+## Ampel: GRÜN ist verbindlich (v5.12.0)
+
+Unter **Tools & MCP** markiert ein Admin jedes Tool GRÜN, GELB oder ROT:
+
+- **GRÜN** läuft ohne Rückfrage und ohne intelligente Prüfung, auch wenn der Zug schon nicht
+  vertrauenswürdige Inhalte gesehen hat (Websuche, MCP-Ausgaben). Stattdessen prüft der
+  Jev-Injection-Klassifikator nicht vertrauenswürdige Tool-Ausgaben (`security.injection.toolOutput`).
+  Ein Aufruf, der sonst geprüft worden wäre, wird als `tool.green.override` protokolliert.
+- **GELB** fragt bei jedem Aufruf einen Menschen.
+- **ROT** ist immer gesperrt.
+
+Harte Verbote haben auch gegenüber GRÜN Vorrang: Grants, Policy-Verbote, Verbote des
+Berechtigungsmodus, `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` und
+Admin-Verbotsregeln.
+
+## Bearbeiten und Löschen (v5.12.0)
+
+- MCP-Server: **Bearbeiten** (JSON-Konfiguration; maskierte Zugangsdaten bleiben erhalten) und
+  **×** zum Löschen. `mercury mcp edit <server> --set url=...,trust=trusted` und
+  `mercury mcp remove <server>`. Ein gespeicherter eigener Server wird aus der Konfiguration entfernt,
+  ein kuratiertes Preset stattdessen deaktiviert.
+- Plugins (Admin): Die Karte *Plugins* listet installierte Plugins. Löschen deinstalliert ein Plugin
+  sofort und meldet seine Tools ab (`DELETE /api/plugins/:name`).
+- Synthetisierte Tools: siehe `/help selfextend`. Eingebaute Tools lassen sich nicht löschen; deaktiviere
+  sie oder markiere sie ROT.

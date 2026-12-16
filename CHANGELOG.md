@@ -7,6 +7,64 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.12.0] - 2026-12-16
+
+### Fixed
+
+- **GREEN in Tools & MCP is now binding (§2bl).** A tool an admin marks GREEN runs without any
+  prompt or smart gate. Before, a GREEN *sensitive* tool (for example `web_read`) fell back to the Jev
+  smart gate as soon as the turn had seen untrusted output (such as `web_search` results). The gate
+  scored about 0.6 to 0.78 against a 0.8 threshold, so the user was asked again and again.
+  YELLOW still always asks and RED is still always blocked. Hard denials still apply even to GREEN:
+  grants, policy deny, permission-mode deny, `tools.hostAccess.nonAdmin: deny`,
+  `tools.codeExecution.approval: deny` and admin deny rules. A GREEN call that would otherwise have
+  been gated is audited as `tool.green.override` and published on the event bus.
+- **STATUS.md was stuck at v5.1.0.** It is rewritten as an honest snapshot through v5.12.0. Stale
+  "current version" pointers in README, HANDBOOK and GUIDE are fixed. The new
+  `tests/docs-version-pointers.test.ts` fails when any of them drifts from `package.json`.
+
+### Added
+
+- **Jev screens untrusted tool output.** Output of untrusted tools (web, MCP and similar) is now
+  checked by Jev `classifyInjection`, with results memoised (up to 1000 entries).
+  `security.injection.toolOutput` sets the action: `block` (default) | `warn` | `off`. This is the
+  trade-off for a binding GREEN: the injection classifier replaces the untrusted-output prompt.
+- **Decision-layer status and live check.** `GET /api/decisions/status` (admin), a *Decision layer
+  (Jev)* card in Settings and `mercury decisions status` show the active provider, the provider chain,
+  whether the Jev key is present (never its value), the last Jev decision, decisions in the last 24 h
+  by provider, and fallbacks. `mercury decisions check` / `POST /api/decisions/check` make one real
+  Jev decision and one real chat completion. Every fallback away from Jev now logs a warning (at most
+  once every 30 s), is published as `decision.fallback` on the bus and is kept in a ring buffer.
+- **Edit and delete user-defined items** (owner or admin; built-ins stay read-only and show a
+  *built-in* badge; every change is audited):
+  - Skills: `PUT /api/skills/:name` (description, tags, body) and `DELETE` (built-in returns 403
+    instead of 500; only the author or an admin). Web UI edit form; `mercury skills edit|remove`.
+  - Workflows: `PUT|DELETE /api/workflows/:name` (bundled returns 403; no rename). Web UI Edit/Delete;
+    `mercury workflow edit|delete`.
+  - Schedules: PATCH/DELETE now write `schedule.update` / `schedule.delete` audit records.
+  - Distilled skills: `PATCH|DELETE /api/distilled-skills/:id` (rename and new trigger, delete).
+    Web UI buttons; `mercury skills distilled list|edit|delete`.
+  - Synthesized tools: `PATCH|DELETE /api/selfextend/:id` (description; delete removes the record,
+    the folder and the live tool). Web UI buttons; `mercury selfextend edit|delete`.
+  - MCP servers: `POST /api/mcp` with `persist: true` saves a custom server to config.
+    `PUT /api/mcp/:name` edits and reconnects; credentials come back masked, and a masked value keeps
+    the stored secret. `DELETE` removes a saved custom server from config (curated presets are
+    disabled instead). Web UI Edit button; `mercury mcp edit|remove`.
+  - Plugins: `GET /api/plugins` and `DELETE /api/plugins/:name` (admin) uninstall a plugin live and
+    unregister its tools. New *Plugins* card in Tools & MCP.
+
+### Changed
+
+- Dead decision hooks removed (`scoreStep`, `nextStrategy`). `shouldRetry` is now wired into the
+  reflexion pattern (`reflexion.retry` event).
+- Help topics: new `decisions`; `tools`, `skills`, `workflows`, `mcp`, `selfextend` and `distilling`
+  updated (EN + DE).
+
+### Version
+
+- 5.11.2 → 5.12.0 across all workspace `package.json` files, internal `@mercury/*` ranges, the
+  lockfile workspace entries and the Web UI cache-bust tokens.
+
 ## [5.11.2] - 2026-12-16
 
 ### Documentation

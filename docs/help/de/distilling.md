@@ -62,3 +62,11 @@ skills:
 
 Das Web-Panel **Distilled Skills** zeigt den Status, erlaubt das Umschalten von Destillieren und
 Auto-Freigabe und listet destillierte Skills mit ihren Freigabe-/Ausmusterungs-Steuerungen.
+
+## Destillierte Skills bearbeiten und löschen (v5.12.0)
+
+Admins können einen destillierten Skill umbenennen oder seinen Auslöser ändern
+(`PATCH /api/distilled-skills/:id`, Web UI **Bearbeiten**,
+`mercury skills distilled edit <id> --name n --trigger t`) und ihn löschen
+(`DELETE /api/distilled-skills/:id`, `mercury skills distilled delete <id>`). Beides wird
+protokolliert.

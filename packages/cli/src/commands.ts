@@ -4,7 +4,7 @@ import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
+import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, unsetConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
 import type { Mercury } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { flag, type Args } from './args.js';
@@ -145,8 +145,48 @@ export async function skillsCmd(m: Mercury, a: Args): Promise<void> {
   if (sub === 'view') return out(m.skills.view(need(arg, 'mercury skills view <name>')));
   if (sub === 'install') return out(`installed: ${installSkills(m.skills, need(arg, 'mercury skills install <folder|git-url>')).join(', ')}`);
   if (sub === 'remove' || sub === 'delete') {
-    m.skills.remove(need(arg, 'mercury skills remove <name>'));
-    return out(`removed skill: ${arg}`);
+    const name = need(arg, 'mercury skills remove <name>');
+    const sk = m.skills.get(name);
+    if (!sk) throw new Error(`skill "${name}" not found`);
+    if (sk.source !== 'user') throw new Error(`"${name}" is a built-in skill and read-only`);
+    m.skills.remove(name);
+    m.audit.record('cli', 'skill.delete', name, {});
+    return out(`removed skill: ${name}`);
+  }
+  // v5.12.0: edit a user skill's description / tags / body (built-ins are read-only).
+  if (sub === 'edit') {
+    const name = need(arg, 'mercury skills edit <name> [--description <d>] [--tags a,b] [--body-file <file>]');
+    const sk = m.skills.get(name);
+    if (!sk) throw new Error(`skill "${name}" not found`);
+    if (sk.source !== 'user') throw new Error(`"${name}" is a built-in skill and read-only; create a new skill instead`);
+    const description = flag(a, 'description') || undefined;
+    const tagsFlag = flag(a, 'tags');
+    const tags = tagsFlag ? tagsFlag.split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+    const bodyFile = flag(a, 'body-file');
+    const body = bodyFile ? readFileSync(bodyFile, 'utf8') : undefined;
+    if (description === undefined && tags === undefined && body === undefined) throw new Error('nothing to change: pass --description, --tags and/or --body-file');
+    const meta = m.skills.update(name, { description, tags, body }).meta;
+    m.audit.record('cli', 'skill.update', name, { version: meta.version });
+    return out(`updated skill: ${name} (v${meta.version})`);
+  }
+  // v5.12.0: distilled skills — list, rename/re-trigger, delete.
+  if (sub === 'distilled') {
+    const op = a._[3] ?? 'list';
+    const id = a._[4];
+    if (op === 'list') return out(m.distiller.list().map((x) => `${x.id.padEnd(14)} ${x.name.padEnd(28)} ${x.status.padEnd(9)} ${x.trigger}`).join('\n') || '(no distilled skills)');
+    if (op === 'edit') {
+      const sk = m.distiller.edit(need(id, 'mercury skills distilled edit <id> [--name <n>] [--trigger <t>]'), { name: flag(a, 'name') || undefined, trigger: flag(a, 'trigger') || undefined });
+      if (!sk) throw new Error(`distilled skill "${id}" not found`);
+      m.audit.record('cli', 'distilled.update', sk.name, { id: sk.id, version: sk.version });
+      return out(`updated distilled skill ${sk.id}: ${sk.name}`);
+    }
+    if (op === 'delete' || op === 'remove') {
+      const sk = m.distiller.remove(need(id, 'mercury skills distilled delete <id>'));
+      if (!sk) throw new Error(`distilled skill "${id}" not found`);
+      m.audit.record('cli', 'distilled.delete', sk.name, { id: sk.id });
+      return out(`deleted distilled skill ${sk.id}: ${sk.name}`);
+    }
+    throw new Error('mercury skills distilled [list|edit <id> [--name n] [--trigger t]|delete <id>]');
   }
   // Distilling (self-distilling skills) on/off/status — the easy, documented way to enable it from
   // the CLI. `on`/`off` persist skills.distill.enabled to the config file; `status` reports it.
@@ -1337,6 +1377,37 @@ export async function mcpCmd(m: Mercury, a: Args): Promise<void> {
     await m.mcp.disconnect(serverName).catch(() => undefined);
     return out(`Disabled MCP server "${serverName}" (enabled=false, disconnected). Its config is retained — re-enable with: mercury mcp enable ${serverName}`);
   }
+  // v5.12.0: remove a saved custom server from config (presets are disabled instead).
+  if (sub === 'remove' || sub === 'delete') {
+    const serverName = need(a._[2], 'mercury mcp remove <serverName>');
+    if (!configured[serverName]) throw new Error(`No MCP server "${serverName}" in config. Configured: ${Object.keys(configured).join(', ') || '(none)'}`);
+    await m.mcp.disconnect(serverName).catch(() => undefined);
+    if (mcpPreset(serverName)) {
+      setConfigValue(`mcp.servers.${serverName}.enabled`, false, m.configFile);
+      m.audit.record('cli', 'mcp.delete', serverName, { removed: 'disabled' });
+      return out(`"${serverName}" is a curated preset: disabled instead of removed.`);
+    }
+    unsetConfigValue(`mcp.servers.${serverName}`, m.configFile);
+    m.audit.record('cli', 'mcp.delete', serverName, { removed: 'config' });
+    return out(`Removed MCP server "${serverName}" from config.`);
+  }
+  // v5.12.0: edit a saved server — `--set key=value` (repeatable via comma: url=…,trust=trusted).
+  if (sub === 'edit') {
+    const serverName = need(a._[2], 'mercury mcp edit <serverName> --set key=value[,key=value]');
+    if (!configured[serverName]) throw new Error(`No MCP server "${serverName}" in config.`);
+    const pairs = String(flag(a, 'set') || '').split(',').map((x) => x.trim()).filter(Boolean);
+    if (!pairs.length) throw new Error('nothing to change: pass --set key=value (keys: url, command, trust, enabled, env.KEY, headers.KEY)');
+    for (const kv of pairs) {
+      const i = kv.indexOf('=');
+      if (i < 1) throw new Error(`bad --set entry "${kv}" (expected key=value)`);
+      const key = kv.slice(0, i).trim();
+      if (!/^(url|command|trust|enabled|transport|(env|headers)\.[\w-]+)$/.test(key)) throw new Error(`unsupported key "${key}"`);
+      const raw = kv.slice(i + 1);
+      setConfigValue(`mcp.servers.${serverName}.${key}`, key === 'enabled' ? raw === 'true' : raw, m.configFile);
+    }
+    m.audit.record('cli', 'mcp.edit', serverName, { keys: pairs.map((p) => p.split('=')[0]) });
+    return out(`Updated MCP server "${serverName}" (${pairs.length} change(s)); restart or 'mercury mcp enable ${serverName} --connect' to reconnect.`);
+  }
   if (sub === 'status') {
     return out({
       connected: m.mcp.status(),
@@ -2431,6 +2502,8 @@ timeout) -- never eval'd in the main runtime.
     --json                    Emit the record as JSON.
   approve <id>                Approve a validated tool for first run (persists + hot-registers it).
   deny <id>                   Deny a tool (it can never run) and remove any persisted folder.
+  edit <id> --description <t> Change a synthesized tool's description (re-registered if approved).
+  delete <id>                 Delete a synthesized tool: record, folder and live registration.
 
 SAFETY: the master switch is enabled:false. Grants are deny-by-default (selfExtension.allowFilesystem
 / allowNetwork / allowedHosts / allowShell); a draft that over-asks is rejected before it runs. No
@@ -2539,6 +2612,22 @@ export async function selfextendCmd(m: Mercury, a: Args): Promise<void> {
         return out(m.i18n.t('cli.selfextend.failed', { reason: res.reason ?? 'unknown error' }));
       }
       return out(m.i18n.t('cli.selfextend.denied', { id }));
+    }
+
+    case 'edit': {
+      const id = need(a._[2], 'mercury selfextend edit <id> --description <text>');
+      const res = m.editSynthesized(id, { description: flag(a, 'description') || undefined }, 'cli');
+      if (json) return out(res, true);
+      if (!res.ok) { process.exitCode = 1; return out(m.i18n.t('cli.selfextend.failed', { reason: res.reason ?? 'unknown error' })); }
+      return out(`updated synthesized tool ${id}`);
+    }
+    case 'delete':
+    case 'remove': {
+      const id = need(a._[2], 'mercury selfextend delete <id>');
+      const res = m.deleteSynthesized(id, 'cli');
+      if (json) return out(res, true);
+      if (!res.ok) { process.exitCode = 1; return out(m.i18n.t('cli.selfextend.failed', { reason: res.reason ?? 'unknown error' })); }
+      return out(`deleted synthesized tool ${id}`);
     }
 
     default:
@@ -2943,4 +3032,45 @@ export async function consoleCmd(m: Mercury, a: Args): Promise<void> {
   );
   await repl(m, principal, opts);
   await m.agent.idle();
+}
+
+const DECISIONS_HELP = `mercury decisions <status|check> [--json]
+  status   Decision layer status: configured provider and effective chain, whether the Jev API key
+           env var is set (never its value), the last real Jev call, 24 h decision counts per purpose
+           and provider, and provider fallbacks since start. Warns when Jev is not in the chain.
+  check    Live end-to-end check: ONE real Jev decision (straight against the Jev endpoint, no chain,
+           no fallback, no mock) and ONE real completion with the default chat model. Prints provider,
+           model, latency and ok for each part. Spends a few tokens. Exit code 1 if either part fails.`;
+
+/** `mercury decisions status|check` (v5.12.0): is Jev really used, and do Jev + the chat LLM answer for real? */
+export async function decisionsCmd(m: Mercury, a: Args): Promise<void> {
+  const sub = a._[1];
+  const json = !!a.flags.json;
+  if (!sub || a.flags.help) return out(DECISIONS_HELP);
+  if (sub === 'status') {
+    const s = m.decisionsStatus();
+    if (json) return out(s, true);
+    const counts = (r: Record<string, number>) => Object.entries(r).map(([k, n]) => `${k}=${n}`).join(', ') || '-';
+    const lines = [
+      `decision.provider: ${s.provider}`,
+      `chain:             ${s.chain.join(' → ') || '(empty — decisions fail)'}`,
+      `Jev:               ${s.jevInChain ? 'in chain' : 'NOT in chain'} · model ${s.jev.model} · key ${s.jev.keyEnv} ${s.jev.keyPresent ? 'present' : 'MISSING'}`,
+      `last Jev call:     ${s.lastJev ? `${s.lastJev.at} · ${s.lastJev.model ?? '?'} · ${s.lastJev.purpose}${s.lastJev.latencyMs != null ? ` · ${s.lastJev.latencyMs} ms` : ''}` : 'never'}`,
+      `last 24 h:         ${s.last24h.total} decisions · by purpose: ${counts(s.last24h.byPurpose)}`,
+      `                   by provider: ${counts(s.last24h.byProvider)}`,
+      `fallbacks:         ${s.fallbacks.last24h} in 24 h · ${s.fallbacks.failures24h} total failures · ${s.fallbacks.sinceStart} since ${s.fallbacks.trackedSince} (this process)`,
+    ];
+    if (s.fallbacks.last) lines.push(`last fallback:     ${s.fallbacks.last.at} · ${s.fallbacks.last.purpose} · ${s.fallbacks.last.from.join(', ')} → ${s.fallbacks.last.to ?? 'none'} · ${s.fallbacks.last.error}`);
+    if (s.warning) lines.push(`\n⚠ ${s.warning}`);
+    return out(lines.join('\n'));
+  }
+  if (sub === 'check') {
+    const r = await m.decisionsCheck();
+    if (!r.ok) process.exitCode = 1;
+    if (json) return out(r, true);
+    const part = (label: string, p: typeof r.jev) =>
+      `${p.ok ? '✔' : '✖'} ${label.padEnd(5)} ${p.provider} · ${p.model} · ${p.latencyMs != null ? `${p.latencyMs} ms` : '-'}${p.ok ? '' : ` · ${p.error ?? 'failed'}`}${p.answer !== undefined ? ` · answer ${JSON.stringify(p.answer)}` : ''}${p.reply !== undefined ? ` · reply "${p.reply}"` : ''}`;
+    return out([`decisions check ${r.at}`, part('Jev', r.jev), part('LLM', r.llm), r.ok ? 'OK — Jev and the chat LLM answered for real.' : 'FAILED — see above.'].join('\n'));
+  }
+  throw new Error(`usage: ${DECISIONS_HELP}`);
 }

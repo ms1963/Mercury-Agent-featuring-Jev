@@ -208,7 +208,8 @@
     "view": "View",
     "enabled": "enabled",
     "disabled": "disabled",
-    "edit": "Edit"
+    "edit": "Edit",
+    "loaded": "loaded"
   },
   "modal": {
     "confirmTitle": "Please confirm",
@@ -247,7 +248,10 @@
     "nameHint": "Letters, digits, hyphen or underscore (max 64).",
     "agents": "Agents",
     "agentsHint": "One agent per line as \"name\" or \"name: role\". At least one is required.",
-    "created": "Workflow created"
+    "created": "Workflow created",
+    "builtinHint": "Built-in workflows are read-only.",
+    "confirmDelete": "Delete this workflow? This cannot be undone.",
+    "deleted": "Workflow deleted"
   },
   "memory": {
     "title": "Memory",
@@ -278,7 +282,10 @@
     "deleted": "Skill deleted",
     "builtin": "built-in",
     "proactive": "Proactive",
-    "proactiveHint": "Run proactively by the companion. Manage toggles in the Proactive panel."
+    "proactiveHint": "Run proactively by the companion. Manage toggles in the Proactive panel.",
+    "builtinHint": "Built-in skills are read-only. Create a new skill to customise one.",
+    "tags": "tags (comma-separated)",
+    "yours": "user"
   },
   "tools": {
     "title": "Tools",
@@ -331,7 +338,14 @@
     "defaultRed": "default red",
     "defaultRedHint": "Blocked by default - set it green or yellow to allow it.",
     "override": "override",
-    "overrideHint": "An admin set this tool's approval state."
+    "overrideHint": "An admin set this tool's approval state.",
+    "editServerHint": "Edit this server (JSON config; masked values are kept)",
+    "editServer": "Edit MCP server config (JSON)",
+    "badJson": "Invalid JSON",
+    "plugins": "Plugins",
+    "pluginsIntro": "Locally installed plugins. Uninstalling removes the plugin folder and unregisters its tools immediately.",
+    "confirmUninstall": "Uninstall this plugin and remove its tools?",
+    "pluginRemoved": "Plugin uninstalled"
   },
   "scheduler": {
     "title": "Scheduled tasks",
@@ -556,7 +570,11 @@
     "enable": "Enable",
     "disable": "Disable",
     "toggled": "Setting saved",
-    "empty": "No skills distilled yet. Run tasks with distilling enabled, or 👍 a good run."
+    "empty": "No skills distilled yet. Run tasks with distilling enabled, or 👍 a good run.",
+    "editName": "Skill name (lowercase, digits, -)",
+    "editTrigger": "Trigger (when should this skill be reused?)",
+    "confirmDelete": "Delete this distilled skill? This cannot be undone.",
+    "deleted": "Distilled skill deleted"
   },
   "replay": {
     "title": "Run Replay",
@@ -866,7 +884,9 @@
     "denied": "Tool denied",
     "toggled": "Setting saved",
     "emptyTools": "No synthesized tools yet.",
-    "emptyGaps": "No capability gaps tracked yet."
+    "emptyGaps": "No capability gaps tracked yet.",
+    "confirmDelete": "Delete this synthesized tool? Its code and registration are removed.",
+    "deleted": "Synthesized tool deleted"
   },
   "a11y": {
     "skipToContent": "Skip to content",
@@ -981,5 +1001,29 @@
     "size": "Size",
     "modified": "Modified",
     "empty": "No files yet."
+  },
+  "decisions": {
+    "title": "Decision layer (Jev)",
+    "warnNotInChain": "Jev is not in the decision chain (decision.provider = {provider}). Decisions are made by: {chain}.",
+    "warnNoKey": "Jev is not in the decision chain: {env} is not set. Decisions are made by: {chain}.",
+    "warnFallbacks": "Jev failed {n} time(s) in the last 24 h — another provider answered or the decision failed.",
+    "none": "none",
+    "check": "Run live check",
+    "checking": "Checking... one real Jev decision and one real chat completion.",
+    "failed": "failed",
+    "chatLlm": "Chat LLM",
+    "jevActive": "Jev is in the decision chain.",
+    "chain": "Chain",
+    "jevKey": "Jev key",
+    "keyPresent": "present",
+    "keyMissing": "missing",
+    "lastJev": "Last real Jev call",
+    "never": "never",
+    "last24h": "Last 24 h",
+    "byProvider": "By provider",
+    "fallbacks": "Fallbacks",
+    "fallbacksDetail": "(answered by another provider / failed, 24 h)",
+    "lastFallback": "Last fallback",
+    "checkIntro": "The live check spends a few tokens and never uses a mock."
   }
 }

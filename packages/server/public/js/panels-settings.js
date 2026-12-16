@@ -200,6 +200,52 @@ export async function renderSettings(view) {
       h('p.small.muted', {}, t('update.macNote', 'On a Mac started without a service manager, the new version is downloaded and built, but you may need to restart Mercury manually to run it.')));
   }
 
+  // Decision layer (v5.12.0, admins): is Jev really used? GET /api/decisions/status shows the chain,
+  // whether the Jev key env var is set (never its value), the last real Jev call, 24 h counts and
+  // fallbacks; "Run live check" POSTs /api/decisions/check = ONE real Jev decision + ONE real completion
+  // with the default chat model (no mock). Warns loudly when Jev is not in the chain or fell back.
+  let decisionsCard = null;
+  if (isAdmin()) {
+    const ds = await api('/api/decisions/status').catch(() => null);
+    if (ds) {
+      const info = (label, value) => h('p.small', {}, h('strong', {}, `${label}: `), value);
+      const counts = (r) => Object.entries(r || {}).map(([k, n]) => `${k} ${n}`).join(' · ') || '—';
+      const fb = ds.fallbacks || {};
+      const failures = (fb.last24h || 0) + (fb.failures24h || 0);
+      const warning = !ds.jevInChain
+        ? (ds.jev.keyPresent
+          ? t('decisions.warnNotInChain', 'Jev is not in the decision chain (decision.provider = {provider}). Decisions are made by: {chain}.')
+          : t('decisions.warnNoKey', 'Jev is not in the decision chain: {env} is not set. Decisions are made by: {chain}.'))
+        : failures ? t('decisions.warnFallbacks', 'Jev failed {n} time(s) in the last 24 h — another provider answered or the decision failed.') : '';
+      const fill = (s) => s.replace('{provider}', ds.provider).replace('{env}', ds.jev.keyEnv).replace('{chain}', ds.chain.join(' → ') || t('decisions.none', 'none')).replace('{n}', String(failures));
+      const checkOut = h('div', { 'aria-live': 'polite' });
+      const checkBtn = h('button.primary', {}, t('decisions.check', 'Run live check'));
+      checkBtn.onclick = safe(async () => {
+        checkBtn.disabled = true;
+        checkOut.replaceChildren(h('p.small.muted', {}, t('decisions.checking', 'Checking… one real Jev decision and one real chat completion.')));
+        try {
+          const r = await api('/api/decisions/check', { body: {} });
+          const line = (label, x) => h(`p.small.${x.ok ? 'ok' : 'error'}`, {}, `${x.ok ? '✔' : '✖'} ${label}: ${x.provider} · ${x.model} · ${x.latencyMs ?? '—'} ms${x.ok ? '' : ` · ${x.error || t('decisions.failed', 'failed')}`}`);
+          checkOut.replaceChildren(line('Jev', r.jev), line(t('decisions.chatLlm', 'Chat LLM'), r.llm));
+        } finally {
+          checkBtn.disabled = false;
+        }
+      });
+      decisionsCard = card(t('decisions.title', 'Decision layer (Jev)'),
+        warning ? h('p.small.warn', { role: 'alert' }, `⚠ ${fill(warning)}`) : h('p.small.ok', {}, `✔ ${t('decisions.jevActive', 'Jev is in the decision chain.')}`),
+        info(t('decisions.chain', 'Chain'), h('code', {}, ds.chain.join(' → ') || t('decisions.none', 'none'))),
+        info(t('decisions.jevKey', 'Jev key'), `${ds.jev.keyEnv} · ${ds.jev.keyPresent ? t('decisions.keyPresent', 'present') : t('decisions.keyMissing', 'missing')} · ${ds.jev.model}`),
+        info(t('decisions.lastJev', 'Last real Jev call'), ds.lastJev ? `${new Date(ds.lastJev.at).toLocaleString()} · ${ds.lastJev.model ?? '?'} · ${ds.lastJev.purpose}` : t('decisions.never', 'never')),
+        info(t('decisions.last24h', 'Last 24 h'), `${ds.last24h.total} · ${counts(ds.last24h.byPurpose)}`),
+        info(t('decisions.byProvider', 'By provider'), counts(ds.last24h.byProvider)),
+        info(t('decisions.fallbacks', 'Fallbacks'), `${fb.last24h || 0} / ${fb.failures24h || 0} ${t('decisions.fallbacksDetail', '(answered by another provider / failed, 24 h)')}`),
+        fb.last ? h('p.small.muted', {}, `${t('decisions.lastFallback', 'Last fallback')}: ${new Date(fb.last.at).toLocaleString()} · ${fb.last.purpose} · ${fb.last.error}`) : null,
+        h('p.small.muted', {}, t('decisions.checkIntro', 'The live check spends a few tokens and never uses a mock.')),
+        checkBtn,
+        checkOut);
+    }
+  }
+
   const updatesCard = card(t('settings.updates', 'Updates'),
     h('p.small.muted', {}, t('settings.updateIntro', 'Check whether the latest released version of Mercury is running.')),
     checkUpdate,
@@ -221,7 +267,8 @@ export async function renderSettings(view) {
         fieldRow(t('settings.model'), model),
         fieldRow(t('settings.pattern'), pattern),
         fieldRow(t('settings.personality'), personality)),
-      updatesCard));
+      updatesCard),
+    ...(decisionsCard ? [h('div.grid2', {}, decisionsCard)] : []));
 
   // Adapters & Integrations (admins) — every gateway adapter and MCP integration's configurable
   // options, editable here and persisted to config.yaml. Previously these were only visible read-only

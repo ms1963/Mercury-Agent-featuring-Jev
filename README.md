@@ -8,9 +8,15 @@ A self-hosted, extensible **agentic AI platform** in TypeScript.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.11.2-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.12.0-6f42c1.svg)
 
 ---
+
+> **v5.12.0 — GREEN means GREEN, Jev made visible, edit/delete your own items.** A tool marked GREEN
+> in Tools & MCP now runs with no prompt; Jev screens untrusted tool output instead. `mercury decisions
+> status|check` and a Settings card prove that Jev is used with real LLMs. User skills, workflows,
+> schedules, distilled skills, synthesized tools, MCP servers and plugins can be edited and deleted.
+> See [CHANGELOG.md](CHANGELOG.md) and [STATUS.md](STATUS.md).
 
 > **v5.11.2 — the Handbook is current again.** [docs/HANDBOOK.md](docs/HANDBOOK.md) now documents
 > v5.11.2: the real tool, panel and adapter inventory (123 tools in 25 toolsets, 28 panels, 20 adapters),
@@ -94,8 +100,8 @@ See [docs/PROVIDERS.md](docs/PROVIDERS.md) for one-line setups.
 
 > Status: the **core agent loop has been exercised against real LLMs** (Abacus RouteLLM: route-llm,
 > gpt-5.5, claude-sonnet-5 — real chat, tool execution, self-distilling skills, routing-learning and
-> token/cost accounting, 2026-11-23). The Jev engine, chat platforms and voice/STT-TTS remain
-> offline/mock-only. See [STATUS.md](STATUS.md) §0 for the live-test detail and the full
+> token/cost accounting, 2026-11-23). Since v5.12.0 the Jev decision engine is verified live with
+> `mercury decisions check`. Chat platforms and voice/STT-TTS remain offline/mock-only. See [STATUS.md](STATUS.md) §0 for the live-test detail and the full
 > tested-vs-untested breakdown.
 
 ## Quickstart

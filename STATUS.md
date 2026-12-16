@@ -1,4 +1,67 @@
-# Mercury — Build Status (honest snapshot, 2026-12-13, through v5.1.0)
+# Mercury — Build Status (honest snapshot, 2026-12-16, through v5.12.0)
+
+This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
+(mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
+running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
+
+Gates for v5.12.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 108 files, 1995 passed, 1 failed, 3 skipped (1999 tests).
+The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
+marker that is deliberately left failing.
+
+## 0. New in v5.12.0 — GREEN is binding, Jev made visible, edit/delete user items
+
+- **GREEN is binding** (live root cause confirmed in the audit DB, fix offline-tested). `web_read` is
+  a sensitive tool. After untrusted output (`web_search`), a GREEN call used to fall through to the Jev
+  smart gate (threshold 0.8; scores about 0.6 to 0.78). The user was re-prompted again and again. Now
+  GREEN skips the prompt and the gate; YELLOW always asks; RED is always blocked. Hard denials still
+  win. A GREEN override is audited as `tool.green.override` and published on the bus. Tests:
+  `tests/approval-tristate.test.ts`, `tests/approvals-gating.test.ts`, `tests/security-gaps-core.test.ts`.
+- **Jev on untrusted tool output** (offline-tested, `tests/jev-wiring.test.ts`). `classifyInjection`
+  screens untrusted tool output, memoised. Controlled by `security.injection.toolOutput`
+  (`block` | `warn` | `off`).
+- **Decision-layer status and live check.**
+  - `mercury decisions status` / `GET /api/decisions/status` and the Settings card; fallbacks are
+    logged, put on the bus and kept in a ring buffer.
+  - `mercury decisions check` / `POST /api/decisions/check`.
+  - Live evidence on the deployment (no secrets): `mercury decisions check` on 2026-12-16T14:39:21Z after the v5.12.0 deploy:
+    `✔ Jev jev · typesafe/jev-1.13-20260917 · 128 ms` and
+    `✔ LLM openrouter · openrouter/deepseek/deepseek-v4.1-flash-1017 · 531 ms · reply "OK"`.
+    Before the deploy, `decisions status` showed provider `jev` with the key present, 221 decisions
+    in the last 24 h answered by Jev, and 0 fallbacks.
+- **Router.** Jev model selection is unit-tested. It is **not** active on the live VM:
+  `router.enabled` is false and only one real chat model is configured. Enabling it would need at
+  least two real candidates.
+- **Edit and delete user-defined items** (API offline-tested in `tests/edit-delete-user-items.test.ts`;
+  CLI smoke-tested; the browser UI flows were **not** exercised in a real browser):
+  - skills, workflows, schedules (audit), distilled skills, synthesized tools, MCP servers
+    (persist, edit with masked secrets, delete) and plugins;
+  - built-ins stay read-only (403) and show a *built-in* badge.
+- **Docs.** STATUS rewritten (this file); version pointers are guarded by
+  `tests/docs-version-pointers.test.ts`.
+- **Untested:** the macOS install of 5.12.0, and the new Web UI edit/delete forms in a real browser.
+
+## 0.1 v5.2.0 – v5.11.2 at a glance (from CHANGELOG.md)
+
+| Version | What changed | Test status |
+|---|---|---|
+| 5.11.2 | HANDBOOK brought up to date; GUIDE/README consistency pass; TOOLS.md regenerated | docs only |
+| 5.11.1 | Settings-panel self-update fixed on macOS (launchd PATH, preflight, no silent downgrade) | offline-tested; the Mac run was reported by the user, not reproduced here |
+| 5.11.0 | Documentation index `docs/README.md`, HTTP-API reference for self-update, docs overhaul | docs only |
+| 5.10.0 | Bundled skills quality pass (agentskills.io practices), `tests/skills-quality.test.ts` | offline-tested |
+| 5.9.0 | Self-update from the Settings panel (pathunit mode on systemd); `generate_image` (gpt-image-1) | self-update live on the Linux VM (update-status.json: v5.10.0 ok); `generate_image` untested against OpenAI |
+| 5.7.0 | Tools panel keeps state on traffic-light change; learning and distilling on by default; edit schedules | offline-tested |
+| 5.6.1 | Per-tool GREEN/YELLOW/RED approval model (`tools.approvals.toolStates`) | offline-tested; GREEN semantics corrected in 5.12.0 |
+| 5.6.0 | Security-scope approval guardrail (retired in 5.6.1) | superseded |
+| 5.5.0 | Code-execution approval gate; .pptx generation; per-session LLM selection | offline-tested |
+| 5.4.0 | Session-scoped background agents; switching sessions keeps generation alive | offline-tested |
+| 5.3.1 – 5.3.4 | Unified text-based proactive skills; chat data-loss fixes; UI fixes | offline-tested |
+| 5.3.0 | Companion background skills, per-user workspace, LLM panel, ordered fallbacks | offline-tested; LLM failover not exercised against a real outage |
+| 5.2.0 | Chat message actions layout fix | offline-tested |
+
+---
+
+## Earlier snapshot (2026-12-13, through v5.1.0)
+
 
 ## 0. New in v5.1.0 — Duet alignment: morning briefing, calendar adapter, chief-of-staff panel (offline-tested)
 
@@ -226,7 +289,7 @@ These areas have code that compiles. In most cases it also has mock-based tests.
 
 - **LLM providers:** the **OpenAI-compatible** provider **has** been exercised against a real API — the Abacus RouteLLM endpoint via the built-in `chatllm` provider, including real tool-calling (see §0). Streaming against a real API, and the **Anthropic**, **Ollama**, **LM Studio** and direct **OpenAI/OpenRouter** providers, remain unexercised live.
 - **LLM Wiki against a real model:** page synthesis, grounded answering and contradiction detection call the real `LLMService`, but their output quality has only been exercised with a test-local fake LLM. The model-output JSON parsing is defensive; real-model page/answer quality is unmeasured here.
-- **Jev decisions:** the real OpenRouter API (`typesafe/jev-1.13`). The request/response format follows the integration notes and was tested only with mocked HTTP.
+- **Jev decisions:** *(superseded in v5.12.0)*: the real OpenRouter API (`typesafe/jev-1.13`) is now exercised live on the deployment. See §0 for the `decisions check` evidence.
 - **Gateway adapters:** all 16 against real platforms (Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Mattermost, Teams, IRC, Email IMAP/SMTP, SMS/Twilio, Home Assistant, RSS, webhook, webchat, CLI). Telegram, Slack and webhook only ran through mock transports.
 - **Voice:** real STT/TTS (OpenAI, whisper, edge-tts, piper, command). Only the mock providers were exercised; the browser mic was not recorded with real audio.
 - **MCP client:** connections to external MCP servers (stdio/HTTP/SSE) and sampling.

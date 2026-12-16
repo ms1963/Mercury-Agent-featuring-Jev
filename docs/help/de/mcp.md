@@ -60,3 +60,13 @@ macOS steuert. Da er kein kuratiertes Preset von Mercury ist, fügen Sie ihn als
 PowerPoint selbst muss auf dem Mac installiert sein und laufen. Die Tools des Servers erscheinen dann
 als `mcp_powerpoint_<tool>` und sind, wie bei jedem MCP-Server, als `untrusted` registriert und
 unterliegen weiterhin Mercurys Richtlinien-/Freigaberegeln.
+
+## Server speichern, bearbeiten und löschen (v5.12.0)
+
+- `POST /api/mcp` mit `persist: true` speichert einen eigenen Server in `config.yaml`.
+- `PUT /api/mcp/:name` (Web UI **Bearbeiten**) ändert die Konfiguration und verbindet neu.
+  Zugangsdaten kommen maskiert zurück, und ein maskierter Wert behält das gespeicherte Geheimnis.
+- `DELETE /api/mcp/:name` entfernt einen gespeicherten eigenen Server aus der Konfiguration; ein
+  kuratiertes Preset wird stattdessen deaktiviert.
+- CLI: `mercury mcp edit <server> --set key=value[,key=value]` und `mercury mcp remove <server>`.
+- Änderungen werden protokolliert (`mcp.add`, `mcp.edit`, `mcp.delete`).

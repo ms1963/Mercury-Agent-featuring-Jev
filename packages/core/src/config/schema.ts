@@ -490,20 +490,20 @@ export const ConfigSchema = z.object({
            *   2. the DEFAULT applies: 'red' for every tool in the `exec` toolset and for `delete_file`
            *      (the destructive file tool), and 'green' for every other tool.
            *
-           * Semantics, enforced in the tool executor's approval pipeline:
-           *   GREEN  = the agent may ALWAYS call the tool without an approval prompt. The discretionary
-           *            approval reasons (risk:'dangerous', per-arg needsApproval, policy 'approve',
-           *            permission-mode 'ask') are cleared, and — because an explicit GREEN is a
-           *            deliberate admin decision — the v5.5.0 code-execution gate is bypassed for it.
-           *   YELLOW = the agent may call the tool ONLY after a human approves it (routed to the
-           *            approval gate on every call), regardless of mode/rules.
+           * Semantics, enforced in the tool executor's approval pipeline (OBLIGATORY since v5.12.0):
+           *   GREEN  = the agent may ALWAYS call the tool: no approval prompt and no smart gate,
+           *            regardless of taint (untrusted content in the context), per-arg needsApproval,
+           *            risk, approvals.mode, admin rules 'ask'/'gate', codeExecution 'ask' and the
+           *            non-admin host-access gate. A call that would previously have been prompted or
+           *            gated for a safety reason is audited as `tool.green.override`. Untrusted tool
+           *            OUTPUT is screened by the Jev injection classifier instead (decision.use.injection).
+           *   YELLOW = the agent may call the tool ONLY after a human approves it, on every call,
+           *            regardless of mode/rules/permission mode.
            *   RED    = the tool can NEVER be called; every call is denied outright.
            *
-           * HARD INVARIANTS are preserved and are NOT weakened by GREEN: a policy hard-deny still
-           * denies; the prompt-injection safety net (an untrusted-content-derived sensitive call)
-           * still routes to the gate even for a GREEN tool; the non-admin host-access boundary
-           * (`tools.hostAccess.nonAdmin`) still applies; and an admin approval rule (`rules` below,
-           * 'deny'/'ask'/'gate'/'allow') still overrides the GREEN convenience default.
+           * HARD DENIALS that still apply to GREEN: a missing capability grant, a policy-as-code
+           * deny, a permission-mode deny, `tools.hostAccess.nonAdmin=deny`,
+           * `tools.codeExecution.approval=deny`, and an admin approval rule with decision 'deny'.
            */
           toolStates: z.record(z.string(), z.enum(['green', 'yellow', 'red'])).default({}),
           /**
@@ -691,7 +691,19 @@ export const ConfigSchema = z.object({
 
   security: z
     .object({
-      injection: z.object({ enabled: z.boolean().default(true), blockInput: z.boolean().default(false) }).prefault({}),
+      injection: z
+        .object({
+          enabled: z.boolean().default(true),
+          blockInput: z.boolean().default(false),
+          /**
+           * Screening of UNTRUSTED tool output (web_read, web_search, web_fetch, untrusted MCP results…)
+           * by the decision engine's injection classifier (Jev when configured), v5.12.0. A score at or
+           * above decision.thresholds.injection is 'block' = withheld from the model (default),
+           * 'warn' = passed on with a warning, 'off' = not classified (heuristic scan + spotlighting only).
+           */
+          toolOutput: z.enum(['block', 'warn', 'off']).default('block'),
+        })
+        .prefault({}),
       redactSecrets: z.boolean().default(true),
       redactPiiInOutput: z.boolean().default(false),
       audit: z.boolean().default(true),

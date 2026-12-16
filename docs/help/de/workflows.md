@@ -48,3 +48,11 @@ Die Standardwerte stammen aus `workflows.planner` in der Konfiguration (`enabled
 Auto-Muster standardmäßig aus; die Vorlage selbst ist stets über ihren Namen verfügbar). `options`
 in der Spezifikation überschreiben sie. Die Obergrenze `maxSteps` und die bestehenden Lauf-Budgets
 verhindern Endlosschleifen.
+
+## Bearbeiten und Löschen (v5.12.0)
+
+Selbst angelegte Workflows können von ihrem Autor oder einem Admin bearbeitet (Beschreibung, Typ,
+Agenten; der Name bleibt fest) und gelöscht werden: **Bearbeiten** / **Löschen** im Workflows-Panel,
+`PUT|DELETE /api/workflows/:name` oder `mercury workflow edit <name> --description d` und
+`mercury workflow delete <name>`. Mitgelieferte Workflows sind schreibgeschützt und tragen das Abzeichen
+*eingebaut*.

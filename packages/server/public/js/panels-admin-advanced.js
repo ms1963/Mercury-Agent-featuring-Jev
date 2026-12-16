@@ -1,7 +1,7 @@
 /** Admin panels (advanced set): verification, reliability, learning, distill, self-extend,
  * proactive, governance, replay, evals, bundles, teams. Split from panels-admin.js in Phase 5. */
 import { api, badge, h, json, markdown, safe, setToken, state, t, table, toast, when } from './core.js';
-import { confirmDialog, dangerConfirm } from './modal.js';
+import { confirmDialog, dangerConfirm, promptDialog } from './modal.js';
 import { card, field, isAdmin, panel } from './panels-common.js';
 
 export const renderVerification = (view) => panel(view, t('verification.title', 'Verification'), async (reload) => {
@@ -209,7 +209,23 @@ export const renderDistill = (view) => panel(view, t('distill.title', 'Distilled
   const steps = (x) => h('span.small', {}, (x.steps || []).map((st) => st.tool).join(' → ') || '—');
   const actions = (x) => !isAdmin() ? null : h('div.row', {},
     x.status !== 'approved' ? h('button.primary', { onclick: safe(async () => (await api(`/api/distilled-skills/${x.id}/approve`, { body: {} }), toast(t('distill.approved', 'Skill approved')), reload())) }, t('distill.approve', 'Approve')) : null,
-    x.status !== 'retired' ? h('button', { onclick: safe(async () => (await api(`/api/distilled-skills/${x.id}/retire`, { body: {} }), toast(t('distill.retired', 'Skill retired')), reload())) }, t('distill.retire', 'Retire')) : null);
+    x.status !== 'retired' ? h('button', { onclick: safe(async () => (await api(`/api/distilled-skills/${x.id}/retire`, { body: {} }), toast(t('distill.retired', 'Skill retired')), reload())) }, t('distill.retire', 'Retire')) : null,
+    // v5.12.0: rename / change trigger, and delete outright.
+    h('button', { onclick: safe(async () => {
+      const name = await promptDialog(t('distill.editName', 'Skill name (lowercase, digits, -)'), { title: t('common.edit', 'Edit'), defaultValue: x.name });
+      if (name === null) return;
+      const trigger = await promptDialog(t('distill.editTrigger', 'Trigger (when should this skill be reused?)'), { title: t('common.edit', 'Edit'), defaultValue: x.trigger || '', multiline: true });
+      if (trigger === null) return;
+      await api(`/api/distilled-skills/${x.id}`, { method: 'PATCH', body: { name, trigger } });
+      toast(t('common.saved', 'Saved'), { variant: 'success' });
+      reload();
+    }) }, t('common.edit', 'Edit')),
+    h('button.danger', { onclick: safe(async () => {
+      if (!(await dangerConfirm(t('distill.confirmDelete', 'Delete this distilled skill? This cannot be undone.'), { expected: x.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') }))) return;
+      await api(`/api/distilled-skills/${x.id}`, { method: 'DELETE' });
+      toast(t('distill.deleted', 'Distilled skill deleted'), { variant: 'success' });
+      reload();
+    }) }, t('common.delete', 'Delete')));
 
   const skillsCard = card(t('distill.skills', 'Distilled skills'),
     data.skills.length ? table(data.skills, [
@@ -278,7 +294,21 @@ export const renderSelfExtend = (view) => panel(view, t('selfextend.title', 'Sel
   const capsOf = (x) => { const c = x.draft.capabilities; return `fs=${c.filesystem} net=${c.network} shell=${c.shell}`; };
   const actions = (x) => !isAdmin() ? null : h('div.row', {},
     x.approval === 'pending' && x.validation.ok ? h('button.primary', { onclick: safe(async () => (await api(`/api/selfextend/${x.id}/approve`, { body: {} }), toast(t('selfextend.approved', 'Tool approved')), reload())) }, t('selfextend.approve', 'Approve')) : null,
-    x.approval !== 'denied' ? h('button.danger', { onclick: safe(async () => (await api(`/api/selfextend/${x.id}/deny`, { body: {} }), toast(t('selfextend.denied', 'Tool denied')), reload())) }, t('selfextend.deny', 'Deny')) : null);
+    x.approval !== 'denied' ? h('button.danger', { onclick: safe(async () => (await api(`/api/selfextend/${x.id}/deny`, { body: {} }), toast(t('selfextend.denied', 'Tool denied')), reload())) }, t('selfextend.deny', 'Deny')) : null,
+    // v5.12.0: edit the tool description, or delete the synthesized tool (record + folder + live tool).
+    h('button', { onclick: safe(async () => {
+      const description = await promptDialog(t('common.description', 'Description'), { title: `${t('common.edit', 'Edit')}: ${x.draft?.name ?? x.id}`, defaultValue: x.draft?.description || '', multiline: true });
+      if (description === null) return;
+      await api(`/api/selfextend/${x.id}`, { method: 'PATCH', body: { description } });
+      toast(t('common.saved', 'Saved'), { variant: 'success' });
+      reload();
+    }) }, t('common.edit', 'Edit')),
+    h('button.danger', { onclick: safe(async () => {
+      if (!(await dangerConfirm(t('selfextend.confirmDelete', 'Delete this synthesized tool? Its code and registration are removed.'), { expected: x.draft?.name ?? x.id, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') }))) return;
+      await api(`/api/selfextend/${x.id}`, { method: 'DELETE' });
+      toast(t('selfextend.deleted', 'Synthesized tool deleted'), { variant: 'success' });
+      reload();
+    }) }, t('common.delete', 'Delete')));
 
   const toolsCard = card(t('selfextend.tools', 'Synthesized tools'),
     data.tools.length ? table(data.tools, [

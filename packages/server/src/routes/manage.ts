@@ -4,8 +4,9 @@
  * observability/debug, help, i18n and settings.
  */
 import { chmodSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { installSkills, insights, redactDeep, setConfigValue, buildTrace, getFallbackChain, loadProactiveSkills, createProvider, normalizeProfile, effectiveToolState, defaultToolState, type MercuryEvent, type ModelProfile, type ProviderConfig, type ToolTrafficState } from '@mercury/core';
+import { installSkills, insights, redactDeep, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, createProvider, normalizeProfile, effectiveToolState, defaultToolState, type MercuryEvent, type ModelProfile, type ProviderConfig, type ToolTrafficState } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -78,13 +79,128 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     const r = await m.executor.execute({ id: 'manual', name: param(req, 'name'), arguments: (req.body as Body) ?? {} }, directToolContext(m, p, 'web'), { untrustedSeen: false, userRequest: 'manual tool run from the web UI' });
     return { ok: r.ok, content: r.result.content, durationMs: r.durationMs };
   });
-  app.get('/api/mcp', async (req) => (auth(req), { servers: m.mcp.status(), serverEndpoint: m.config.mcp.server.enabled ? m.config.mcp.server.path : null }));
-  app.post('/api/mcp', async (req) => {
-    auth(req, 'tools.manage');
-    const b = req.body as Body;
-    return m.mcp.connect(String(b.name), b.config as never);
+  // v5.12.0: custom MCP servers are editable/deletable. Credentials (env/headers) are never sent back
+  // in clear: plaintext values are masked, `${SECRET:…}` / `${VAR}` references are shown as-is, and a
+  // masked value submitted on edit means "keep the stored value".
+  const MCP_MASK = '********';
+  type McpCfg = Record<string, unknown> & { env?: Record<string, string>; headers?: Record<string, string>; enabled?: boolean; transport?: string };
+  const maskMap = (o?: Record<string, string>) => Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, /^\$\{[^}]+\}$/.test(String(v)) ? v : MCP_MASK]));
+  const maskCfg = (c?: McpCfg) => (c ? { ...c, env: maskMap(c.env), headers: maskMap(c.headers) } : undefined);
+  const unmask = (next: Record<string, string> | undefined, prev: Record<string, string> | undefined) =>
+    Object.fromEntries(Object.entries(next ?? {}).filter(([k]) => k.trim()).map(([k, v]) => [k, v === MCP_MASK ? (prev?.[k] ?? '') : String(v)]));
+  const normalizeMcp = (name: string, cfg: unknown): McpCfg => {
+    try {
+      return ConfigSchema.parse({ mcp: { servers: { [name]: cfg } } }).mcp.servers[name] as McpCfg;
+    } catch (err) {
+      throw new HttpError(400, `invalid MCP server config: ${errorMessage(err).slice(0, 300)}`);
+    }
+  };
+  const MCP_NAME_RE = /^[\w-]{1,64}$/;
+  const persistMcp = (name: string, cfg: McpCfg) => {
+    setConfigValue(`mcp.servers.${name}`, cfg, m.configFile);
+    m.config.mcp.servers[name] = cfg as never;
+  };
+  app.get('/api/mcp', async (req) => {
+    const p = auth(req);
+    const admin = p.role === 'admin';
+    const configured = m.config.mcp.servers as Record<string, McpCfg>;
+    const presets = new Set(mcpPresets().map((x) => x.name));
+    const live = m.mcp.status();
+    const liveNames = new Set(live.map((x) => x.name));
+    const servers = [
+      ...live.map((x) => ({ ...x, enabled: configured[x.name]?.enabled ?? true, persisted: !!configured[x.name], preset: presets.has(x.name), config: admin ? maskCfg((m.mcp.config(x.name) as McpCfg | undefined) ?? configured[x.name]) : undefined })),
+      // Saved custom servers that are disabled (or not connected yet) stay listed so they can be edited/deleted.
+      ...Object.entries(configured)
+        .filter(([n]) => !liveNames.has(n) && !presets.has(n))
+        .map(([n, c]) => ({ name: n, transport: c.transport ?? 'stdio', connected: false, tools: [] as string[], enabled: c.enabled !== false, persisted: true, preset: false, config: admin ? maskCfg(c) : undefined })),
+    ];
+    return { servers, serverEndpoint: m.config.mcp.server.enabled ? m.config.mcp.server.path : null };
   });
-  app.delete('/api/mcp/:name', async (req) => (auth(req, 'tools.manage'), await m.mcp.disconnect(param(req, 'name')), { ok: true }));
+  app.post('/api/mcp', async (req) => {
+    const p = auth(req, 'tools.manage');
+    const b = req.body as Body;
+    const name = String(b.name);
+    if (b.persist === true) {
+      // Saved servers survive a restart: the name becomes a config key, so it must be a plain slug.
+      if (!MCP_NAME_RE.test(name)) throw new HttpError(400, 'server name must be letters, digits, - or _ (max 64) to be saved');
+      const cfg = normalizeMcp(name, b.config);
+      persistMcp(name, cfg);
+      m.audit.record(p.userId, 'mcp.add', name, { transport: cfg.transport, persisted: true });
+      return m.mcp.connect(name, cfg as never);
+    }
+    m.audit.record(p.userId, 'mcp.add', name, { persisted: false });
+    return m.mcp.connect(name, b.config as never);
+  });
+  // Edit a server's config (v5.12.0): reconnects with the new config; a saved server is re-saved.
+  app.put('/api/mcp/:name', async (req) => {
+    const p = auth(req, 'tools.manage');
+    const name = param(req, 'name');
+    const b = (req.body ?? {}) as Body;
+    const configured = m.config.mcp.servers as Record<string, McpCfg>;
+    const prev = (m.mcp.config(name) as McpCfg | undefined) ?? configured[name];
+    if (!prev) throw new HttpError(404, `no MCP server "${name}"`);
+    const patch = (b.config ?? {}) as McpCfg;
+    const merged = {
+      ...prev,
+      ...patch,
+      env: patch.env !== undefined ? unmask(patch.env, prev.env) : prev.env,
+      headers: patch.headers !== undefined ? unmask(patch.headers, prev.headers) : prev.headers,
+    };
+    const cfg = normalizeMcp(name, merged);
+    const persist = !!configured[name] || b.persist === true;
+    if (persist) {
+      if (!MCP_NAME_RE.test(name)) throw new HttpError(400, 'server name must be letters, digits, - or _ (max 64) to be saved');
+      persistMcp(name, cfg);
+    }
+    m.audit.record(p.userId, 'mcp.edit', name, { transport: cfg.transport, enabled: cfg.enabled !== false, persisted: persist });
+    if (cfg.enabled === false) {
+      await m.mcp.disconnect(name);
+      return { name, transport: cfg.transport, connected: false, tools: [], enabled: false, persisted: persist };
+    }
+    return { ...(await m.mcp.connect(name, cfg as never)), enabled: true, persisted: persist };
+  });
+  // Delete (v5.12.0): disconnects; a saved custom server is removed from config.yaml, a curated preset is
+  // disabled instead (presets stay available in Integrations).
+  app.delete('/api/mcp/:name', async (req) => {
+    const p = auth(req, 'tools.manage');
+    const name = param(req, 'name');
+    await m.mcp.disconnect(name);
+    let removed: 'live' | 'config' | 'disabled' = 'live';
+    if (m.config.mcp.servers[name]) {
+      if (mcpPreset(name)) {
+        setConfigValue(`mcp.servers.${name}.enabled`, false, m.configFile);
+        m.config.mcp.servers[name].enabled = false;
+        removed = 'disabled';
+      } else {
+        unsetConfigValue(`mcp.servers.${name}`, m.configFile);
+        delete m.config.mcp.servers[name];
+        removed = 'config';
+      }
+    }
+    m.audit.record(p.userId, 'mcp.delete', name, { removed });
+    return { ok: true, removed };
+  });
+
+  // ---- plugins (v5.12.0): list installed plugins and uninstall one live ------------------------
+  app.get('/api/plugins', async (req) => {
+    auth(req, 'tools.manage');
+    return {
+      dir: join(m.config.dataDir, 'plugins'),
+      plugins: listInstalled(join(m.config.dataDir, 'plugins')).map((x) => {
+        const info = m.plugins.find((l) => l.path === x.path || l.path.startsWith(x.path + sep));
+        return { ...x, loaded: !!info && !info.error, error: info?.error, description: info?.description };
+      }),
+    };
+  });
+  app.delete('/api/plugins/:name', async (req) => {
+    const p = auth(req, 'tools.manage');
+    try {
+      return { ok: true, ...(await m.removePluginLive(param(req, 'name'), p.userId)) };
+    } catch (err) {
+      const msg = errorMessage(err);
+      throw new HttpError(/not installed/.test(msg) ? 404 : 400, msg);
+    }
+  });
 
   // ---- optional MCP integrations (curated presets, off by default) ----------
   // Secrets are NOT entered here — they live in ~/.mercury/.env; the UI only toggles enablement and
@@ -142,21 +258,39 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (b.source) return (auth(req, 'tools.manage'), { installed: installSkills(m.skills, String(b.source)) });
     return m.skills.create({ name: String(b.name), description: String(b.description ?? ''), body: String(b.body ?? ''), tags: b.tags as string[] | undefined, author: p.username }).meta;
   });
+  /** A user skill the caller may change: 404 unknown, 403 built-in (read-only) or not the author/admin. */
+  const ownSkill = (p: { role: string; username: string }, name: string, verb: 'edit' | 'delete') => {
+    const existing = m.skills.get(name);
+    if (!existing) throw new HttpError(404, `skill "${name}" not found`);
+    if (existing.source !== 'user') throw new HttpError(403, `"${existing.meta.name}" is a built-in skill and read-only; create a new skill instead`);
+    if (p.role !== 'admin' && existing.meta.author !== p.username) throw new HttpError(403, `only the skill author or an admin may ${verb} this skill`);
+    return existing;
+  };
   app.put('/api/skills/:name', async (req) => {
     const p = auth(req, 'skills.manage');
-    const b = req.body as Body;
-    // Skills are shared: only their author (or an admin) may rewrite them.
-    const existing = m.skills.get(param(req, 'name'));
-    if (existing && p.role !== 'admin' && existing.meta.author !== p.username) throw new HttpError(403, 'only the skill author or an admin may edit this skill');
-    return m.skills.update(param(req, 'name'), { body: b.body as string | undefined, description: b.description as string | undefined }).meta;
+    const b = (req.body ?? {}) as Body;
+    // Skills are shared: only their author (or an admin) may rewrite them; built-ins are read-only
+    // (v5.12.0 — previously an edit silently copied a bundled skill into the user dir).
+    const existing = ownSkill(p, param(req, 'name'), 'edit');
+    const str = (v: unknown, field: string) => {
+      if (v === undefined) return undefined;
+      const t = String(v);
+      if (!t.trim()) throw new HttpError(400, `${field} must not be empty`);
+      return t;
+    };
+    const tags = Array.isArray(b.tags) ? b.tags.map((x) => String(x).trim()).filter(Boolean)
+      : typeof b.tags === 'string' ? b.tags.split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+    const meta = m.skills.update(existing.meta.name, { body: str(b.body, 'body'), description: str(b.description, 'description'), tags }).meta;
+    m.audit.record(p.userId, 'skill.update', existing.meta.name, { fields: ['body', 'description', 'tags'].filter((k) => b[k] !== undefined), version: meta.version });
+    return meta;
   });
   app.delete('/api/skills/:name', async (req) => {
     const p = auth(req, 'skills.manage');
-    // Only user-created skills are deletable (registry.remove refuses bundled/external); and like PUT,
+    // Only user-created skills are deletable (built-ins → 403, not the old opaque 500); and like PUT,
     // only the skill's author or an admin may delete it.
-    const existing = m.skills.get(param(req, 'name'));
-    if (existing && p.role !== 'admin' && existing.meta.author !== p.username) throw new HttpError(403, 'only the skill author or an admin may delete this skill');
-    m.skills.remove(param(req, 'name'));
+    const existing = ownSkill(p, param(req, 'name'), 'delete');
+    m.skills.remove(existing.meta.name);
+    m.audit.record(p.userId, 'skill.delete', existing.meta.name, { proactive: !!(existing.meta as Record<string, unknown>).proactive });
     return { ok: true };
   });
 
@@ -284,13 +418,43 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
   });
 
   // ---- workflows ------------------------------------------------------------
-  app.get('/api/workflows', async (req) => (auth(req), { workflows: m.workflows.list(), templates: m.workflows.listTemplates() }));
+  // `source` (v5.12.0): 'bundled' (read-only), 'user' or 'override' (user file shadowing a bundled one).
+  app.get('/api/workflows', async (req) => (auth(req), { workflows: m.workflows.list().map((w) => ({ ...w, source: m.workflows.sourceOf(w.name) })), templates: m.workflows.listTemplates() }));
   app.post('/api/workflows', async (req) => {
     const p = auth(req, 'workflow.run');
     const name = String((req.body as Body)?.name ?? '');
     // Workflows are shared: overwriting an existing (or bundled) one requires an admin.
-    if (name && m.workflows.get(name) && p.role !== 'admin') throw new HttpError(403, `workflow "${name}" already exists; only an admin may overwrite it`);
-    return m.workflows.save(req.body as never);
+    const existing = name ? m.workflows.get(name) : undefined;
+    if (existing && p.role !== 'admin') throw new HttpError(403, `workflow "${name}" already exists; only an admin may overwrite it`);
+    const { source: _source, ...spec } = (req.body ?? {}) as Body;
+    // The creator becomes the author (may edit/delete it later); an admin overwrite keeps the author.
+    return m.workflows.save({ ...spec, author: existing ? (existing.author ?? p.username) : p.username } as never);
+  });
+  /** A user workflow the caller may change: 404 unknown, 403 built-in or not its author/admin. */
+  const ownWorkflow = (p: { role: string; username: string }, name: string, verb: 'edit' | 'delete') => {
+    const existing = m.workflows.get(name);
+    if (!existing) throw new HttpError(404, `workflow "${name}" not found`);
+    if (m.workflows.sourceOf(name) === 'bundled') throw new HttpError(403, `"${name}" is a built-in workflow and read-only; create a new workflow instead`);
+    if (p.role !== 'admin' && existing.author !== p.username) throw new HttpError(403, `only the workflow author or an admin may ${verb} this workflow`);
+    return existing;
+  };
+  app.put('/api/workflows/:name', async (req) => {
+    const p = auth(req, 'workflow.run');
+    const name = param(req, 'name');
+    const existing = ownWorkflow(p, name, 'edit');
+    const { source: _source, author: _author, ...spec } = (req.body ?? {}) as Body;
+    if (spec.name !== undefined && spec.name !== name) throw new HttpError(400, 'renaming is not supported; create a new workflow and delete this one');
+    const saved = m.workflows.save({ ...existing, ...spec, name, author: existing.author } as never);
+    m.audit.record(p.userId, 'workflow.update', name, { type: saved.type, agents: saved.agents.length });
+    return saved;
+  });
+  app.delete('/api/workflows/:name', async (req) => {
+    const p = auth(req, 'workflow.run');
+    const name = param(req, 'name');
+    ownWorkflow(p, name, 'delete');
+    const res = m.workflows.remove(name);
+    m.audit.record(p.userId, 'workflow.delete', name, { reverted: res.reverted });
+    return { ok: true, ...res };
   });
   app.post('/api/workflows/:name/run', async (req, reply) => {
     const p = auth(req, 'workflow.run');
@@ -330,9 +494,16 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     const { p, owner } = sched(req);
     const b = (req.body ?? {}) as Body;
     if (p.role !== 'admin' && [b.name, b.task].some((v) => typeof v === 'string' && /^__\w+__$/.test(v.trim()))) throw new HttpError(403, 'reserved schedule name/task');
-    return m.scheduler.update(param(req), req.body as never, owner);
+    const updated = m.scheduler.update(param(req), req.body as never, owner);
+    m.audit.record(p.userId, 'schedule.update', param(req), { fields: Object.keys(b) });
+    return updated;
   });
-  app.delete('/api/schedules/:id', async (req) => (m.scheduler.delete(param(req), sched(req).owner), { ok: true }));
+  app.delete('/api/schedules/:id', async (req) => {
+    const { p, owner } = sched(req);
+    m.scheduler.delete(param(req), owner);
+    m.audit.record(p.userId, 'schedule.delete', param(req));
+    return { ok: true };
+  });
   app.post('/api/schedules/:id/:action', async (req) => {
     const { owner } = sched(req);
     const id = param(req);
@@ -576,6 +747,16 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     auth(req, 'config.manage');
     const b = req.body as Body;
     return m.decisions.decide({ state: b.state ?? '', questions: b.questions as never, purpose: 'playground' });
+  });
+  // v5.12.0: is Jev really used? Chain, key presence (never the value), last real Jev call, 24 h counts, fallbacks.
+  app.get('/api/decisions/status', async (req) => {
+    auth(req, 'config.manage');
+    return m.decisionsStatus();
+  });
+  // v5.12.0: ONE real Jev decision + ONE real completion with the default chat model (spends a few tokens).
+  app.post('/api/decisions/check', async (req) => {
+    auth(req, 'config.manage');
+    return m.decisionsCheck();
   });
 
   // ---- observability & debug -------------------------------------------------------
@@ -1010,6 +1191,22 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (!skill) throw new HttpError(404, 'skill not found');
     return skill;
   });
+  // Edit / delete (v5.12.0). Distilled skills are system-wide planner hints, so these are admin actions.
+  app.patch('/api/distilled-skills/:id', async (req) => {
+    const p = auth(req, 'config.manage');
+    const b = (req.body ?? {}) as Body;
+    const skill = m.distiller.edit(param(req), { name: b.name as string | undefined, trigger: b.trigger as string | undefined });
+    if (!skill) throw new HttpError(404, 'skill not found');
+    m.audit.record(p.userId, 'distilled.update', skill.name, { id: skill.id, version: skill.version });
+    return skill;
+  });
+  app.delete('/api/distilled-skills/:id', async (req) => {
+    const p = auth(req, 'config.manage');
+    const skill = m.distiller.remove(param(req));
+    if (!skill) throw new HttpError(404, 'skill not found');
+    m.audit.record(p.userId, 'distilled.delete', skill.name, { id: skill.id });
+    return { ok: true, id: skill.id, name: skill.name };
+  });
   app.post('/api/distilled-skills/distill', async (req) => {
     auth(req, 'config.manage');
     const runId = (req.body as Body).runId as string | undefined;
@@ -1105,6 +1302,19 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     auth(req, 'config.manage');
     const res = m.denySynthesized(param(req), 'web');
     if (!res.ok) throw new HttpError(422, res.reason ?? 'deny failed');
+    return res;
+  });
+  // Edit the description / delete a synthesized tool (v5.12.0). Code + capabilities are immutable.
+  app.patch('/api/selfextend/:id', async (req) => {
+    const p = auth(req, 'config.manage');
+    const res = m.editSynthesized(param(req), { description: (req.body as Body)?.description as string | undefined }, p.userId);
+    if (!res.ok) throw new HttpError(/^no synthesized tool/.test(res.reason ?? '') ? 404 : 400, res.reason ?? 'edit failed');
+    return res;
+  });
+  app.delete('/api/selfextend/:id', async (req) => {
+    const p = auth(req, 'config.manage');
+    const res = m.deleteSynthesized(param(req), p.userId);
+    if (!res.ok) throw new HttpError(/^no synthesized tool/.test(res.reason ?? '') ? 404 : 422, res.reason ?? 'delete failed');
     return res;
   });
 

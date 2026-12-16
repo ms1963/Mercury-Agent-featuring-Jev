@@ -43,3 +43,11 @@ skills:
 ```
 
 The Web UI **Distilled Skills** panel (admin) shows status, the review queue and per-skill stats.
+
+## Editing and deleting (v5.12.0)
+
+Skills you created (source `user`) can be edited (description, tags, body) and deleted by their author
+or an admin: in the Web UI with **Edit** / **Delete**, or with
+`mercury skills edit <name> [--description d] [--tags a,b] [--body-file f]` and
+`mercury skills remove <name>`. Built-in skills are read-only (HTTP 403) and show a *built-in* badge.
+Distilled skills: `mercury skills distilled list|edit <id> [--name n] [--trigger t]|delete <id>`.

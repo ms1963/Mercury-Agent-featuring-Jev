@@ -33,11 +33,11 @@ Usage: mercury <command> [options]
                             add --user <id|*> --model <glob|*> --period daily|monthly [--max-tokens N]
                             [--max-cost USD]; remove <id> --force; usage [--user id] [--days N]  (--json)
   tools [list|toolsets|enable|disable <name>]
-  skills [list|view <name>|install <src>|remove <name>|distill [status|on|off]]
+  skills [list|view <name>|install <src>|edit <name>|remove <name>|distilled [list|edit|delete]|distill [status|on|off]]
                             distill on = enable self-distilling skills (learns reusable skills from winning runs)
   learn [stats [bucket]|hints <task>|playbooks]   What the agent learned from its runs (routing, hints, playbooks)
   schedule [list|add|pause|resume|delete|run]   e.g. schedule add --when "every day at 9am" Summarise news
-  workflow [list|run <name> <input>]
+  workflow [list|run <name> <input>|edit <name> --description d|delete <name>]
   wiki [init|status|ingest <path|->|query "<q>"|lint [--delta] [--no-llm]]
   addin [list|scaffold <name>]   Manage declarative add-ins (tools/personalities/permissions)
   bundle [list|export <name>|inspect <file>|install <file>]
@@ -56,7 +56,7 @@ Usage: mercury <command> [options]
                             Swap the STT/TTS stack in one step (openai, speaches,
                             whisper, openedai, kokoro, piper, edge-tts)
   gateway [status|start|pending|pair <CODE>]
-  mcp [status|serve|presets|enable <preset> [--name n] [--connect]|disable <server>]
+  mcp [status|serve|presets|enable <preset> [--name n] [--connect]|disable <server>|edit <server> --set k=v|remove <server>]
                             MCP connections & optional integrations. 'presets' lists all curated
                             connectors (Slack, Notion, Postgres, Playwright, …) with provenance,
                             required env vars and on/off state; all are DISABLED by default.
@@ -105,8 +105,11 @@ Usage: mercury <command> [options]
                             Chronological timeline of memory/skill/run/learn events
   hooks <list|events|add|remove|run> [...]
                             Shell-script lifecycle hooks (approval-gated). See: mercury hooks
-  selfextend <status|enable|disable|list|gaps|synthesize|approve|deny> [...]
+  selfextend <status|enable|disable|list|gaps|synthesize|approve|deny|edit|delete> [...]
                             Self-extending tools (dynamic tool synthesis). DISABLED by default. See: mercury selfextend
+  decisions <status|check> [--json]
+                            Decision layer (Jev): status = chain, key present, last Jev call, 24 h counts,
+                            fallbacks; check = ONE real Jev decision + ONE real chat completion
   eval [--tag <tag>] [--json]   Run the built-in self-evaluation suite (offline) with token/cost accounting
   completion <bash|zsh|fish>    Print a shell-completion script for mercury (source/save it)
   logs [--limit n] [--since <dur|ISO>] [--until <dur|ISO>] [--json]
@@ -270,7 +273,24 @@ async function main(argv: string[]): Promise<void> {
       case 'update':
         return await cmd.updateCmd(m);
       case 'workflow': {
-        if (a._[1] !== 'run') return console.log(m.workflows.list().map((w) => `${w.name.padEnd(24)} ${w.type.padEnd(18)} ${w.description ?? ''}`).join('\n'));
+        // v5.12.0: delete / edit a user workflow (bundled workflows are read-only).
+        if (a._[1] === 'delete' || a._[1] === 'remove') {
+          const res = m.workflows.remove(a._[2] ?? '');
+          m.audit.record('cli', 'workflow.delete', res.name, { reverted: res.reverted });
+          return console.log(`deleted workflow ${res.name}${res.reverted ? ' (reverted to the bundled version)' : ''}`);
+        }
+        if (a._[1] === 'edit') {
+          const name = a._[2] ?? '';
+          const spec = m.workflows.get(name);
+          if (!spec) throw new Error(`workflow "${name}" not found`);
+          if (m.workflows.sourceOf(name) === 'bundled') throw new Error(`"${name}" is a built-in workflow and read-only`);
+          const description = typeof a.flags.description === 'string' ? a.flags.description : undefined;
+          if (description === undefined) throw new Error('mercury workflow edit <name> --description <text>');
+          m.workflows.save({ ...spec, description });
+          m.audit.record('cli', 'workflow.update', name, { fields: ['description'] });
+          return console.log(`updated workflow ${name}`);
+        }
+        if (a._[1] !== 'run') return console.log(m.workflows.list().map((w) => `${w.name.padEnd(24)} ${w.type.padEnd(18)} ${(m.workflows.sourceOf(w.name) ?? '').padEnd(9)} ${w.description ?? ''}`).join('\n'));
         const principal = await m.localPrincipal();
         const r = await m.workflows.run(a._[2] ?? '', a._.slice(3).join(' '), { principal, platform: 'cli' });
         return console.log(r.output);
@@ -369,6 +389,8 @@ async function main(argv: string[]): Promise<void> {
         return await cmd.hooksCmd(m, a);
       case 'selfextend':
         return await cmd.selfextendCmd(m, a);
+      case 'decisions':
+        return await cmd.decisionsCmd(m, a);
       case 'eval':
         return await cmd.evalCmd(m, a);
       case 'completion':

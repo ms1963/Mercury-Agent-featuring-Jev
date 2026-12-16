@@ -118,3 +118,11 @@ development or the test suite:
 ```bash
 MERCURY_ENABLE_MOCK=1 mercury chat "hello"
 ```
+
+## Verifying the decision provider (v5.12.0)
+
+`mercury decisions status` (or `GET /api/decisions/status`, admin) shows the decision chain, whether
+the Jev key variable is set (never its value), the model, the last Jev decision, 24-hour counts by
+provider and recent fallbacks. `mercury decisions check` (or `POST /api/decisions/check`) makes one real
+Jev decision and one real chat completion and reports latency and errors. Fallbacks away from Jev log a
+warning and emit `decision.fallback` on the event bus. See `docs/help/decisions.md`.

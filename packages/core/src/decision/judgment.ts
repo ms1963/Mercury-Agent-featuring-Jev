@@ -143,32 +143,16 @@ export class Judgment {
     }
   }
 
-  async scoreStep(goal: string, step: string, runId?: string): Promise<number | undefined> {
-    if (!this.use.reflection) return undefined;
-    try {
-      const a = await this.engine.score({ goal, step: step.slice(0, 3000) }, 'How much does this step move the agent toward the goal?', ['Counter-productive or irrelevant', 'Little progress', 'Some progress', 'Clear progress', 'Decisive progress'], 'step_score', runId);
-      return a.fraction;
-    } catch {
-      return undefined;
-    }
-  }
-
-  /** Should the agent retry/escalate this answer? */
+  /**
+   * Should the agent retry/escalate this answer? Used by the reflexion pattern after a low
+   * answer_score (v5.12.0). The former scoreStep/nextStrategy hooks had no callers and were removed.
+   */
   async shouldRetry(task: string, answer: string, runId?: string): Promise<{ retry: boolean; probability: number }> {
     try {
       const a = await this.engine.noul({ task, answer: answer.slice(0, 4000) }, 'Is the answer wrong or insufficient such that the agent should retry or escalate?', 'retry', runId);
       return { retry: a.noul >= this.th.retry, probability: a.noul };
     } catch {
       return { retry: false, probability: 0 };
-    }
-  }
-
-  async nextStrategy(task: string, history: string, strategies: Record<string, string>, runId?: string): Promise<string | undefined> {
-    try {
-      const a = await this.engine.choice({ task, history: history.slice(-3000) }, 'Given the attempts so far, which strategy should the agent try next?', strategies, 'next_strategy', runId);
-      return a.choice;
-    } catch {
-      return undefined;
     }
   }
 

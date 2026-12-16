@@ -34,6 +34,8 @@ export interface McpServerStatus {
 interface Connection {
   client: Client;
   status: McpServerStatus;
+  /** The config the connection was made with (v5.12.0: lets the web UI edit a live server). */
+  cfg?: McpServerConfig;
 }
 
 /** Content blocks returned by MCP tools → plain text for the model. */
@@ -99,7 +101,7 @@ export class McpClientManager {
       this.logger.warn(`MCP server "${name}" failed to connect`, { error: status.error });
       await client.close().catch(() => undefined);
     }
-    this.conns.set(name, { client, status });
+    this.conns.set(name, { client, status, cfg });
     return status;
   }
 
@@ -142,6 +144,11 @@ export class McpClientManager {
 
   status(): McpServerStatus[] {
     return [...this.conns.values()].map((c) => c.status);
+  }
+
+  /** The config a live server was connected with (undefined when not connected via this client). */
+  config(name: string): McpServerConfig | undefined {
+    return this.conns.get(name)?.cfg;
   }
 
   /** Raw client access (resources/prompts) for a connected server. */

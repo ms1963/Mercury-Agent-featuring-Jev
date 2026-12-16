@@ -253,3 +253,24 @@ export function setConfigValue(path: string, value: unknown, file = join(mercury
   writeFileSync(file, YAML.stringify({ version: CONFIG_VERSION, ...raw }));
   return file;
 }
+
+/**
+ * Remove a key from the config file (v5.12.0; e.g. deleting a custom MCP server). Validates the
+ * result before writing; a missing path is a no-op. Returns the file path.
+ */
+export function unsetConfigValue(path: string, file = join(mercuryHome(), 'config.yaml')): string {
+  if (!existsSync(file)) return file;
+  const raw = readConfigFile(file);
+  const keys = path.split('.');
+  let cur: Obj = raw;
+  for (const k of keys.slice(0, -1)) {
+    if (!isObj(cur[k])) return file;
+    cur = cur[k] as Obj;
+  }
+  const last = keys[keys.length - 1]!;
+  if (!(last in cur)) return file;
+  delete cur[last];
+  ConfigSchema.parse(raw);
+  writeFileSync(file, YAML.stringify({ version: CONFIG_VERSION, ...raw }));
+  return file;
+}

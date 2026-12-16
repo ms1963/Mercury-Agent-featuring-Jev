@@ -253,3 +253,13 @@ live gateway. Treat it as a staging/CI tool.
 ## Reporting vulnerabilities
 
 Please report security issues privately to the maintainers rather than in a public issue.
+
+## GREEN tools and untrusted output (v5.12.0)
+
+A tool an admin marks GREEN runs with no human prompt and no smart gate, even after the turn has seen
+untrusted content. Hard denials still apply: grants, policy deny, permission-mode deny,
+`tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` and admin deny rules. Each
+such override is audited as `tool.green.override`. **Trade-off:** marking a sensitive tool GREEN removes
+the untrusted-output prompt. The defence is that untrusted tool output is screened by the Jev injection
+classifier (`security.injection.toolOutput`: `block` by default, `warn`, `off`). Keep tools YELLOW if you
+want a human in the loop.

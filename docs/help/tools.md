@@ -101,3 +101,27 @@ extraction runs on the live DOM. When no browser backend is installed it falls b
 small composed plan, with results cached (TTL) and a recursion guard. Depth and step budgets come
 from `composition` in config (`maxDepth`, `maxSteps`, `cache`). A composed step that cycles back
 to a skill already on the stack is rejected, so compositions cannot loop forever.
+
+## Traffic light: GREEN is binding (v5.12.0)
+
+In **Tools & MCP**, an admin marks each tool GREEN, YELLOW or RED:
+
+- **GREEN** runs with no prompt and no smart gate, even after the turn has seen untrusted content (web
+  results, MCP output). The Jev injection classifier screens untrusted tool output instead
+  (`security.injection.toolOutput`). A call that would otherwise have been gated is audited as
+  `tool.green.override`.
+- **YELLOW** asks a human for every call.
+- **RED** is always blocked.
+
+Hard denials still win over GREEN: grants, policy deny, permission-mode deny,
+`tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` and admin deny rules.
+
+## Editing and deleting (v5.12.0)
+
+- MCP servers: **Edit** (JSON config; masked credentials are kept) and **×** delete.
+  `mercury mcp edit <server> --set url=...,trust=trusted` and `mercury mcp remove <server>`. A saved
+  custom server is removed from config; a curated preset is disabled instead.
+- Plugins (admin): the *Plugins* card lists installed plugins. Delete uninstalls a plugin live and
+  unregisters its tools (`DELETE /api/plugins/:name`).
+- Synthesized tools: see `/help selfextend`. Built-in tools cannot be deleted; disable them or mark
+  them RED.

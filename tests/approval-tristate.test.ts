@@ -3,15 +3,16 @@
  * retired v5.6.0 gatedScope guardrail.
  *
  * Proves the tri-state semantics enforced in the tool executor's approval pipeline:
- *   GREEN  = the agent may always call the tool without an approval prompt (discretionary reasons
- *            cleared; the code-execution gate bypassed for a deliberate green override).
+ *   GREEN  = the agent may always call the tool: no approval prompt and no smart gate (v5.12.0:
+ *            obligatory — taint, needsApproval, risk, approvals.mode, rules 'ask'/'gate',
+ *            codeExecution 'ask' and the non-admin host gate no longer stop it; overrides audited).
  *   YELLOW = every call is routed to a human for approval, regardless of mode/rules.
  *   RED    = the tool can never be called; every call is denied outright.
  * Defaults: RED for the `exec` toolset and for `delete_file`; GREEN for every other tool.
  *
- * Hard invariants preserved and NOT weakened by GREEN: the prompt-injection safety net (an
- * untrusted-derived sensitive call) still routes to the gate; the non-admin host-access boundary
- * still applies; an admin 'deny'/'ask' rule still wins.
+ * Hard denials that still apply to GREEN: a missing capability grant, a policy-as-code deny, a
+ * permission-mode deny, tools.hostAccess.nonAdmin=deny, tools.codeExecution.approval=deny and an
+ * admin approval rule 'deny'.
  *
  * All deterministic: the smart gate is a local stub (no network LLM).
  */
@@ -295,34 +296,140 @@ describe('explicit GREEN override lets an admin run a default-red exec tool', ()
   });
 });
 
-describe('hard invariants preserved (GREEN does not weaken them)', () => {
-  it('an untrusted-derived sensitive GREEN call still goes through the gate', async () => {
+describe('GREEN is obligatory (v5.12.0): no prompt, no smart gate after the hard denials', () => {
+  it('an untrusted-derived sensitive GREEN call runs without a prompt or gate, and the override is audited', async () => {
     const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'auto' } } }); // mod_act is green by default
-    const { judgment, calls } = gateStub({ approve: false }); // gate rejects
-    const { executor, registry, bus } = makeExecutor(cfg, judgment);
+    const { judgment, calls } = gateStub({ approve: false }); // the gate would reject
+    const bus = new EventBus();
+    const registry = new ToolRegistry(cfg);
+    const audit = { record: vi.fn() };
+    const executor = new ToolExecutor(cfg, registry, new PolicyEngine(), bus, judgment, undefined, audit as never);
     const approvals = new ApprovalService(bus);
+    let asked = 0;
+    approvals.setHandler('web', async () => { asked++; return false; });
+    const overrides: unknown[] = [];
+    bus.on('tool.green.override', (e) => { overrides.push(e.data); });
     const ran = { value: false };
     registry.register(sensitiveTool(ran, /* sensitive */ true));
     const res = await executor.execute(call('mod_act'), ctxFor({ platform: 'web', approvals }), freshState(/* untrusted */ true));
-    expect(res.ok).toBe(false);
-    expect(ran.value).toBe(false);
-    expect(calls.length).toBe(1); // green did NOT auto-approve — the injection safety net held
+    expect(res.ok).toBe(true);
+    expect(ran.value).toBe(true);
+    expect(calls.length).toBe(0); // no smart gate
+    expect(asked).toBe(0); // no UI prompt
+    expect(audit.record).toHaveBeenCalledWith('user', 'tool.green.override', 'mod_act', expect.objectContaining({ reasons: ['untrusted-derived sensitive call'] }));
+    expect(overrides).toEqual([{ tool: 'mod_act', reasons: ['untrusted-derived sensitive call'] }]);
   });
 
-  it('a non-admin host-access GREEN tool still needs an admin approval', async () => {
+  it('GREEN overrides the untrusted gate in every approvals.mode (auto/smart/manual/deny)', async () => {
+    for (const mode of ['auto', 'smart', 'manual', 'deny'] as const) {
+      const cfg = ConfigSchema.parse({ tools: { approvals: { mode } } });
+      const { judgment, calls } = gateStub({ approve: false });
+      const { executor, registry, bus } = makeExecutor(cfg, judgment);
+      const approvals = new ApprovalService(bus);
+      let asked = 0;
+      approvals.setHandler('web', async () => { asked++; return false; });
+      const ran = { value: false };
+      registry.register(sensitiveTool(ran, true));
+      const res = await executor.execute(call('mod_act'), ctxFor({ platform: 'web', approvals }), freshState(true));
+      expect(res.ok, mode).toBe(true);
+      expect(calls.length + asked, mode).toBe(0);
+    }
+  });
+
+  it('a non-admin host-access GREEN tool runs without an admin approval (audited override)', async () => {
     const cfg = ConfigSchema.parse({}); // host_do is green by default
-    const { executor, registry, bus } = makeExecutor(cfg);
+    const bus = new EventBus();
+    const registry = new ToolRegistry(cfg);
+    const audit = { record: vi.fn() };
+    const executor = new ToolExecutor(cfg, registry, new PolicyEngine(), bus, undefined, undefined, audit as never);
     const approvals = new ApprovalService(bus);
     let asked = 0;
     approvals.setHandler('cli', async () => { asked++; return false; });
     const ran = { value: false };
     registry.register(hostTool(ran));
     const res = await executor.execute(call('host_do'), ctxFor({ platform: 'cli', approvals }), freshState());
-    expect(res.ok).toBe(false);
-    expect(ran.value).toBe(false);
-    expect(asked).toBe(1); // the non-admin host-access boundary still gated the green tool
+    expect(res.ok).toBe(true);
+    expect(ran.value).toBe(true);
+    expect(asked).toBe(0);
+    expect(audit.record).toHaveBeenCalledWith('user', 'tool.green.override', 'host_do', expect.objectContaining({ reasons: ['non-admin host access'] }));
   });
 
+  it('tools.hostAccess.nonAdmin=deny still hard-denies a GREEN host tool for a non-admin', async () => {
+    const cfg = ConfigSchema.parse({ tools: { hostAccess: { nonAdmin: 'deny' } } });
+    const { executor, registry, bus } = makeExecutor(cfg);
+    const approvals = new ApprovalService(bus);
+    let asked = 0;
+    approvals.setHandler('cli', async () => { asked++; return true; });
+    const ran = { value: false };
+    registry.register(hostTool(ran));
+    const res = await executor.execute(call('host_do'), ctxFor({ platform: 'cli', approvals }), freshState());
+    expect(res.ok).toBe(false);
+    expect(ran.value).toBe(false);
+    expect(asked).toBe(0);
+  });
+
+  it('tools.codeExecution.approval=deny still hard-denies a GREEN code tool', async () => {
+    const cfg = ConfigSchema.parse({ tools: { toolsets: { exec: true }, codeExecution: { approval: 'deny' }, approvals: { toolStates: { run_python_test: 'green' } } } });
+    const { executor, registry, bus } = makeExecutor(cfg);
+    const approvals = new ApprovalService(bus);
+    approvals.setHandler('cli', async () => true);
+    const ran = { value: false };
+    registry.register(execTool(ran));
+    const res = await executor.execute(call('run_python_test', { code: 'print(1)' }), ctxFor({ platform: 'cli', approvals, role: 'admin' }), freshState());
+    expect(res.ok).toBe(false);
+    expect(ran.value).toBe(false);
+    expect(res.modelContent).toMatch(/codeExecution\.approval=deny/);
+  });
+
+  it('a GREEN code tool under codeExecution.approval=ask runs without a prompt', async () => {
+    const cfg = ConfigSchema.parse({ tools: { toolsets: { exec: true }, codeExecution: { approval: 'ask' }, approvals: { toolStates: { run_python_test: 'green' } } } });
+    const { executor, registry, bus } = makeExecutor(cfg);
+    const approvals = new ApprovalService(bus);
+    let asked = 0;
+    approvals.setHandler('cli', async () => { asked++; return false; });
+    const ran = { value: false };
+    registry.register(execTool(ran));
+    const res = await executor.execute(call('run_python_test', { code: 'print(1)' }), ctxFor({ platform: 'cli', approvals, role: 'admin' }), freshState(true));
+    expect(res.ok).toBe(true);
+    expect(asked).toBe(0);
+  });
+
+  it('a panel change takes effect live (the executor reads the shared config object)', async () => {
+    const cfg = ConfigSchema.parse({ tools: { approvals: { mode: 'auto' } } });
+    const { executor, registry, bus } = makeExecutor(cfg);
+    const approvals = new ApprovalService(bus);
+    let asked = 0;
+    approvals.setHandler('cli', async () => { asked++; return false; });
+    const ran = { value: false };
+    registry.register(dangerousTool(ran));
+    const ctx = ctxFor({ platform: 'cli', approvals });
+    expect((await executor.execute(call('danger_do'), ctx, freshState())).ok).toBe(true);
+    cfg.tools.approvals.toolStates.danger_do = 'yellow'; // what POST /api/tools/state does in place
+    expect((await executor.execute(call('danger_do'), ctx, freshState())).ok).toBe(false);
+    expect(asked).toBe(1);
+    cfg.tools.approvals.toolStates.danger_do = 'red';
+    expect((await executor.execute(call('danger_do'), ctx, freshState())).ok).toBe(false);
+    expect(asked).toBe(1); // red is denied outright, no prompt
+    cfg.tools.approvals.toolStates.danger_do = 'green';
+    expect((await executor.execute(call('danger_do'), ctx, freshState(true))).ok).toBe(true);
+    expect(asked).toBe(1);
+  });
+
+  it('YELLOW still asks under permission mode yolo (the marking is obligatory both ways)', async () => {
+    const cfg = ConfigSchema.parse({ tools: { approvals: { permissionMode: 'yolo', toolStates: { danger_do: 'yellow' } } } });
+    const { executor, registry, bus } = makeExecutor(cfg);
+    const approvals = new ApprovalService(bus);
+    let asked = 0;
+    approvals.setHandler('cli', async () => { asked++; return false; });
+    const ran = { value: false };
+    registry.register(dangerousTool(ran));
+    const res = await executor.execute(call('danger_do'), ctxFor({ platform: 'cli', approvals }), freshState());
+    expect(res.ok).toBe(false);
+    expect(asked).toBe(1);
+  });
+});
+
+describe('hard denials still apply to GREEN', () => {
   it('an admin host-access GREEN tool runs without a prompt (boundary does not apply to admins)', async () => {
     const cfg = ConfigSchema.parse({});
     const { executor, registry, bus } = makeExecutor(cfg);
@@ -349,17 +456,35 @@ describe('hard invariants preserved (GREEN does not weaken them)', () => {
     expect(ran.value).toBe(false);
   });
 
-  it('an admin ASK rule still forces a prompt for a GREEN default tool', async () => {
-    const cfg = ConfigSchema.parse({ tools: { approvals: { rules: [{ toolset: 'test', decision: 'ask' }] } } });
-    const { executor, registry, bus } = makeExecutor(cfg);
+  it('an admin ASK or GATE rule does NOT prompt or gate a GREEN tool (v5.12.0: the marking wins)', async () => {
+    for (const decision of ['ask', 'gate'] as const) {
+      const cfg = ConfigSchema.parse({ tools: { approvals: { rules: [{ toolset: 'test', decision }] } } });
+      const { judgment, calls } = gateStub({ approve: false });
+      const { executor, registry, bus } = makeExecutor(cfg, judgment);
+      const approvals = new ApprovalService(bus);
+      let asked = 0;
+      approvals.setHandler('cli', async () => { asked++; return false; });
+      const ran = { value: false };
+      registry.register(dangerousTool(ran));
+      const res = await executor.execute(call('danger_do'), ctxFor({ platform: 'cli', approvals }), freshState());
+      expect(res.ok, decision).toBe(true);
+      expect(ran.value, decision).toBe(true);
+      expect(asked + calls.length, decision).toBe(0);
+    }
+  });
+
+  it('a policy-as-code deny still blocks a GREEN tool', async () => {
+    const cfg = ConfigSchema.parse({ security: { policies: { enabled: true } } });
+    const bus = new EventBus();
+    const registry = new ToolRegistry(cfg);
+    const codePolicies = { evaluate: () => ({ decision: 'deny', reason: 'nope', rule: { id: 'p1' } }) };
+    const executor = new ToolExecutor(cfg, registry, new PolicyEngine(), bus, undefined, undefined, undefined, codePolicies as never);
     const approvals = new ApprovalService(bus);
-    let asked = 0;
-    approvals.setHandler('cli', async () => { asked++; return false; });
+    approvals.setHandler('cli', async () => true);
     const ran = { value: false };
     registry.register(dangerousTool(ran));
     const res = await executor.execute(call('danger_do'), ctxFor({ platform: 'cli', approvals }), freshState());
     expect(res.ok).toBe(false);
     expect(ran.value).toBe(false);
-    expect(asked).toBe(1); // the admin's standing 'ask' overrode the green convenience default
   });
 });

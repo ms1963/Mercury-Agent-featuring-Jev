@@ -104,6 +104,41 @@ export class DistillerService {
     return this.store.save(s);
   }
 
+  /**
+   * Edit a distilled skill's name and/or trigger (v5.12.0). The name stays the kebab-case dedup key
+   * (unique); the steps/params are not editable here (they come from a proven run trace). Bumps the
+   * version. Returns undefined when the id is unknown; throws on an invalid or duplicate name.
+   */
+  edit(id: string, patch: { name?: string; trigger?: string }): DistilledSkill | undefined {
+    const s = this.store.get(id);
+    if (!s) return undefined;
+    if (patch.name !== undefined) {
+      const name = patch.name.trim();
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name)) throw Object.assign(new Error(`invalid skill name "${name}" (lower-case letters, digits and -)`), { status: 400 });
+      const clash = this.store.getByName(name);
+      if (clash && clash.id !== s.id) throw Object.assign(new Error(`a distilled skill named "${name}" already exists`), { status: 409 });
+      s.name = name;
+    }
+    if (patch.trigger !== undefined) {
+      const trigger = patch.trigger.trim();
+      if (!trigger) throw Object.assign(new Error('trigger must not be empty'), { status: 400 });
+      s.trigger = trigger;
+    }
+    s.version += 1;
+    const saved = this.store.save(s);
+    this.bus?.emit({ type: 'skill.edited', data: { id: s.id, name: s.name, version: s.version } });
+    return saved;
+  }
+
+  /** Permanently delete a distilled skill (v5.12.0). Returns the deleted record, or undefined. */
+  remove(id: string): DistilledSkill | undefined {
+    const s = this.store.get(id);
+    if (!s) return undefined;
+    this.store.remove(id);
+    this.bus?.emit({ type: 'skill.deleted', data: { id: s.id, name: s.name, version: s.version } });
+    return s;
+  }
+
   // ---- matching / reuse -------------------------------------------------------------------
 
   /** Best approved skill whose trigger matches the task above the configured threshold, else undefined. */

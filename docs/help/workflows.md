@@ -46,3 +46,10 @@ agents:
 Defaults come from `workflows.planner` in config (`enabled` is off by default for the auto
 pattern; the template itself is always available by name). `options` on the spec override them.
 The `maxSteps` cap and existing run budgets prevent runaway loops.
+
+## Editing and deleting (v5.12.0)
+
+Workflows you created can be edited (description, type, agents; the name is fixed) and deleted by their
+author or an admin: **Edit** / **Delete** in the Workflows panel, `PUT|DELETE /api/workflows/:name`, or
+`mercury workflow edit <name> --description d` and `mercury workflow delete <name>`. Bundled workflows
+are read-only and show a *built-in* badge.

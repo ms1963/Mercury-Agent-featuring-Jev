@@ -3,7 +3,7 @@
  * `<dataDir>/workflows`, keeps the template registry, and runs workflows with budgets.
  * `run('auto', ...)` lets the decision engine choose the best workflow.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import YAML from 'yaml';
 import type { Db } from '../db/db.js';
@@ -78,8 +78,53 @@ export class WorkflowEngine {
 
   save(spec: WorkflowSpec): WorkflowSpec {
     const valid = validateSpec(spec, this.templates);
-    writeFileSync(join(this.dirs.user, `${valid.name}.yaml`), YAML.stringify(valid));
+    // Replace an existing user file for this name (it may be .yml/.json or named differently) so an
+    // edit never leaves a stale duplicate that list() could pick instead of the new version.
+    const prev = this.fileFor(this.dirs.user, valid.name);
+    const target = join(this.dirs.user, `${valid.name}.yaml`);
+    writeFileSync(target, YAML.stringify(valid));
+    if (prev && prev !== target) rmSync(prev, { force: true });
     return valid;
+  }
+
+  /**
+   * Where a workflow comes from (v5.12.0): 'bundled' (read-only, shipped with Mercury), 'user'
+   * (created in the data dir) or 'override' (a user file that shadows a bundled workflow of the same
+   * name — deleting it reverts to the bundled one). undefined when unknown.
+   */
+  sourceOf(name: string): 'bundled' | 'user' | 'override' | undefined {
+    const user = !!this.fileFor(this.dirs.user, name);
+    const bundled = !!this.dirs.bundled && !!this.fileFor(this.dirs.bundled, name);
+    if (user) return bundled ? 'override' : 'user';
+    return bundled ? 'bundled' : undefined;
+  }
+
+  /**
+   * Delete a user-defined workflow (v5.12.0). Only files in the user dir are removed; bundled
+   * workflows are read-only. Returns `reverted: true` when a bundled workflow of the same name
+   * becomes active again.
+   */
+  remove(name: string): { name: string; reverted: boolean } {
+    const file = this.fileFor(this.dirs.user, name);
+    if (!file) {
+      if (this.dirs.bundled && this.fileFor(this.dirs.bundled, name)) throw new MercuryError(`Workflow "${name}" is built-in and read-only`, 'workflow_readonly', 'workflows', 403);
+      throw new NotFoundError(`Workflow "${name}" not found`, 'workflows');
+    }
+    rmSync(file, { force: true });
+    return { name, reverted: !!this.dirs.bundled && !!this.fileFor(this.dirs.bundled, name) };
+  }
+
+  /** The spec file in `dir` whose parsed name is `name` (file names may differ from spec names). */
+  private fileFor(dir: string, name: string): string | undefined {
+    if (!existsSync(dir)) return undefined;
+    for (const f of readdirSync(dir).filter((x) => /\.(ya?ml|json)$/.test(x))) {
+      try {
+        if (parseSpec(readFileSync(join(dir, f), 'utf8'), basename(f).replace(/\.\w+$/, '')).name === name) return join(dir, f);
+      } catch {
+        /* invalid spec files are skipped, as in list() */
+      }
+    }
+    return undefined;
   }
 
   async run(nameOrSpec: string | WorkflowSpec, input: string, opts: WorkflowRunOptions): Promise<WorkflowResult & { runId: string; workflow: string }> {

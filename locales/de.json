@@ -208,7 +208,8 @@
     "view": "Ansehen",
     "enabled": "aktiv",
     "disabled": "inaktiv",
-    "edit": "Bearbeiten"
+    "edit": "Bearbeiten",
+    "loaded": "geladen"
   },
   "modal": {
     "confirmTitle": "Bitte bestätigen",
@@ -247,7 +248,10 @@
     "nameHint": "Buchstaben, Ziffern, Bindestrich oder Unterstrich (max. 64).",
     "agents": "Agenten",
     "agentsHint": "Ein Agent pro Zeile als \"Name\" oder \"Name: Rolle\". Mindestens einer ist erforderlich.",
-    "created": "Workflow erstellt"
+    "created": "Workflow erstellt",
+    "builtinHint": "Eingebaute Workflows sind schreibgeschützt.",
+    "confirmDelete": "Diesen Workflow löschen? Das kann nicht rückgängig gemacht werden.",
+    "deleted": "Workflow gelöscht"
   },
   "memory": {
     "title": "Gedächtnis",
@@ -278,7 +282,10 @@
     "deleted": "Skill gelöscht",
     "builtin": "integriert",
     "proactive": "Proaktiv",
-    "proactiveHint": "Wird vom Begleiter proaktiv ausgeführt. Schalter im Proaktiv-Panel verwalten."
+    "proactiveHint": "Wird vom Begleiter proaktiv ausgeführt. Schalter im Proaktiv-Panel verwalten.",
+    "builtinHint": "Eingebaute Skills sind schreibgeschützt. Lege einen neuen Skill an, um einen anzupassen.",
+    "tags": "Tags (kommagetrennt)",
+    "yours": "eigener"
   },
   "tools": {
     "title": "Werkzeuge",
@@ -331,7 +338,14 @@
     "defaultRed": "standard rot",
     "defaultRedHint": "Standardmäßig gesperrt - auf grün oder gelb setzen, um es zu erlauben.",
     "override": "überschrieben",
-    "overrideHint": "Ein Admin hat den Freigabestatus dieses Tools gesetzt."
+    "overrideHint": "Ein Admin hat den Freigabestatus dieses Tools gesetzt.",
+    "editServerHint": "Diesen Server bearbeiten (JSON-Konfiguration; maskierte Werte bleiben erhalten)",
+    "editServer": "MCP-Server-Konfiguration bearbeiten (JSON)",
+    "badJson": "Ungültiges JSON",
+    "plugins": "Plugins",
+    "pluginsIntro": "Lokal installierte Plugins. Deinstallieren entfernt den Plugin-Ordner und meldet seine Tools sofort ab.",
+    "confirmUninstall": "Dieses Plugin deinstallieren und seine Tools entfernen?",
+    "pluginRemoved": "Plugin deinstalliert"
   },
   "scheduler": {
     "title": "Geplante Aufgaben",
@@ -708,7 +722,11 @@
     "enable": "Aktivieren",
     "disable": "Deaktivieren",
     "toggled": "Einstellung gespeichert",
-    "empty": "Noch keine Skills destilliert. Führe Aufgaben mit aktivierter Destillation aus oder bewerte einen guten Lauf mit 👍."
+    "empty": "Noch keine Skills destilliert. Führe Aufgaben mit aktivierter Destillation aus oder bewerte einen guten Lauf mit 👍.",
+    "editName": "Skill-Name (Kleinbuchstaben, Ziffern, -)",
+    "editTrigger": "Auslöser (wann soll dieser Skill wiederverwendet werden?)",
+    "confirmDelete": "Diesen destillierten Skill löschen? Das kann nicht rückgängig gemacht werden.",
+    "deleted": "Destillierter Skill gelöscht"
   },
   "replay": {
     "title": "Lauf-Wiedergabe",
@@ -866,7 +884,9 @@
     "denied": "Tool abgelehnt",
     "toggled": "Einstellung gespeichert",
     "emptyTools": "Noch keine synthetisierten Tools.",
-    "emptyGaps": "Noch keine Fähigkeitslücken erfasst."
+    "emptyGaps": "Noch keine Fähigkeitslücken erfasst.",
+    "confirmDelete": "Dieses synthetisierte Tool löschen? Code und Registrierung werden entfernt.",
+    "deleted": "Synthetisiertes Tool gelöscht"
   },
   "a11y": {
     "skipToContent": "Zum Inhalt springen",
@@ -981,5 +1001,29 @@
     "size": "Groesse",
     "modified": "Geaendert",
     "empty": "Noch keine Dateien."
+  },
+  "decisions": {
+    "title": "Entscheidungsschicht (Jev)",
+    "warnNotInChain": "Jev ist nicht in der Entscheidungskette (decision.provider = {provider}). Entscheidungen trifft: {chain}.",
+    "warnNoKey": "Jev ist nicht in der Entscheidungskette: {env} ist nicht gesetzt. Entscheidungen trifft: {chain}.",
+    "warnFallbacks": "Jev ist in den letzten 24 h {n}-mal ausgefallen — ein anderer Provider hat geantwortet oder die Entscheidung ist fehlgeschlagen.",
+    "none": "keine",
+    "check": "Live-Prüfung starten",
+    "checking": "Prüfe... eine echte Jev-Entscheidung und eine echte Chat-Antwort.",
+    "failed": "fehlgeschlagen",
+    "chatLlm": "Chat-LLM",
+    "jevActive": "Jev ist in der Entscheidungskette.",
+    "chain": "Kette",
+    "jevKey": "Jev-Schlüssel",
+    "keyPresent": "vorhanden",
+    "keyMissing": "fehlt",
+    "lastJev": "Letzter echter Jev-Aufruf",
+    "never": "nie",
+    "last24h": "Letzte 24 h",
+    "byProvider": "Nach Provider",
+    "fallbacks": "Fallbacks",
+    "fallbacksDetail": "(von anderem Provider beantwortet / fehlgeschlagen, 24 h)",
+    "lastFallback": "Letzter Fallback",
+    "checkIntro": "Die Live-Prüfung verbraucht wenige Tokens und nutzt nie einen Mock."
   }
 }

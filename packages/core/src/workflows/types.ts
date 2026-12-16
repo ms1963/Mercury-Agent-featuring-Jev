@@ -36,6 +36,8 @@ export interface WorkflowSpec {
   agents: AgentSpec[];
   options?: Record<string, unknown>;
   budget?: WorkflowBudget;
+  /** Username that created the workflow (v5.12.0); its author or an admin may edit/delete it. */
+  author?: string;
 }
 
 export interface WorkflowStep {
