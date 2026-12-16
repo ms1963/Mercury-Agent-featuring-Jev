@@ -19,20 +19,25 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.13.1
+## What's new in v5.13.2
 
-This edition of the handbook documents **Mercury Agent v5.13.1**, the current release. **v5.13.1 (GAPS §2bn)**:
+This edition of the handbook documents **Mercury Agent v5.13.2**, the current release. **v5.13.2 (GAPS §2bo)**:
+
+- **`mercury update` works for npm installs.** It detects how Mercury was installed. For an npm install (global or inside a project) it asks the registry for the newest version and runs `npm install -g --prefix <prefix> mercury-agent-jev@<version>` (or the local equivalent), then confirms the new version. `mercury update --check` only reports, `--dry-run` prints the command, `mercury update next` follows the pre-release channel and `mercury update <x.y.z>` installs an exact version (also to go back). A git checkout still pulls and rebuilds; an npx run gets the `npx mercury-agent-jev@latest` hint. See §1.9.
+- **Releases publish to npm automatically.** Pushing a `v*` tag runs the GitHub Actions workflow *Publish to npm* (`.github/workflows/npm-publish.yml`): it checks that the tag matches the version, builds, lints, runs the release tests, stages the package and publishes it with npm provenance (`latest`, or `next` for a pre-release).
+
+**Previously, v5.13.1 (GAPS §2bn)**:
 
 - **Policy `approve` rules now bind GREEN tools.** When a policy rule with `effect: approve` matches a call (for example the built-in payment cap above the threshold, or an email to an outside domain), Mercury asks a human even if the tool is GREEN. Calls the rule does not match still run without a prompt. With nobody to ask, `tools.approvals.unattended` decides: `deny` refuses, `wait` queues the request, `gate` lets the smart gate decide but fails closed for dangerous tools, untrusted-derived calls and host access by non-admins. `deny` rules still win over everything. Audited as `policy.approve`. See §8.2.
 - **On the npm registry:** `npm install -g mercury-agent-jev` (or `npx mercury-agent-jev version`). The release `.tgz` is still attached to each GitHub release.
 
-**Previously, v5.13.0 (GAPS §2bm)**:
+**Before that, v5.13.0 (GAPS §2bm)**:
 
 - **Verified live:** webhook, email, IRC and Matrix gateways, and Piper/Whisper voice (2026-12-16). IRC and Matrix bugs found by the live tests are fixed. Telegram, Discord, Slack and the other hosted adapters are offline-tested only.
 - **Installable package** `mercury-agent-jev` (release `.tgz`; published to the npm registry on 2026-12-16).
 - **Pending self-extend tools survive restarts.** UI fixes in the workflow dialog, the Jev decisions card and the replay timeline.
 
-**Before that, v5.12.0 (GAPS §2bl)**:
+**Earlier, v5.12.0 (GAPS §2bl)**:
 
 - **GREEN is binding.** A tool marked GREEN in Tools & MCP runs with no prompt and no smart gate, even after untrusted content. YELLOW always asks; RED is always blocked. Hard denials still win (grants, policy deny, permission-mode deny, `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny`, admin deny rules). Overrides are audited as `tool.green.override`. The trade-off: the Jev injection classifier screens untrusted tool output instead (`security.injection.toolOutput`: `block` | `warn` | `off`). See §8.2.
 - **Jev made visible.** `mercury decisions status`, `GET /api/decisions/status` and the Settings card *Decision layer (Jev)* show the provider chain, key presence, the last Jev decision, 24-hour counts and fallbacks. `mercury decisions check` / `POST /api/decisions/check` make one real Jev decision and one real chat completion. Fallbacks log a warning and emit `decision.fallback`. Help topic: [`decisions`](./help/decisions.md).
@@ -453,7 +458,16 @@ How the restart works depends on how Mercury runs:
 | **`mercury serve` started in a Terminal** (any OS without a service manager) | The script stops the old process (SIGTERM, up to 20 s, then SIGKILL) and re-launches the *same command line* in the background from the same directory; output goes to `~/.mercury/logs/mercury-server.log` (stop it later with `pkill -f "bin.js serve"`). |
 | **none of the above possible** | Amber result with the exact command to restart by hand. A restart is only reported when one was actually issued. |
 
-**2. From the terminal — `mercury update`.** Runs `git pull --ff-only` in the install directory (it refuses to proceed if the tree has diverged or has local changes), then `npm install` and `npm run build`, and prints *Updated. Config migrations run automatically on next start.* It does **not** restart a running server — restart it yourself afterwards (`systemctl restart mercury`, `launchctl kickstart -k gui/$(id -u)/com.mercury.agent`, or Ctrl+C and `mercury serve`). It follows the latest commit of your current branch rather than a release tag, so use it when you track `main` and the Settings panel to move between tagged releases.
+**2. From the terminal — `mercury update`.** It detects how Mercury was installed and updates it the matching way. It does **not** restart a running server — restart it yourself afterwards (`systemctl restart mercury`, `launchctl kickstart -k gui/$(id -u)/com.mercury.agent`, or Ctrl+C and `mercury serve`).
+
+| Installed as... | What `mercury update` does |
+|---|---|
+| **npm, global** (`npm install -g mercury-agent-jev`) | Reads the registry (`npm view mercury-agent-jev dist-tags versions`), then runs `npm install -g --prefix <prefix> mercury-agent-jev@<version>` and checks that the installed version changed: *Updated mercury-agent-jev 5.13.1 -> 5.13.2*. |
+| **npm, local** (a dependency in a project's `node_modules`) | The same, with `npm install mercury-agent-jev@<version>` run in that project directory. |
+| **git checkout** (`install.sh`, `git clone`) | `git pull --ff-only` (refuses a diverged tree or local changes), `npm install`, `npm run build`; prints *Updated. Config migrations run automatically on next start.* Follows the current branch, so a version argument is refused; use the Settings panel or option 3 for tagged releases. |
+| **npx cache** | Nothing to update in place; the message suggests `npx mercury-agent-jev@latest <command>` or `npm install -g mercury-agent-jev@latest`. |
+
+Options: `--check` reports only (npm: registry vs installed; git: commits behind upstream), `--dry-run` prints the commands without running them. For npm installs, `mercury update` alone goes to `latest` and never downgrades; `mercury update next` follows the pre-release channel; `mercury update 5.13.1` installs exactly that version. Unknown versions and channels are refused with the list the registry has. If npm cannot write to its prefix, the error shows the `sudo` form of the command and the user-prefix alternative (`npm config set prefix ~/.npm-global`). Installs older than 5.13.2 update once with `npm install -g mercury-agent-jev@latest`.
 
 **3. By hand (always works).**
 

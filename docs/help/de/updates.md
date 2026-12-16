@@ -48,24 +48,57 @@ existiert.
 
 ## Update über die Kommandozeile — `mercury update`
 
-Wenn du Mercury aus einem Git-Checkout betreibst und das Terminal bevorzugst, aktualisiert
-`mercury update` den Code an Ort und Stelle:
+`mercury update` erkennt, wie Mercury installiert wurde, und aktualisiert es auf dem passenden Weg.
+Einen laufenden Server startet es nie neu — stoppe und starte Mercury danach (oder
+`systemctl restart mercury` bzw. `launchctl kickstart -k gui/$(id -u)/com.mercury.agent`), um die
+neue Version auszuführen.
+
+```bash
+mercury update                 # neuestes Release (npm) / neuester Commit deines Branches (Git-Checkout)
+mercury update --check         # nur melden, ob es ein Update gibt; ändert nichts
+mercury update --dry-run       # die genauen Befehle ausgeben, ohne sie auszuführen
+mercury update next            # npm-Installationen: dem Kanal "next" (Vorabversionen) folgen
+mercury update 5.13.1          # npm-Installationen: genau diese Version installieren (auch zurück)
+```
+
+**Aus npm installiert** (`npm install -g mercury-agent-jev` oder als Abhängigkeit eines Projekts) —
+`mercury update` fragt die Registry nach der neuesten Version (`npm view mercury-agent-jev`) und führt
+`npm install -g --prefix <dein npm-Präfix> mercury-agent-jev@<version>` (globale Installation) bzw.
+`npm install mercury-agent-jev@<version>` im Projektverzeichnis (lokale Installation) aus. Der Befehl
+wird vor dem Ausführen ausgegeben, die Bestätigung lautet *Updated mercury-agent-jev 5.13.1 -> 5.13.2*.
+Dein Datenverzeichnis (`~/.mercury`) bleibt unberührt; Konfigurationsmigrationen laufen beim nächsten
+Start.
+
+- Ohne Argument geht es auf den Kanal `latest` und stuft nie herab. Läuft bei dir etwas Neueres (etwa
+  eine Vorabversion), sagt es das und tut nichts. Nenne eine Version, um sie festzulegen oder
+  zurückzugehen.
+- Eine Version, die nicht in der Registry liegt, wird mit einer Liste aktueller Versionen abgelehnt;
+  ein unbekannter Kanal mit der Liste der Kanäle.
+- Kann npm nicht in sein globales Präfix schreiben (häufig, wenn Node auf dem Mac über den offiziellen
+  Installer kam), zeigt die Fehlermeldung denselben Befehl mit `sudo`; oder verlege npm einmalig auf
+  ein Präfix im eigenen Benutzerverzeichnis mit `npm config set prefix ~/.npm-global` (und nimm
+  `~/.npm-global/bin` in deinen `PATH` auf).
+- Läuft Mercury über `npx`? Dann gibt es nichts an Ort und Stelle zu aktualisieren —
+  `npx mercury-agent-jev@latest <befehl>` startet immer die neueste Version;
+  `npm install -g mercury-agent-jev@latest` installiert sie dauerhaft.
+
+**Git-Checkout** (installiert mit `install.sh` oder `git clone`) — `mercury update` aktualisiert den
+Code an Ort und Stelle:
 
 1. `git pull --ff-only` im Installationsverzeichnis (nur Fast-Forward — bricht ab, wenn der
    Arbeitsbaum abgewichen ist oder lokale Änderungen enthält).
 2. `npm install`.
 3. `npm run build`.
 
-```bash
-mercury update
-```
-
 Jeder Befehl wird beim Ausführen ausgegeben, zum Schluss erscheint *Updated. Config migrations run
-automatically on next start.* Anders als das Selbst-Update aus dem Einstellungs-Panel **startet
-`mercury update` einen laufenden Server nicht neu** — stoppe und starte Mercury danach
-(oder `systemctl restart mercury`), um die neue Version auszuführen. Außerdem zieht es den neuesten
-Commit deines aktuellen Branches statt einen bestimmten Release-Tag auszuchecken; nutze es also, wenn
-du `main` verfolgst, und das Einstellungs-Panel, um zwischen getaggten Releases zu wechseln.
+automatically on next start.* `--check` holt den Stand vom Server und sagt, wie viele Commits dein
+Branch zurückliegt. Ein Checkout folgt seinem Branch, daher wird `mercury update <version>` dort
+abgelehnt; nutze das Einstellungs-Panel (oder `git checkout v<version>`), um zwischen getaggten
+Releases zu wechseln.
+
+Das Selbst-Update im Einstellungs-Panel (oben) ist für Git-Checkouts gedacht. Bei einer
+npm-Installation bricht es mit *self-update script not found ... Installed from npm? Update from a
+terminal with: mercury update.* ab und ändert nichts; nutze dort `mercury update`.
 
 ## Wie der Neustart funktioniert
 

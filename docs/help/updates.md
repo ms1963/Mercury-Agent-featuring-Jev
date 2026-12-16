@@ -45,7 +45,36 @@ Only an administrator can trigger an update, and only when a newer version actua
 
 ## Updating from the command line — `mercury update`
 
-If you run Mercury from a git checkout and prefer the terminal, `mercury update` updates the code in
+`mercury update` works out how Mercury was installed and updates it the matching way. It never
+restarts a running server — stop and start Mercury (or `systemctl restart mercury`, or
+`launchctl kickstart -k gui/$(id -u)/com.mercury.agent`) afterwards to run the new version.
+
+```bash
+mercury update                 # newest release (npm) / newest commit on your branch (git checkout)
+mercury update --check         # only report whether an update exists; changes nothing
+mercury update --dry-run       # print the exact commands without running them
+mercury update next            # npm installs: follow the "next" (pre-release) channel
+mercury update 5.13.1          # npm installs: install exactly this version (also to go back)
+```
+
+**Installed from npm** (`npm install -g mercury-agent-jev`, or as a dependency of a project) —
+`mercury update` asks the registry for the newest version (`npm view mercury-agent-jev`) and runs
+`npm install -g --prefix <your npm prefix> mercury-agent-jev@<version>` (global install) or
+`npm install mercury-agent-jev@<version>` in the project directory (local install). It prints the
+command before running it and confirms with *Updated mercury-agent-jev 5.13.1 -> 5.13.2*. Your data
+directory (`~/.mercury`) is not touched; config migrations run on the next start.
+
+- With no argument it moves to the `latest` channel and never downgrades. If you run something newer
+  (for example a pre-release), it says so and does nothing. Name a version to pin or go back.
+- A version that is not on the registry is refused with a list of recent versions; an unknown
+  channel is refused with the list of channels.
+- If npm cannot write to its global prefix (common when Node came from the official installer on a
+  Mac), the error shows the same command with `sudo`, or move npm to a user-owned prefix once with
+  `npm config set prefix ~/.npm-global` (and put `~/.npm-global/bin` on your `PATH`).
+- Running from `npx`? There is nothing to update in place — `npx mercury-agent-jev@latest <command>`
+  always runs the newest version; `npm install -g mercury-agent-jev@latest` installs it permanently.
+
+**Git checkout** (installed with `install.sh` or `git clone`) — `mercury update` updates the code in
 place:
 
 1. `git pull --ff-only` in the install directory (fast-forward only — it refuses to proceed if the
@@ -53,15 +82,14 @@ place:
 2. `npm install`.
 3. `npm run build`.
 
-```bash
-mercury update
-```
-
 It prints each command as it runs and finishes with *Updated. Config migrations run automatically on
-next start.* Unlike the Settings panel self-update, **`mercury update` does not restart a running
-server** — stop and start Mercury (or `systemctl restart mercury`) afterwards to run the new version.
-It also pulls the latest commit on your current branch rather than checking out a specific release tag,
-so use it when you track `main`; use the Settings panel to move between tagged releases.
+next start.* `--check` fetches and tells you how many commits your branch is behind. A checkout follows
+its branch, so `mercury update <version>` is refused there; use the Settings panel (or
+`git checkout v<version>`) to move between tagged releases.
+
+The Settings panel self-update (above) is for git checkouts. On an npm install it stops with *self-update
+script not found ... Installed from npm? Update from a terminal with: mercury update.* and changes
+nothing; use `mercury update` there.
 
 ## How the restart works
 

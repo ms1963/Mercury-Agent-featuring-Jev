@@ -8,6 +8,7 @@ import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, err
 import type { Mercury } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { flag, type Args } from './args.js';
+import { runUpdate } from './npm-update.js';
 import { repl } from './repl.js';
 
 const out = (v: unknown, json?: boolean) => console.log(json || typeof v !== 'string' ? JSON.stringify(v, null, 2) : v);
@@ -385,14 +386,23 @@ export async function newCmd(a: Args): Promise<void> {
   out(`Created ${r.path}\n${r.files.map((f) => `  ${f}`).join('\n')}\nSee docs/EXTENDING.md. Tools and skills hot-reload; restart for plugins/adapters.`);
 }
 
-export async function updateCmd(m: Mercury): Promise<void> {
-  const root = m.assets;
-  if (!existsSync(join(root, '.git'))) throw new Error(`${root} is not a git checkout; reinstall with install.sh`);
-  for (const [cmd, args] of [['git', ['pull', '--ff-only']], ['npm', ['install']], ['npm', ['run', 'build']]] as const) {
-    console.log(`$ ${cmd} ${args.join(' ')}`);
-    execFileSync(cmd, [...args], { cwd: root, stdio: 'inherit' });
-  }
-  out('Updated. Config migrations run automatically on next start.');
+/**
+ * `mercury update [latest|next|<x.y.z>] [--check] [--dry-run]` — v5.13.2 (§2bo): a git checkout is
+ * updated with git pull + npm install + build (as before); an install of the npm package
+ * `mercury-agent-jev` is updated with `npm install` into the same prefix; the npx cache is explained.
+ * The logic lives in npm-update.ts; this only wires the real child processes.
+ */
+export async function updateCmd(m: Mercury, a?: Args): Promise<void> {
+  const isOn = (k: string) => !!a && (a.flags[k] === true || flag(a, k) !== undefined);
+  runUpdate(
+    m.assets,
+    { spec: a?._[1], check: isOn('check'), dryRun: isOn('dry-run') },
+    {
+      run: (cmd, args, opts) => void execFileSync(cmd, args, { cwd: opts.cwd, stdio: 'inherit' }),
+      capture: (cmd, args, opts) => execFileSync(cmd, args, { cwd: opts.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
+      log: (line) => console.log(line),
+    },
+  );
 }
 
 const PLUGINS_HELP = `usage: mercury plugins [list|install|update|remove]

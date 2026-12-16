@@ -3065,6 +3065,29 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bo — Release v5.13.2: `mercury update` for npm installs, npm publish on release tags
+
+- **Gap (from §2bn):** `mercury update` only knew git checkouts. On an npm install it stopped with "not a git checkout;
+  reinstall with install.sh", so users installing with `npm install -g mercury-agent-jev` had no built-in way to
+  upgrade. **Closed:** `packages/cli/src/npm-update.ts` detects the install type from the package root
+  (`detectInstall`: git, npm-global for `<prefix>/lib/node_modules/mercury-agent-jev` or the Windows layout, npm-local,
+  npx, unknown), reads `npm view mercury-agent-jev dist-tags versions --json`, resolves the target (`latest` by default,
+  a channel such as `next`, or an exact version that must exist), plans install / upgrade / current / ahead / downgrade
+  (downgrade only for an explicit version), runs `npm install -g --prefix <prefix> mercury-agent-jev@<v>` or the local
+  form in the project directory, and re-reads the installed `package.json`; an unchanged version is reported as a
+  mismatch with the `npm ls -g` / `PATH` hint. Options `--check` and `--dry-run`. Git checkouts keep
+  `git pull --ff-only` + `npm install` + `npm run build` and refuse a version argument; npx runs and unknown layouts get
+  a clear message. Tests: `tests/npm-update.test.ts` (33). Live: a real global install of 5.13.1 in a temporary prefix
+  reported "Up to date", refused `next` (no such channel) and `9.9.9` (not published), and `mercury update 5.13.0`
+  installed 5.13.0.
+- **Gap (from §2bn):** publishing to npm was a manual step with a token on the maintainer's machine. **Closed:**
+  `.github/workflows/npm-publish.yml` publishes on `v*` tags (tag must equal `v` + version; pre-releases go to `next`;
+  already-published versions are skipped; build, eslint and the release tests run first; `npm publish --provenance`
+  from `.npm-stage/`; the registry is polled until the version appears). Secret `NPM_TOKEN` set on the repository.
+- **Gap:** the Settings self-update on an npm install failed with "self-update script not found ... set
+  MERCURY_REPO_DIR", which does not help npm users. **Closed:** the message (and the matching `self-update.sh`
+  message) now points to `mercury update`. The Settings button itself still needs a git checkout.
+
 ### §2bn — Release v5.13.1: policy `approve` binds GREEN tools, npm registry publish
 
 - **Gap (from §2bm):** a policy rule with `effect: approve` never prompted for a GREEN tool, because the GREEN

@@ -1,0 +1,323 @@
+/**
+ * v5.13.2 (GAPS §2bo) — `mercury update` for every way Mercury can be installed.
+ *
+ * Mercury reaches a machine in one of three ways, and each one updates differently:
+ *
+ *   - git checkout (install.sh, `npm link`, the VM, the macOS LaunchAgent setup):
+ *       git pull --ff-only, npm install, npm run build (unchanged behaviour);
+ *   - the npm package `mercury-agent-jev` (`npm install -g mercury-agent-jev`, or a project-local
+ *     install): `npm install [-g --prefix <prefix>] mercury-agent-jev@<version>` into the SAME place
+ *     the running copy lives in, so the binary you run is the one that gets replaced;
+ *   - the npx cache (`npx mercury-agent-jev`): nothing to update in place. npx keeps one cached copy
+ *     per version, so the answer is `npx mercury-agent-jev@latest`.
+ *
+ * Every decision is a pure function, and the orchestration (`runUpdate`) takes its I/O (fs, child
+ * processes, logging) as injected dependencies, so the tests run without git, npm or a network.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+
+/** The name Mercury is published under on the npm registry (see scripts/npm-stage.mjs). */
+export const NPM_PACKAGE = 'mercury-agent-jev';
+
+export type InstallKind = 'git' | 'npm-global' | 'npm-local' | 'npx' | 'unknown';
+
+export interface InstallInfo {
+  kind: InstallKind;
+  /** The install root: the directory holding locales/, package.json, docs/help/ ... */
+  root: string;
+  /** Version recorded in the install root's package.json, when readable. */
+  version?: string;
+  /** npm-global only: the npm prefix the copy lives under. */
+  prefix?: string;
+  /** npm-local only: the project directory whose node_modules holds the copy. */
+  projectDir?: string;
+}
+
+/** The two file operations detection needs (injectable for tests). */
+export interface FsLike {
+  exists(path: string): boolean;
+  read(path: string): string;
+}
+
+const realFs: FsLike = { exists: existsSync, read: (p) => readFileSync(p, 'utf8') };
+
+function readPkg(root: string, fs: FsLike): { name?: string; version?: string } | undefined {
+  try {
+    return JSON.parse(fs.read(join(root, 'package.json'))) as { name?: string; version?: string };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Work out how the Mercury rooted at `root` was installed.
+ *
+ * Layouts recognised for the npm package:
+ *   <prefix>/lib/node_modules/mercury-agent-jev     global, Unix (Homebrew, nvm, /usr/local, ...)
+ *   <prefix>/node_modules/mercury-agent-jev         global, Windows (no lib/ level, no package.json)
+ *   <project>/node_modules/mercury-agent-jev        local (the parent holds a package.json)
+ *   .../_npx/<hash>/node_modules/mercury-agent-jev  the npx cache
+ */
+export function detectInstall(root: string, fs: FsLike = realFs): InstallInfo {
+  const pkg = readPkg(root, fs);
+  if (fs.exists(join(root, '.git'))) return { kind: 'git', root, version: pkg?.version };
+  if (pkg?.name !== NPM_PACKAGE) return { kind: 'unknown', root, version: pkg?.version };
+  const version = pkg.version;
+  if (/[\\/]_npx[\\/]/.test(root)) return { kind: 'npx', root, version };
+  const nodeModules = dirname(root);
+  if (basename(nodeModules) !== 'node_modules') return { kind: 'unknown', root, version };
+  const above = dirname(nodeModules);
+  if (fs.exists(join(above, 'package.json'))) return { kind: 'npm-local', root, version, projectDir: above };
+  if (basename(above) === 'lib') return { kind: 'npm-global', root, version, prefix: dirname(above) };
+  return { kind: 'npm-global', root, version, prefix: above };
+}
+
+const SEMVER = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/** True for a full semantic version (`5.13.2`, `v5.13.2`, `5.14.0-rc.1`). */
+export function isSemver(v: string): boolean {
+  return SEMVER.test(v.trim());
+}
+
+function parseVersion(v: string): { nums: number[]; pre: string[] } {
+  const noBuild = v.trim().replace(/^v/, '').split('+')[0] ?? '';
+  const dash = noBuild.indexOf('-');
+  const core = dash < 0 ? noBuild : noBuild.slice(0, dash);
+  const pre = dash < 0 ? '' : noBuild.slice(dash + 1);
+  const nums = core.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  while (nums.length < 3) nums.push(0);
+  return { nums, pre: pre ? pre.split('.') : [] };
+}
+
+/**
+ * Semantic-version ordering including pre-releases (`5.14.0-rc.1` < `5.14.0`), per semver.org §11.
+ * Negative when a < b, 0 when equal, positive when a > b. Build metadata is ignored.
+ */
+export function compareVersions(a: string, b: string): number {
+  const x = parseVersion(a);
+  const y = parseVersion(b);
+  for (let i = 0; i < 3; i++) {
+    const d = (x.nums[i] ?? 0) - (y.nums[i] ?? 0);
+    if (d !== 0) return d;
+  }
+  if (!x.pre.length || !y.pre.length) return (x.pre.length ? -1 : 0) + (y.pre.length ? 1 : 0);
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i];
+    const q = y.pre[i];
+    if (p === undefined) return -1;
+    if (q === undefined) return 1;
+    const pn = /^\d+$/.test(p);
+    const qn = /^\d+$/.test(q);
+    if (pn && qn) {
+      const d = Number(p) - Number(q);
+      if (d !== 0) return d;
+    } else if (pn !== qn) {
+      return pn ? -1 : 1;
+    } else if (p !== q) {
+      return p < q ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+export interface RegistryInfo {
+  distTags: Record<string, string>;
+  versions: string[];
+}
+
+/**
+ * Parse `npm view mercury-agent-jev dist-tags versions --json`. npm prints `versions` as a bare string
+ * (not an array) while only one version is published; both shapes are accepted.
+ */
+export function parseRegistryView(json: string): RegistryInfo {
+  const raw = JSON.parse(json) as { 'dist-tags'?: Record<string, string>; versions?: string | string[] };
+  const versions = raw.versions === undefined ? [] : Array.isArray(raw.versions) ? raw.versions : [raw.versions];
+  return { distTags: raw['dist-tags'] ?? {}, versions };
+}
+
+/**
+ * Turn the user's `mercury update [spec]` argument into a concrete version on the registry.
+ * No spec means the `latest` channel; a semantic version must actually be published; anything else is
+ * read as a channel (dist-tag) such as `next`.
+ */
+export function resolveTarget(spec: string | undefined, reg: RegistryInfo): { target: string; explicit: boolean; channel?: string } {
+  if (spec && isSemver(spec)) {
+    const v = spec.trim().replace(/^v/, '');
+    if (!reg.versions.includes(v)) {
+      const recent = reg.versions.filter((x) => isSemver(x) && !x.startsWith('0.0.0')).slice(-5).join(', ') || 'none';
+      throw new Error(`${NPM_PACKAGE}@${v} is not on the npm registry (recent versions: ${recent})`);
+    }
+    return { target: v, explicit: true };
+  }
+  const channel = (spec ?? 'latest').trim() || 'latest';
+  const target = reg.distTags[channel];
+  if (!target) {
+    const known = Object.keys(reg.distTags).join(', ') || 'none';
+    throw new Error(`there is no "${channel}" channel for ${NPM_PACKAGE} on the npm registry (channels: ${known})`);
+  }
+  return { target, explicit: false, channel };
+}
+
+export type UpdatePlan = 'install' | 'upgrade' | 'current' | 'ahead' | 'downgrade';
+
+/**
+ * What to do given the installed and the target version. A lower target is only acted on when the user
+ * named that exact version (`mercury update 5.13.1` pins/downgrades on purpose); a lower *channel*
+ * (you run `next`, `latest` is older) is reported as "ahead" and left alone.
+ */
+export function planUpdate(current: string | undefined, target: string, explicit: boolean): UpdatePlan {
+  if (!current) return 'install';
+  const cmp = compareVersions(target, current);
+  if (cmp === 0) return 'current';
+  if (cmp > 0) return 'upgrade';
+  return explicit ? 'downgrade' : 'ahead';
+}
+
+/** The npm command that replaces the running copy in place (same prefix / same project). */
+export function npmInstallCommand(info: InstallInfo, target: string): { args: string[]; cwd?: string } {
+  const spec = `${NPM_PACKAGE}@${target}`;
+  if (info.kind === 'npm-global') return { args: ['install', '-g', '--prefix', info.prefix ?? '', spec] };
+  if (info.kind === 'npm-local') return { args: ['install', spec], cwd: info.projectDir };
+  throw new Error(`npmInstallCommand: not an npm install (${info.kind})`);
+}
+
+export interface UpdateDeps {
+  fs?: FsLike;
+  /** Run a command with inherited stdio; must throw on a non-zero exit. */
+  run(cmd: string, args: string[], opts: { cwd?: string }): void;
+  /** Run a command and return its stdout; must throw on a non-zero exit. */
+  capture(cmd: string, args: string[], opts: { cwd?: string }): string;
+  log(line: string): void;
+}
+
+export interface UpdateOptions {
+  /** `latest` (default), a channel such as `next`, or an exact version such as `5.13.2`. */
+  spec?: string;
+  /** Report only: what is installed, what is available, the command that would run. */
+  check?: boolean;
+  /** Print the commands without running them. */
+  dryRun?: boolean;
+}
+
+export type UpdateAction = 'updated' | 'current' | 'ahead' | 'check' | 'dry-run' | 'mismatch';
+
+export interface UpdateResult {
+  kind: InstallKind;
+  action: UpdateAction;
+  from?: string;
+  to?: string;
+}
+
+const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e)).split('\n')[0] ?? '';
+
+/** `mercury update`: detect the install kind, then update it the way that kind needs. */
+export function runUpdate(root: string, opts: UpdateOptions, deps: UpdateDeps): UpdateResult {
+  const fs = deps.fs ?? realFs;
+  const info = detectInstall(root, fs);
+  switch (info.kind) {
+    case 'git':
+      return gitUpdate(info, opts, deps);
+    case 'npm-global':
+    case 'npm-local':
+      return npmUpdate(info, opts, deps, fs);
+    case 'npx':
+      throw new Error(
+        `Mercury is running from the npx cache (${root}). npx keeps one cached copy per version, so there is ` +
+          `nothing to update in place. Run the newest version with \`npx ${NPM_PACKAGE}@latest <command>\`, ` +
+          `or install it permanently with \`npm install -g ${NPM_PACKAGE}@latest\`.`,
+      );
+    default:
+      throw new Error(
+        `${root} is neither a git checkout nor an installed ${NPM_PACKAGE} package, so \`mercury update\` cannot ` +
+          `update it. Install the npm package (\`npm install -g ${NPM_PACKAGE}@latest\`), use install.sh for a git ` +
+          `checkout, or pull a newer image when you run Mercury in Docker.`,
+      );
+  }
+}
+
+const GIT_STEPS: ReadonlyArray<readonly [string, string[]]> = [
+  ['git', ['pull', '--ff-only']],
+  ['npm', ['install']],
+  ['npm', ['run', 'build']],
+];
+
+function gitUpdate(info: InstallInfo, opts: UpdateOptions, deps: UpdateDeps): UpdateResult {
+  if (opts.spec) {
+    throw new Error(
+      `\`mercury update ${opts.spec}\` selects an npm release; ${info.root} is a git checkout, which follows its ` +
+        `branch. To switch to a tagged release use Settings -> Updates, or ` +
+        `\`git fetch --tags && git checkout -f v<version> && npm install && npm run build\`.`,
+    );
+  }
+  const from = info.version;
+  if (opts.check) {
+    deps.log(`git checkout at ${info.root} (v${from ?? '?'})`);
+    try {
+      deps.capture('git', ['fetch', '--quiet'], { cwd: info.root });
+      const behind = Number.parseInt(deps.capture('git', ['rev-list', '--count', 'HEAD..@{u}'], { cwd: info.root }).trim(), 10) || 0;
+      deps.log(behind ? `${behind} new commit(s) upstream. Run: mercury update` : 'Up to date with the upstream branch.');
+    } catch (e) {
+      deps.log(`Could not compare with the upstream branch: ${msg(e)}`);
+    }
+    return { kind: 'git', action: 'check', from };
+  }
+  for (const [cmd, args] of GIT_STEPS) {
+    deps.log(`$ ${cmd} ${args.join(' ')}`);
+    if (!opts.dryRun) deps.run(cmd, [...args], { cwd: info.root });
+  }
+  if (opts.dryRun) return { kind: 'git', action: 'dry-run', from };
+  deps.log('Updated. Config migrations run automatically on next start.');
+  return { kind: 'git', action: 'updated', from };
+}
+
+function npmUpdate(info: InstallInfo, opts: UpdateOptions, deps: UpdateDeps, fs: FsLike): UpdateResult {
+  let reg: RegistryInfo;
+  try {
+    reg = parseRegistryView(deps.capture('npm', ['view', NPM_PACKAGE, 'dist-tags', 'versions', '--json'], {}));
+  } catch (e) {
+    throw new Error(`could not read ${NPM_PACKAGE} from the npm registry (\`npm view\` failed): ${msg(e)}`);
+  }
+  const { target, explicit, channel } = resolveTarget(opts.spec, reg);
+  const from = info.version;
+  const plan = planUpdate(from, target, explicit);
+  const where = info.kind === 'npm-global' ? `global install, prefix ${info.prefix}` : `local install in ${info.projectDir}`;
+  deps.log(`${NPM_PACKAGE} ${from ?? '(unknown version)'} (${where})`);
+  deps.log(`registry: ${channel ? `${channel} = ${target}` : `version ${target} is published`}`);
+  const { args, cwd } = npmInstallCommand(info, target);
+  const again = `mercury update${opts.spec ? ` ${opts.spec}` : ''}`;
+
+  if (plan === 'current') {
+    deps.log('Up to date.');
+    return { kind: info.kind, action: opts.check ? 'check' : 'current', from, to: target };
+  }
+  if (plan === 'ahead') {
+    deps.log(`You run ${from}, newer than ${channel ?? 'latest'} (${target}); nothing to do. Name a version to pin one: mercury update <x.y.z>`);
+    return { kind: info.kind, action: opts.check ? 'check' : 'ahead', from, to: target };
+  }
+  if (opts.check) {
+    deps.log(plan === 'downgrade' ? `\`${again}\` would downgrade ${from} -> ${target}.` : `Update available: ${from ?? '?'} -> ${target}. Run: ${again}`);
+    return { kind: info.kind, action: 'check', from, to: target };
+  }
+
+  deps.log(`$ npm ${args.join(' ')}${cwd ? `   (in ${cwd})` : ''}`);
+  if (opts.dryRun) return { kind: info.kind, action: 'dry-run', from, to: target };
+  try {
+    deps.run('npm', args, { cwd });
+  } catch (e) {
+    throw new Error(
+      `npm install failed (${msg(e)}). If the npm prefix is not writable by your user, run the same command with ` +
+        `sudo (\`sudo npm ${args.join(' ')}\`) or move npm to a user-owned prefix (\`npm config set prefix ~/.npm-global\`).`,
+    );
+  }
+  const now = readPkg(info.root, fs)?.version;
+  if (now !== target) {
+    deps.log(`npm finished, but ${info.root} still holds ${now ?? 'no readable version'} instead of ${target}. Check \`npm ls -g ${NPM_PACKAGE}\` and which \`mercury\` is first on your PATH.`);
+    return { kind: info.kind, action: 'mismatch', from, to: now };
+  }
+  deps.log(
+    `Updated ${NPM_PACKAGE} ${from ?? '?'} -> ${target}. Your data directory is not touched; config migrations run ` +
+      'automatically on next start. Restart a running `mercury serve` to load the new version.',
+  );
+  return { kind: info.kind, action: 'updated', from, to: target };
+}

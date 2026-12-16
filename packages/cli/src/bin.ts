@@ -118,7 +118,10 @@ Usage: mercury <command> [options]
   migrate [status|up] [--json]   Report or apply database migrations (reuses the existing runner)
   console                   Operator REPL (chat + a banner: version, user, data dir, db path, config)
   doctor                    Check the environment
-  update                    git pull + npm install + build
+  update [latest|next|<x.y.z>] [--check] [--dry-run]
+                            Update Mercury the way it was installed: git checkout = git pull + npm install
+                            + build; npm package = npm install -g mercury-agent-jev@<version> (same prefix);
+                            --check only reports installed vs available
   help [topic]              Show help (topics: mercury help)
 `;
 
@@ -272,7 +275,7 @@ async function main(argv: string[]): Promise<void> {
       case 'doctor':
         return await cmd.doctor(m);
       case 'update':
-        return await cmd.updateCmd(m);
+        return await cmd.updateCmd(m, a);
       case 'workflow': {
         // v5.12.0: delete / edit a user workflow (bundled workflows are read-only).
         if (a._[1] === 'delete' || a._[1] === 'remove') {

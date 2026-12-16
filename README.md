@@ -11,7 +11,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.13.1-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.13.2-6f42c1.svg)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
@@ -156,8 +156,10 @@ curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/
 
 The npm package is [`mercury-agent-jev`](https://www.npmjs.com/package/mercury-agent-jev); the same
 tarball is attached to every GitHub release (`npm install -g <release .tgz URL>` works offline from a
-mirror). Update an npm install with `npm i -g mercury-agent-jev@latest` (the Settings → Updates
-button needs a git checkout).
+mirror). Update any install from the terminal with `mercury update` (npm installs: `--check`,
+`--dry-run`, `next` or an exact version; git checkouts: pull and rebuild). The Settings → Updates
+button needs a git checkout. Installs older than 5.13.2 update once with
+`npm i -g mercury-agent-jev@latest`.
 
 Then, with any install:
 

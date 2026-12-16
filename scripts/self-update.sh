@@ -134,7 +134,7 @@ preflight() {
   command -v npm >/dev/null 2>&1 || fail "npm not found on PATH ($PATH). Mercury was probably started by launchd without PATH; re-run scripts/mercury-setup.sh or add PATH to the LaunchAgent plist. Nothing was changed."
   [ -d "$REPO_DIR" ] || fail "repo directory not found: $REPO_DIR. Set MERCURY_REPO_DIR to your Mercury checkout. Nothing was changed."
   { [ -e "$REPO_DIR/.git" ] && git -C "$REPO_DIR" rev-parse --git-dir >/dev/null 2>&1; } \
-    || fail "$REPO_DIR is not a git checkout, so it cannot be self-updated. Reinstall from git (install.sh) or update manually. Nothing was changed."
+    || fail "$REPO_DIR is not a git checkout, so it cannot be self-updated. Installed from npm? Run: mercury update. Otherwise reinstall from git (install.sh) or update manually. Nothing was changed."
 }
 
 # Print the tag ref name for a version ("5.11.1" -> "v5.11.1" or "5.11.1") if it exists locally.

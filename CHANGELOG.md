@@ -7,6 +7,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.13.2] - 2026-12-16
+
+### Added
+- `mercury update` handles npm installs (GAPS §2bo). It detects the install type (npm global, npm local, npx cache,
+  git checkout). For npm installs it reads the registry and runs `npm install -g --prefix <prefix>
+  mercury-agent-jev@<version>` (or `npm install mercury-agent-jev@<version>` in the project), then checks that the
+  installed version changed. New options: `mercury update [latest|next|<x.y.z>] [--check] [--dry-run]`. With no
+  argument it goes to `latest` and never downgrades; an exact version can pin or go back; unknown versions and channels
+  are refused with what the registry has. An unwritable npm prefix gets the `sudo` command and the user-prefix
+  alternative. Git checkouts still pull and rebuild (`--check` counts the commits behind upstream); npx runs get the
+  `npx mercury-agent-jev@latest` hint. Code: `packages/cli/src/npm-update.ts`; tests: `tests/npm-update.test.ts` (33).
+- GitHub Actions workflow *Publish to npm* (`.github/workflows/npm-publish.yml`): pushing a `v*` tag checks that the
+  tag matches the version, builds, lints, runs the release tests, stages the package and publishes it with npm
+  provenance (`latest`, or `next` for pre-releases). Skips versions already on the registry; needs the repository
+  secret `NPM_TOKEN`. Can be re-run by hand with a tag.
+
+### Changed
+- The Settings self-update error on an npm install now points to `mercury update` instead of only asking for
+  `MERCURY_REPO_DIR`; `scripts/self-update.sh` says the same when the directory is not a git checkout.
+- README, HANDBOOK §1.9, GUIDE §4.9, help topic `updates` (EN/DE) and CONTRIBUTING (release steps) updated.
+
 ## [5.13.1] - 2026-12-16
 
 ### Fixed

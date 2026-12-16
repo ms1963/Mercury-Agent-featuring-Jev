@@ -34,7 +34,7 @@ plugins).
 3. Keep the build and tests green:
    ```bash
    npm run build
-   npm test            # the full offline suite (2024 tests in 112 files; 3 skipped, 1 known residual-gap marker SC-24 fails by design) must pass
+   npm test            # the full offline suite (2057 tests in 113 files; 3 skipped, 1 known residual-gap marker SC-24 fails by design) must pass
    npx eslint .
    ```
 4. **Add or update tests** for any behavior you change. The suite runs offline against a
@@ -67,6 +67,24 @@ Use short, imperative, type-prefixed subjects — e.g. `feat: add X`, `fix: hand
   "Gateway live test" issue template and report what you saw.
 - `npm run npm:stage` builds the npm package into `.npm-stage/` (dry run); add `-- --pack` to write
   the `.tgz` and test it with `npm install -g ./mercury-agent-jev-<version>.tgz`.
+
+## Releases (maintainers)
+
+1. Bump the version in the root and all seven `packages/*/package.json` (plus the internal `@mercury/*`
+   ranges and the workspace entries in `package-lock.json`), the cache tokens in
+   `packages/server/public/index.html`, and the version pointers checked by
+   `tests/docs-version-pointers.test.ts`. Add the CHANGELOG entry.
+2. Commit, then push an annotated tag `vX.Y.Z` that matches the version.
+3. The tag starts the GitHub Actions workflow **Publish to npm** (`.github/workflows/npm-publish.yml`). It
+   refuses a tag that does not match `package.json`, skips a version that is already on the registry,
+   builds, lints, runs the release tests, stages the package with `scripts/npm-stage.mjs` and runs
+   `npm publish --provenance` (dist-tag `latest`, or `next` for a pre-release such as `6.0.0-rc.1`). It
+   needs the repository secret `NPM_TOKEN`: an npm automation or granular access token with publish
+   rights (and 2FA bypass) for `mercury-agent-jev`. Update the secret whenever the token is rotated.
+   A failed run can be repeated from the Actions tab (*Run workflow*, with the tag).
+4. Create the GitHub release for the tag and attach the `.tgz` from `npm run npm:stage -- --pack`.
+5. Manual fallback when Actions is unavailable: `node scripts/npm-stage.mjs`, then
+   `npm publish --access public` inside `.npm-stage/` with an npm token in a temporary `.npmrc`.
 
 ## Reporting bugs and requesting features
 

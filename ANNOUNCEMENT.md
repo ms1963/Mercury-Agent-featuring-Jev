@@ -1,6 +1,6 @@
-# Launch kit: Mercury v5.13.1
+# Launch kit: Mercury v5.13.2
 
-Ready-to-post texts for announcing Mercury. Every number here is checked against v5.13.1
+Ready-to-post texts for announcing Mercury. Every number here is checked against v5.13.2
 (2026-12-16). Repository: https://github.com/ms1963/Mercury-Agent-featuring-Jev
 
 **The one claim to lead with: Mercury is the self-hosted agent you can actually govern.**
@@ -16,7 +16,7 @@ Facts you can quote:
 
 | Fact | Value |
 |---|---|
-| Version | v5.13.1 |
+| Version | v5.13.2 |
 | License | MIT |
 | Built-in tools | 123 (in 25 toolsets) |
 | Gateway adapters | 20 |
@@ -81,7 +81,7 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 
 ## 3. Reddit (r/selfhosted, r/LocalLLaMA)
 
-**Title:** Mercury v5.13.1: a self-hosted agent with tool approvals, policy-as-code, budgets and run replay (MIT)
+**Title:** Mercury v5.13.2: a self-hosted agent with tool approvals, policy-as-code, budgets and run replay (MIT)
 
 **Body:**
 
@@ -105,7 +105,7 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 
 ## 4. X / Mastodon thread
 
-1. Mercury v5.13.1 is out: the self-hosted AI agent you can actually govern. MIT, TypeScript, bring your own model. https://github.com/ms1963/Mercury-Agent-featuring-Jev
+1. Mercury v5.13.2 is out: the self-hosted AI agent you can actually govern. MIT, TypeScript, bring your own model. https://github.com/ms1963/Mercury-Agent-featuring-Jev
 2. Tool approvals: every one of the 123 tools is green, yellow or red. Yellow = the agent stops and shows you the exact call first.
 3. Rules as config: "no code execution after reading untrusted web pages", "HTTP only to these hosts", "block refunds over 50 EUR".
 4. Budgets per user, model and period, plus a per-task cap that halts the run instead of quietly spending.
@@ -118,7 +118,7 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 > open-source agent I maintain, gives you four controls instead: per-tool approvals, rules written as
 > config, budgets, and step-by-step replay of every run with a tamper-evident audit log.
 >
-> v5.13.1 is out today (MIT, self-hosted, works with local models via Ollama or LM Studio).
+> v5.13.2 is out today (MIT, self-hosted, works with local models via Ollama or LM Studio).
 > It runs in a web UI, the CLI, or through gateways; webhook, email, IRC and Matrix are verified
 > against live servers.
 >
@@ -135,7 +135,7 @@ Candidate lists: awesome-selfhosted (Automation / AI section), awesome-ai-agents
 ## 7. Rollout checklist
 
 1. GitHub: About, topics and website set; issue templates and the `good first issue` and `help wanted` labels in place; starter issues open.
-2. Release v5.13.1 published with the `mercury-agent-jev-5.13.1.tgz` asset; `mercury-agent-jev` on the npm registry.
+2. Release v5.13.2 published with the `mercury-agent-jev-5.13.2.tgz` asset; `mercury-agent-jev` on the npm registry.
 3. Check the install lines above on a clean machine.
 4. Post Show HN on a weekday morning (US Eastern); stay around for questions for the first hours.
 5. Reddit posts a day later, one subreddit at a time.

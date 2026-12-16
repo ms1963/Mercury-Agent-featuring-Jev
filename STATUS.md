@@ -1,14 +1,27 @@
-# Mercury — Build Status (honest snapshot, 2026-12-16, through v5.13.1)
+# Mercury — Build Status (honest snapshot, 2026-12-16, through v5.13.2)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.13.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 112 files, 2020 passed, 1 failed, 3 skipped (2024 tests).
+Gates for v5.13.2: `npx eslint .` exits 0; `npm run build` passes; vitest: 113 files, 2053 passed, 1 failed, 3 skipped (2057 tests).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
 
-## 0. New in v5.13.1 — policy `approve` binds GREEN tools, package on the npm registry
+## 0. New in v5.13.2 — `mercury update` for npm installs, npm publish on release tags
+
+- **`mercury update` detects the install type** (offline-tested, `tests/npm-update.test.ts`, 33 tests; live-checked).
+  npm global or local installs are upgraded with `npm install [-g --prefix <prefix>] mercury-agent-jev@<version>` after a
+  registry lookup; `--check`, `--dry-run`, `next` and exact versions are supported; git checkouts still pull and rebuild;
+  npx runs get a hint. Live on this VM: a real global install of 5.13.1 in a temporary npm prefix reported "Up to date",
+  refused the non-existent `next` channel and version `9.9.9`, and `mercury update 5.13.0` installed 5.13.0
+  (`mercury version` → 5.13.0).
+- **npm publish on release tags** (`.github/workflows/npm-publish.yml`). Structure checked offline (YAML parse and step
+  checks in `tests/npm-update.test.ts`); its first real run is the `v5.13.2` tag push, and the run and the registry check
+  are recorded in the v5.13.2 GitHub release notes.
+- **Not verified:** the npm path on macOS and Windows (only Linux was exercised; the Windows prefix layout is unit-tested).
+
+## 0-prev. New in v5.13.1 — policy `approve` binds GREEN tools, package on the npm registry
 
 - **Policy `approve` rules now prompt for GREEN tools** (offline-tested, `tests/policy-approve-green.test.ts`, 11 tests).
   Before, the GREEN short-circuit in `approve()` returned before an `approve` verdict was considered, so a GREEN payment
@@ -19,7 +32,7 @@ marker that is deliberately left failing.
 - **npm registry publish** (live-verified): `mercury-agent-jev@5.13.0` was published on 2026-12-16 (dist-tag `latest`);
   `npx -y mercury-agent-jev@5.13.0 version` in a clean directory printed `mercury 5.13.0`. 5.13.1 is published the same way.
 
-## 0-prev. New in v5.13.0 — four adapters and voice verified live, installable package, launch cleanup
+## 0-prev2. New in v5.13.0 — four adapters and voice verified live, installable package, launch cleanup
 
 Live tests on 2026-12-16 against real servers on this VM (LLM: OpenRouter `deepseek/deepseek-v4.1-flash-1017`),
 driven by `scripts/gateway-livetest/` (ngIRCd, Conduit Matrix homeserver, GreenMail):
@@ -48,7 +61,7 @@ driven by `scripts/gateway-livetest/` (ngIRCd, Conduit Matrix homeserver, GreenM
 - **Known gap at the time:** a policy rule with `effect: approve` did not prompt for a GREEN tool, because
   GREEN is binding (v5.12.0). Closed in v5.13.1 (GAPS §2bn).
 
-## 0-prev2. New in v5.12.0 — GREEN is binding, Jev made visible, edit/delete user items
+## 0-prev3. New in v5.12.0 — GREEN is binding, Jev made visible, edit/delete user items
 
 - **GREEN is binding** (live root cause confirmed in the audit DB, fix offline-tested). `web_read` is
   a sensitive tool. After untrusted output (`web_search`), a GREEN call used to fall through to the Jev

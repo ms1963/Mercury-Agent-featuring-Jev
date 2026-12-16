@@ -362,7 +362,10 @@ export function startUpdate(opts: StartUpdateOpts): UpdateProgress {
       const existsFn = opts.existsFn ?? existsSync;
       const script = join(opts.repoDir, 'scripts', 'self-update.sh');
       if (!existsFn(script)) {
-        throw new Error(`self-update script not found at ${script}; set MERCURY_REPO_DIR to your Mercury checkout and restart Mercury`);
+        throw new Error(
+          `self-update script not found at ${script}. Installed from npm? Update from a terminal with: mercury update. ` +
+            'Running a git checkout elsewhere? Set MERCURY_REPO_DIR to it and restart Mercury.',
+        );
       }
       const baseEnv = opts.env ?? process.env;
       const proc: ServerProcessInfo = opts.processInfo ?? {
