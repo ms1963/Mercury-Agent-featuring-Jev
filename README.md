@@ -2,93 +2,178 @@
 
 # Mercury Agent
 
-A self-hosted, extensible **agentic AI platform** in TypeScript.
-*CLI · Web UI (with hands-free voice mode) · 20 chat gateways · multi-agent workflows · persistent memory · 123 tools · self-extending tools · MCP client & server*
+**The self-hosted agent you can actually govern.**
+
+Mercury is an open-source AI agent that runs on your own machine or server, with a CLI, a web UI and
+chat gateways. Every action it takes goes through controls you own: per-tool approvals, rules written
+as config, hard spending budgets, and a step-by-step replay of every run.
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.12.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.13.0-6f42c1.svg)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
+mercury setup && mercury serve        # web UI on http://localhost:3000
+```
+
+Release notes for every version are in [CHANGELOG.md](CHANGELOG.md). The honest tested-vs-untested
+breakdown is in [STATUS.md](STATUS.md).
 
 ---
 
-> **v5.12.0 — GREEN means GREEN, Jev made visible, edit/delete your own items.** A tool marked GREEN
-> in Tools & MCP now runs with no prompt; Jev screens untrusted tool output instead. `mercury decisions
-> status|check` and a Settings card prove that Jev is used with real LLMs. User skills, workflows,
-> schedules, distilled skills, synthesized tools, MCP servers and plugins can be edited and deleted.
-> See [CHANGELOG.md](CHANGELOG.md) and [STATUS.md](STATUS.md).
+## Why Mercury: four controls most agents do not have
 
-> **v5.11.2 — the Handbook is current again.** [docs/HANDBOOK.md](docs/HANDBOOK.md) now documents
-> v5.11.2: the real tool, panel and adapter inventory (123 tools in 25 toolsets, 28 panels, 20 adapters),
-> the Settings → Updates self-update and `mercury update`, the GREEN/YELLOW/RED tool approval model,
-> the proactive companion, and a new section on using Mercury from Zed/VS Code/Neovim and from your own
-> programs (HTTP API, `createMercury()`), plus a task finder that maps everyday jobs to the right section.
+Most agents ask you to trust them. Mercury lets you decide in advance what the agent may do, stops it
+when it reaches a limit, and shows you afterwards exactly what it did. These four controls are part
+of the core, not plugins.
 
-> **v5.11.1 — the Settings → Updates button now works on macOS.** It restarts Mercury via launchd
-> (or relaunches a Terminal-started `mercury serve`), finds Homebrew's `node`/`npm` under launchd,
-> checks its tools before touching anything, never downgrades, and tells you the exact next step when
-> a manual restart is needed. See [docs/help/updates.md](docs/help/updates.md).
+### 1. Tool approvals: green, yellow, red
 
-> **What's new in v5.11.0 — a documentation overhaul.** Every guide was reviewed for
-> readability, completeness and correctness against what the source actually supports, and a new
-> **[documentation index](docs/README.md)** groups all guides by audience — **user**, **developer**
-> and **administrator** — so anything you need is one click away. Highlights: a full HTTP-API
-> reference now covers the self-update endpoints; editor/IDE integration (Zed, VS Code, Neovim) via
-> the **ACP** and **LSP** servers and the **MCP** tool surface is documented end-to-end
-> ([docs/help/acp.md](docs/help/acp.md), [docs/help/lsp.md](docs/help/lsp.md),
-> [docs/help/mcp.md](docs/help/mcp.md)); and both update paths — the **Settings → Updates** self-update
-> and the CLI `mercury update` — are written up in [docs/help/updates.md](docs/help/updates.md). Start
-> at the **[docs index](docs/README.md)**.
+Each of the 123 built-in tools has a state. **Green** runs without asking. **Yellow** waits for a
+human to approve every single call. **Red** can never run. Out of the box only `delete_file` and the
+`exec` toolset (`run_python`, `run_shell_script`, `run_application`, which is also switched off) are
+red; everything else starts green. Set the tools you want to sign off case by case to yellow, in
+the Tools panel or in config.
 
-> **What's new in v5.3.4 — a reliable chat Web UI + a unified proactive companion.** The chat
-> panel's data-loss and session defects are fixed: "Continue in chat" now reopens the session you
-> picked (the root cause was a split ES-module identity between the versioned and unversioned
-> `chat.js`, resolved by re-reading the shared `localStorage` session pointer every render), freshly
-> selected sessions render their history, queued turns surface their answers, blank tool-step bubbles
-> are filtered, and the run-settings (⚙) / conversation-switcher (🗂) popovers are no longer clipped
-> under the sidebar (v5.2.0–v5.3.4; `docs/GAPS.md` §2aw–§2ba). Proactive skills became one unified
-> **AgentSkills.io** model — every companion skill is now a `SKILL.md` that appears in the Skills
-> panel with a **Proactive** badge, the companion can **derive** new skills from your profile, and
-> operators can add their own. v5.3.0 renamed **Duet → Companion**, added a per-user workspace, an
-> on-the-fly **LLM** panel, a config-driven LLM default + ordered fallback chain, and stocks/travel
-> background skills; v5.1.0 added the **morning briefing** chief-of-staff digest and a working
-> file-backed **calendar adapter** (20 built-in adapters). The database was verified healthy
-> throughout the data-loss work — nothing was lost server-side.
+![The approval card in chat: execute_code is yellow, so the agent stops and shows the exact code before it runs](docs/screenshots/tool-approval.png)
 
-> **What's new in v5.1.0 — Duet alignment: your proactive chief of staff.** A new
-> **morning briefing** proactive skill aggregates the day into one digest — top priorities
-> (reusing the proactive priority ranking), today's meetings with prep, and pending companion
-> items — on demand via `mercury proactive briefing` or the `/briefing` slash command, and as a
-> daily Duet item. A working, file-backed **calendar adapter** replaces the old no-op calendar
-> skill with real meeting prep (JSON events file; 20 built-in adapters now). And the **Duet
-> companion panel** is reframed as your *proactive chief of staff* (EN/DE).
+![Tools & MCP panel: per-tool green / yellow / red, with delete_file red by default](docs/screenshots/tool-states.png)
 
-> **What's new in v5.0.0 — a proactive companion agent.** Mercury gains a sensitive,
-> user-authored **user profile** (`~/.mercury/user-profile.json`, 0600, redacted from logs)
-> holding your *expectations*, *preferences* and an append-only *learned* section; **session
-> reflection** that learns what you like/dislike/prefer and extends the profile (always on,
-> independent of the toggle); a **Proactive toggle** that, when enabled, runs a scheduled
-> **background daemon** which spawns subagents for profile-driven skills — favourite-team news
-> & fixtures, calendar day-ahead, genre movie recommendations, product-offer monitoring,
-> important-mail alerts and interest-topic news; and a **Claude-Duet-style companion side
-> panel** in the chat where the companion surfaces suggestions you can keep, dismiss or send
-> to chat. New CLI `mercury user-profile show|reflect` and `mercury proactive daemon`, slash
-> `/profile` and `/reflect`, fully bilingual EN/DE.
+```yaml
+tools:
+  approvals:
+    toolStates:
+      execute_code: yellow    # ask me every time
+      terminal: yellow
+      write_file: yellow
+      delete_file: red        # never
+```
 
-> **What's new in v3.0.0 — a complete Web UI overhaul.** Five phases, all dependency-free, no-build
-> vanilla JS: grouped/collapsible navigation with a mobile drawer; an in-place chat conversation
-> switcher with per-message actions (copy / regenerate / edit & resend) and richer markdown;
-> accessible, focus-trapped modals replacing every native `prompt`/`confirm`; schema-driven
-> tool-run forms; a full accessibility & polish pass (loading/empty states, status semantics,
-> WCAG-AA contrast, reduced-motion, density toggle); and split, lazy-loaded admin panels with
-> client-side catalog caching. See [docs/WEB_UI.md](docs/WEB_UI.md) and the
-> [CHANGELOG](CHANGELOG.md#300---2026-11-29).
+### 2. Rules written as config (policy-as-code)
 
-Mercury Agent is a self-hosted, extensible **agentic AI platform** in TypeScript: a CLI, a web UI, chat-platform
-gateways, multi-agent workflows, persistent memory, skills, 123 tools and MCP (client **and** server).
-It is built to be a **superior open-source alternative** to closed agents like OpenClaw and Hermes
-Agent, and adds a typed **decision engine (Jev)** that routes models, judges risk, triages messages
-and drives reflection.
+Declarative rules are checked before every tool call. A `deny` rule blocks the call for every tool,
+green ones included. Rules can look at arguments (amounts, URLs, recipients) and at **taint**:
+once untrusted web content enters the context, a `whenTainted` rule can block code execution outright.
+
+```yaml
+security:
+  policies:
+    rules:
+      - id: shell-never-when-tainted
+        description: No code execution once untrusted web content is in context
+        tool: execute_code
+        effect: deny
+        whenTainted: true
+      - id: http-allowlist
+        description: HTTP calls outside the allowlist are blocked
+        tool: http_request
+        effect: deny
+        field: url
+        allowedValues: ["https://api.github.com/*", "https://nodejs.org/*"]
+      - id: refund-cap
+        description: Refunds over 50 EUR are blocked
+        tool: "*refund*"
+        effect: deny
+        maxAmountField: amount
+        maxAmount: 50
+```
+
+Rules can also use `effect: approve`, but in v5.13.0 that prompt only fires for tools that are not
+green (a green tool runs without asking, as configured). For case-by-case sign-off, mark the tool
+yellow.
+
+![Governance panel: the rules above next to the two built-in rules, with a policy tester](docs/screenshots/policy-as-code.png)
+
+### 3. Budgets
+
+Caps per user, per model and per period, plus a hard cap per task. When a cap would be exceeded the
+run halts or escalates instead of quietly spending more. Usage and cost are recorded per call.
+
+```yaml
+budgets:
+  adminBypass: false   # default true: admins are not capped
+  rules:
+    - { user: "*",   model: "*", period: daily,   maxCost: 2 }
+    - { user: alice, model: "*", period: monthly, maxCost: 25, maxTokens: 5000000 }
+  perTask:
+    maxCost: 0.50
+    onExceed: halt
+```
+
+![Models & budgets panel: budget rules and the 30-day usage ledger](docs/screenshots/budgets.png)
+
+### 4. Step-by-step run replay
+
+Every run is stored as an ordered trace: each model call, tool call, taint event and decision, with
+tokens and cost. Scrub the timeline, inspect the reconstructed state at any step, or edit the input
+and re-run from that step as a new linked run. `mercury replay <runId>` prints the same trace in the
+terminal, and the hash-chained audit log (`mercury audit verify`) shows it was not altered.
+
+![Run Replay panel: a 136-step trace with web_search, web_read, taint and Jev decisions](docs/screenshots/run-replay.png)
+
+---
+
+## What is verified live
+
+Mercury ships **20 gateway adapters, 4 of them verified live** against real servers on 2026-12-16
+with a real LLM (OpenRouter). The harness that ran these tests is in
+[scripts/gateway-livetest/](scripts/gateway-livetest/README.md), so you can repeat them.
+
+| Adapter / feature | Live test | Result |
+| --- | --- | --- |
+| Webhook | Signed POST, then a forged signature | Answer in 1.1 s; bad signature rejected (401) |
+| Email | IMAP/SMTP against GreenMail | Threaded reply (In-Reply-To) in 6.3 s |
+| IRC | ngIRCd: DM, channel mention, unmentioned line | Answers in about 5 s; unmentioned line ignored |
+| Matrix | Conduit homeserver: invite, then a message | Auto-joins and answers in 1.1 s |
+| Voice (web UI) | Piper TTS and Whisper STT | Speech in 1.2 s; exact transcript in 3.8 s |
+
+The live tests found two real bugs (IRC nick handling, Matrix invites), both fixed in v5.13.0.
+**Telegram, Discord, Slack and the other 13 adapters have only been tested offline** with mocked
+APIs. If you run one of them, the
+[gateway live-test issue template](https://github.com/ms1963/Mercury-Agent-featuring-Jev/issues/new?template=gateway_live_test.yml)
+is the fastest way to help.
+
+The core agent loop is exercised against real LLMs (OpenRouter, Abacus RouteLLM), and since v5.12.0
+the Jev decision engine is verified live with `mercury decisions check`. See [STATUS.md](STATUS.md) §0.
+
+## Install
+
+Requires **Node.js ≥ 22.5** (Mercury uses the built-in `node:sqlite`).
+
+```bash
+# 1. One line: clones into ~/.mercury-src, builds, and links the `mercury` command
+curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
+
+# 2. Or the prebuilt package from the GitHub release (no clone, no build)
+npm install -g https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v5.13.0/mercury-agent-jev-5.13.0.tgz
+
+# 3. Or try it without installing
+npx -p https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v5.13.0/mercury-agent-jev-5.13.0.tgz mercury version
+```
+
+The npm package is named `mercury-agent-jev`. Publishing it to the npm registry is pending; once it
+is there, `npx mercury-agent-jev` and `npm i -g mercury-agent-jev` will work as well. An npm install
+updates with `npm i -g` of the newer release (the Settings → Updates button needs a git checkout).
+
+Then, with any install:
+
+```bash
+mercury setup            # interactive: admin user + LLM provider
+mercury serve            # web UI + API on http://localhost:3000
+```
+
+### From source
+
+```bash
+git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury && cd mercury
+npm install && npm run build
+node packages/cli/dist/bin.js setup            # interactive: admin user + LLM provider
+node packages/cli/dist/bin.js serve            # web UI + API on http://localhost:3000
+```
+
+## Requirements: an LLM provider
 
 Mercury requires a **real LLM provider** — there is no built-in model. Point it at any of:
 **OpenRouter**, **Ollama**, **LM Studio**, any **OpenAI-compatible** API, or **Anthropic**
@@ -98,22 +183,7 @@ See [docs/PROVIDERS.md](docs/PROVIDERS.md) for one-line setups.
 > The deterministic mock provider used by the automated test suite is disabled in normal
 > operation; it is only enabled when `MERCURY_ENABLE_MOCK=1` is set.
 
-> Status: the **core agent loop has been exercised against real LLMs** (Abacus RouteLLM: route-llm,
-> gpt-5.5, claude-sonnet-5 — real chat, tool execution, self-distilling skills, routing-learning and
-> token/cost accounting, 2026-11-23). Since v5.12.0 the Jev decision engine is verified live with
-> `mercury decisions check`. Chat platforms and voice/STT-TTS remain offline/mock-only. See [STATUS.md](STATUS.md) §0 for the live-test detail and the full
-> tested-vs-untested breakdown.
-
-## Quickstart
-
-Requires **Node.js ≥ 22.5** (uses the built-in `node:sqlite`).
-
-```bash
-git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury && cd mercury
-npm install && npm run build
-node packages/cli/dist/bin.js setup            # interactive: admin user + LLM provider
-node packages/cli/dist/bin.js serve            # web UI + API on http://localhost:3000
-```
+## More install options
 
 For a **guided cross-platform install + configure + deploy** (Linux/macOS: `scripts/mercury-setup.sh`;
 Windows: `scripts/mercury-setup.ps1`) that prompts for the LLM provider (OpenRouter/Ollama), model, Jev
@@ -177,8 +247,8 @@ or `locale: de` in the config — and always falls back to English.
 | **MCP** | Client (stdio/HTTP servers become tools) and server (`/mcp` streamable HTTP with scoped tokens, or `mercury mcp serve` over stdio) |
 | **Workflows** | YAML templates: single, pipeline, round-robin, coordinator-worker, tree, map-reduce, router, blackboard, debate, **planner-executor** (decompose → execute with configurable min/target/max steps + re-plan-on-failure, so runs go deeper instead of terminating too early) |
 | **Scheduler** | Natural-language (“every day at 9am”) or cron schedules that run agent tasks |
-| **Gateway** | 20 adapters: Telegram, Discord, Slack, WhatsApp, Facebook, X (Twitter), LinkedIn (outbound), Signal, Matrix, Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, Calendar (file-backed), webhook, webchat, CLI; DM pairing codes, cross-platform continuity, voice-memo transcription, triage to human review |
-| **Voice** | STT/TTS providers: OpenAI, local whisper / edge-tts / piper, or any command; mic recording and playback in the web UI |
+| **Gateway** | 20 adapters: Telegram, Discord, Slack, WhatsApp, Facebook, X (Twitter), LinkedIn (outbound), Signal, Matrix, Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, Calendar (file-backed), webhook, webchat, CLI; DM pairing codes, cross-platform continuity, voice-memo transcription, triage to human review Live-verified on 2026-12-16: webhook, email, IRC, Matrix; the other adapters are offline-tested only. |
+| **Voice** | STT/TTS providers: OpenAI, local whisper / edge-tts / piper, or any command; mic recording and playback in the web UI; Piper TTS and Whisper STT live-verified on 2026-12-16 |
 | **Security** | scrypt + JWT, scoped API tokens, RBAC, layered prompt-injection guardrails, approvals, path jail, SSRF guard, secret redaction, hash-chained audit log; see [docs/SECURITY.md](docs/SECURITY.md) |
 | **Governance & security** | Least-privilege **per-task credential grants** (scoped, time-limited, no standing keys; ephemeral credentials minted in-memory and never persisted); **policy-as-code** (declarative `allow`/`deny`/`approve` rules — e.g. "no payments over €100 without approval", "never email external domains") enforced before sensitive tool actions; prompt-injection **taint tracking** that marks and propagates untrusted tool output and can gate actions on it; a **replayable audit trail** (`GET /api/runs/:id/trace`) and a dedicated **Governance** panel; see [docs/SECURITY.md](docs/SECURITY.md) and [docs/PERMISSIONS.md](docs/PERMISSIONS.md) |
 | **Verification** | Evidence-based completion checks — `test` (real shell command), `schema` (JSON-schema), `assertion` (substring/regex/predicate) and `critic` (decision engine as LLM judge) — combined into a 0..1 **confidence** score; checks run when requested (`POST /api/verify`, CLI) and results below `verification.confidenceThreshold` are **escalated for human review** instead of silently passing (agent runs are verified automatically only with `verification.autoVerify: true`); `GET/POST /api/verif…`, `/api/escalations`, dedicated **Verification** panel |

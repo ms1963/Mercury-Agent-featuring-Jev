@@ -7,6 +7,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.13.0] - 2026-12-16
+
+### Added
+- README opens with one claim, "the self-hosted agent you can actually govern", the four controls behind it
+  (tool approvals, policy-as-code, budgets, run replay) with real screenshots, and a "What is verified live" table.
+  The stack of "What's new" notes moved out; CHANGELOG.md is the single place for release notes.
+- Installable package `mercury-agent-jev`: `scripts/npm-stage.mjs` (`npm run npm:stage`) stages and packs it; the
+  `.tgz` is attached to the GitHub release (`npm install -g <release URL>`). `mercury --version` prints the version.
+- GitHub issue templates (bug report, feature request, gateway live test), PR template, `good first issue` and
+  `help wanted` labels with starter issues.
+- `scripts/gateway-livetest/`: local real servers (ngIRCd, Conduit, GreenMail) and a driver for live adapter tests.
+- Self-extend: pending synthesized tools are persisted (`.pending/<id>.json`) and survive a restart.
+
+### Fixed
+- IRC adapter: handles `432/433` (bad or taken nick) with a fallback nick, and server `ERROR` with a reconnect.
+- Matrix adapter: auto-joins rooms on invite; ignores timeline events older than its start.
+- Workflow edit dialog showed the "create" intro; type label now translated.
+- Jev decisions card: calibration shows `n` and Brier score (bins collapsible) instead of raw JSON; object answers no
+  longer render as `[object Object]`.
+- Replay timeline no longer shows double numbering.
+
+### Changed
+- ANNOUNCEMENT.md rewritten as a v5.13.0 launch kit (new repository URL, real numbers, honest live/offline split).
+- CONTRIBUTING.md: new clone URL, current test count, where to start, live-test and packaging notes.
+- STATUS.md: webhook, email, IRC, Matrix and Piper/Whisper voice verified live on 2026-12-16.
+
 ## [5.12.0] - 2026-12-16
 
 ### Fixed

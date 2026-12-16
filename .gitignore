@@ -42,3 +42,7 @@ Desktop.ini
 checkers.py
 deploy/14444ce25a.conf
 e2e_out/
+
+# --- npm packaging (scripts/npm-stage.mjs) ---
+.npm-stage/
+mercury-agent-jev-*.tgz

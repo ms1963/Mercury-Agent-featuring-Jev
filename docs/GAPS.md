@@ -3065,6 +3065,25 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bm — Release v5.13.0: live-verified gateways and voice, installable package, launch cleanup
+
+- **Gap:** the README headlined "20 gateways" while STATUS said every chat gateway and voice were offline-tested only.
+  **Closed (partly):** webhook, email, IRC and Matrix verified live against real local servers, Piper TTS and Whisper STT
+  verified live on the deployment (evidence in STATUS §0). The headline is now "20 gateway adapters, 4 verified live".
+  **Open:** Telegram, Discord, Slack and the other hosted-platform adapters (help-wanted issues filed).
+- **Gap:** IRC never registered on ngIRCd (`432` unhandled); Matrix ignored invites and answered stale events.
+  **Closed:** nick fallback and `ERROR` reconnect; auto-join on invite and start-time filter (`tests/gateway-live-fixes.test.ts`).
+- **Gap:** no installable package; `npx` impossible. **Closed (partly):** `scripts/npm-stage.mjs` builds `mercury-agent-jev`
+  with the workspace packages bundled; the `.tgz` release asset installs with `npm install -g <URL>` and `npx -p <URL>`.
+  **Open:** publishing to the npm registry needs an npm token.
+- **Gap:** pending synthesized tools were lost on restart. **Closed:** `PersistentSynthRegistry` (`tests/synth-pending-persist.test.ts`).
+- **Gap:** outdated launch texts (ANNOUNCEMENT v0.1.0, old repo URL, 549 tests) and no contributor on-ramp.
+  **Closed:** rewritten ANNOUNCEMENT and CONTRIBUTING, issue/PR templates, labels, starter issues.
+- **Gap (open, documented):** a policy rule with `effect: approve` never prompts for a GREEN tool. In `approve()`
+  the GREEN short-circuit (step 2d) returns before policy `approve` verdicts are considered; YELLOW prompts anyway.
+  `deny` rules do block GREEN tools. The README examples use `deny`, and tell users to mark tools yellow for
+  case-by-case sign-off. Proposed fix: let a triggered policy `approve` rule prompt even for GREEN tools.
+
 ### §2bl — Release v5.12.0: GREEN is binding, Jev made visible, edit/delete user items
 
 - **Gap:** GREEN in Tools & MCP was not binding. A GREEN sensitive tool fell back to the Jev smart gate after untrusted output, which caused repeated prompts for `web_read`. **Closed:** GREEN skips the prompt and the gate; hard denials still apply; overrides are audited (`tool.green.override`); Jev screens untrusted tool output instead.

@@ -577,7 +577,7 @@ export const renderReplay = (view) => panel(view, t('replay.title', 'Run Replay'
     h('input', { type: 'range', min: 0, max: String(total), value: String(step), style: 'width:100%',
       oninput: safe(async (e) => { state.replaySel = { ...sel, step: Number(e.target.value) }; await reload(); }) }),
     h('p.small.muted', {}, `${t('replay.atStep', 'Step')} ${step} / ${total}`),
-    h('ol.small', {}, trace.steps.map((s) => h(`li${s.seq === step ? '.active' : ''}`, {},
+    h('ol.small', { style: 'list-style:none;padding-left:0' }, trace.steps.map((s) => h(`li${s.seq === step ? '.active' : ''}`, {},
       h('a', { href: '#', onclick: safe(async (e) => { e.preventDefault(); state.replaySel = { ...sel, step: s.seq }; await reload(); }) },
         `${s.seq}. [${s.category}] ${s.summary}`)))));
   // After "Open", the timeline/state/fork cards render below the runs table (often below the fold),

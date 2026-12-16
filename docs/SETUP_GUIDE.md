@@ -60,7 +60,7 @@ pip3 install -U piper-tts
 
 ```zsh
 cd ~
-git clone https://github.com/ms1963/mercury_agent.git mercury
+git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury
 cd mercury
 npm install
 npm run build

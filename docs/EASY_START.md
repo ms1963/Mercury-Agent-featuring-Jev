@@ -57,7 +57,7 @@ That's it. You do **not** need to be a programmer.
 Open your terminal and copy-paste these lines **one block at a time**, pressing Enter after each.
 
 ```bash
-git clone https://github.com/ms1963/mercury_agent.git mercury
+git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury
 cd mercury
 npm install
 npm run build

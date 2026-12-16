@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in Mercury does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For security issues, please follow SECURITY.md instead of opening a public issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. mercury serve
+        2. Open the web UI and ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Mercury version
+      description: Output of `mercury version`
+      placeholder: mercury 5.13.0
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did it happen?
+      options:
+        - Web UI
+        - CLI
+        - Gateway adapter
+        - Voice
+        - MCP / ACP
+        - Install / update
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, `node -v`, LLM provider and model
+      placeholder: macOS 15, Node 22.12, OpenRouter deepseek-v4.1-flash
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant log lines. Remove API keys and tokens before pasting.
+      render: text

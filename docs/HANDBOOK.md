@@ -19,9 +19,16 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.12.0
+## What's new in v5.13.0
 
-This edition of the handbook documents **Mercury Agent v5.12.0**, the current release. **v5.12.0 (GAPS §2bl)**:
+This edition of the handbook documents **Mercury Agent v5.13.0**, the current release. **v5.13.0 (GAPS §2bm)**:
+
+- **Verified live:** webhook, email, IRC and Matrix gateways, and Piper/Whisper voice (2026-12-16). IRC and Matrix bugs found by the live tests are fixed. Telegram, Discord, Slack and the other hosted adapters are offline-tested only.
+- **Installable package:** `npm install -g https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v5.13.0/mercury-agent-jev-5.13.0.tgz`.
+- **Pending self-extend tools survive restarts.** UI fixes in the workflow dialog, the Jev decisions card and the replay timeline.
+- **Policy note:** `effect: approve` rules do not prompt for GREEN tools (GREEN is binding); use `deny`, or mark the tool yellow.
+
+**Previously, v5.12.0 (GAPS §2bl)**:
 
 - **GREEN is binding.** A tool marked GREEN in Tools & MCP runs with no prompt and no smart gate, even after untrusted content. YELLOW always asks; RED is always blocked. Hard denials still win (grants, policy deny, permission-mode deny, `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny`, admin deny rules). Overrides are audited as `tool.green.override`. The trade-off: the Jev injection classifier screens untrusted tool output instead (`security.injection.toolOutput`: `block` | `warn` | `off`). See §8.2.
 - **Jev made visible.** `mercury decisions status`, `GET /api/decisions/status` and the Settings card *Decision layer (Jev)* show the provider chain, key presence, the last Jev decision, 24-hour counts and fallbacks. `mercury decisions check` / `POST /api/decisions/check` make one real Jev decision and one real chat completion. Fallbacks log a warning and emit `decision.fallback`. Help topic: [`decisions`](./help/decisions.md).

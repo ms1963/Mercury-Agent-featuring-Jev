@@ -1,6 +1,6 @@
 # Tools
 
-Mercury ships ~85 built-in tools in toolsets (files, shell, web, code, memory, skills, documents, exec,
+Mercury ships 123 built-in tools in toolsets (files, shell, web, code, memory, skills, documents, exec,
 scheduling, media, messaging, …). Each tool has a risk level: `safe`, `moderate` or
 `dangerous`. Dangerous tools require approval unless policy allows them.
 

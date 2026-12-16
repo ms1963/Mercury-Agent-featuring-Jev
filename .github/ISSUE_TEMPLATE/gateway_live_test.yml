@@ -1,0 +1,66 @@
+name: Gateway live test
+description: Report the result of testing a gateway adapter (Telegram, Discord, Slack, ...) against the live service.
+title: "Live test: <adapter>"
+labels: ["gateway", "live-test"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Verified live so far (2026-12-16): webhook, email, IRC, Matrix. Everything else is offline-tested only.
+        A report of a failed test is just as useful as a success. Never paste bot tokens or API keys.
+  - type: dropdown
+    id: adapter
+    attributes:
+      label: Adapter
+      options:
+        - Telegram
+        - Discord
+        - Slack
+        - WhatsApp
+        - Signal
+        - Mattermost
+        - Teams
+        - Facebook
+        - X (Twitter)
+        - LinkedIn
+        - Matrix (hosted server)
+        - IRC (public network)
+        - Email (real provider)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Mercury version
+      description: Output of `mercury version`
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: What did you test?
+      options:
+        - label: Adapter connects / starts without errors
+        - label: Direct message gets an answer
+        - label: Group or channel message (mention) gets an answer
+        - label: Unaddressed group messages are ignored
+        - label: A yellow tool asks for approval and the approval works
+        - label: Long answers are split or truncated correctly
+  - type: textarea
+    id: result
+    attributes:
+      label: Result
+      description: What worked, what did not, response times.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Gateway config (secrets removed)
+      render: yaml
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text

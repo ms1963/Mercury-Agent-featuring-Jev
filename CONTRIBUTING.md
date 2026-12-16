@@ -11,7 +11,7 @@ changes.
 ## Getting started
 
 ```bash
-git clone https://github.com/ms1963/mercury_agent.git mercury
+git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury
 cd mercury
 npm install
 npm run build      # tsc project references across all packages
@@ -34,7 +34,7 @@ plugins).
 3. Keep the build and tests green:
    ```bash
    npm run build
-   npm test            # 549 tests across 41 files must pass (2 skipped)
+   npm test            # the full offline suite (2013 tests in 111 files; 3 skipped, 1 known residual-gap marker SC-24 fails by design) must pass
    npx eslint .
    ```
 4. **Add or update tests** for any behavior you change. The suite runs offline against a
@@ -56,11 +56,23 @@ Use short, imperative, type-prefixed subjects — e.g. `feat: add X`, `fix: hand
 - Note explicitly if anything was **not** tested against real external services (LLM APIs, chat
   platforms, STT/TTS). Mercury's docs are deliberately honest about tested-vs-untested status.
 
+## Where to start
+
+- Issues labelled [`good first issue`](https://github.com/ms1963/Mercury-Agent-featuring-Jev/labels/good%20first%20issue)
+  are small and self-contained.
+- Issues labelled [`help wanted`](https://github.com/ms1963/Mercury-Agent-featuring-Jev/labels/help%20wanted)
+  include live tests of gateway adapters. Webhook, email, IRC and Matrix are verified live; Telegram,
+  Discord, Slack and the rest are only offline-tested. `scripts/gateway-livetest/` has local test
+  servers (ngIRCd, Conduit, GreenMail) and a driver script; to test a hosted chat service, use the
+  "Gateway live test" issue template and report what you saw.
+- `npm run npm:stage` builds the npm package into `.npm-stage/` (dry run); add `-- --pack` to write
+  the `.tgz` and test it with `npm install -g ./mercury-agent-jev-<version>.tgz`.
+
 ## Reporting bugs and requesting features
 
-Open an issue describing the expected vs actual behavior, steps to reproduce, and your environment
-(`node -v`, OS). For security issues, follow [SECURITY.md](SECURITY.md) instead of filing a public
-issue.
+Use the issue templates: **Bug report**, **Feature request** or **Gateway live test**. Include the
+expected vs actual behavior, steps to reproduce, and your environment (`mercury version`, `node -v`,
+OS). For security issues, follow [SECURITY.md](SECURITY.md) instead of filing a public issue.
 
 ## Code of conduct
 

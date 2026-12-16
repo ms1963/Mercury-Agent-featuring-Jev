@@ -1,6 +1,6 @@
 # Tools
 
-Mercury liefert ca. 85 integrierte Tools in Toolsets (files, shell, web, code, memory, skills, documents, exec,
+Mercury liefert 123 integrierte Tools in Toolsets (files, shell, web, code, memory, skills, documents, exec,
 scheduling, media, messaging, …). Jedes Tool hat eine Risikostufe: `safe`, `moderate` oder
 `dangerous`. Gefährliche Tools erfordern eine Freigabe, sofern die Richtlinie sie nicht erlaubt.
 

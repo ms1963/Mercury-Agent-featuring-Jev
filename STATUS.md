@@ -1,14 +1,43 @@
-# Mercury — Build Status (honest snapshot, 2026-12-16, through v5.12.0)
+# Mercury — Build Status (honest snapshot, 2026-12-16, through v5.13.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.12.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 108 files, 1995 passed, 1 failed, 3 skipped (1999 tests).
+Gates for v5.13.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 111 files, 2009 passed, 1 failed, 3 skipped (2013 tests).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
 
-## 0. New in v5.12.0 — GREEN is binding, Jev made visible, edit/delete user items
+## 0. New in v5.13.0 — four adapters and voice verified live, installable package, launch cleanup
+
+Live tests on 2026-12-16 against real servers on this VM (LLM: OpenRouter `deepseek/deepseek-v4.1-flash-1017`),
+driven by `scripts/gateway-livetest/` (ngIRCd, Conduit Matrix homeserver, GreenMail):
+
+| Surface | Evidence | Result |
+|---|---|---|
+| Webhook | signed POST; wrong signature | answer in 1.1 s; bad signature → 401 |
+| Email (IMAP/SMTP) | GreenMail, real mail in, threaded reply out | reply with `In-Reply-To` in 6.3 s |
+| IRC | ngIRCd: DM, channel mention, unmentioned line | DM 5.1 s, mention 5.3 s, unmentioned ignored |
+| Matrix | Conduit: invite, room message | auto-join, answer in 1.1 s |
+| Voice | Piper TTS and Whisper STT on the live deployment | TTS 200 in 1.2 s; STT transcript exact in 3.8 s |
+
+- **Bugs found by the live tests and fixed:** IRC ignored `432/433` (erroneous or taken nick) and server `ERROR`, so it never
+  registered on ngIRCd; it now falls back to a safe nick and reconnects. Matrix never joined rooms it was invited to and
+  replied to old timeline events after a restart; it now auto-joins on invite and skips events older than its start.
+  Offline-tested in `tests/gateway-live-fixes.test.ts`, then confirmed live.
+- **Still not live-tested:** Telegram, Discord, Slack, WhatsApp, Signal, Mattermost, Teams, Facebook, X, LinkedIn, SMS,
+  Home Assistant, RSS. The README now says "20 gateway adapters, 4 verified live".
+- **GREEN `web_read` live check:** a GREEN `web_read` after `web_search` ran with 0 approval prompts (audit
+  `tool.green.override`, run `run_b966d8f4657b445ca4b5`).
+- **Self-extend pending tools survive a restart** (`.pending/<id>.json`); live: pending → restart → approve → edit → run → delete.
+- **Installable package:** `scripts/npm-stage.mjs` builds `mercury-agent-jev`; the release `.tgz` passed global install,
+  `mercury version`, `serve`, web UI, i18n and `npx -p`. Publishing to the npm registry is pending a token.
+- **UI fixes:** workflow edit dialog wording; Jev calibration shown as `n` and Brier score instead of raw JSON;
+  object answers no longer render as `[object Object]`; replay timeline no longer double-numbered.
+- **Known gap (documented, unchanged):** a policy rule with `effect: approve` does not prompt for a GREEN tool, because
+  GREEN is binding (v5.12.0). `deny` rules block every tool. See GAPS §2bm.
+
+## 0-prev. New in v5.12.0 — GREEN is binding, Jev made visible, edit/delete user items
 
 - **GREEN is binding** (live root cause confirmed in the audit DB, fix offline-tested). `web_read` is
   a sensitive tool. After untrusted output (`web_search`), a GREEN call used to fall through to the Jev
@@ -290,8 +319,8 @@ These areas have code that compiles. In most cases it also has mock-based tests.
 - **LLM providers:** the **OpenAI-compatible** provider **has** been exercised against a real API — the Abacus RouteLLM endpoint via the built-in `chatllm` provider, including real tool-calling (see §0). Streaming against a real API, and the **Anthropic**, **Ollama**, **LM Studio** and direct **OpenAI/OpenRouter** providers, remain unexercised live.
 - **LLM Wiki against a real model:** page synthesis, grounded answering and contradiction detection call the real `LLMService`, but their output quality has only been exercised with a test-local fake LLM. The model-output JSON parsing is defensive; real-model page/answer quality is unmeasured here.
 - **Jev decisions:** *(superseded in v5.12.0)*: the real OpenRouter API (`typesafe/jev-1.13`) is now exercised live on the deployment. See §0 for the `decisions check` evidence.
-- **Gateway adapters:** all 16 against real platforms (Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Mattermost, Teams, IRC, Email IMAP/SMTP, SMS/Twilio, Home Assistant, RSS, webhook, webchat, CLI). Telegram, Slack and webhook only ran through mock transports.
-- **Voice:** real STT/TTS (OpenAI, whisper, edge-tts, piper, command). Only the mock providers were exercised; the browser mic was not recorded with real audio.
+- **Gateway adapters:** *(updated in v5.13.0)* webhook, email, IRC and Matrix are verified live against local real servers (see §0). Not live-tested against the real platforms: Telegram, Discord, Slack, WhatsApp, Signal, Mattermost, Teams, Facebook, X, LinkedIn, SMS/Twilio, Home Assistant, RSS.
+- **Voice:** *(updated in v5.13.0)* Piper TTS and Whisper STT are verified live (see §0). OpenAI, edge-tts and command providers remain unexercised live; the browser mic was not recorded with real audio.
 - **MCP client:** connections to external MCP servers (stdio/HTTP/SSE) and sampling.
 - **Terminal backends:** Docker and SSH. **Browser backend:** Playwright (fetch backend only).
 - **Web search providers:** DuckDuckGo, SearXNG, Brave. Image generation providers.

@@ -1003,6 +1003,9 @@ export class Mercury {
     const description = patch.description?.trim();
     if (!description) return { ok: false, reason: 'description must not be empty' };
     existing.draft.description = description;
+    // A pending draft is kept on disk too (v5.13.0): re-write it so the edit survives a restart.
+    const reg = this.synthesizer.registry as { touch?: (id: string) => void };
+    if (existing.approval === 'pending') reg.touch?.(id);
     if (existing.approval === 'approved') {
       try {
         persistToolFolder(this.synthDir, existing, { timeoutMs: this.config.selfExtension.timeoutMs });

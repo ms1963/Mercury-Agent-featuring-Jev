@@ -1,0 +1,32 @@
+# Merge this block into $MERCURY_HOME/config.yaml of the SCRATCH test home (never your real one).
+# Replace every <...> placeholder. Keep the file mode 0600: it holds the mailbox password and tokens.
+gateway:
+  enabled: true
+  pairing: true            # unknown senders get a pairing code; link it with `mercury gateway pair`
+  adapters:
+    irc:
+      host: 127.0.0.1
+      port: 6667
+      tls: false
+      nick: mercurybot      # 10 chars on purpose: ngircd allows 9, so the 432 fallback is exercised
+      channels: ['#mercury-test']
+    matrix:
+      homeserver: http://127.0.0.1:6167
+      userId: '@mercury:localhost'
+      token: <MATRIX_BOT_TOKEN from mx-state.json>   # the bot auto-joins rooms it is invited to
+    email:
+      imapHost: 127.0.0.1
+      imapPort: 3143
+      imapSecure: false
+      smtpHost: 127.0.0.1
+      smtpPort: 3025
+      smtpSecure: false
+      user: mercury
+      pass: <GW_MAIL_BOT_PASS>
+      from: mercury@local.test
+      intervalMs: 5000
+    hook:
+      type: webhook          # POST /webhooks/hook, body {user, text}, header x-mercury-signature
+      secret: <GW_HOOK_SECRET>
+      sync: true             # answer in the HTTP response instead of a callback
+      timeoutMs: 180000

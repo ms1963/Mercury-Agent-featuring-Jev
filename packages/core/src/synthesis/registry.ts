@@ -155,10 +155,100 @@ export function loadPersistedRecords(baseDir: string): SynthesizedToolRecord[] {
   return out;
 }
 
-/** Hydrate a {@link SynthRegistry} from disk. */
-export function loadRegistry(baseDir: string): SynthRegistry {
-  const reg = new SynthRegistry();
-  for (const r of loadPersistedRecords(baseDir)) reg.add(r);
+// ─────────────────────────────── pending drafts (v5.13.0) ───────────────────────────────
+// A PENDING draft used to live only in memory, so `mercury selfextend synthesize` followed by
+// `mercury selfextend approve <id>` (two processes) could never work, and a server restart silently
+// dropped every draft awaiting review. Pending drafts are now kept as plain JSON DATA files in
+// `<baseDir>/.pending/<id>.json`. They are never executable: there is no tool.json, so the polyglot
+// loader skips the folder, and a draft still has to pass the normal approve path before it can run.
+
+/** Sub-folder (inside the synth dir) holding pending drafts as data-only JSON files. */
+export const SYNTH_PENDING_DIR = '.pending';
+
+function pendingFile(baseDir: string, id: string): string {
+  return join(baseDir, SYNTH_PENDING_DIR, `${id.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+}
+
+/** Write (or rewrite) a pending draft. Non-pending records are ignored. */
+export function persistPendingRecord(baseDir: string, record: SynthesizedToolRecord): void {
+  if (record.approval !== 'pending') return;
+  mkdirSync(join(baseDir, SYNTH_PENDING_DIR), { recursive: true });
+  writeFileSync(pendingFile(baseDir, record.id), JSON.stringify(record, null, 2));
+}
+
+/** Remove a pending draft file (after approve / deny / delete). */
+export function removePendingRecord(baseDir: string, id: string): void {
+  const f = pendingFile(baseDir, id);
+  if (existsSync(f)) rmSync(f, { force: true });
+}
+
+/** Load every pending draft from `<baseDir>/.pending/*.json` (corrupt files are skipped). */
+export function loadPendingRecords(baseDir: string): SynthesizedToolRecord[] {
+  const dir = join(baseDir, SYNTH_PENDING_DIR);
+  const out: SynthesizedToolRecord[] = [];
+  if (!existsSync(dir)) return out;
+  for (const entry of readdirSync(dir)) {
+    if (!entry.endsWith('.json')) continue;
+    try {
+      const r = JSON.parse(readFileSync(join(dir, entry), 'utf8')) as SynthesizedToolRecord;
+      if (r && r.approval === 'pending' && r.id && r.draft?.name) out.push(r);
+    } catch {
+      /* skip corrupt draft — never crash startup on one bad file */
+    }
+  }
+  return out;
+}
+
+/**
+ * A {@link SynthRegistry} that also keeps PENDING drafts on disk (data only). Approved tools are
+ * still persisted by the runtime via {@link persistToolFolder}; this class only mirrors the pending
+ * set so a draft survives a restart and can be approved from another process (CLI → server).
+ */
+export class PersistentSynthRegistry extends SynthRegistry {
+  constructor(private readonly baseDir: string) {
+    super();
+  }
+
+  /** Hydrate without rewriting files. */
+  hydrate(record: SynthesizedToolRecord): void {
+    super.add(record);
+  }
+
+  override add(record: SynthesizedToolRecord): void {
+    super.add(record);
+    if (record.approval === 'pending') persistPendingRecord(this.baseDir, record);
+    else removePendingRecord(this.baseDir, record.id);
+  }
+
+  override remove(id: string): boolean {
+    removePendingRecord(this.baseDir, id);
+    return super.remove(id);
+  }
+
+  override approve(id: string, by: string, at: string): SynthesizedToolRecord | undefined {
+    const r = super.approve(id, by, at);
+    if (r) removePendingRecord(this.baseDir, id);
+    return r;
+  }
+
+  override deny(id: string, by: string, at: string): SynthesizedToolRecord | undefined {
+    const r = super.deny(id, by, at);
+    if (r) removePendingRecord(this.baseDir, id);
+    return r;
+  }
+
+  /** Re-write a pending draft after an in-place edit (e.g. a new description). */
+  touch(id: string): void {
+    const r = this.get(id);
+    if (r) persistPendingRecord(this.baseDir, r);
+  }
+}
+
+/** Hydrate a registry from disk: approved tool folders plus pending drafts (v5.13.0). */
+export function loadRegistry(baseDir: string): PersistentSynthRegistry {
+  const reg = new PersistentSynthRegistry(baseDir);
+  for (const r of loadPersistedRecords(baseDir)) reg.hydrate(r);
+  for (const r of loadPendingRecords(baseDir)) if (!reg.has(r.id)) reg.hydrate(r);
   return reg;
 }
 

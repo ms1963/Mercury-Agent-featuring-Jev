@@ -1,20 +1,33 @@
 /**
  * Matrix client-server API adapter. Inbound: `/sync` long polling (skips the
  * initial backlog). Outbound: `PUT /rooms/{room}/send/m.room.message/{txn}`.
- * Config: homeserver (MATRIX_HOMESERVER), token (MATRIX_ACCESS_TOKEN), userId (bot's mxid).
+ * Config: homeserver (MATRIX_HOMESERVER), token (MATRIX_ACCESS_TOKEN), userId (bot's mxid),
+ * autoJoin (default true).
+ *
+ * Invites (v5.13.0, found in a live test against a Conduit homeserver): the adapter only read
+ * `rooms.join`, so a bot that was invited to a room never joined and never answered. It now joins
+ * rooms it is invited to (`autoJoin: false` turns this off). Who gets an answer is still decided by
+ * pairing. Timeline events older than the adapter's start are ignored, so joining a room with
+ * history does not make the bot answer old messages.
  */
 import { BaseAdapter, chunkText } from '../base.js';
 import type { OutboundMessage } from '../types.js';
 
 interface SyncResponse {
   next_batch: string;
-  rooms?: { join?: Record<string, { timeline?: { events?: Array<{ type: string; sender: string; event_id: string; content?: { msgtype?: string; body?: string } }> } }> };
+  rooms?: {
+    join?: Record<string, { timeline?: { events?: Array<{ type: string; sender: string; event_id: string; origin_server_ts?: number; content?: { msgtype?: string; body?: string } }> } }>;
+    invite?: Record<string, unknown>;
+  };
 }
 
 export class MatrixAdapter extends BaseAdapter {
   readonly type = 'matrix';
   private since?: string;
   private txn = Date.now();
+  private startedAt = 0;
+  /** Rooms already joined (or attempted) by auto-join, so a failing join is not retried every sync. */
+  private joined = new Set<string>();
 
   private get base(): string {
     return `${this.need('homeserver', 'MATRIX_HOMESERVER').replace(/\/$/, '')}/_matrix/client/v3`;
@@ -25,8 +38,10 @@ export class MatrixAdapter extends BaseAdapter {
 
   protected override async connect(): Promise<void> {
     // Initial sync with timeout=0 just to obtain a `since` token (don't answer old messages).
+    this.startedAt = Date.now();
     const first = await (await this.deps.transport.request(`${this.base}/sync?timeout=0`, { headers: this.headers })).json<SyncResponse>();
     this.since = first.next_batch;
+    await this.acceptInvites(first);
     this.state.detail = 'sync long polling';
     this.poll((signal) => this.pollOnce(signal));
   }
@@ -35,10 +50,27 @@ export class MatrixAdapter extends BaseAdapter {
     const url = `${this.base}/sync?timeout=25000${this.since ? `&since=${encodeURIComponent(this.since)}` : ''}`;
     const data = await (await this.deps.transport.request(url, { headers: this.headers, signal, timeoutMs: 35_000 })).json<SyncResponse>();
     this.since = data.next_batch;
+    await this.acceptInvites(data);
     for (const [roomId, room] of Object.entries(data.rooms?.join ?? {})) {
       for (const ev of room.timeline?.events ?? []) {
         if (ev.type !== 'm.room.message' || ev.sender === this.opt('userId') || !ev.content?.body) continue;
+        if (typeof ev.origin_server_ts === 'number' && ev.origin_server_ts < this.startedAt) continue;
         await this.receive({ userId: ev.sender, chatId: roomId, text: ev.content.body, messageId: ev.event_id });
+      }
+    }
+  }
+
+  /** Join every room the bot is invited to (unless `autoJoin: false`). */
+  private async acceptInvites(data: SyncResponse): Promise<void> {
+    if (this.config.autoJoin === false) return;
+    for (const roomId of Object.keys(data.rooms?.invite ?? {})) {
+      if (this.joined.has(roomId)) continue;
+      this.joined.add(roomId);
+      try {
+        await this.deps.transport.request(`${this.base}/rooms/${encodeURIComponent(roomId)}/join`, { method: 'POST', headers: this.headers, body: '{}' });
+        this.deps.logger.info(`${this.name}: joined invited room ${roomId}`);
+      } catch (e) {
+        this.deps.logger.warn(`${this.name}: could not join invited room ${roomId}`, { error: String(e) });
       }
     }
   }

@@ -1,222 +1,145 @@
-# Mercury — Launch & Awareness Assets
+# Launch kit: Mercury v5.13.0
 
-This file collects copy-paste-ready text for announcing Mercury across different
-channels. The tone is deliberately honest and early-stage: Mercury has a large
-*implemented* surface area and an offline test suite. Its **core agent loop has now been
-exercised against real LLMs** (Abacus RouteLLM — real chat, tool execution, self-distilling
-skills and routing-learning), but it has **not** yet been exercised against real chat / voice
-services or the Jev decision engine. Keep that framing —
-the HN and r/LocalLLaMA crowds reward candor and punish overclaiming.
+Ready-to-post texts for announcing Mercury. Every number here is checked against v5.13.0
+(2026-12-16). Repository: https://github.com/ms1963/Mercury-Agent-featuring-Jev
 
-Repo: https://github.com/ms1963/mercury_agent — MIT — © 2026 Michael Stal
+**The one claim to lead with: Mercury is the self-hosted agent you can actually govern.**
+
+Four controls back that claim, and few agent frameworks have all of them:
+
+1. **Tool approvals.** Every tool is green (runs), yellow (asks a human every call) or red (never runs).
+2. **Rules written as config.** Policy-as-code in `config.yaml`, with argument checks (URLs, amounts) and taint rules.
+3. **Budgets.** Caps per user, model and period, plus a per-task cap that halts or escalates.
+4. **Step-by-step run replay.** Every model call, tool call and decision is stored and replayable, with a hash-chained audit log.
+
+Facts you can quote:
+
+| Fact | Value |
+|---|---|
+| Version | v5.13.0 |
+| License | MIT |
+| Built-in tools | 123 (in 25 toolsets) |
+| Gateway adapters | 20 |
+| Adapters verified live | 4: webhook, email, IRC, Matrix (2026-12-16) |
+| Voice verified live | Piper TTS, Whisper STT (2026-12-16) |
+| UI languages | English, German |
+| LLM | Bring your own: OpenRouter, Ollama, LM Studio, OpenAI-compatible, Anthropic |
+
+Be honest about the rest: Telegram, Discord, Slack and the other adapters are implemented and
+covered by offline tests, but have not been tested against the live services yet. Say
+"20 gateway adapters, 4 verified live", never just "20 gateways".
+
+Install lines to paste:
+
+```bash
+# One line (clones, builds and links the `mercury` command; needs Node 22 and git)
+curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | bash
+
+# Or the packaged release
+npm install -g https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v5.13.0/mercury-agent-jev-5.13.0.tgz
+
+mercury setup && mercury serve
+```
+
+Once the package is on the npm registry (name: `mercury-agent-jev`), the shorter
+`npx mercury-agent-jev` line can replace the release URL. Until then, do not post an `npx` line
+without the URL.
 
 ---
 
-## 1. GitHub "About" description + Topics
+## 1. GitHub "About" and topics
 
-**About (short description, paste into the sidebar "About" ⚙️):**
-
-> Self-hosted, extensible agentic AI platform in TypeScript — 16 chat gateways, 84 built-in tools, MCP client *and* server, multi-agent workflows, persistent memory, and an optional decision engine. Bring your own LLM.
-
-**Topics (add these in the About settings):**
-
-```
-agentic-ai  ai-agent  llm  typescript  mcp  autonomous-agents  openrouter  ollama  chatbot  self-hosted
-```
-
----
+- **Description:** The self-hosted AI agent you can actually govern: tool approvals, policy-as-code, budgets and step-by-step run replay.
+- **Website:** https://github.com/ms1963/Mercury-Agent-featuring-Jev#readme
+- **Topics:** `ai-agent`, `self-hosted`, `llm`, `agent-governance`, `policy-as-code`, `human-in-the-loop`, `typescript`, `mcp`, `ollama`, `openrouter`
 
 ## 2. Show HN
 
-**Title:**
+**Title:** Show HN: Mercury - a self-hosted AI agent you can actually govern
 
-```
-Show HN: Mercury – a self-hosted agentic AI platform in TypeScript
-```
+**Text:**
+
+> Mercury is an MIT-licensed, self-hosted agent runtime (TypeScript, Node 22). I built it because
+> most agents I tried either ask nothing or ask everything, and none let me write down the rules.
+>
+> What it does differently:
+>
+> - Each of its 123 tools is green, yellow or red. Yellow means the agent stops and shows you the
+>   exact call before it runs.
+> - Rules live in config: "no code execution once untrusted web content is in context",
+>   "HTTP only to these hosts", "block refunds over 50 EUR".
+> - Budgets per user, model and period, plus a per-task cap that halts the run.
+> - Every run is stored step by step. `mercury replay <runId>` shows each model call, tool call and
+>   decision; `mercury audit verify` checks the hash-chained audit log.
+>
+> It has a web UI (English/German), a CLI, MCP support and 20 gateway adapters. Four of them
+> (webhook, email, IRC, Matrix) are verified against live servers; the others, including Telegram,
+> Discord and Slack, are only offline-tested so far, and I would love help testing them.
+>
+> You bring the model: OpenRouter, Ollama, LM Studio, any OpenAI-compatible API, or Anthropic.
+>
+> https://github.com/ms1963/Mercury-Agent-featuring-Jev
+
+## 3. Reddit (r/selfhosted, r/LocalLLaMA)
+
+**Title:** Mercury v5.13.0: a self-hosted agent with tool approvals, policy-as-code, budgets and run replay (MIT)
 
 **Body:**
 
-> Mercury is a self-hosted agentic AI platform written in TypeScript. You bring
-> your own LLM (OpenRouter, Ollama, LM Studio, any OpenAI-compatible endpoint, or
-> Anthropic) and Mercury gives you the agent runtime around it: a CLI and a
-> no-build web UI, 16 chat gateways (Telegram, Discord, Slack, WhatsApp, Signal,
-> Matrix, Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, webhook,
-> webchat, CLI), 84 built-in tools plus polyglot custom tools, multi-agent YAML
-> workflows, persistent memory (working/episodic/semantic/procedural), a scheduler
-> that takes natural language or cron, and voice (STT/TTS).
+> I have been building Mercury, a self-hosted AI agent that you can govern instead of just hoping
+> it behaves.
 >
-> The thing I'm most happy with is that Mercury is both an MCP *client* and an MCP
-> *server* — it can consume external MCP tools and expose its own tools/agents to
-> other MCP clients. There's also an optional decision engine ("Jev") for model
-> routing, risk judgment, triage, and reflection, and the usual self-hosting
-> necessities: scrypt+JWT auth, RBAC, guardrails, a filesystem path jail, an SSRF
-> guard, an audit log, event traces with replay, and a Prometheus /metrics
-> endpoint.
+> - Green / yellow / red per tool: yellow tools wait for your approval in the chat, with the exact
+>   arguments shown.
+> - Policy rules in `config.yaml` (allowlists, amount caps, taint rules).
+> - Budgets per user and model, and a per-task cost cap.
+> - Step-by-step replay of every run, plus a tamper-evident audit log.
 >
-> Honesty up front: this is v0.1.0 and early. There's an offline test suite (69
-> tests) that runs against a mock provider, but I have **not** yet tested it
-> against real LLM endpoints, real chat platforms, or real STT/TTS services at
-> scale. So treat it as "a lot of implemented surface area, lightly battle-tested."
-> I'd genuinely value feedback on the architecture and on what to harden first.
+> Works with Ollama and LM Studio for fully local setups, or OpenRouter / OpenAI-compatible APIs /
+> Anthropic. Web UI, CLI, MCP, voice (Piper/Whisper verified live) and 20 gateway adapters, of which
+> webhook, email, IRC and Matrix are verified live. Telegram, Discord and Slack still need live
+> testers; there are issues open for that.
 >
-> Requires Node >= 22.5 (it uses the built-in node:sqlite). MIT licensed.
+> Install: `curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | bash`
 >
-> Repo: https://github.com/ms1963/mercury_agent
+> Repo: https://github.com/ms1963/Mercury-Agent-featuring-Jev
 
----
+## 4. X / Mastodon thread
 
-## 3. Reddit — r/LocalLLaMA
+1. Mercury v5.13.0 is out: the self-hosted AI agent you can actually govern. MIT, TypeScript, bring your own model. https://github.com/ms1963/Mercury-Agent-featuring-Jev
+2. Tool approvals: every one of the 123 tools is green, yellow or red. Yellow = the agent stops and shows you the exact call first.
+3. Rules as config: "no code execution after reading untrusted web pages", "HTTP only to these hosts", "block refunds over 50 EUR".
+4. Budgets per user, model and period, plus a per-task cap that halts the run instead of quietly spending.
+5. Replay any run step by step: model calls, tool calls, decisions. The audit log is hash-chained, so you can prove it was not edited.
+6. 20 gateway adapters, 4 verified live (webhook, email, IRC, Matrix). Want to help test Telegram, Discord or Slack? Issues are open, labelled "help wanted".
 
-**Title:**
+## 5. LinkedIn
 
-```
-I built Mercury: a self-hosted agentic platform (TypeScript) that runs on Ollama/LM Studio/OpenRouter — MCP client + server, 16 chat gateways, 84 tools
-```
-
-**Body:**
-
-> I've been building **Mercury**, a self-hosted agentic AI platform in TypeScript,
-> and it's designed around *your* local model rather than a hosted API. It talks to
-> Ollama, LM Studio, any OpenAI-compatible server, OpenRouter, or Anthropic — no
-> built-in model, you point it at whatever you already run.
+> Most AI agents give you two settings: trust everything or approve everything. Mercury, the
+> open-source agent I maintain, gives you four controls instead: per-tool approvals, rules written as
+> config, budgets, and step-by-step replay of every run with a tamper-evident audit log.
 >
-> What's in it:
-> - **16 chat gateways** — Telegram, Discord, Slack, WhatsApp, Signal, Matrix,
->   Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, webhook, webchat, CLI
-> - **84 built-in tools** + the ability to add polyglot custom tools
-> - **MCP client *and* server** — consume external MCP tools, and expose Mercury's
->   own tools/agents to other MCP clients
-> - **Multi-agent workflows** defined in YAML
-> - **Persistent memory** — working / episodic / semantic / procedural, plus a
->   blackboard and a user model
-> - **Scheduler** — natural language ("every weekday at 9am") or cron
-> - **Voice** — STT/TTS
-> - **Security for self-hosting** — scrypt+JWT, RBAC, guardrails, path jail, SSRF
->   guard, audit log
-> - **Observability** — event traces + replay, Prometheus /metrics
-> - An optional decision engine for model routing / risk / triage / reflection
+> v5.13.0 is out today (MIT, self-hosted, works with local models via Ollama or LM Studio).
+> It runs in a web UI, the CLI, or through gateways; webhook, email, IRC and Matrix are verified
+> against live servers.
 >
-> Runs on Node >= 22.5 (uses the built-in node:sqlite, so no native DB deps). CLI +
-> a no-build web UI.
->
-> **Being straight with you:** it's v0.1.0. There's a 69-test offline suite against
-> a mock provider, but I haven't yet run it hard against real LLM backends or real
-> chat platforms. So it's feature-rich but lightly tested in the wild — I'd love
-> for people here to try it against their local setups and tell me where it breaks.
->
-> MIT, repo here: https://github.com/ms1963/mercury_agent
+> https://github.com/ms1963/Mercury-Agent-featuring-Jev
 
-**Note:** the same body works for **r/selfhosted** (lead with the self-hosting /
-security / gateways angle) and **r/MachineLearning** (lead with the MCP
-client+server and multi-agent workflow angle). Adjust the title accordingly and
-keep the honesty paragraph in all of them.
+## 6. Awesome lists
 
----
+One-line entry, adapted to each list's format:
 
-## 4. X / Twitter thread
+> **[Mercury](https://github.com/ms1963/Mercury-Agent-featuring-Jev)** - Self-hosted AI agent you can govern: per-tool approvals, policy-as-code, budgets and step-by-step run replay. MIT, TypeScript.
 
-**1/**
-> Launching Mercury 🪽 — a self-hosted agentic AI platform in TypeScript.
-> Bring your own LLM (Ollama, LM Studio, OpenRouter, OpenAI-compatible, Anthropic).
-> MIT. v0.1.0.
-> https://github.com/ms1963/mercury_agent
-> 🧵
+Candidate lists: awesome-selfhosted (Automation / AI section), awesome-ai-agents, awesome-mcp-clients, awesome-local-llm.
 
-**2/**
-> It's both an MCP *client* and an MCP *server* — consume external MCP tools, and
-> expose Mercury's own tools + agents to other MCP clients. That two-way bit is the
-> part I'm proudest of.
+## 7. Rollout checklist
 
-**3/**
-> 16 chat gateways out of the box: Telegram, Discord, Slack, WhatsApp, Signal,
-> Matrix, Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, webhook,
-> webchat, CLI.
-
-**4/**
-> 84 built-in tools + polyglot custom tools, multi-agent YAML workflows, persistent
-> memory (working/episodic/semantic/procedural), an NL+cron scheduler, and voice
-> (STT/TTS).
-
-**5/**
-> Self-hosting basics are there: scrypt+JWT auth, RBAC, guardrails, filesystem path
-> jail, SSRF guard, audit log, event traces with replay, Prometheus /metrics. Plus
-> an optional decision engine for routing/risk/triage/reflection.
-
-**6/**
-> Honest status: it's early (v0.1.0). 69-test offline suite against a mock
-> provider; not yet battle-tested against real LLM/chat/voice services. Lots of
-> implemented surface, lightly tested in the wild. Feedback very welcome.
-> Node ≥ 22.5. MIT.
-> ⭐ https://github.com/ms1963/mercury_agent
-
----
-
-## 5. LinkedIn post
-
-> **Introducing Mercury — a self-hosted agentic AI platform in TypeScript.**
->
-> Mercury gives you the agent runtime around your own LLM — Ollama, LM Studio,
-> OpenRouter, any OpenAI-compatible endpoint, or Anthropic. Nothing is sent to a
-> model you didn't choose.
->
-> Highlights:
-> • MCP client *and* server — interoperate both directions
-> • 16 chat gateways (Telegram, Slack, Discord, WhatsApp, Teams, Matrix, and more)
-> • 84 built-in tools + polyglot custom tools
-> • Multi-agent YAML workflows, persistent memory, NL/cron scheduler, voice
-> • Self-hosting security: scrypt+JWT, RBAC, guardrails, path jail, SSRF guard,
->   audit log
-> • Observability: event traces, replay, Prometheus metrics
->
-> It's an early release (v0.1.0): a lot of implemented capability, with a 69-test
-> offline suite — not yet hardened against real external services at scale. I'd
-> value feedback from anyone building self-hosted agents.
->
-> MIT licensed: https://github.com/ms1963/mercury_agent
->
-> #AI #AgenticAI #SelfHosted #TypeScript #LLM #MCP #OpenSource
-
----
-
-## 6. Awesome-list PR entries
-
-**awesome-ai-agents / awesome-llm (agents section):**
-
-```
-- [Mercury](https://github.com/ms1963/mercury_agent) - Self-hosted, extensible agentic AI platform in TypeScript. MCP client and server, 16 chat gateways, 84 built-in tools, multi-agent workflows, persistent memory, and an optional decision engine. Bring your own LLM (Ollama, LM Studio, OpenRouter, OpenAI-compatible, Anthropic). MIT.
-```
-
-**awesome-mcp-servers:**
-
-```
-- [Mercury](https://github.com/ms1963/mercury_agent) - Agentic AI platform that acts as both an MCP client and an MCP server, exposing its own tools and agents to other MCP clients while consuming external MCP tools. TypeScript, self-hosted, MIT.
-```
-
-**awesome-selfhosted (AI / Automation section):**
-
-```
-- [Mercury](https://github.com/ms1963/mercury_agent) - Self-hosted agentic AI platform in TypeScript with 16 chat gateways, 84 tools, multi-agent workflows, persistent memory, scheduler, voice, and self-hosting security (RBAC, guardrails, SSRF guard, audit log). Bring your own LLM. `MIT` `Nodejs`
-```
-
-> awesome-selfhosted requires a license tag and a language tag, and entries in
-> alphabetical order within their section — place Mercury accordingly when you open
-> the PR.
-
----
-
-## 7. Suggested rollout order
-
-1. Set the GitHub **About** text + **topics** first (so visitors landing from any
-   link see a complete repo).
-2. Post **Show HN** — pick a weekday morning US Eastern for best visibility; reply
-   to early comments yourself.
-3. Post to **r/LocalLLaMA** (then r/selfhosted and r/MachineLearning on following
-   days, not all at once).
-4. Publish the **X thread** and **LinkedIn** post; link back to the repo, not to
-   any demo.
-5. Open the **awesome-list PRs** once the About/topics are set and the README is
-   final.
-
-Keep every post honest about the tested-vs-untested status. Early adopters who hit
-a rough edge after being told it's early will file issues; ones who were promised
-"production-ready" will just leave.
+1. GitHub: About, topics and website set; issue templates and the `good first issue` and `help wanted` labels in place; starter issues open.
+2. Release v5.13.0 published with the `mercury-agent-jev-5.13.0.tgz` asset.
+3. Check the install lines above on a clean machine.
+4. Post Show HN on a weekday morning (US Eastern); stay around for questions for the first hours.
+5. Reddit posts a day later, one subreddit at a time.
+6. Thread and LinkedIn the same day as Show HN.
+7. Awesome-list pull requests after the first feedback round.
+8. When the package lands on the npm registry, update the install lines here and in the README.

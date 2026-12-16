@@ -180,10 +180,10 @@ function openWorkflowForm(types, defaultType, reload, existing) {
       h('button.ghost', { onclick: () => done(null) }, t('common.cancel', 'Cancel')),
       h('button.primary', { onclick: submit }, existing ? t('common.save') : t('common.create')));
     return [
-      h('p.modal-body', {}, t('workflows.createIntro')),
+      h('p.modal-body', {}, existing ? t('workflows.editIntro') : t('workflows.createIntro')),
       h('label.modal-field', {}, h('span.modal-label', {}, `${t('common.name')} *`), h('span.modal-hint.small', {}, t('workflows.nameHint')), name),
       h('label.modal-field', {}, h('span.modal-label', {}, t('common.description')), desc),
-      h('label.modal-field', {}, h('span.modal-label', {}, 'Type'), typeSel),
+      h('label.modal-field', {}, h('span.modal-label', {}, t('workflows.type', 'Type')), typeSel),
       h('label.modal-field', {}, h('span.modal-label', {}, t('workflows.agents')), h('span.modal-hint.small', {}, t('workflows.agentsHint')), agents),
       err,
       row,
