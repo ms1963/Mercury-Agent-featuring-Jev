@@ -16,7 +16,7 @@ topic files in [`docs/help/`](help/)).
 > accounting — is laid out, honestly scoped and tested-vs-untested, in [COMPARISON.md](COMPARISON.md).
 
 > **Honest-status note.** Mercury's seven packages compile, `npm install && npm run build && npm test`
-> passes **1060+ tests offline across 60 files**, and the CLI, HTTP server and web UI run end-to-end with the
+> passes **1950+ tests offline across 100+ files**, and the CLI, HTTP server and web UI run end-to-end with the
 > deterministic offline mock LLM. **The core agent loop has since been exercised against real LLMs**
 > (Abacus RouteLLM: route-llm, gpt-5.5, claude-sonnet-5 — real chat, tool execution, self-distilling
 > skills, routing-learning, reflection and token/cost accounting; see [STATUS.md](../STATUS.md) §0).
@@ -74,9 +74,9 @@ ESM, an npm-workspaces monorepo). In one process it provides:
 
 - a **CLI** and interactive **REPL** (`mercury`),
 - a **web UI** (a no-build single-page app) and a **REST + SSE HTTP API**,
-- **chat-platform gateways** (19 adapters: Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix,
-  Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, webhook, webchat, CLI),
-- **multi-agent workflows**, **persistent memory**, **skills**, **84 built-in tools** plus
+- **chat-platform gateways** (20 adapters: Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix,
+  Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, webhook, webchat, CLI, plus a read-only calendar source),
+- **multi-agent workflows**, **persistent memory**, **skills**, **123 built-in tools** plus
   polyglot (any-language) tools,
 - an **MCP** client *and* server,
 - a **scheduler**, **voice** (STT/TTS), and a full **security** stack (RBAC, API tokens, budgets,
@@ -98,7 +98,7 @@ OpenAI-compatible endpoint (see Part III and [PROVIDERS.md](PROVIDERS.md)).
 | `@mercury/core` | Config, DB, auth, LLM, decision engine, agent, memory, skills, workflows, scheduler, security |
 | `@mercury/tools` | Built-in tools, terminal/browser backends, polyglot loader, `execute_code` sandbox |
 | `@mercury/mcp` | MCP client manager and Mercury-as-MCP-server |
-| `@mercury/gateway` | Gateway controller and the 19 platform adapters |
+| `@mercury/gateway` | Gateway controller and the 20 built-in adapters |
 | `@mercury/runtime` | Composition root — `createMercury()` wires every service together |
 | `@mercury/server` | Fastify REST/SSE API, webhooks, `/mcp`, `/metrics`, static web UI |
 | `@mercury/cli` | The `mercury` binary (REPL, subcommands, scaffolding) |
@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.3.4"
+node packages/cli/dist/bin.js version      # → "mercury 5.11.2"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -594,6 +594,15 @@ escalate|halt`) regardless of the per-user rules above. Budgets are also managea
   human), `smart` (the decision engine auto-approves low-risk calls above the confidence threshold),
   `auto` (approve all — only for fully trusted environments), `deny` (block all sensitive calls).
   Approve/deny from chat (`/approve <id>`, `/deny <id>`, `/approvals`), the web UI, or `/api/approvals`.
+- **Tool traffic light** (v5.6.1+) `tools.approvals.toolStates`: every tool is **green** (runs without
+  a prompt), **yellow** (every call asks a human, whatever the mode) or **red** (never callable). Defaults:
+  red for the `exec` toolset and `delete_file`, green for everything else; the map stores admin overrides
+  only. Set it in the **Tools & MCP** panel, with `mercury tools state <tool> green|yellow|red`, or via
+  `POST /api/tools/state`. Green never bypasses a policy hard-deny, a matching admin approval rule
+  (`tools.approvals.rules`), the untrusted-content safety net or the non-admin host-access gate
+  (`tools.hostAccess.nonAdmin`). Code-running tools that are not green also pass the code-execution gate
+  `tools.codeExecution.approval` (`ask` default | `allow` | `deny`). The full decision order is in
+  [HANDBOOK.md §8.2](HANDBOOK.md#82-permissions--approvals-the-leash).
 - **Path jail** `tools.jail.roots`: confines file tools to the listed roots plus the workspace. Set
   `tools.jail.allowOutside: true` to disable (not recommended).
 - **SSRF guard**: web tools block private/loopback/link-local addresses unless
@@ -651,12 +660,23 @@ filter matches either an exact value or a dotted prefix, so `?action=token` retu
 
 ## 4.9 Updating Mercury
 
-```bash
-mercury update        # git pull + npm install + npm run build
-```
+- **Web UI (admins): Settings → Updates.** Shows the running and the latest GitHub release and, when
+  behind, an **Update to vX.Y.Z** button that fetches the release tag, checks it out, runs `npm install`
+  and `npm run build`, and restarts Mercury (systemd path unit on Linux, `launchctl kickstart` for the
+  macOS LaunchAgent `com.mercury.agent`, or a re-exec of a Terminal-started `mercury serve`). Progress
+  is written to `<dataDir>/update-status.json`, the command output to `<dataDir>/logs/self-update.log`.
+- **CLI:** `mercury update` runs `git pull --ff-only`, `npm install` and `npm run build` in the
+  checkout; it does **not** restart a running server.
+- **By hand:** `git fetch --tags --force origin && git checkout -f vX.Y.Z && npm install && npm run build`,
+  then restart the service.
 
-> **Status:** `mercury update` has **not been run** against a real upstream in the test environment.
-> The manual equivalent is `git pull && npm install && npm run build`, then restart the service.
+If an update reports that the release tag was not found, the checkout points at an old repository:
+`git remote set-url origin https://github.com/ms1963/Mercury-Agent-featuring-Jev.git`. Full details,
+including troubleshooting, are in [help/updates.md](help/updates.md) and [HANDBOOK.md §1.9](HANDBOOK.md#19-updating-mercury).
+
+> **Status:** `scripts/self-update.sh` is exercised by `tests/self-update.test.ts` against a throwaway
+> git origin with stubbed `npm`/`launchctl`; `systemctl` and a LaunchAgent restart on a real Mac are not
+> exercised by the suite.
 
 
 ---
@@ -979,7 +999,7 @@ gateway transcribes inbound voice memos. `voice.wakeWord.command` sets an option
 
 # Part VI — Tools reference
 
-Mercury ships **81 built-in tools** in **19 toolsets**. Every tool has a **risk** level — `safe`
+Mercury ships **123 built-in tools** in **25 toolsets** (the generated catalogue is [TOOLS.md](TOOLS.md)). Every tool has a **risk** level — `safe`
 (runs freely), `moderate` (gated by approval policy when derived from untrusted content), or
 `dangerous` (always needs approval). Tools whose output comes from outside (web, files, MCP) are
 tagged *untrusted* so they can never silently trigger a sensitive action.
@@ -1611,7 +1631,7 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `model [provider/model]` | Show the active default model, or set it (e.g. `model openai/gpt-4o`). | — |
 | `fallback` | Manage the automatic provider/model fallback chain (`llm.fallback`) tried, in order, when a model is unavailable. | `list`, `add <provider> <model> [--base-url u]`, `remove <provider> <model> --force`, `clear --force` |
 | `route` | Manage criteria-based model selection (`llm.routing`): pick a model by request criteria/tags. | `list`, `add <provider> <model> [criteria...]`, `remove <provider> <model> --force`, `clear --force` |
-| `tools` | Inspect and toggle tools. | `list`, `toolsets`, `enable <name>`, `disable <name>` |
+| `tools` | Inspect and toggle tools; set a tool's approval traffic light. | `list`, `toolsets`, `enable <name>`, `disable <name>`, `state <tool> [green\|yellow\|red]` |
 | `skills` | Manage skills (progressive-disclosure procedural memory). | `list`, `view <name>`, `install <src>` |
 | `schedule` | Manage scheduled tasks. | `list`, `add --when "<cron / natural>"`, `pause <id>`, `resume <id>`, `delete <id>`, `run <id>` |
 | `workflow` | Run and list multi-agent workflows (incl. `planner-executor`). | `list`, `run <name> <input>` |
@@ -1632,13 +1652,13 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `eval` | Run the built-in deterministic self-evaluation suite against the agent and report pass/score with per-run token/cost accounting. | `--tag <tag>` (filter: `basic\|tools\|memory\|reasoning\|grounding`), `--json` |
 | `bundle <list\|export\|inspect\|install>` | **Sharable agent bundles (1.3.0)** — export selected config sections to a signed bundle, inspect one without installing, install one (verify signature → check compat → idempotent governed apply), or list installed bundles. | `--sections <a,b>`, `--out <file>`, `--version <v>`, `--desc <text>`, `--author <name>`, `--json` |
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
-| `update` | Self-update the installation. | — |
+| `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.3.4`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.11.2`). | — |
 
-> **Version note.** This guide documents the **5.3.4** release (every workspace `package.json` is `5.3.4`).
+> **Version note.** This guide documents the **5.11.2** release (every workspace `package.json` is `5.11.2`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.3.4` and tracks the release automatically.
+> package.json, so it reports `mercury 5.11.2` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a
@@ -1915,6 +1935,14 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `tools.toolsets` | `{}` | Per-toolset overrides. |
 | `tools.platforms` | `{}` | `{ <name>: { disabledToolsets[] } }` per gateway platform. |
 | `tools.approvals.mode` | `'manual'` | `manual`, `auto`, `smart`, or `deny`. |
+| `tools.approvals.toolStates` | `{}` | Per-tool traffic light overrides: `{ <tool>: 'green' \| 'yellow' \| 'red' }` (defaults: red for the `exec` toolset and `delete_file`, else green). |
+| `tools.approvals.permissionMode` | `'default'` | `plan` (read-only), `default`, `auto-edit`, or `yolo`. |
+| `tools.approvals.rules` | `[]` | Admin approval rules `{ tool?, toolset?, risk?, appliesTo, decision }`; first match wins; `decision` = `allow` \| `deny` \| `gate` \| `ask`. |
+| `tools.approvals.unattended` | `'gate'` | When no approver can answer: `gate`, `deny`, or `wait`. |
+| `tools.approvals.apiAnswerablePlatforms` | `['web']` | Platforms whose approvals are answered via the HTTP API / web UI. |
+| `tools.approvals.timeoutMs` | `60000` | How long an answerable approval waits. |
+| `tools.codeExecution.approval` | `'ask'` | Code-execution gate: `ask`, `allow`, or `deny`. |
+| `tools.hostAccess.nonAdmin` | `'approve'` | Host-access tools for non-admins: `approve` (admin must approve), `deny`, or `allow`. |
 | `tools.jail.roots` | `[]` | Allowed filesystem roots (path jail). |
 | `tools.jail.allowOutside` | `false` | Allow access outside the jail. |
 | `tools.terminal.backend` | `'local'` | `local`, Docker, or SSH. |

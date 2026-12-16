@@ -2,14 +2,16 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.3.4
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.11.2
 
 ---
 
 This handbook is the single book that takes you from *"I just heard of Mercury"* to *"I run, govern and extend a fleet of autonomous agents."* It is deliberately long and detailed: it explains the small things (which key to paste where) and the big things (how the agent decides, remembers and improves). If you only read one document about Mercury, read this one — it links out to the specialised references (`GUIDE.md`, `PROVIDERS.md`, `SECURITY.md`, `EXTENDING.md`, …) when you want to go deeper on a single subject.
 
+> **Looking for one specific task?** The documentation index [`docs/README.md`](./README.md) lists every guide and help topic grouped by audience (user / developer / administrator) and by task, and the [task finder](#task-finder--where-each-job-is-covered) below maps common jobs to the section of this handbook (or the reference) that covers them.
+
 > **A note on honesty.** Mercury is developed offline-first and tested with a deterministic suite
-> (1250+ offline tests across 70+ files). Many subsystems that talk to *live external services* — real LLM providers,
+> (1950+ offline tests across 100+ files). Many subsystems that talk to *live external services* — real LLM providers,
 > the Jev decisions API, chat-platform adapters, speech services, Docker/SSH terminal backends —
 > have **not** been exercised end-to-end against those live services in the repository. Wherever a
 > feature is in that category, this handbook says so plainly rather than pretending. See
@@ -17,13 +19,41 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
+## What's new in v5.11.2
+
+This edition of the handbook documents **Mercury Agent v5.11.2**, the current release. v5.11.2 is a **documentation patch** (GAPS §2bk): this handbook — last revised for v5.6.1 — is brought up to date. The tool catalogue (§4.3) now lists the real **123 built-in tools in 25 toolsets** (it still showed 81 tools in 19 toolsets), the Web UI panel inventory (§3.2) the real **28 panels, 13 admin-only** (was 27/12; the admin **LLM** panel was missing), and the gateway list (§7.2) the real **20 adapters** including the file-backed `calendar` adapter (was 19). §1.9 *Updating Mercury* is rewritten around the Settings-panel self-update and `mercury update`; §8.2 gains the GREEN/YELLOW/RED tool traffic light with the full approval decision order; the new §10.10 covers using Mercury from Zed, VS Code and Neovim (ACP/LSP) and from your own programs (HTTP API, in-process `createMercury()`); §11.5 now describes the proactive companion daemon and morning briefing; §1.2/§1.5 use the release repository URL and the macOS LaunchAgent details; Appendix A gains `acp`, `lsp`, `proactive`, `user-profile`, `backup`/`import` and `tools state`; and a [task finder](#task-finder--where-each-job-is-covered) maps everyday user, admin and developer jobs to the section that covers them. No runtime code changed.
+
+## What's new in v5.11.1
+
+**v5.11.1 (GAPS §2bj)** makes the **Settings-panel self-update work on macOS**. Previously the update built the new version and reported success while the old process kept running (the script only knew `systemctl`). Now, when the LaunchAgent `com.mercury.agent` from `scripts/mercury-setup.sh` runs the server, the update restarts it with `launchctl kickstart -k gui/<uid>/com.mercury.agent`; when `mercury serve` was started in a Terminal, the script stops the old process and relaunches the same command line in the background (output in `~/.mercury/logs/mercury-server.log`). A restart is reported only when one was actually issued. The update finds Homebrew's `node`/`npm` under launchd's bare PATH, and `scripts/mercury-setup.sh` now writes a `PATH` into the plist. A **preflight** fails up front ("Nothing was changed.") when git/node/npm or the checkout is missing; a release tag that `origin` does not carry now fails with the exact `git remote set-url` fix — Mercury **never silently downgrades** to an older tag. The installers (`install.sh`, `scripts/mercury-setup.sh`, `scripts/mercury-setup.ps1`) default to `https://github.com/ms1963/Mercury-Agent-featuring-Jev.git` (`MERCURY_REPO` still overrides). In the Web UI the result is coloured green (restarted), amber (installed but not restarted, with the exact next step) or red (failed, with the reason), and admins are warned when the checkout's `origin` is not the release repository. See §1.9.
+
+## What's new in v5.11.0
+
+**v5.11.0 (GAPS §2bi)** was a documentation overhaul. It added the audience-and-task **documentation index** [`docs/README.md`](./README.md), documented the self-update endpoints in `GUIDE.md` Appendix C (`GET /api/version/latest`, `GET /api/update/status`, `POST /api/update`, `GET /api/update/progress`), added a `mercury update` section to [`docs/help/updates.md`](./help/updates.md), and corrected counts and links across `README.md` and `GUIDE.md`.
+
+## What's new in v5.10.0
+
+**v5.10.0 (GAPS §2bh)** upgraded all **12 bundled skills** in `skills/` to the [agentskills.io](https://agentskills.io/skill-creation/best-practices) best-practice shape: a numbered procedure, a *Gotchas / guardrails* section, an explicit output-format template, the untrusted-content guardrail for skills that read web pages or mail, and the anti-fabrication guardrail (never invent prices, scores, dates or sources; end with a real `Sources:` list) for web/finance/shopping/sports/travel skills. Every bundled skill's `metadata.version` moved `1 → 2`; functional metadata and daemon placeholders are unchanged. `tests/skills-quality.test.ts` loads each skill through the real `SkillRegistry` and asserts it is compliant. No runtime code changed.
+
+## What's new in v5.9.0
+
+**v5.9.0 (GAPS §2bg)** added **self-update from the Settings panel**. Next to the read-only *Check for updates* button, admins get `Current: X.Y.Z · Latest: A.B.C` and an **Update to vA.B.C** button that is enabled only when the running version is behind the latest GitHub release. It runs a detached update (fetch, checkout of the release tag, `npm install`, `npm run build`, restart) while the panel polls progress. Endpoints: `GET /api/update/status` (any signed-in user, ~5-minute cache), `POST /api/update` (admin, `config.manage`; `409` when already current, `503` when the latest version is unknown) and `GET /api/update/progress` (admin). On the hardened systemd unit (`MERCURY_SELF_UPDATE_MODE=pathunit`) the server only writes a trigger file that a separate `mercury-update.path`/`.service` pair acts on, so the updater survives the restart. Help topic: [`docs/help/updates.md`](./help/updates.md). See §1.9.
+
+## What's new in v5.8.0
+
+**v5.8.0** added the native **`generate_image`** media tool: it creates a new image from a text prompt with OpenAI's `gpt-image-1` and attaches the PNG to the reply. The key is read through `${SECRET:openai_api_key}` (default `env` backend) with a fallback to `OPENAI_API_KEY`, so no plaintext key lands in the config; a missing key fails with a clear error. It defaults to GREEN and complements (does not replace) the provider-pluggable `image_generate` tool. The MCP help topic gained **"Connecting ppt-mcp (macOS)"** — driving the PowerPoint desktop app via `uvx ppt-mcp` (see [`docs/help/mcp.md`](./help/mcp.md)).
+
+## What's new in v5.7.0
+
+**v5.7.0** made **Learning** and **self-distilling skills ON by default** (both analyse only local run history, with no LLM or network cost; distilled skills still need governance approval because `skills.distill.autoApprove` stays `false`; Proactive mode stays opt-in). The Learning panel gained a **"What Mercury has learned about you"** card (`GET /api/learning` returns `learned` and `learnedEnabled`). The scheduler understands **richer natural-language schedules** — one-shots ("once at 13:00", "once tomorrow at 9am") and anchored intervals ("every 2 hours starting at 9am") — and scheduled tasks can be **edited inline** in the Web UI (`PATCH /api/schedules/:id`). The Tools & MCP panel keeps open categories and scroll position after a traffic-light change.
+
 ## What's new in v5.6.1
 
-This edition of the handbook documents **Mercury Agent v5.6.1**, the current release. **v5.6.1 (GAPS §2be)** replaces v5.6.0's single `gatedScope` switch with a **per-tool traffic-light approval model**. Every tool carries a three-state approval light that an admin sets in the Tools & MCP panel (or via `mercury tools state <tool> <green|yellow|red>`): **GREEN** = the agent may always call it without an approval prompt; **YELLOW** = every call is routed to a human approval gate; **RED** = the tool is blocked and can never be called (a hard deny). Defaults: all tools are GREEN except the `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file`, which default to **RED**. Admin overrides are stored as a `toolName -> state` map in `tools.approvals.toolStates` (empty by default). In the Tools & MCP panel each tool row shows a three-segment red/yellow/green control (admin-only; read-only for non-admins), a per-category "set all" control, a state badge marking default-red and admin-overridden tools, and a legend; the state round-trips via `GET /api/tools` (`state`/`stateExplicit`) and `POST /api/tools/state`. Every hard invariant is preserved and GREEN cannot bypass them — a policy hard-deny still blocks, an admin approval rule (`deny`/`ask`/`gate`/`allow`) still wins, the prompt-injection safety net still routes untrusted-derived sensitive calls to the gate, and the non-admin host-access boundary still applies. (The previous release's `tools.approvals.gatedScope` enum is retired; a GREEN code-execution tool bypasses the v5.5.0 code-execution gate by deliberate admin choice, while YELLOW/default code-exec tools still go through it.) The previous release, **v5.5.0 (GAPS §2bc)**, adds three things: a **code-execution approval gate** — when Mercury's agent invokes a code-execution tool it pauses and asks you to Approve/Deny inline in the web chat (config `tools.codeExecution.approval` = `ask`|`allow`|`deny`), fixing a bug where approvals could never be answered; a **robust `generate_pptx` tool** that builds a valid PowerPoint deck from an outline and validates it by re-parsing (plus the `pptx-deck` skill); and **per-session LLM selection + model configuration** in the LLM panel — list/add models (`GET`/`POST /api/llm/models`), select and persist the active model (`POST /api/llm/active`), and run a new chat on a chosen model. It rolls up the v5.1.0–v5.3.4 line on top of the v5.0.0 proactive-companion foundation described below. **Proactive companion, unified:** every proactive skill is now a text-based **AgentSkills.io** `SKILL.md` (GAPS §2ay) rather than a hardcoded branch — the built-in skills (team news, calendar day-ahead, movie recommendations, product offers, urgent mail, interest news, stocks watch, travel prep, morning briefing) ship as bundled skill files, appear in the Skills panel with a **Proactive** badge, and the companion can **derive** new skills from your profile while operators can add their own from the Proactive panel. v5.1.0 added the **morning briefing** "chief of staff" digest (`mercury proactive briefing`, `/briefing`) and a working file-backed **calendar adapter** (real meeting prep; 20 built-in adapters). v5.3.0 (GAPS §2ax) renamed **Duet → Companion** everywhere (legacy `/api/duet/*` kept as aliases), added a **per-user workspace** (`<dataDir>/workspace/<user>/`, owner-only), an on-the-fly **LLM** admin panel, a readable config-driven LLM **default + ordered fallback chain** with centralized failover, a routing-ready `selectModel` seam, and stocks/travel background skills. **Chat Web UI reliability** was the focus of v5.2.0–v5.3.4: per-message action controls moved to an in-flow bottom bar so they can never overlap the body text (GAPS §2aw); a batch of client-side data-loss fixes stopped the chat panel from dropping prompts, answers or the active-session pointer and now surfaces queued turns and filters blank tool-step bubbles (GAPS §2az); the run-settings (⚙) and conversation-switcher (🗂) popovers are portaled to `<body>` so they are no longer clipped under the sidebar (v5.3.2); and "Continue in chat" now reopens the session you selected — the root cause was a split ES-module identity between the versioned and unversioned `chat.js`, resolved by re-reading the shared `localStorage` session pointer on every render (GAPS §2ba). The database was verified healthy throughout the data-loss work — nothing was lost or deleted server-side. All new strings remain bilingual EN/DE, and the Web UI stays dependency-free.
+The v5.6.1 edition of the handbook documented **Mercury Agent v5.6.1**. **v5.6.1 (GAPS §2be)** replaces v5.6.0's single `gatedScope` switch with a **per-tool traffic-light approval model**. Every tool carries a three-state approval light that an admin sets in the Tools & MCP panel (or via `mercury tools state <tool> <green|yellow|red>`): **GREEN** = the agent may always call it without an approval prompt; **YELLOW** = every call is routed to a human approval gate; **RED** = the tool is blocked and can never be called (a hard deny). Defaults: all tools are GREEN except the `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file`, which default to **RED**. Admin overrides are stored as a `toolName -> state` map in `tools.approvals.toolStates` (empty by default). In the Tools & MCP panel each tool row shows a three-segment red/yellow/green control (admin-only; read-only for non-admins), a per-category "set all" control, a state badge marking default-red and admin-overridden tools, and a legend; the state round-trips via `GET /api/tools` (`state`/`stateExplicit`) and `POST /api/tools/state`. Every hard invariant is preserved and GREEN cannot bypass them — a policy hard-deny still blocks, an admin approval rule (`deny`/`ask`/`gate`/`allow`) still wins, the prompt-injection safety net still routes untrusted-derived sensitive calls to the gate, and the non-admin host-access boundary still applies. (The previous release's `tools.approvals.gatedScope` enum is retired; a GREEN code-execution tool bypasses the v5.5.0 code-execution gate by deliberate admin choice, while YELLOW/default code-exec tools still go through it.) The previous release, **v5.5.0 (GAPS §2bc)**, adds three things: a **code-execution approval gate** — when Mercury's agent invokes a code-execution tool it pauses and asks you to Approve/Deny inline in the web chat (config `tools.codeExecution.approval` = `ask`|`allow`|`deny`), fixing a bug where approvals could never be answered; a **robust `generate_pptx` tool** that builds a valid PowerPoint deck from an outline and validates it by re-parsing (plus the `pptx-deck` skill); and **per-session LLM selection + model configuration** in the LLM panel — list/add models (`GET`/`POST /api/llm/models`), select and persist the active model (`POST /api/llm/active`), and run a new chat on a chosen model. It rolls up the v5.1.0–v5.3.4 line on top of the v5.0.0 proactive-companion foundation described below. **Proactive companion, unified:** every proactive skill is now a text-based **AgentSkills.io** `SKILL.md` (GAPS §2ay) rather than a hardcoded branch — the built-in skills (team news, calendar day-ahead, movie recommendations, product offers, urgent mail, interest news, stocks watch, travel prep, morning briefing) ship as bundled skill files, appear in the Skills panel with a **Proactive** badge, and the companion can **derive** new skills from your profile while operators can add their own from the Proactive panel. v5.1.0 added the **morning briefing** "chief of staff" digest (`mercury proactive briefing`, `/briefing`) and a working file-backed **calendar adapter** (real meeting prep; 20 built-in adapters). v5.3.0 (GAPS §2ax) renamed **Duet → Companion** everywhere (legacy `/api/duet/*` kept as aliases), added a **per-user workspace** (`<dataDir>/workspace/<user>/`, owner-only), an on-the-fly **LLM** admin panel, a readable config-driven LLM **default + ordered fallback chain** with centralized failover, a routing-ready `selectModel` seam, and stocks/travel background skills. **Chat Web UI reliability** was the focus of v5.2.0–v5.3.4: per-message action controls moved to an in-flow bottom bar so they can never overlap the body text (GAPS §2aw); a batch of client-side data-loss fixes stopped the chat panel from dropping prompts, answers or the active-session pointer and now surfaces queued turns and filters blank tool-step bubbles (GAPS §2az); the run-settings (⚙) and conversation-switcher (🗂) popovers are portaled to `<body>` so they are no longer clipped under the sidebar (v5.3.2); and "Continue in chat" now reopens the session you selected — the root cause was a split ES-module identity between the versioned and unversioned `chat.js`, resolved by re-reading the shared `localStorage` session pointer on every render (GAPS §2ba). The database was verified healthy throughout the data-loss work — nothing was lost or deleted server-side. All new strings remain bilingual EN/DE, and the Web UI stays dependency-free.
 
 ## What's new in v5.0.0
 
-The v5.0.0 edition of the handbook documented **Mercury Agent v5.0.0**, a **major** release that turns Mercury into a **proactive companion agent**. Four linked capabilities land together. First, a **user configuration / profile file** (`~/.mercury/user-profile.json`): you declare, in plain JSON, your *expectations* (what you want Mercury to do on your behalf) and *preferences*, and Mercury maintains an append-only *learned* section (likes, dislikes, interests, favourite teams, products, topics, people — each with provenance and a timestamp). It is **sensitive data**: the file is created with `0600` permissions, validated with a zod schema (`packages/core/src/profile/schema.ts`), redacted from logs and audit output, and only the fields a given tool needs are passed to it. You edit it by hand; Mercury only ever *extends* the learned section and never clobbers your own fields. Second, **session reflection**: Mercury analyses recent conversations and distils what it has learned about you into that learned section (`packages/core/src/reflection/reflector.ts`, `packages/core/src/profile/learner.ts`). Reflection runs **whether or not** the Proactive toggle is on — learning is always on; only *acting* on it is gated. Third, the **Proactive toggle** (a master switch in the Web UI Proactive panel plus a config flag): when **ON**, a scheduled **background daemon** agent (`packages/core/src/proactive/daemon.ts`) runs on the existing scheduler and **spawns subagents** to distribute and delegate work; when **OFF**, no proactive actions are taken. The daemon drives six independently-toggleable, profile-driven **skills** (`packages/core/src/proactive/skills.ts`), each degrading gracefully when a required adapter or credential is missing: favourite-team news & next fixture & recent results, calendar day-ahead (today + tomorrow), genre movie recommendations, product-offer monitoring, important/urgent mail alerts, and interest-topic news (each news item rendered with at least ten lines of explanation plus source links). The skills use **Mercury's own gateway adapters** (mail/IMAP/SMTP, telegram, calendar) — not any external workspace connectors. Fourth, a **Claude-Duet-style companion side panel** in the chat Web UI (`packages/server/public/js/duet.js`): the daemon *is* the companion agent, and its suggestions and digests surface alongside your conversation where you can **keep**, **dismiss**, or **send to chat** each one — a second agent working in parallel with you. New surfaces: CLI `mercury user-profile show|reflect` and `mercury proactive daemon`, slash commands `/profile` and `/reflect`. All new strings are bilingual EN/DE; versions bumped across all 8 `package.json`, the lockfile, and the Web UI asset queries (`app.js?v=5.0.0`, `styles.css?v=v5.0.0`); new tests in `tests/profile.test.ts`, `tests/profile-learning.test.ts`, `tests/proactive-daemon.test.ts`. v5.0.0 builds directly on v4.3.1.
+The v5.0.0 edition of the handbook documented **Mercury Agent v5.0.0**, a **major** release that turns Mercury into a **proactive companion agent**. Four linked capabilities land together. First, a **user configuration / profile file** (`~/.mercury/user-profile.json`): you declare, in plain JSON, your *expectations* (what you want Mercury to do on your behalf) and *preferences*, and Mercury maintains an append-only *learned* section (likes, dislikes, interests, favourite teams, products, topics, people — each with provenance and a timestamp). It is **sensitive data**: the file is created with `0600` permissions, validated with a zod schema (`packages/core/src/profile/schema.ts`), redacted from logs and audit output, and only the fields a given tool needs are passed to it. You edit it by hand; Mercury only ever *extends* the learned section and never clobbers your own fields. Second, **session reflection**: Mercury analyses recent conversations and distils what it has learned about you into that learned section (`packages/core/src/reflection/reflector.ts`, `packages/core/src/profile/learner.ts`). Reflection runs **whether or not** the Proactive toggle is on — learning is always on; only *acting* on it is gated. Third, the **Proactive toggle** (a master switch in the Web UI Proactive panel plus a config flag): when **ON**, a scheduled **background daemon** agent (`packages/core/src/proactive/daemon.ts`) runs on the existing scheduler and **spawns subagents** to distribute and delegate work; when **OFF**, no proactive actions are taken. The daemon drives six independently-toggleable, profile-driven **skills** (`packages/core/src/proactive/skills.ts`), each degrading gracefully when a required adapter or credential is missing: favourite-team news & next fixture & recent results, calendar day-ahead (today + tomorrow), genre movie recommendations, product-offer monitoring, important/urgent mail alerts, and interest-topic news (each news item rendered with at least ten lines of explanation plus source links). The skills use **Mercury's own gateway adapters** (mail/IMAP/SMTP, telegram, calendar) — not any external workspace connectors. Fourth, a **Claude-Duet-style companion side panel** in the chat Web UI (then `packages/server/public/js/duet.js`; since v5.3.0 the feature is called **Companion** and lives in `packages/server/public/js/companion.js`, with the legacy `/api/duet/*` routes kept as aliases): the daemon *is* the companion agent, and its suggestions and digests surface alongside your conversation where you can **keep**, **dismiss**, or **send to chat** each one — a second agent working in parallel with you. New surfaces: CLI `mercury user-profile show|reflect` and `mercury proactive daemon`, slash commands `/profile` and `/reflect`. All new strings are bilingual EN/DE; versions bumped across all 8 `package.json`, the lockfile, and the Web UI asset queries (`app.js?v=5.0.0`, `styles.css?v=v5.0.0`); new tests in `tests/profile.test.ts`, `tests/profile-learning.test.ts`, `tests/proactive-daemon.test.ts`. v5.0.0 builds directly on v4.3.1.
 
 ## What's new in v4.0.0
 
@@ -37,7 +67,7 @@ v3.6.0 was a minor release with two linked Web UI changes (GAPS §2ae). First, t
 
 | Version | Headline change | Where it lives in this book |
 |---|---|---|
-| **v5.0.0** | **Proactive companion agent & user profile** — a **major** release. A sensitive, user-authored `~/.mercury/user-profile.json` (0600, zod-validated, redacted) with *expectations* / *preferences* / append-only *learned*; **session reflection** that extends the learned section (always on, independent of the toggle); a **Proactive toggle** gating a scheduled **background daemon** that **spawns subagents** for six profile-driven, gracefully-degrading skills (team news & fixtures, calendar day-ahead, genre movies, product offers, mail alerts, interest news); a **Claude-Duet-style companion side panel** (keep / dismiss / send-to-chat). CLI `mercury user-profile show\|reflect`, `mercury proactive daemon`; slash `/profile`, `/reflect`. Bilingual EN/DE; `app.js?v=5.0.0`, `styles.css?v=v5.0.0`; new `tests/{profile,profile-learning,proactive-daemon}.test.ts`. | [`docs/EXTENDING.md`](./EXTENDING.md), [`CHANGELOG.md`](../CHANGELOG.md) |
+| **v5.0.0** | **Proactive companion agent & user profile** — a **major** release. A sensitive, user-authored `~/.mercury/user-profile.json` (0600, zod-validated, redacted) with *expectations* / *preferences* / append-only *learned*; **session reflection** that extends the learned section (always on, independent of the toggle); a **Proactive toggle** gating a scheduled **background daemon** that **spawns subagents** for six profile-driven, gracefully-degrading skills (team news & fixtures, calendar day-ahead, genre movies, product offers, mail alerts, interest news); a **Claude-Duet-style companion side panel** (keep / dismiss / send-to-chat; renamed **Companion** in v5.3.0). CLI `mercury user-profile show\|reflect`, `mercury proactive daemon`; slash `/profile`, `/reflect`. Bilingual EN/DE; `app.js?v=5.0.0`, `styles.css?v=v5.0.0`; new `tests/{profile,profile-learning,proactive-daemon}.test.ts`. | [`docs/EXTENDING.md`](./EXTENDING.md), [`CHANGELOG.md`](../CHANGELOG.md) |
 | **v4.0.0** | **Rich media playback (GAPS §2ak)** — a **major** release. When the user explicitly asks to see/hear something, Mercury finds the media on the web and shows/plays it **inline**. Four new `safe` `media` tools: `show_molecule` (PubChem 2D/3D structures), `show_image` (Brave image search proxied same-origin), `play_video` (YouTube `/embed/` player), `play_audio` (legal embedded player — never raw copyrighted bytes). New pure renderer `js/media-embed.js` with a strict domain whitelist (youtube `/embed/` iframes; same-origin or PubChem images; same-origin audio) and full output escaping; app CSP gains `frame-src`. CSS change (`styles.css?v=` → `v323`), dependency-free, EN/DE parity unaffected, **tool count 109 → 113**; new `tests/media-tools.test.ts`, `tests/webui-media.test.ts`, `v323` pin in `tests/webui-styles.test.ts`. | [`docs/GAPS.md`](./GAPS.md) §2ak |
 | **v3.7.0** | **Per-answer read-aloud / voice output (GAPS §2aj)** — a minor release. When a turn originated from the microphone, the agent's answer can be read back aloud via a per-answer loudspeaker (play/stop) control under the answer, shown only when the global loudspeaker (`settings.autospeak`) is on and the turn came from voice input (hidden for typed turns and history replies). Browser Web Speech API (`speechSynthesis`), symmetric with voice input; `/api/voice/speak` retained as fallback. CSS change (`styles.css?v=` → `v322`), dependency-free, EN/DE parity (`chat.playReply`), tool count unchanged (109); new `tests/voice-web.test.ts`, `tests/webui-chat.test.ts`, `tests/webui-styles.test.ts`. Also ships `examples/config.openrouter-qwen.yaml`. | [`docs/GAPS.md`](./GAPS.md) §2aj |
 | **v3.6.1** | **Patch rollup since v3.6.0.** A **"Check for updates" button** in Settings that compares the running version to the latest GitHub release (GAPS §2af; `packages/server/src/update-check.ts` + `GET /api/version/latest`, client `js/update-check.js`); the config template **`mercury.example.yaml` documents the Jev model and the `llm.fallback` chain** (GAPS §2ag); and an uninstall helper `scripts/mercury-wipe-all.sh`. Front-end dependency-free, no CSS change (`styles.css?v=` stays `v321`), tool count unchanged (109); new `tests/update-check.test.ts`, `tests/webui-update-check.test.ts`, `tests/config-example.test.ts`. | [`docs/GAPS.md`](./GAPS.md) §2af, §2ag |
@@ -77,6 +107,32 @@ There is **one spine** (the red thread below) and **three on-ramps** onto it. Ev
 
 Throughout, boxes marked **👤 For users**, **🛠 For admins** and **🧑‍💻 For developers** call out the role-specific detail, so you can read the whole book or follow just your lane.
 
+### Task finder — where each job is covered
+
+| I want to… | Role | Where |
+|---|---|---|
+| Install Mercury and run the first-time setup | user / admin | §1.1–§1.7 |
+| Run Mercury as a service (systemd on Linux, LaunchAgent on macOS) | admin | §1.5 |
+| **Update** Mercury (Settings panel or `mercury update`) | admin | §1.9 · [`help/updates.md`](./help/updates.md) |
+| Connect an LLM provider, switch models, set a fallback chain | user / admin | Part 2 (§2.2–§2.6) |
+| Change settings in the browser / look up a config key | user / admin | §3.2 (Settings, LLM panels) · [`GUIDE.md` Appendix B](./GUIDE.md) |
+| Chat, use slash commands, attachments, voice | user | Part 3 |
+| Let Mercury remember things, edit what it learned about me | user | Part 5 · v5.0.0 / v5.7.0 notes above |
+| Schedule a recurring or one-shot task, run a multi-agent workflow | user | Part 6 |
+| Turn on the proactive companion, the morning briefing, event rules and digests | user / admin | §11.5 |
+| See which tools exist, enable/disable them | user / admin | §4.2, §4.3 · [`TOOLS.md`](./TOOLS.md) |
+| Configure the backends of risky tools (shell, browser, image generation, …) | admin | §4.4 |
+| Add guardrails: tool traffic lights (GREEN/YELLOW/RED), approval rules, permission modes | admin | §8.2 · [`PERMISSIONS.md`](./PERMISSIONS.md) |
+| Users, API tokens, RBAC, authentication | admin | §8.3 · [`SECURITY.md`](./SECURITY.md) |
+| Cap spending | admin | §8.4 |
+| Connect Telegram, Slack, email, … | admin | §7.1–§7.4 |
+| Use tools from external **MCP servers** / expose Mercury as an MCP server | admin / developer | §7.5, §7.6 · [`help/mcp.md`](./help/mcp.md) |
+| Use Mercury from **Zed**, VS Code, Neovim (ACP / LSP) | developer | §10.10 · [`help/acp.md`](./help/acp.md), [`help/lsp.md`](./help/lsp.md) |
+| Call Mercury from **my own program** (HTTP API, in-process) | developer | §10.10 · [`GUIDE.md` Appendix C](./GUIDE.md) |
+| Write a new tool (any language), skill, workflow, adapter, provider or plugin | developer | §10.1–§10.7 · [`EXTENDING.md`](./EXTENDING.md), [`ADDINS.md`](./ADDINS.md) |
+| Observe, debug, replay runs | admin / developer | Part 9, §5.8 |
+| Back up the data directory | admin | §1.8, Appendix B · [`help/backup.md`](./help/backup.md) |
+
 ---
 
 ## The red thread — *"From zero to a trustworthy autonomous colleague"*
@@ -86,7 +142,7 @@ Everything in this handbook hangs off one story. Mercury is not a chatbot you ty
 1. **Give it a home** *(Install)* — one Node process and one SQLite file on your machine.
 2. **Give it a brain** *(LLM providers)* — Mercury ships with no model; you point it at one.
 3. **Give it a voice** *(Chats, Sessions, Runs)* — you talk; it answers; every exchange is recorded.
-4. **Give it hands** *(Tools)* — 85 built-in tools let it read files, run code, search the web, act.
+4. **Give it hands** *(Tools)* — 123 built-in tools let it read files, run code, search the web, act.
 5. **Give it a memory and teach it** *(Memory, Skills, Reflection, Lessons)* — it remembers you, distils reusable skills, and learns a lesson from every run.
 6. **Let it work on its own** *(Scheduler, Workflows)* — scheduled agents and multi-agent teams.
 7. **Connect it to the world** *(Integrations & MCP)* — chat platforms, email, and the Model Context Protocol as both client and server.
@@ -132,12 +188,12 @@ What you get, at a glance:
 | You get… | In one line |
 |---|---|
 | A **CLI** | `mercury …` — chat, configure, schedule, manage, everything scriptable |
-| A **web UI** | A no-build single-page app with 27 lazy-loaded panels under a grouped, collapsible sidebar (plus a mobile drawer) — chat, runs, memory, scheduler, self-extend, governance, a unified Settings panel, ... — several admin-only; all dialogs are accessible focus-trapped modals |
+| A **web UI** | A no-build single-page app with 28 lazy-loaded panels under a grouped, collapsible sidebar (plus a mobile drawer) — chat, runs, memory, scheduler, self-extend, governance, a unified Settings panel, ... — several admin-only; all dialogs are accessible focus-trapped modals |
 | A **hands-free voice mode** | *(new in v2.2.1)* read-aloud of replies, a hands-free mic and optional auto-send in the web chat — all off by default (§3.7) |
-| **19 chat gateways** | Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix, Teams, Email, SMS, ... |
+| **20 gateway adapters** | Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix, Teams, Email, SMS, ... — 19 chat/messaging channels plus a read-only calendar adapter |
 | **Multi-agent workflows** | Nine templates — pipeline, debate, map-reduce, coordinator-worker, … |
 | **Persistent memory** | Six kinds, from working scratch to curated long-term facts |
-| **85 built-in tools** | Files, shell, web, code, git, data, media, scheduling, memory, … |
+| **123 built-in tools** in 25 toolsets | Files, shell, web, code, git, data, media, scheduling, memory, … |
 | **Self-extending tools** | *(new in v2.2.0)* Mercury can draft, validate and — after approval — register brand-new tools when it keeps hitting a capability gap (§10.8) |
 | **MCP client *and* server** | Consume external tool servers; expose Mercury's own tools to others |
 | A typed **decision engine (Jev)** | Optional; routes models, judges risk, triages, drives reflection |
@@ -221,7 +277,7 @@ You will see an **"ExperimentalWarning: SQLite is an experimental feature"** on 
 ## 1.2 Install from source (recommended)
 
 ```bash
-git clone https://github.com/ms1963/mercury_agent.git mercury && cd mercury
+git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury && cd mercury
 npm install          # installs workspace deps for all 7 packages
 npm run build        # tsc project references → each package's dist/
 ```
@@ -229,7 +285,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.3.4"
+node packages/cli/dist/bin.js version      # → "mercury 5.11.2"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -274,11 +330,16 @@ Mercury is pure Node, so it runs anywhere Node ≥ 22.5 runs. The only per-platf
 
 | Platform | Getting Node ≥ 22.5 | Data directory default |
 |---|---|---|
-| **macOS** | `brew install node` (or `nvm install 22`). Apple Silicon and Intel both fine. | `~/.mercury` |
-| **Linux** | Distro package may be old — prefer `nvm` or NodeSource. The hardened `deploy/mercury.service` systemd unit is for Linux hosts. | `~/.mercury` |
-| **Windows** | Use the Node MSI or `nvm-windows`. WSL2 is the smoothest path if you want the POSIX `install.sh`. | `%USERPROFILE%\.mercury` |
+| **macOS** | `brew install node` (or `nvm install 22`). Apple Silicon and Intel both fine. `scripts/mercury-setup.sh` can install a LaunchAgent (see below). | `~/.mercury` |
+| **Linux** | Distro package may be old — prefer `nvm` or NodeSource. The hardened `deploy/mercury.service` systemd unit is for Linux hosts; `scripts/mercury-setup.sh` writes a `systemctl --user` unit (or a system unit with `--system`). | `~/.mercury` |
+| **Windows** | Use the Node MSI or `nvm-windows`. WSL2 is the smoothest path if you want the POSIX `install.sh`; `scripts/mercury-setup.ps1` is the native Windows setup script (it deploys a Scheduled Task). | `%USERPROFILE%\.mercury` |
 
 Override the data directory anywhere with the `MERCURY_HOME` environment variable or the `dataDir` config key.
+
+**One-shot setup and service install — `scripts/mercury-setup.sh`.** The script clones (or, for an existing checkout, fast-forwards) the repository into `~/mercury` (override with `MERCURY_DIR` or `--dir`; the repository URL defaults to `https://github.com/ms1963/Mercury-Agent-featuring-Jev.git` and `MERCURY_REPO` overrides it), builds it, runs the setup (`--provider`, `--model`, `--admin-user`, `--admin-pass`, `--jev`/`--no-jev`, `--voice`/`--no-voice`) and then deploys Mercury as a service (skip with `--no-deploy`):
+
+- **Linux:** a `mercury.service` unit — a `systemctl --user` unit by default, a system unit in `/etc/systemd/system` with `--system` (uses `sudo`).
+- **macOS:** a LaunchAgent with the label **`com.mercury.agent`** at `~/Library/LaunchAgents/com.mercury.agent.plist` (a copy is kept as `mercury.generated.plist` in the install directory). It runs `node packages/cli/dist/bin.js serve --host 127.0.0.1 --port 3000` from the checkout with `RunAtLoad` and `KeepAlive`, and — because launchd starts jobs with a bare `PATH` — sets an explicit `PATH` (the directory of your `node`, `/opt/homebrew/bin`, `/usr/local/bin`, then the system directories) so the in-app self-update can find `node`/`npm`. Restart it with `launchctl kickstart -k gui/$(id -u)/com.mercury.agent`. If you installed the LaunchAgent with a release older than v5.11.1, re-run `scripts/mercury-setup.sh` once so the plist gets that `PATH`.
 
 ## 1.6 First-run setup — admin account + one provider
 
@@ -319,7 +380,7 @@ mercury model chatllm/route-llm
 mercury serve                                # web UI + API on http://localhost:3000
 mercury doctor                               # checks Node version, data dir, config, providers, keys
 MERCURY_ENABLE_MOCK=1 mercury chat "hello"   # offline smoke test (no provider) → "Echo: hello"
-npm test                                     # the vitest suite (1250+ tests, offline)
+npm test                                     # the vitest suite (1950+ tests, offline)
 ```
 
 `mercury serve` starts **everything in one process**: the REST/SSE API, the static web UI, the **scheduler**, the **gateway** (if enabled), and the **MCP endpoint** at `/mcp`.
@@ -352,14 +413,54 @@ Everything Mercury knows is under `~/.mercury` (override with `MERCURY_HOME`). K
 
 ## 1.9 Updating Mercury
 
+There are three ways to update a Mercury that runs from a git checkout. Your data in `~/.mercury` is never touched by an update; config migrations run automatically on the next start. The full help topic is [`docs/help/updates.md`](./help/updates.md).
+
+**1. From the Web UI — Settings → Updates (admins).** *Check for updates* (any signed-in user) asks GitHub for the latest release. Admins additionally see `Current: X.Y.Z · Latest: A.B.C` and an **Update to vA.B.C** button, enabled only when the running version is behind the latest GitHub release (the status is cached for about five minutes). Pressing it and confirming runs, in the background:
+
+1. fetch the release tags from `origin`;
+2. check out the latest release tag;
+3. `npm install`;
+4. `npm run build`;
+5. restart Mercury on the new version.
+
+The panel polls the progress (*Fetching… → Switching… → Installing… → Building… → Restarting… → Update complete*); the UI briefly disconnects during the restart, waits for `/health` to report the new version and then reloads itself. The result is colour-coded: **green** = restarted on the new version; **amber** = installed and built but not restarted, with the exact command to run; **red** = failed, with the reason (failures before the code is switched end with *Nothing was changed.*). Progress is written to `~/.mercury/update-status.json` (`<dataDir>/update-status.json`), the full command output to `~/.mercury/logs/self-update.log`. The API behind the panel: `GET /api/update/status` (any signed-in user), `POST /api/update` (admin, `config.manage`; `409` when already current, `503` when the latest version cannot be determined) and `GET /api/update/progress` (admin) — see `GUIDE.md` Appendix C.
+
+How the restart works depends on how Mercury runs:
+
+| Mercury runs as… | Restart |
+|---|---|
+| **systemd on Linux** (e.g. the hardened unit on a VM, `MERCURY_SELF_UPDATE_MODE=pathunit`) | The sandboxed `mercury` service cannot restart itself, so the server only writes `<dataDir>/.update-trigger`. A separate, unsandboxed `mercury-update.path`/`mercury-update.service` pair watches that file, does the git/npm/build work and runs `systemctl restart mercury` — outside Mercury's process group, so it survives the restart. |
+| **macOS LaunchAgent `com.mercury.agent`** (installed by `scripts/mercury-setup.sh`, §1.5) | Mercury spawns the update script, which after building runs `launchctl kickstart -k gui/<uid>/com.mercury.agent`; launchd starts the new version. |
+| **`mercury serve` started in a Terminal** (any OS without a service manager) | The script stops the old process (SIGTERM, up to 20 s, then SIGKILL) and re-launches the *same command line* in the background from the same directory; output goes to `~/.mercury/logs/mercury-server.log` (stop it later with `pkill -f "bin.js serve"`). |
+| **none of the above possible** | Amber result with the exact command to restart by hand. A restart is only reported when one was actually issued. |
+
+**2. From the terminal — `mercury update`.** Runs `git pull --ff-only` in the install directory (it refuses to proceed if the tree has diverged or has local changes), then `npm install` and `npm run build`, and prints *Updated. Config migrations run automatically on next start.* It does **not** restart a running server — restart it yourself afterwards (`systemctl restart mercury`, `launchctl kickstart -k gui/$(id -u)/com.mercury.agent`, or Ctrl+C and `mercury serve`). It follows the latest commit of your current branch rather than a release tag, so use it when you track `main` and the Settings panel to move between tagged releases.
+
+**3. By hand (always works).**
+
 ```bash
-mercury update        # convenience wrapper: git pull + npm install + npm run build
-# Manual equivalent:
-git pull && npm install && npm run build       # then restart the service
+cd <checkout> && git fetch --tags --force origin && git checkout -f vA.B.C && npm install && npm run build
+# then restart Mercury (see the table above)
 ```
 
-> **Status.** `mercury update` has **not been run** against a real upstream in the test environment;
-> the manual three-command form is the reliable path.
+**Troubleshooting.**
+
+- *Button greyed out* — you are already current, or the GitHub check could not run (offline / rate-limited). Set `MERCURY_GITHUB_TOKEN` (or `GITHUB_TOKEN` / `GH_TOKEN`) to raise the GitHub rate limit.
+- *"release tag vA.B.C was not found in this checkout's origin"* — the checkout points at a repository without the release tags (for example an old clone URL). Fix it once and retry; Mercury never falls back to an older tag:
+
+  ```bash
+  git -C <checkout> remote set-url origin https://github.com/ms1963/Mercury-Agent-featuring-Jev.git
+  ```
+
+  Admins also see a warning in the panel when `origin` is not the release repository.
+- *"npm not found on PATH" / "node not found on PATH"* (macOS) — launchd started Mercury without a usable `PATH`; re-run `scripts/mercury-setup.sh` or update by hand once. Nothing was changed.
+- *"self-update script not found"* — the server could not locate its checkout; set `MERCURY_REPO_DIR` to the checkout and restart Mercury.
+- *Update failed* — usually a dirty working tree, no network or missing build tooling; the reason is in the progress line and in `~/.mercury/logs/self-update.log`.
+
+> **Status.** `tests/self-update.test.ts` covers the server logic (version status, progress file,
+> kickoff) and runs `scripts/self-update.sh` for real against a throwaway git origin with stubbed
+> `npm`/`launchctl` (launchd kickstart, re-exec, preflight, missing tag, downgrade guard); `systemctl`
+> is never invoked by the tests, and a LaunchAgent restart on a real Mac is not exercised by the suite.
 
 ---
 
@@ -577,25 +678,26 @@ Useful `chat` flags: `--model <id>` (override the model for this one turn), `--s
 > account (that makes you the admin), pick a provider in **Settings**, and type into the Chat box.
 > That's it — everything else in this handbook is optional depth.
 
-## 3.2 The web UI at a glance (27 panels)
+## 3.2 The web UI at a glance (28 panels)
 
-The web UI is a single no-build, **dependency-free** page served by `mercury serve`. It has **dark/light themes** and **English/German** locales, and **27 panels** — **12 of them admin-only** (hidden entirely for non-admin users, not merely disabled). The panels are organised into **collapsible, labelled nav sections** (Workspace / Build / Operate / Insights / Admin), with Settings / Account / Help pinned to the sidebar foot; on a narrow screen the sidebar becomes a hamburger **drawer**. Panel modules are **lazy-loaded** via dynamic `import()` on first visit (a skeleton shows while they load). The panel list and the admin-only set come from the `PANEL_MODULES` / `ADMIN_ONLY` registry in `packages/server/public/js/panel-registry.js`; each panel is explored in the part shown:
+The web UI is a single no-build, **dependency-free** page served by `mercury serve`. It has **dark/light themes** and **English/German** locales, and **28 panels** — **13 of them admin-only** (hidden entirely for non-admin users, not merely disabled). The panels are organised into **collapsible, labelled nav sections** — Workspace (Chat, Sessions, Memory), Build (Skills, Tools, Workflows, Self-Extend, Bundles, Teams), Operate (Runs, Scheduler, Integrations, Models, LLM, Proactive, Reflections), Insights (Evaluations, Learning, Distilled Skills, Run Replay, Verification, Reliability; collapsed by default) and Admin (Users, Governance, Debug; collapsed by default) — with Settings / Account / Help pinned to the sidebar foot (`packages/server/public/js/nav-groups.js`); on a narrow screen the sidebar becomes a hamburger **drawer**. Panel modules are **lazy-loaded** via dynamic `import()` on first visit (a skeleton shows while they load). The panel list and the admin-only set come from the `PANEL_MODULES` / `ADMIN_ONLY` registry in `packages/server/public/js/panel-registry.js`; each panel is explored in the part shown:
 
 | Panel | What it does | Covered in |
 |---|---|---|
-| **Chat** | streaming conversation, richer markdown (incl. tables), inline approvals, usage, feedback, **voice mode** (§3.7); an in-place **conversation switcher**, per-message **copy / regenerate / edit & resend**, copy-code buttons, a collapsible **Activity** trace, and a Run-settings popover | this part |
+| **Chat** | streaming conversation, richer markdown (incl. tables), inline approvals, usage, feedback, **voice mode** (§3.7); an in-place **conversation switcher**, per-message **copy / regenerate / edit & resend**, copy-code buttons, a collapsible **Activity** trace, a Run-settings popover, and the **Companion** side panel (proactive suggestions you can keep / dismiss / send to chat) | this part |
 | **Sessions** | browse/search past conversations | this part |
 | **Runs** | every run with its event timeline | this part + [Part 9](#part-9--x-ray-vision-observability-debugging--troubleshooting-the-ninth-movement-seeing-everything) |
 | **Workflows** | define and launch multi-agent workflows | [Part 6](#part-6--autonomy-scheduler--workflows-the-sixth-movement-work-that-runs-itself) |
 | **Memory** | view/edit curated memory, browse facts | [Part 5](#part-5--memory--learning-the-fifth-movement-an-agent-that-remembers-and-improves) |
 | **Skills** | list/view/install skills | [Part 5](#54-skills-reusable-know-how) |
-| **Tools** (& MCP) | toggle tools, add MCP servers | [Part 4](#part-4--the-hands-tools-the-fourth-movement-doing-not-just-talking) + [Part 7](#part-7--connecting-to-the-world-integrations--mcp-the-seventh-movement-reaching-beyond-the-box) |
+| **Tools** (& MCP) | toggle tools, add MCP servers; per-tool **GREEN / YELLOW / RED** approval light (admin-only control, §8.2) | [Part 4](#part-4--the-hands-tools-the-fourth-movement-doing-not-just-talking) + [Part 7](#part-7--connecting-to-the-world-integrations--mcp-the-seventh-movement-reaching-beyond-the-box) |
 | **Scheduler** | create/edit/run scheduled tasks | [Part 6](#61-the-scheduler-tasks-that-run-on-their-own) |
 | **Integrations** | gateway: chat-platform adapters, pairing | [Part 7](#part-7--connecting-to-the-world-integrations--mcp-the-seventh-movement-reaching-beyond-the-box) |
 | **Models** | model catalogue, per-user/model cost & token budgets | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) + [Part 8](#84-budgets-spending-caps-that-actually-stop-spending) |
+| **LLM** (admin) | list/add models (`GET`/`POST /api/llm/models`), select and persist the active model (`POST /api/llm/active`), view the config-driven default + ordered fallback chain | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) |
 | **Verification** (admin) | output-verification policies & results | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
 | **Reliability** (admin) | retries, circuit-breakers, health | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
-| **Learning** (admin) | routing/pattern learning signals | [Part 5](#55-reflection--memory-lessons-how-mercury-gets-better) + [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
+| **Learning** (admin) | routing/pattern learning signals (on by default since v5.7.0) and the **"What Mercury has learned about you"** card | [Part 5](#55-reflection--memory-lessons-how-mercury-gets-better) + [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
 | **Distilled Skills** (admin) | review/approve/retire self-distilled skills | [Part 5](#57-self-distilling-skills-120) |
 | **Run Replay** (admin) | scrub a run's timeline, inspect state, fork a corrected re-run | [Part 5](#58-run-replay--time-travel-debugging-120) |
 | **Proactive** (admin) | proactive-agent suggestions & triggers | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
@@ -608,7 +710,7 @@ The web UI is a single no-build, **dependency-free** page served by `mercury ser
 | **Debug** | breakpoints, step-through, resume/skip | [Part 9](#93-live-debugging-breakpoints-for-an-agent) |
 | **Reflections** | post-run scores, lessons, auto-skills | [Part 5](#55-reflection--memory-lessons-how-mercury-gets-better) |
 | **Help** | the in-app help pages (also in German) | — |
-| **Settings** | one place for theme, language, voice toggles and chat defaults (all over the same shared preference store) | this part |
+| **Settings** | one place for theme, language, voice toggles and chat defaults (all over the same shared preference store); **Updates** (*Check for updates*; admin self-update); admin-only **Adapters & Integrations** editor | this part + §1.9 |
 | **Account** | your profile and **scoped API tokens** | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) |
 
 ## 3.3 Slash commands (the same everywhere)
@@ -710,7 +812,7 @@ In the **CLI** the status is a single live line with a spinner, the coloured `�
 
 # Part 4 — The hands: tools (the fourth movement: doing, not just talking)
 
-A chatbot talks. An **agent** acts. Tools are the hands that turn Mercury from a text generator into something that reads your files, runs commands, searches the web, generates images and edits code. Mercury ships **85 built-in tools** organised into **19 toolsets** — including `offer_download`, which returns an agent-produced file (or a whole folder, zipped automatically) as a real, clickable download link.
+A chatbot talks. An **agent** acts. Tools are the hands that turn Mercury from a text generator into something that reads your files, runs commands, searches the web, generates images and edits code. Mercury ships **123 built-in tools** organised into **25 toolsets** — including `offer_download`, which returns an agent-produced file (or a whole folder, zipped automatically) as a real, clickable download link.
 
 ## 4.1 The safety idea you need first: risk levels & "untrusted"
 
@@ -720,9 +822,9 @@ Every tool carries a **risk level**, and this single concept drives the whole ap
 |---|---|
 | `safe` | Runs freely — reading, searching, calculating. No approval. |
 | `moderate` | Gated by the approval policy **when it was triggered by untrusted content**. |
-| `dangerous` | Needs approval **when gated** (e.g. deleting files, installing skills). |
+| `dangerous` | Adds an approval reason (e.g. deleting files, installing skills) — cleared when the tool is GREEN; with no approver available (`unattended: gate`) a dangerous call is denied. |
 
-> **v5.6.0 note.** With the default `tools.approvals.gatedScope: 'security'`, `risk:'dangerous'` alone no longer forces a prompt for a **non-execution** tool that an admin has enabled — only *security-relevant* calls (code/script/python execution, the `terminal` toolset, or OS/host-access tools) are routed to approval. Set `gatedScope: 'all'` to restore the pre-v5.6.0 behaviour where any dangerous/sensitive tool can prompt. Admin approval rules (`deny`/`ask`/`gate`/`allow`), the prompt-injection safety net, and the code-execution gate are unaffected.
+> **Since v5.6.1 — the traffic light decides.** On top of its risk level every tool carries an admin-set approval light: **GREEN** (the default) runs without a prompt — even a `dangerous` tool; **YELLOW** asks a human on every call; **RED** can never be called. The `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file` default to RED. GREEN never overrides the hard invariants: a policy hard-deny, a matching admin approval rule, the untrusted-content safety net for tools flagged *sensitive* (they act on the outside world) and the non-admin host-access gate. The v5.6.0 `tools.approvals.gatedScope` switch is retired. Full evaluation order in [§8.2](#82-permissions--approvals-the-leash).
 
 Separately, any tool whose output comes from **outside** (the web, files, an MCP server) is tagged **untrusted** — its content is treated as data, never as instructions, so a malicious web page can never quietly make the agent delete your files. Keep these two ideas in mind; Part 8 shows exactly how they combine.
 
@@ -733,24 +835,34 @@ mercury tools list                 # every tool
 mercury tools toolsets             # every toolset
 mercury tools enable  <name>       # enable a tool or a whole toolset
 mercury tools disable <name>       # disable a tool or a whole toolset
+mercury tools state <tool>         # show a tool's approval light (green/yellow/red; "(default)" if not overridden)
+mercury tools state <tool> <green|yellow|red>   # set it (admin override in tools.approvals.toolStates)
 ```
 
-You can also disable tools globally with `tools.disabled[]`, toggle whole toolsets with `tools.toolsets{}`, and disable toolsets **per platform** (e.g. forbid the `terminal` toolset on `telegram` only) with `tools.platforms.<name>.disabledToolsets`. In chat, `/tools` shows what's available right now. Over HTTP: `GET /api/tools`, `POST /api/tools/:name/run`, `POST /api/tools/toggle`.
+You can also disable tools globally with `tools.disabled[]`, toggle whole toolsets with `tools.toolsets{}`, and disable toolsets **per platform** (e.g. forbid the `terminal` toolset on `telegram` only) with `tools.platforms.<name>.disabledToolsets`. In chat, `/tools` shows what's available right now. Over HTTP: `GET /api/tools` (each tool carries `state` and `stateExplicit`), `POST /api/tools/:name/run`, `POST /api/tools/toggle`, `POST /api/tools/state` (`tools.manage`). In the Web UI the **Tools & MCP** panel shows a three-segment red/yellow/green control on every tool row (admin-only; read-only for others) plus a per-category "set all". The generated, always-current list of every tool with its toolset, risk and description is [`docs/TOOLS.md`](./TOOLS.md) (`node scripts/gen-tools-doc.mjs`).
 
-## 4.3 The complete catalogue (81 tools in 19 toolsets)
+## 4.3 The complete catalogue (123 tools in 25 toolsets)
+
+Counted from the registered built-ins (`BUILTIN_TOOLS` in `@mercury/tools`): **82 safe, 35 moderate, 6 dangerous**. The default approval light is GREEN for every tool except the `exec` toolset and `delete_file` (RED). [`docs/TOOLS.md`](./TOOLS.md) is generated from the same registry and adds each tool's description; `mercury tools list` shows the live state of your install, including MCP and self-extended tools.
 
 | Toolset | Tools (risk) |
 |---|---|
-| **agents** (3) | `delegate_task` (moderate), `run_workflow` (moderate), `list_workflows` (safe) |
+| **agents** (4) | `delegate_task` (moderate), `run_workflow` (moderate), `list_workflows` (safe), `ask_user` (safe) |
 | **browser** (6) | `browser_navigate` (safe), `browser_snapshot` (safe), `browser_click` (moderate), `browser_type` (moderate), `browser_back` (safe), `browser_screenshot` (safe) |
 | **code** (1) | `execute_code` (moderate) |
-| **data** (6) | `json_query` (safe), `csv_parse` (safe), `yaml_convert` (safe), `sqlite_query` (moderate), `archive` (moderate), `document_text` (safe) |
-| **decisions** (3) | `decide_choice` (safe), `decide_noul` (safe), `decide_score` (safe) |
-| **files** (10) | `read_file` (safe), `write_file` (moderate), `edit_file` (moderate), `list_dir` (safe), `search_files` (safe), `find_files` (safe), `file_info` (safe), `delete_file` (dangerous), `move_file` (moderate), `make_dir` (safe) |
-| **git** (4) | `git_status` (safe), `git_diff` (safe), `git_log` (safe), `git_commit` (moderate) |
-| **media** (4) | `image_generate` (safe), `text_to_speech` (safe), `speech_to_text` (safe), `describe_image` (safe) |
-| **memory** (6) | `memory` (safe), `memory_store` (safe), `memory_recall` (safe), `memory_forget` (moderate), `session_search` (safe), `user_profile` (safe) |
+| **data** (9) | `json_query` (safe), `csv_parse` (safe), `yaml_convert` (safe), `sqlite_query` (moderate), `archive` (moderate), `document_text` (safe), `document_generate` (safe), `spreadsheet_generate` (safe), `generate_pptx` (safe) |
+| **database** (1) | `db_query` (moderate) |
+| **decisions** (3) | `decide_choice`, `decide_noul`, `decide_score` (all safe) |
+| **docs** (2) | `docs_lookup` (safe), `package_info` (safe) |
+| **documents** (2) | `document_read` (safe), `document_write` (moderate) |
+| **exec** (3) | `run_python`, `run_shell_script`, `run_application` (all dangerous) |
+| **files** (18) | `read_file` (safe), `write_file` (moderate), `edit_file` (moderate), `list_dir` (safe), `search_files` (safe), `find_files` (safe), `file_info` (safe), `delete_file` (dangerous), `move_file` (moderate), `make_dir` (safe), `offer_download` (safe), `multi_edit` (moderate), `apply_patch` (moderate), `run_checks` (moderate), `diagnostics` (moderate), `checkpoint_list` (safe), `checkpoint_restore` (moderate), `repo_map` (safe) |
+| **forge** (7) | `pr_create` (moderate), `pr_view` (safe), `pr_comments` (safe), `pr_reply` (moderate), `ci_status` (safe), `ci_logs` (safe), `issue_view` (safe) |
+| **git** (7) | `git_status` (safe), `git_diff` (safe), `git_commit` (moderate), `git_branch` (moderate), `git_worktree` (moderate), `git_log` (safe), `git_blame` (safe) |
+| **media** (13) | `view_image`, `image_generate`, `generate_image`, `text_to_speech`, `speech_to_text`, `describe_image`, `show_molecule`, `show_image`, `play_video`, `play_audio`, `open_image`, `open_audio`, `open_video` (all safe) |
+| **memory** (7) | `memory` (safe), `memory_store` (safe), `memory_recall` (safe), `memory_forget` (moderate), `knowledge_ingest` (moderate), `session_search` (safe), `user_profile` (safe) |
 | **messaging** (2) | `send_message` (moderate), `list_platforms` (safe) |
+| **notebook** (2) | `notebook_edit` (moderate), `notebook_run` (dangerous) |
 | **process** (4) | `process_start` (moderate), `process_list` (safe), `process_output` (safe), `process_kill` (moderate) |
 | **schedule** (3) | `schedule_create` (moderate), `schedule_list` (safe), `schedule_manage` (moderate) |
 | **skills** (5) | `skills_list` (safe), `skill_view` (safe), `skill_manage` (safe), `skill_install` (dangerous), `skill_compose` (moderate) |
@@ -758,7 +870,10 @@ You can also disable tools globally with `tools.disabled[]`, toggle whole toolse
 | **terminal** (1) | `terminal` (moderate) |
 | **utility** (11) | `calculator`, `current_time`, `date_calc`, `unit_convert`, `regex_extract`, `text_diff`, `text_stats`, `hash_text`, `base64`, `uuid`, `todo` (all safe) |
 | **vector** (2) | `vector_index` (safe), `vector_search` (safe) |
-| **web** (6) | `web_search` (safe), `web_fetch` (safe), `web_read` (moderate), `http_request` (moderate), `rss_read` (safe), `weather` (safe) |
+| **web** (6) | `web_search` (safe), `web_fetch` (safe), `http_request` (moderate), `rss_read` (safe), `weather` (safe), `web_read` (moderate) |
+| **wiki** (3) | `wiki_ingest` (moderate), `wiki_query` (safe), `wiki_lint` (safe) |
+
+> **Two image generators.** `image_generate` is provider-pluggable (`tools.image.provider`, §4.4); `generate_image` (v5.8.0) always uses OpenAI's `gpt-image-1` and reads its key from `${SECRET:openai_api_key}` or `OPENAI_API_KEY`.
 
 ## 4.4 The backends behind the risky tools (what admins must configure)
 
@@ -769,6 +884,7 @@ Some tools are thin front-ends over a backend you choose:
 - **`browser_*`** uses Playwright when installed, otherwise a fetch-based fallback (`tools.browser.backend` = `auto`|…; `cdpUrl` attaches to a remote Chrome).
 - **`web_*`** go through `safeFetch` (SSRF guard + size cap). Search provider is `tools.web.searchProvider`: `duckduckgo` (default, **no key needed**), `searxng` (needs `searxngUrl`), or `brave` (needs `BRAVE_API_KEY`).
 - **`image_generate`** uses `tools.image.provider` (`openai` default, or any OpenAI-compatible image provider/model).
+- **`generate_image`** (v5.8.0) calls OpenAI `gpt-image-1` directly and attaches the PNG to the reply. Its key resolves through Mercury's secret mechanism — secret name `openai_api_key` (default `env` backend, so `OPENAI_API_KEY` in `~/.mercury/.env` works) with a fallback to the `OPENAI_API_KEY` environment variable; a missing key fails with a clear error instead of placeholder output.
 - **`file_*`** are confined by the **path jail** (`tools.jail`) — the agent cannot read or write outside the allowed roots.
 
 > **🛠 For admins — the mock branches are gone.** Per the "do not use mocks except for testing"
@@ -1125,9 +1241,9 @@ Two safety ideas are built in and worth understanding before you expose Mercury 
 
 Slash commands (Part 3) work from chat platforms too, so a paired user can type `/model` or `/usage` from Telegram.
 
-## 7.2 The 19 built-in adapters and how to configure them
+## 7.2 The 20 built-in adapters and how to configure them
 
-Every adapter is configured under `gateway.adapters.<name>`. Most secrets can be given inline **or** via the environment variable shown. Here are the built-in adapters and their key settings (taken straight from the adapter source):
+Every adapter is configured under `gateway.adapters.<name>`. Most secrets can be given inline **or** via the environment variable shown. Here are the 20 built-in adapters — 19 chat/messaging channels plus one read-only `calendar` source — and their key settings (taken straight from the adapter source):
 
 | Adapter | Inbound mechanism | Key config (env var) |
 |---|---|---|
@@ -1147,8 +1263,9 @@ Every adapter is configured under `gateway.adapters.<name>`. Most secrets can be
 | **webchat** | the built-in web Chat panel | — |
 | **cli** | the terminal REPL | — |
 | **webhook** | a **generic** inbound HTTP endpoint (`/webhooks/<name>`) | `gateway.adapters.webhook` |
+| **calendar** *(v5.1.0)* | **read-only**, file-backed — reads events from a JSON file (a bare array or `{ "events": [...] }`); `send()` is a no-op | `file` (`MERCURY_CALENDAR_FILE`) |
 
-Webhook-based adapters (Slack, Discord, WhatsApp, Facebook, X, SMS, the generic `webhook`) need their `/webhooks/<name>` endpoint reachable from the internet — set `server.publicUrl` so Mercury can build the correct public URLs. Telegram and the polling adapters (Signal, email, RSS) need **no** inbound route. LinkedIn is **outbound only** and also needs no inbound route.
+Webhook-based adapters (Slack, Discord, WhatsApp, Facebook, X, SMS, the generic `webhook`) need their `/webhooks/<name>` endpoint reachable from the internet — set `server.publicUrl` so Mercury can build the correct public URLs. Telegram and the polling adapters (Signal, email, RSS) need **no** inbound route. LinkedIn is **outbound only** and also needs no inbound route. The `calendar` adapter is neither inbound nor outbound chat: it wraps the same file-backed calendar provider that the proactive *calendar day-ahead* skill and the morning briefing's meeting prep use, and exposes event listing and meeting prep; with no file configured its status reads `no calendar file configured`. The companion daemon itself reads the file named in `proactive.calendar.file` (empty → `<dataDir>/calendar.json`) — see [§11.5](#115-proactive-but-not-annoying--event-triggers-interrupt-vs-defer--digests).
 
 > **👤 For users — the easiest integration.** Telegram. Create a bot with BotFather, drop the token
 > into `gateway.adapters.telegram.token` (or `TELEGRAM_BOT_TOKEN`), enable the gateway, message your
@@ -1454,6 +1571,38 @@ Even an allowed tool can be made to wait. `tools.approvals.mode` decides:
 
 Approve or deny from chat (`/approve <id>`, `/deny <id>`, `/approvals`), the web UI, or `/api/approvals`. **Keep approvals on `manual` whenever the agent can read untrusted content and act on it** — that is the single most important operational setting in this handbook.
 
+### The tool traffic light — GREEN / YELLOW / RED (v5.6.1+)
+
+Every tool carries an admin-set approval light that sits on top of the mode above:
+
+| Light | Meaning | Default for |
+|---|---|---|
+| **GREEN** | The agent may call the tool **without a prompt** — the discretionary reasons (risk `dangerous`, per-argument `needsApproval`, a policy `approve`, a permission-mode `ask`) are cleared, and a GREEN code-execution tool also skips the code-execution gate. | every tool not listed below |
+| **YELLOW** | **Every call asks a human**, whatever `tools.approvals.mode` says (`auto`/`smart` never fast-path it). An admin `deny` rule — or one of the earlier hard denies below — still blocks it. | — |
+| **RED** | The tool can **never** be called — a hard deny before any approval routing (event `policy.denied`, rule `toolState:red`). | the `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file` |
+
+Set a light in the **Tools & MCP** panel (the three-segment control on each tool row, or "set all" per category; admin-only), with `mercury tools state <tool> green|yellow|red` (no state argument prints the current one), or with `POST /api/tools/state` (scope `tools.manage`); `GET /api/tools` reports `state` and `stateExplicit` for each tool. Only overrides are stored, in `tools.approvals.toolStates` (a `toolName → state` map, empty by default). This replaces v5.6.0's `tools.approvals.gatedScope`, which is retired.
+
+> **🛠 For admins — GREEN is a convenience, not a bypass.** A GREEN light never overrides the hard
+> invariants: a policy-as-code `deny` still blocks; a call derived from **untrusted content** to a
+> tool flagged *sensitive* (it acts on the outside world) still goes to the gate; a **non-admin
+> host-access** call still needs an admin (`tools.hostAccess.nonAdmin`: `approve` (default) | `deny` |
+> `allow`); and any matching **admin approval rule** still wins.
+
+**The full decision order** for one tool call (from `packages/core/src/tools/executor.ts`):
+
+1. **Capability grants** — a tool that declares a capability needs a live, scoped grant when `security.grants.enabled`; otherwise → deny.
+2. **Policy-as-code** (`security.policies`) — `deny` blocks outright; `approve` adds an approval reason.
+3. **RED light** → deny.
+4. **Permission mode** (`tools.approvals.permissionMode`: `plan` read-only | `default` | `auto-edit` | `yolo`) — `deny` blocks; `ask` adds a reason; `allow` approves unless the call is untrusted-derived, a non-admin host call, or hit by an admin `deny` rule. A small set of hard-deny shell patterns (e.g. `rm -rf /`, `git push --force`, disk formatting) is blocked in every mode.
+5. **Code-execution gate** (`tools.codeExecution.approval`: `ask` (default) | `allow` | `deny`) for the `code`, `exec` and `process` toolsets when the light is not GREEN — `deny` refuses, `allow` runs (except an untrusted-derived call), `ask` always asks a human.
+6. **Collect reasons** — non-admin host access, a `dangerous` tool, per-argument `needsApproval`, untrusted-derived, code-execution `ask`, policy `approve`, permission-mode `ask`.
+7. **GREEN** clears those reasons (unless untrusted-derived, host-gated, or an admin rule matches); **YELLOW** adds one so a human is always asked. No reasons left → the call runs.
+8. **Admin approval rules** (`tools.approvals.rules`, first match wins; fields `tool` glob, `toolset`, `risk`, `appliesTo` = `non-admin` (default) | `admin` | `all`, `decision` = `allow` | `deny` | `gate` | `ask`).
+9. **`tools.approvals.mode`** — `manual` / `smart` / `auto` / `deny` as in the table above.
+
+**When nobody can answer** (no interactive handler and the platform is not listed in `tools.approvals.apiAnswerablePlatforms`, default `['web']`), `tools.approvals.unattended` decides: `gate` (default) denies host, dangerous and untrusted-derived calls and lets the fast judgment gate decide the rest; `deny` refuses every such call; `wait` waits `noHandlerTimeoutMs` for an API answer, then denies. An answerable approval times out after `tools.approvals.timeoutMs` (default 60 s). See [`PERMISSIONS.md`](PERMISSIONS.md) for the configuration reference.
+
 ### Two more operational knobs
 
 - **Path jail** (`tools.jail.roots`) confines file tools to listed roots plus the workspace; `tools.jail.allowOutside: true` disables it (not recommended).
@@ -1733,11 +1882,75 @@ polyglot/Docker host sandbox are **not** CI-verified — treat those as experime
 
 ```bash
 npm run build      # tsc project references
-npm test           # vitest (offline; 302 tests)
+npm test           # vitest (offline; 1950+ tests)
 npx eslint .       # lint (exits 0)
 ```
 
 Two architecture rules keep the codebase clean: keep **`core`** free of HTTP/server concerns (it depends only on `zod`, `yaml` and Node built-ins), and follow the dependency direction `cli, server → runtime → {tools, mcp, gateway} → core`. Deeper guidance is in [`EXTENDING.md`](EXTENDING.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+## 10.10 Using Mercury from editors and from your own programs
+
+Mercury has one agent and several doors into it. Pick the door that matches the caller:
+
+| Caller | Door | How to start it | Reference |
+|---|---|---|---|
+| **Zed** (or any ACP client) | Agent Client Protocol, JSON-RPC over stdio | `mercury acp serve [--user <name>]` | [`help/acp.md`](help/acp.md) |
+| **VS Code, Neovim, Zed** through their language-server plumbing | Language Server Protocol, JSON-RPC over stdio | `mercury lsp serve [--user <name>]` | [`help/lsp.md`](help/lsp.md) |
+| An **MCP client** (Claude Desktop, another Mercury, an IDE) — tools only | MCP | the `/mcp` endpoint or `mercury mcp serve` | [§7.6](#76-mcp-server--lending-mercurys-tools-to-others), [`help/mcp.md`](help/mcp.md) |
+| **Your own program**, any language | HTTP API | the running server (`mercury serve`) | [`GUIDE.md` Appendix C](GUIDE.md#appendix-c--full-http-api-reference) |
+| **Your own Node.js/TypeScript code** inside this repository | in-process | `createMercury()` from `@mercury/runtime` | below |
+
+### Zed — ACP
+
+ACP lets an editor open a session and prompt the Mercury agent. Mercury speaks it over **stdio** as newline-delimited JSON; the editor launches it as a subprocess. In Zed's settings:
+
+```jsonc
+{
+  "agent_servers": {
+    "Mercury": { "command": "mercury", "args": ["acp", "serve"] }
+  }
+}
+```
+
+The session runs as the local admin user unless you add `"--user", "<name>"` to `args` — ACP advertises no auth methods, so identity is fixed at launch. During a turn Mercury streams the answer (`agent_message_chunk`) and each tool call (`tool_call` / `tool_call_update`), asks the editor for permission via `session/request_permission` whenever Mercury's approval rules would ask (fail-closed), and reads or writes files through the editor when it advertises `fs` support (so unsaved buffers are seen). `session/cancel` really aborts the turn. Sessions are not resumable across restarts (`loadSession: false`). `mercury acp info` and `mercury acp methods` (both accept `--json`) show the negotiated surface.
+
+### VS Code, Neovim — LSP
+
+`mercury lsp serve` speaks LSP over stdio with standard `Content-Length` framing, so any editor that can launch a generic language server can reach it. It tracks opened documents (full sync) and answers `workspace/executeCommand` for three commands — `mercury.prompt` (run one agent turn; answers `{ output, stopReason }` and streams `$/progress`), `mercury.tools.list` and `mercury.tools.call` — plus the vendor extensions `_mercury/agent/prompt` and `_mercury/tools/list|call`. Point your editor's language-client configuration at the command `mercury` with the arguments `lsp serve` (add `--user <name>` to run as another user). `mercury lsp info` and `mercury lsp methods` show the surface.
+
+> **Status.** Both servers are exercised by deterministic offline tests (`tests/acp.test.ts`,
+> `tests/lsp.test.ts`) against injected stubs. Neither has been integration-tested against a real Zed,
+> VS Code or Neovim instance.
+
+### Any language — the HTTP API
+
+1. **Get a credential.** For a program, mint an API token: `mercury token create ci --scopes chat` prints it **once** (scopes: `chat`, `agent`, `workflow`, `memory`, `skills`, `tools`, `schedule`, `mcp`, `admin`, `read`, `*`; `--days N` sets an expiry), or create one in the Web UI **Account** panel / `POST /api/tokens`. Alternatively log in: `POST /api/auth/login` with `{"username": "...", "password": "..."}` returns `{ token, user }` (a JWT).
+2. **Send a turn.** `POST /api/chat` with `Authorization: Bearer <token>` (scope `chat`) and a body `{ "message": "...", "sessionId": "...", "model": "...", "pattern": "...", "personality": "...", "attachments": [...], "stream": false }` — only `message` is required. Without `stream` it returns JSON `{ output, sessionId, run, ... }`; pass the returned `sessionId` back to continue the same conversation. With `"stream": true` the answer arrives as Server-Sent Events: `delta` (text), `event` (run events), then `done` (or `error`).
+3. **Follow up.** `GET /api/sessions` lists your conversations, `GET /api/runs/:id/events` returns a run's recorded events, `POST /api/runs/:id/stop` aborts a running turn, and `GET /api/events` is the live event stream.
+
+```bash
+TOKEN=...   # from `mercury token create ci --scopes chat`
+curl -s http://127.0.0.1:3000/api/chat \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"message":"Summarise the open TODOs in my notes"}'
+```
+
+Every other capability — sessions, memory, skills, tools, workflows, the scheduler, approvals — has its own route; the complete list is [`GUIDE.md` Appendix C](GUIDE.md#appendix-c--full-http-api-reference). The same RBAC, budgets and tool approvals apply as in the Web UI (Part 8). API turns run with platform `web`, so a call that needs approval waits for an answer from the Web UI or `POST /api/approvals/:id` until `tools.approvals.timeoutMs` (default 60 s) expires — set a tool GREEN or add an admin approval rule if a headless client must not block (§8.2).
+
+### Node.js / TypeScript — in-process
+
+`@mercury/runtime` is the composition root that the CLI and the server themselves use. It is a workspace package of this repository (it is not published to npm), so this route is for code that lives in, or links against, a Mercury checkout:
+
+```ts
+import { createMercury } from '@mercury/runtime';
+
+const m = await createMercury({ startServices: false }); // no scheduler, gateway or MCP connections
+const r = await m.commands.handle({ principal: m.principalFor(), input: 'Hello', platform: 'cli' });
+console.log(r.output, r.sessionId);
+await m.shutdown();
+```
+
+`createMercury()` accepts `configFile`, `overrides` (highest-priority config values), `isolated` (ignore config files and env — used by tests) and `startServices` (default `true`). `m.principalFor()` returns the first admin, or the user you name. To add capabilities rather than call them, use a plugin or an add-in (§10.3, §10.7).
 
 > **The red thread, closed.** You began (Part 0) with an agent that was just a brain in a box. Ten
 > movements later it has hands, memory, autonomy, reach, a leash, an X-ray, and now the ability to
@@ -1771,6 +1984,8 @@ This turns real runs into a safety harness. **Record/replay**: `RunRecorder` sna
 
 Mercury can react to the outside world without becoming a nuisance. **Event sources** produce events: `GatewayEmailSource` reacts to real inbound email by subscribing to the gateway's `gateway.inbound` event, and `WebhookSource` ingests generic webhook/CI events (e.g. a failing build) via `POST /api/proactive/events`. Declarative **rules** (source/kind glob plus an optional substring) map an event to an optional agent action and a base priority. The **interrupt-timing model** (`scorePriority`) scores each event 0..1 — urgent, security and CI-failure signals raise it, newsletters and FYIs lower it — and events at or above `proactive.interruptThreshold` interrupt you immediately (deliver + run the matched action) while the rest are deferred. Deferred low-priority updates accumulate in a **digest queue** that is bundled into a single notification and delivered on a cron (`proactive.digestCron`), reusing the scheduler rather than interrupting. Drive it from the **Proactive** panel or the CLI/API (`mercury proactive rules|events|digest|emit|flush|poll`, `GET /api/proactive`, `POST /api/proactive/events|digest/flush|poll`). The whole subsystem is **disabled by default**; configure under `proactive`.
 
+**The proactive companion (v5.0.0+).** On top of the event pipeline sits the **companion daemon**: when both `proactive.enabled` and `proactive.daemon.enabled` are on (the Proactive panel's master switch and daemon switch, `POST /api/proactive/toggle`, admin `config.manage`), it runs every `proactive.daemon.intervalMinutes` (default 15; a non-default `proactive.daemon.cron` overrides it), reads your user profile (`~/.mercury/user-profile.json`, see *What's new in v5.0.0*) and the connected adapters, and spawns up to `proactive.daemon.maxPerRun` (default 4) subagents to run the proactive skills. The skills are ordinary AgentSkills.io `SKILL.md` files with a **Proactive** badge in the Skills panel (team news, calendar day-ahead, movie recommendations, product offers, urgent mail, interest news, stocks watch, travel prep, morning briefing); each one is on unless `proactive.skills.<slug>` is `false`, and operators can add their own from the Proactive panel. Results surface in the **Companion** side panel of the chat (keep / dismiss / send to chat) and in the digest. The calendar skill and the briefing's meeting prep read `proactive.calendar.file` (a JSON array of events or `{ "events": [...] }`; empty → `<dataDir>/calendar.json`). Run one cycle by hand with `mercury proactive daemon` (or `POST /api/proactive/daemon/run`), and generate the morning briefing with `mercury proactive briefing` or `/briefing`. Learning what you like (`mercury user-profile show|reflect`, `/profile`, `/reflect`) runs whether or not the companion is switched on — only *acting* on it is gated.
+
 > **The red thread, extended.** Capability without trust is a liability. Part 11 is what lets you hand Mercury real work and real credentials: it spends carefully, acts under least privilege with a full audit trail, checks its own work, is hardened against regressions and faults, and speaks up only when it should.
 
 ---
@@ -1791,7 +2006,7 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `route` | Criteria-based model selection (`llm.routing`) — pick a model by request criteria/tags | `list`, `add <provider> <model> [criteria...]`, `remove <p> <m> --force`, `clear --force` |
 | `budget` | Per-user / per-model token & cost budgets (`budgets.rules`) — daily/monthly caps checked before each call | `list`, `add --user <id\|*> --model <glob\|*> --period daily\|monthly [--max-tokens N] [--max-cost USD]`, `remove <id> --force`, `usage [--user id] [--days N]`; `--json` |
 | `selfextend` | Self-extending tools (dynamic tool synthesis) — **DISABLED by default** (`selfExtension`) | `status`, `enable`, `disable`, `list [state]`, `gaps`, `synthesize <cap...>`, `approve <id>`, `deny <id>`; `--json` |
-| `tools` | Inspect/toggle tools | `list`, `toolsets`, `enable <n>`, `disable <n>` |
+| `tools` | Inspect/toggle tools; set the approval traffic light (§8.2) | `list`, `toolsets`, `enable <n>`, `disable <n>`, `state <tool> [green\|yellow\|red]` |
 | `skills` | Manage skills | `list`, `view <n>`, `install <src>` |
 | `schedule` | Scheduled tasks | `list`, `add --when "…"`, `edit <id>`, `pause`, `resume`, `run <id>`, `delete <id>` |
 | `workflow` | Multi-agent workflows | `list`, `run <name> <input>` |
@@ -1799,8 +2014,10 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `config` | Inspect/edit config | `path`, `get <key>`, `set <key> <value>` |
 | `gateway` | Messaging gateway & pairing | `status`, `start`, `pending`, `pair <CODE>` |
 | `mcp` | MCP client/server helpers & curated presets (incl. 14 optional integrations) | `status` (default), `presets` (`--json`), `enable <preset>` (`--name`, `--connect`), `disable <server>`, `list`, `serve` |
+| `acp` | Agent Client Protocol server for editors such as Zed (§10.10) | `serve [--user <name>]`, `info`, `methods`; `--json` |
+| `lsp` | Language Server Protocol server for VS Code / Neovim / Zed (§10.10) | `serve [--user <name>]`, `info`, `methods`; `--json` |
 | `user` | User admin (admin only) | `list`, `add`, `passwd`, `role`, `delete` |
-| `token` | API tokens | `list`, `create <name> --scopes …`, `revoke <id>` |
+| `token` | API tokens (shown once on create; §10.10) | `list`, `create <name> --scopes chat,mcp [--days N]`, `revoke <id>` |
 | `audit` | Hash-chained audit log (admin) | `list` (filters), `verify` |
 | `perms` | Permission profiles & effective policy | `list`, `show <personality>` |
 | `addin` | Declarative add-ins | `list`, `scaffold <name>` |
@@ -1808,16 +2025,20 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `wiki` | LLM Wiki (ingest/query/lint) | `init`, `status`, `ingest`, `query`, `lint` |
 | `new <kind> <name>` | Scaffold an extension | `kind` ∈ tool\|skill\|workflow\|adapter\|plugin; `--lang` |
 | `replay <runId>` | Re-play a recorded run | — |
+| `proactive` | Event rules, digest and the companion daemon (§11.5) | `rules`, `events`, `digest`, `emit <source> <kind>`, `flush`, `poll`, `daemon`, `briefing` |
+| `user-profile` | Your profile: expectations, preferences, learned facts | `show`, `reflect` |
+| `backup` / `import` | Back up / restore the whole Mercury home as a `.mbak` archive | `--out f`, `--include-secrets`, `inspect <file>`; `import <file> [--force]` |
 | `eval` | Built-in self-evaluation suite | `--tag`, `--json` |
 | `import-agent [path]` | Import a Hermes agent/config (default `~/.hermes`) | — |
 | `doctor` | Environment/config health check | — |
-| `update` | Self-update the installation | — |
+| `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build` — restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.3.4**) | — |
+| `version`, `-v` | Print the version (**mercury 5.11.2**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.3.4** release (every workspace
-> `package.json` is `5.3.4`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.3.4** and tracks the release automatically.
+> **Version note.** This handbook documents the **Mercury Agent v5.11.2** release (every workspace
+> `package.json` is `5.11.2`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.11.2** and tracks the release automatically. The full,
+> always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout
 
@@ -1892,15 +2113,16 @@ Run **`mercury doctor`** first — it checks Node version, data dir, config, pro
 
 ## Appendix E — Where to go next (document map)
 
-This handbook is the single entry point; these companion docs in the same `docs/` folder go deeper on one subject each:
+This handbook is the single entry point; these companion docs in the same `docs/` folder go deeper on one subject each. [`README.md`](README.md) in this folder indexes every document by audience (user / admin / developer).
 
 | Document | Deep dive on |
 |---|---|
+| [`README.md`](README.md) | The documentation index — every doc, grouped by audience and task |
 | [`GUIDE.md`](GUIDE.md) | The full reference manual (every config key, HTTP route) |
 | [`EASY_START.md`](EASY_START.md) / [`QUICK.md`](QUICK.md) | Fast first-run paths |
 | [`INSTALL_GUIDE.md`](INSTALL_GUIDE.md) | Installation in depth |
 | [`PROVIDERS.md`](PROVIDERS.md) | Every LLM provider recipe |
-| [`TOOLS.md`](TOOLS.md) | The tool catalogue |
+| [`TOOLS.md`](TOOLS.md) | The tool catalogue (generated from the code: 123 tools, 25 toolsets) |
 | [`PERMISSIONS.md`](PERMISSIONS.md) | Permission-profile merge semantics |
 | [`SECURITY.md`](SECURITY.md) | The full threat model |
 | [`RELIABILITY.md`](RELIABILITY.md) | Retries, circuit breakers, fallback |
@@ -1910,6 +2132,8 @@ This handbook is the single entry point; these companion docs in the same `docs/
 | [`WIKI.md`](WIKI.md) | The LLM Wiki subsystem |
 | [`COMPARISON.md`](COMPARISON.md) | How Mercury compares to other agents |
 | [`../STATUS.md`](../STATUS.md) | **Exactly what has and hasn't been validated** |
+| [`help/updates.md`](help/updates.md) | Updating Mercury (Settings panel, `mercury update`, restart per platform) |
+| [`help/acp.md`](help/acp.md) / [`help/lsp.md`](help/lsp.md) / [`help/mcp.md`](help/mcp.md) | Editor and tool-protocol integration (ACP, LSP, MCP) |
 | `help/` (and `help/de/`) | In-app help pages (English & German) |
 
 ---

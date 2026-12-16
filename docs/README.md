@@ -5,7 +5,7 @@ the section that matches your role; the topics cross-link, so you can follow a t
 guides when you need to.
 
 Mercury is a self-hosted, extensible agentic AI platform in TypeScript — a CLI, a web UI, 20 chat
-gateways, multi-agent workflows, persistent memory, 122 built-in tools, and an MCP/ACP/LSP surface.
+gateways, multi-agent workflows, persistent memory, 123 built-in tools, and an MCP/ACP/LSP surface.
 It needs a real LLM provider (OpenRouter, Ollama, LM Studio, any OpenAI-compatible API, or Anthropic);
 there is no built-in model.
 
@@ -53,7 +53,7 @@ Getting Mercury running, talking to it, and tuning its behaviour.
   intervals, editing schedules), [`tools`](help/tools.md) (enabling/disabling tools, running them),
   image generation and PPTX/office generation tools (see [TOOLS.md](TOOLS.md)),
   [`workflows`](help/workflows.md).
-- Reference: [TOOLS.md](TOOLS.md) — the complete catalogue of all 122 built-in tools.
+- Reference: [TOOLS.md](TOOLS.md) — the complete catalogue of all 123 built-in tools.
 
 ### Approvals & guardrails you will see
 - Help: [`security`](help/security.md) — the per-tool **traffic-light approval model**

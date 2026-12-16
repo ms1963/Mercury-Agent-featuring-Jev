@@ -7,6 +7,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.11.2] - 2026-12-16
+
+### Documentation
+
+- **HANDBOOK brought up to date (§2bk).** `docs/HANDBOOK.md` was last revised for v5.6.1. It now
+  documents v5.11.2: "What's new" for 5.7.0 – 5.11.2; corrected inventories (123 tools in 25 toolsets,
+  was 81/19; 28 Web UI panels incl. the admin LLM panel, was 27; 20 gateway adapters incl. the
+  read-only calendar adapter, was 19); §1.9 *Updating Mercury* rewritten around Settings → Updates and
+  `mercury update` with the restart per platform and troubleshooting; the release repository URL and
+  macOS LaunchAgent details in §1.2/§1.5; the GREEN/YELLOW/RED tool traffic light and the full approval
+  decision order in §8.2; a new §10.10 on using Mercury from Zed/VS Code/Neovim (ACP/LSP) and from your
+  own programs (HTTP API, `createMercury()`); the proactive companion in §11.5; a task finder and a link
+  to the `docs/README.md` index; Appendix A/E refreshed.
+- **GUIDE/README consistency pass.** Corrected stale counts (tools, adapters, tests) and version
+  strings, documented the traffic light and the update paths in GUIDE §4.5/§4.9, added the
+  `tools.approvals.*`, `tools.codeExecution.approval` and `tools.hostAccess.nonAdmin` keys to the
+  configuration reference, and listed the HANDBOOK in the README documentation table.
+- `docs/TOOLS.md` regenerated from the tool registry (123 tools, 25 toolsets).
+
+### Version
+
+- 5.11.1 → 5.11.2 across all workspace `package.json` files, internal `@mercury/*` ranges, the
+  lockfile workspace entries and the Web UI cache-bust tokens. No runtime code changed.
+
 ## [5.11.1] - 2026-12-16
 
 ### Fixed

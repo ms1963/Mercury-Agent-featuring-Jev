@@ -3065,6 +3065,62 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bk — Release v5.11.2: HANDBOOK brought up to date (plus GUIDE/README consistency pass)
+
+**Finding.** Although §2bi lists `docs/HANDBOOK.md` among the reviewed manuals, v5.11.0 did not change
+it: its last edit was v5.6.1, its subtitle still read "Mercury Agent v5.3.4", its "What's new" stopped at
+v5.6.1, and several inventories were stale. No runtime code changed in this release.
+
+**HANDBOOK corrections (each re-counted from the source).**
+- Tools: **81 tools in 19 toolsets → 123 tools in 25 toolsets** (82 safe / 35 moderate / 6 dangerous),
+  counted from the `BUILTIN_TOOLS` registry; the §4.3 catalogue table is regenerated from it (now
+  including `generate_image`), and `docs/TOOLS.md` is regenerated with `scripts/gen-tools-doc.mjs`.
+- Web UI panels: **27 panels / 12 admin-only → 28 / 13** (`panel-registry.js`); the admin **LLM** panel
+  (models, active model, default + fallback chain) was missing from §3.2.
+- Gateway adapters: **19 → 20** (`packages/gateway/src/registry.ts`); §7.2 gains the read-only,
+  file-backed `calendar` adapter (`file` / `MERCURY_CALENDAR_FILE`, `send()` is a no-op).
+- Subtitle and Appendix A version → v5.11.2; test-count claims → "1950+ tests" (105 test files).
+
+**HANDBOOK additions.**
+- "What's new" sections for 5.7.0 – 5.11.2 (from CHANGELOG), newest first; the v5.0.0 entry notes the
+  Duet → Companion rename (`companion.js`, `/api/duet/*` aliases).
+- A link to the documentation index `docs/README.md` and a **task finder** table mapping user, admin
+  and developer jobs to the section that covers them.
+- §1.2/§1.5: release repository URL (`Mercury-Agent-featuring-Jev.git`), `scripts/mercury-setup.sh`
+  flags and the macOS LaunchAgent `com.mercury.agent` (plist, `RunAtLoad`/`KeepAlive`, explicit `PATH`,
+  kickstart command).
+- §1.9 *Updating Mercury* rewritten: Settings → Updates (admin button, progress, colour-coded result,
+  `update-status.json`, `self-update.log`, API), restart per platform (systemd path unit, launchd
+  kickstart, Terminal re-exec), `mercury update` (no restart), the manual path, and troubleshooting
+  incl. the `git remote set-url` fix — grounded in `scripts/self-update.sh`, `self-update.ts` and
+  `docs/help/updates.md`.
+- §4.1/§4.2/§8.2: the stale v5.6.0 `gatedScope` note replaced by the GREEN/YELLOW/RED traffic light;
+  §8.2 documents the full approval decision order of `ToolExecutor.approve()` (grants → policy →
+  RED → permission mode → code-execution gate → reasons → GREEN/YELLOW → admin rules → mode) and the
+  `unattended` / `apiAnswerablePlatforms` behaviour; §4.2 adds `mercury tools state`.
+- New §10.10 *Using Mercury from editors and from your own programs*: ACP (Zed config), LSP, MCP, the
+  HTTP API (`mercury token create`, `POST /api/auth/login`, `POST /api/chat` JSON/SSE) and in-process
+  `createMercury()` / `m.commands.handle()`; offline-test-only status of ACP/LSP stated.
+- §11.5 describes the proactive companion daemon (`proactive.enabled` + `proactive.daemon.enabled`,
+  interval, skills, `proactive.calendar.file`, `mercury proactive daemon|briefing`, `/briefing`).
+- Appendix A gains `acp`, `lsp`, `proactive`, `user-profile`, `backup`/`import`, `tools state`;
+  Appendix E gains `docs/README.md`, `help/updates.md` and the ACP/LSP/MCP help topics.
+
+**GUIDE.md / README.md consistency pass.** GUIDE: test count, adapters 19 → 20, tools 84/81 → 123 in
+25 toolsets, version strings 5.3.4 → 5.11.2, §4.5 traffic light, §4.9 update paths (it still said
+`mercury update` was never run against a real upstream), the `tools.approvals.*` /
+`tools.codeExecution.approval` / `tools.hostAccess.nonAdmin` keys in Appendix B, and `tools state` in
+Appendix A. README and `docs/README.md`: 122 → 123 tools, release badge v5.11.2, a v5.11.2 note, and a
+HANDBOOK row in the documentation table.
+
+**Not changed.** The `mercury help` text in `packages/cli/src/bin.ts` still omits `tools state` (the
+command works; docs-only release). ACP/LSP remain verified only by offline tests.
+
+**Version bump.** 5.11.1 -> 5.11.2 across root + 7 `packages/*/package.json`, internal `@mercury/*`
+ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
+`index.html` cache-bust (`styles.css?v=v5.11.2`, `app.js?v=5.11.2`); `tests/webui-styles.test.ts`
+cache token → `v5.11.2`.
+
 ---
 
 ## 4. Vendor-specific (out of scope — match only if you choose to)

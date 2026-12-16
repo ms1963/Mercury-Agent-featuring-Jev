@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **122 built-in tools**, registered automatically at startup
+Mercury ships **123 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -28,7 +28,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Execution | 3 |
 | Files | 18 |
 | Git | 7 |
-| Media | 12 |
+| Media | 13 |
 | Memory | 7 |
 | Messaging | 2 |
 | Notebooks | 2 |
@@ -41,7 +41,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **122** |
+| **Total** | **123** |
 
 ## Agents & workflows
 
@@ -171,6 +171,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Tool | Description |
 | --- | --- |
 | `describe_image` | Ask a vision-capable model about an uploaded image attachment. |
+| `generate_image` | Generate an image from a text prompt using OpenAI gpt-image-1 and attach it to the reply. Requires an OpenAI API key, resolved via ${SECRET:openai_api_key} (or the OPENAI_API_KEY env var). Use this when the user asks you to CREATE/DRAW/RENDER a new image; use show_image to find an existing photo and show_molecule for chemical structures. |
 | `image_generate` | Generate an image from a text prompt. The image is attached to the reply. |
 | `open_audio` | Play a LOCAL audio file from the workspace inline (and open it with the OS audio player when a desktop is available).  |
 | `open_image` | Show a LOCAL image file from the workspace inline (and open it with the OS image viewer when a desktop is available).  |
