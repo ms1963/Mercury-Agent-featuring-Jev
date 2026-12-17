@@ -3101,7 +3101,9 @@ cache token → `v5.11.1`.
   answered the token request with `429 Too Many Requests: too many failed login attempts for username or IP
   address`; the workflow itself never logs in. **Closed:** the job builds with an empty `DOCKER_CONFIG` (anonymous
   pull), falls back to `public.ecr.aws/docker/library/node:22-slim` with a warning when Docker Hub still refuses,
-  passes the base via the new `NODE_IMAGE` build argument and smoke-tests the image with `--version`.
+  passes the base via the new `NODE_IMAGE` build argument and smoke-tests the image with `--version`. Green again
+  at 6bc6fbc and 327c259 (runs 50178224514, 50178593360; runner image 20261214.36.1); the anonymous Docker Hub pull
+  succeeded, so the ECR fallback was not needed.
 - **Gap:** `mercury update` on an npm install had never run on macOS or Windows. **Closed:** `.github/workflows/
   install-smoke.yml` runs on ubuntu, macos and windows runners (GitHub-hosted, Node 22). *fresh install from this
   tree* (every push to `main`): `npm-stage --pack`, `npm install -g` of the tarball, `mercury --version`, setup in a
@@ -3110,9 +3112,12 @@ cache token → `v5.11.1`.
   run a real `mercury update`, and assert the newest registry version. Bugs found while writing it: the updater and
   `npm-stage.mjs` called `npm` without a shell, which cannot start `npm.cmd` on Windows (new `platformCommand()`),
   and `npm-stage.mjs` compared its own path case-sensitively, so it never ran on Windows. 5.13.2 itself still has the
-  Windows updater bug; the workflow then installs `@latest` directly and says so with a warning.
+  Windows updater bug; the workflow then installs `@latest` directly and says so with a warning. The first push
+  of the workflow was rejected by GitHub before any job ran (`runner.temp` in job-level `env`, where the `runner`
+  context is not available); `MERCURY_HOME` is now set in a step and a test pins that. Fresh install passed on all
+  three runners at 327c259 (run 50178593420: ubuntu-latest, macos-26-arm64, windows-2025-vs2026).
 - **Tests:** `tests/isolation.test.ts` (24, the real-container block runs only when Docker is reachable),
-  `tests/npm-update.test.ts` (33 -> 41: `platformCommand`, the install-smoke workflow shape). `tests/helpers.ts` pins
+  `tests/npm-update.test.ts` (33 -> 42: `platformCommand`, the install-smoke workflow shape). `tests/helpers.ts` pins
   the test runtime to `local`/`host` so the rest of the suite does not depend on a daemon.
 
 ### §2bo — Release v5.13.2: `mercury update` for npm installs, npm publish on release tags

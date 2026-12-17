@@ -25,13 +25,20 @@ marker that is deliberately left failing.
   without Docker is unit-tested only (Docker is installed on this VM).
 - **Not covered by the new default:** the opt-in `exec` toolset (off by default, every call approval-gated, host by
   design) and polyglot tools (`tools.polyglotBackend`, unchanged). See GAPS §2bp.
-- **Docker CI job fixed** (CI result recorded before the tag). Root cause: the hosted runner image shipped Docker Hub
-  credentials that hit `429 Too Many Requests: too many failed login attempts` when pulling `node:22-slim`. The job
-  now pulls anonymously, falls back to the ECR Public mirror, and smoke-tests the built image.
+- **Docker CI job fixed** (live: CI runs 50178224514 at 6bc6fbc and 50178593360 at 327c259, *docker image builds*
+  green, image prints `mercury 5.14.0`; the anonymous Docker Hub pull worked, the ECR fallback did not trigger).
+  Root cause: the hosted runner image shipped Docker Hub credentials that hit `429 Too Many Requests: too many failed
+  login attempts` when pulling `node:22-slim`. The job now pulls anonymously, falls back to the ECR Public mirror, and
+  smoke-tests the built image.
 - **npm install smoke test** (`.github/workflows/install-smoke.yml`): fresh global install and upgrade from the previous
   npm release on ubuntu-latest, macos-latest and windows-latest (GitHub-hosted runners, not a user's own Mac).
-  Results are recorded here before the tag (fresh install) and after the npm publish (upgrade). `mercury update` now
-  calls `npm.cmd` on Windows; `scripts/npm-stage.mjs` too.
+  *Fresh install* passed on all three (run 50178593420 at 327c259; macOS runner `macos-26-arm64`, Windows runner
+  `windows-2025-vs2026`): `mercury --version` = 5.14.0, `mercury update --check` reported
+  `mercury-agent-jev 5.14.0 (global install, prefix C:\npm\prefix)` on Windows and the toolcache prefix on macOS, and
+  the `--dry-run` pin printed the in-place `npm install -g --prefix ...` command. The first push of the workflow was
+  rejected before any job ran (`runner.temp` in job-level `env`); fixed in 327c259. *Upgrade from npm* runs after the
+  npm publish (result recorded after the publish). `mercury update` now calls `npm.cmd` on Windows; `scripts/npm-stage.mjs`
+  too.
 
 ## 0-prev. New in v5.13.2 — `mercury update` for npm installs, npm publish on release tags
 
