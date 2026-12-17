@@ -1,0 +1,160 @@
+name: Install smoke test
+
+# v5.14.0 (GAPS §2bp): a real `npm install -g` of the published package shape and a real
+# `mercury update`, on Linux, macOS and Windows (GitHub-hosted runners).
+#
+#   fresh    pack this tree with scripts/npm-stage.mjs, install the tarball globally, check
+#            `mercury --version`, initialise a throwaway MERCURY_HOME, then `mercury update --check`
+#            and `--dry-run` must detect an npm-global install and print the npm command.
+#   upgrade  install an older release from the npm registry and let `mercury update` replace it
+#            with the latest one. Runs after "Publish to npm" succeeds, or by hand.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Which job to run
+        type: choice
+        options: [both, fresh, upgrade]
+        default: both
+      from_version:
+        description: Release the upgrade job starts from
+        default: '5.13.2'
+  workflow_run:
+    workflows: ['Publish to npm']
+    types: [completed]
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE: mercury-agent-jev
+
+jobs:
+  fresh:
+    name: fresh install from this tree (${{ matrix.os }})
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.job != 'upgrade')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      MERCURY_HOME: ${{ runner.temp }}/mercury-home
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Pack the npm package
+        id: pack
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TGZ=$(node scripts/npm-stage.mjs --pack | tail -n 1)
+          test "$TGZ" = "$PACKAGE-$VERSION.tgz"
+          test -s "$TGZ"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tgz=$TGZ" >> "$GITHUB_OUTPUT"
+      - name: Put the npm global bin directory on PATH
+        run: |
+          PREFIX=$(npm prefix -g)
+          if [ "$RUNNER_OS" = Windows ]; then echo "$PREFIX" >> "$GITHUB_PATH"; else echo "$PREFIX/bin" >> "$GITHUB_PATH"; fi
+          echo "npm global prefix: $PREFIX"
+      - name: npm install -g the tarball
+        run: npm install -g "./${{ steps.pack.outputs.tgz }}"
+      - name: mercury --version matches the package version
+        run: |
+          command -v mercury
+          GOT=$(mercury --version)
+          echo "$GOT"
+          test "$GOT" = "mercury ${{ steps.pack.outputs.version }}"
+      - name: Initialise a throwaway MERCURY_HOME
+        run: |
+          mercury setup --username ciadmin --password ci-password-123 --provider ollama --execution host
+          test -f "$MERCURY_HOME/config.yaml"
+          mercury doctor
+      - name: mercury update --check detects the npm-global install
+        run: |
+          mercury update --check 2>&1 | tee check.log
+          grep -F "$PACKAGE ${{ steps.pack.outputs.version }} (global install, prefix" check.log
+          grep -iF "prefix $(npm prefix -g))" check.log
+          grep -E '^registry: latest = [0-9]+\.[0-9]+\.[0-9]+' check.log
+      - name: mercury update --dry-run exits 0
+        run: mercury update --dry-run 2>&1 | tee dry.log && grep -F '(global install, prefix' dry.log
+      - name: mercury update <older> --dry-run prints the in-place npm command
+        run: |
+          mercury update 5.13.2 --dry-run 2>&1 | tee down.log
+          grep -E '^\$ npm install -g --prefix .+ mercury-agent-jev@5\.13\.2$' down.log
+          test "$(mercury --version)" = "mercury ${{ steps.pack.outputs.version }}"
+
+  upgrade:
+    name: upgrade from npm (${{ matrix.os }})
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.job != 'fresh') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    env:
+      MERCURY_HOME: ${{ runner.temp }}/mercury-home
+      FROM: ${{ inputs.from_version || '5.13.2' }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Put the npm global bin directory on PATH
+        run: |
+          PREFIX=$(npm prefix -g)
+          if [ "$RUNNER_OS" = Windows ]; then echo "$PREFIX" >> "$GITHUB_PATH"; else echo "$PREFIX/bin" >> "$GITHUB_PATH"; fi
+      - name: Latest version on the registry
+        id: reg
+        run: |
+          LATEST=$(npm view "$PACKAGE" version)
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "upgrade $FROM -> $LATEST"
+      - name: npm install -g the old release
+        run: |
+          npm install -g "$PACKAGE@$FROM"
+          test "$(mercury --version)" = "mercury $FROM"
+      - name: Initialise a throwaway MERCURY_HOME
+        run: |
+          mercury setup --username ciadmin --password ci-password-123 --provider ollama
+          mercury doctor
+      - name: mercury update (real)
+        run: |
+          if ! mercury update 2>&1 | tee update.log; then
+            # mercury 5.13.2 spawned `npm` without a shell, which cannot start npm.cmd on Windows
+            # (fixed in 5.14.0). Use the documented workaround, then prove the new updater below.
+            if [ "$RUNNER_OS" = Windows ] && [ "$FROM" = 5.13.2 ]; then
+              echo "::warning::mercury $FROM could not run npm on Windows (fixed in 5.14.0); workaround: npm install -g $PACKAGE@latest"
+              npm install -g "$PACKAGE@latest"
+            else
+              exit 1
+            fi
+          fi
+      - name: mercury --version prints the latest release
+        run: |
+          GOT=$(mercury --version)
+          echo "$GOT"
+          test "$GOT" = "mercury ${{ steps.reg.outputs.latest }}"
+      - name: mercury update --check reports up to date
+        run: mercury update --check 2>&1 | tee check.log && grep -F 'Up to date.' check.log
+      - name: The new updater replaces itself in place (mercury update <old>)
+        run: |
+          mercury update "$FROM" 2>&1 | tee pin.log
+          grep -F "Updated $PACKAGE ${{ steps.reg.outputs.latest }} -> $FROM" pin.log
+          test "$(mercury --version)" = "mercury $FROM"

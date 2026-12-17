@@ -567,7 +567,11 @@ export const ConfigSchema = z.object({
       jail: z.object({ roots: z.array(z.string()).default([]), allowOutside: z.boolean().default(false) }).prefault({}),
       terminal: z
         .object({
-          backend: z.string().default('local'),
+          /** Where shell commands (terminal, process_start) run. v5.14.0: 'auto' (default) = a
+           *  hardened Docker container when a daemon is reachable, otherwise REFUSED (fail closed);
+           *  'docker' = always a container; 'local' = this host (explicit opt-in); 'ssh'; or a
+           *  plugin backend name. */
+          backend: z.string().default('auto'),
           dockerImage: z.string().default('node:22-slim'),
           ssh: z.object({ host: z.string().optional(), user: z.string().optional(), keyPath: z.string().optional() }).prefault({}),
           timeoutMs: z.number().default(60_000),
@@ -594,8 +598,11 @@ export const ConfigSchema = z.object({
         .object({
           timeoutMs: z.number().default(30_000),
           maxToolCalls: z.number().default(50),
-          /** Where model-written code runs: 'host' (child process), 'docker' (container without
-           *  network, code dir mounted read-only) or 'auto' (docker when tools.terminal.backend is docker). */
+          /** Where model-written code runs: 'host' (child process, explicit opt-in), 'docker'
+           *  (container without network, code dir mounted read-only) or 'auto' (default). v5.14.0:
+           *  auto = docker when a daemon is reachable and REFUSED otherwise while
+           *  tools.terminal.backend is auto; docker with a docker terminal; host with an explicit
+           *  local/ssh/plugin terminal backend. */
           backend: z.enum(['auto', 'host', 'docker']).default('auto'),
           pythonImage: z.string().default('python:3.12-slim'),
           nodeImage: z.string().default('node:22-slim'),

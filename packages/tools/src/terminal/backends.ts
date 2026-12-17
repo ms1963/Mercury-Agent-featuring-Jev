@@ -1,14 +1,20 @@
 /**
  * Terminal backends: where shell commands actually run.
- *  - local:  child_process on this machine (cwd confined to the path jail)
- *  - docker: `docker run --rm` in a throwaway container with the workdir mounted
+ *  - auto:   (default since v5.14.0) docker when a Docker daemon is reachable, otherwise the
+ *            command is refused (fail closed); see sandbox/docker.ts
+ *  - docker: `docker run --rm` in a throwaway container: only the per-user workspace is mounted
+ *            (read-write at /workspace), non-root user, all capabilities dropped, no-new-privileges,
+ *            memory/CPU/pids limits; the default bridge network stays on (package installs)
+ *  - local:  child_process on this machine (cwd confined to the path jail) - explicit opt-in
  *  - ssh:    `ssh -n user@host` using the configured key (no password prompts)
  * Backends are selected by `tools.terminal.backend` and can be added by plugins
  * via `registerTerminalBackend`.
  */
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { posix, relative, isAbsolute, sep } from 'node:path';
 import type { MercuryConfig } from '@mercury/core';
+import { IsolationUnavailableError, containerUser, ensureImage, isolationRefusal, probeDocker, type DockerProbeResult } from '../sandbox/docker.js';
 
 export interface CommandResult {
   stdout: string;
@@ -23,13 +29,20 @@ export interface RunCommandOptions {
   signal?: AbortSignal;
   env?: Record<string, string>;
   stdin?: string;
+  /** Container backends: the per-user workspace, the only host directory mounted (v5.14.0). */
+  workspace?: string;
 }
 
 export interface TerminalBackend {
   name: string;
   /** Build the argv that runs `command` (used for both foreground and background processes). */
-  argv(command: string, opts: { cwd: string }): string[];
+  argv(command: string, opts: { cwd: string; workspace?: string }): string[];
   run(command: string, opts: RunCommandOptions): Promise<CommandResult>;
+  /**
+   * Make the backend ready and return the one that actually runs commands (v5.14.0): `auto` probes
+   * for Docker (and throws IsolationUnavailableError without one), docker pulls a missing image.
+   */
+  resolve?(): Promise<TerminalBackend>;
 }
 
 const MAX_OUTPUT = 200_000;
@@ -115,21 +128,96 @@ export class LocalBackend implements TerminalBackend {
   }
 }
 
+/** Where the per-user workspace appears inside a shell container. */
+export const CONTAINER_WORKSPACE = '/workspace';
+
+export interface DockerShellOptions {
+  /** `uid:gid` inside the container (default: this process's ids when not root, else 65534). */
+  user?: string;
+  memory?: string;
+  cpus?: string;
+  pidsLimit?: number;
+  /** Called with status lines (image pull). */
+  log?: (line: string) => void;
+}
+
+/** The container working directory for `cwd`: the same relative path when cwd is inside the workspace. */
+export function containerWorkdir(workspace: string, cwd: string): string {
+  const rel = relative(workspace, cwd);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return CONTAINER_WORKSPACE;
+  return posix.join(CONTAINER_WORKSPACE, ...rel.split(sep));
+}
+
 export class DockerBackend implements TerminalBackend {
   name = 'docker';
-  constructor(private image: string) {}
-  argv(command: string, opts: { cwd: string }, name = `mercury-${randomBytes(6).toString('hex')}`): string[] {
-    // Network stays enabled (agents often need package installs); mount only the workdir.
-    // Hardening: no privilege gain via setuid, a process cap (fork bombs) and an init reaper.
-    return ['docker', 'run', '--rm', '-i', '--init', '--name', name, '--security-opt', 'no-new-privileges', '--pids-limit', '512', '--memory', '1g', '--cpus', '1', '-v', `${opts.cwd}:/work`, '-w', '/work', this.image, 'sh', '-lc', command];
+  private pulledNote = false;
+  constructor(private image: string, private options: DockerShellOptions = {}) {}
+  argv(command: string, opts: { cwd: string; workspace?: string }, name = `mercury-${randomBytes(6).toString('hex')}`): string[] {
+    // Only the per-user workspace is mounted (read-write, fixed path); without one (legacy callers)
+    // the working directory takes its place. The default bridge network stays enabled: agents often
+    // need package installs. Hardening: non-root user, every capability dropped, no privilege gain via
+    // setuid, memory/CPU/process caps (fork bombs) and an init reaper.
+    const hostDir = opts.workspace ?? opts.cwd;
+    const workdir = opts.workspace ? containerWorkdir(opts.workspace, opts.cwd) : CONTAINER_WORKSPACE;
+    const o = this.options;
+    return [
+      'docker', 'run', '--rm', '-i', '--init', '--name', name,
+      '--user', o.user ?? containerUser(), '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+      '--pids-limit', String(o.pidsLimit ?? 512), '--memory', o.memory ?? '1g', '--cpus', o.cpus ?? '1',
+      '-e', 'HOME=/tmp', '-e', 'LANG=C.UTF-8',
+      '-v', `${hostDir}:${CONTAINER_WORKSPACE}`, '-w', workdir,
+      this.image, 'sh', '-lc', command,
+    ];
   }
-  run(command: string, opts: RunCommandOptions): Promise<CommandResult> {
+  /** Pull the image once when it is missing (clear status; a failed pull throws an actionable error). */
+  async resolve(): Promise<TerminalBackend> {
+    if ((await ensureImage(this.image, this.options.log)) === 'pulled') this.pulledNote = true;
+    return this;
+  }
+  async run(command: string, opts: RunCommandOptions): Promise<CommandResult> {
+    await this.resolve();
     // Killing the docker CLI does not stop the container: remove it explicitly on timeout/abort.
     const name = `mercury-${randomBytes(6).toString('hex')}`;
     const onKill = () => {
       spawn('docker', ['rm', '-f', name], { stdio: 'ignore', env: safeEnv() }).on('error', () => undefined).unref();
     };
-    return runArgv(this.argv(command, opts, name), { ...opts, spawnCwd: process.cwd(), onKill });
+    const r = await runArgv(this.argv(command, opts, name), { ...opts, spawnCwd: process.cwd(), onKill });
+    if (this.pulledNote) {
+      this.pulledNote = false;
+      r.stderr = `[mercury] pulled the sandbox image ${this.image} (first use)\n${r.stderr}`;
+    }
+    return r;
+  }
+}
+
+/**
+ * `auto` (the default since v5.14.0): the first command probes for a Docker daemon. Reachable -> every
+ * command runs in the hardened DockerBackend. Not reachable -> IsolationUnavailableError with the way
+ * forward; Mercury never falls back to the host on its own. A refusal is not cached, so starting Docker
+ * is picked up within seconds (the probe caches failures for 10 s).
+ */
+export class AutoBackend implements TerminalBackend {
+  name = 'auto';
+  private docker?: DockerBackend;
+  constructor(
+    private config: MercuryConfig,
+    private probe: () => Promise<DockerProbeResult> = probeDocker,
+    private options: DockerShellOptions = {},
+  ) {}
+  async resolve(): Promise<TerminalBackend> {
+    if (!this.docker) {
+      const p = await this.probe();
+      if (!p.reachable) throw new IsolationUnavailableError(isolationRefusal('shell', p.error));
+      this.docker = new DockerBackend(this.config.tools.terminal.dockerImage, this.options);
+    }
+    return this.docker.resolve();
+  }
+  argv(command: string, opts: { cwd: string; workspace?: string }): string[] {
+    if (!this.docker) throw new IsolationUnavailableError('the auto terminal backend is not resolved yet (call resolve() first)');
+    return this.docker.argv(command, opts);
+  }
+  async run(command: string, opts: RunCommandOptions): Promise<CommandResult> {
+    return (await this.resolve()).run(command, opts);
   }
 }
 
@@ -160,6 +248,7 @@ export function createTerminalBackend(config: MercuryConfig, name = config.tools
   const t = config.tools.terminal;
   setEnvPassthrough(t.envPassthrough ?? []);
   if (custom.has(name)) return custom.get(name)!(config);
+  if (name === 'auto') return new AutoBackend(config);
   if (name === 'docker') return new DockerBackend(t.dockerImage);
   if (name === 'ssh') {
     if (!t.ssh.host) throw new Error('tools.terminal.ssh.host is not configured');

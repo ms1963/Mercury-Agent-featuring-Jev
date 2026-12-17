@@ -182,6 +182,18 @@ export function npmInstallCommand(info: InstallInfo, target: string): { args: st
   throw new Error(`npmInstallCommand: not an npm install (${info.kind})`);
 }
 
+/**
+ * v5.14.0: how to spawn `cmd args` on this platform. On Windows `npm` is a batch file (`npm.cmd`), which
+ * `execFileSync('npm', ...)` cannot find (ENOENT) and Node >= 18.20.2 refuses to spawn without a shell
+ * (EINVAL, CVE-2024-27980). So on win32 npm runs as `npm.cmd` through the shell, with every argument that
+ * is not a plain word quoted (a prefix such as `C:\Users\John Smith\AppData\Roaming\npm` has a space).
+ */
+export function platformCommand(cmd: string, args: string[], platform: string = process.platform): { file: string; args: string[]; shell: boolean } {
+  if (platform !== 'win32' || cmd !== 'npm') return { file: cmd, args, shell: false };
+  const quote = (a: string) => (/^[\w@.,/:\\=+-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`);
+  return { file: 'npm.cmd', args: args.map(quote), shell: true };
+}
+
 export interface UpdateDeps {
   fs?: FsLike;
   /** Run a command with inherited stdio; must throw on a non-zero exit. */

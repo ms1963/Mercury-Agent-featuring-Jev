@@ -2,7 +2,7 @@
  * Terminal & process tools (toolsets "terminal" and "process"). Commands are risk-
  * assessed; moderate/dangerous commands require approval (per approvals.mode).
  */
-import { assessCommand, defineTool, type AnyTool, type ToolContext } from '@mercury/core';
+import { assessCommand, defineTool, ensureUserWorkspace, type AnyTool, type ToolContext } from '@mercury/core';
 import { createTerminalBackend, type TerminalBackend } from '../terminal/backends.js';
 import { ProcessManager } from '../terminal/processes.js';
 import { num, params, resolvePath, str, strEnum } from '../util.js';
@@ -13,6 +13,18 @@ export function terminalOf(ctx: ToolContext): TerminalBackend {
   const extra = ctx.services.extra;
   if (!extra.terminal) extra.terminal = createTerminalBackend(ctx.services.config);
   return extra.terminal as TerminalBackend;
+}
+
+/**
+ * v5.14.0: the backend that actually runs commands (`auto` probes for Docker and refuses without it;
+ * docker pulls a missing image once) plus the per-user workspace a container mounts. Host backends
+ * get no workspace and keep using the jail-confined cwd.
+ */
+export async function shellFor(ctx: ToolContext): Promise<{ backend: TerminalBackend; workspace?: string }> {
+  const t = terminalOf(ctx);
+  const backend = t.resolve ? await t.resolve() : t;
+  if (backend.name !== 'docker') return { backend };
+  return { backend, workspace: ensureUserWorkspace(ctx.services.config.dataDir, ctx.principal.username) };
 }
 
 export function processesOf(ctx: ToolContext): ProcessManager {
@@ -38,7 +50,8 @@ export const terminal = defineTool<{ command: string; cwd?: string; timeout_s?: 
   async execute(a, ctx) {
     const cwd = resolvePath(ctx, a.cwd);
     const timeoutMs = Math.min((a.timeout_s ?? ctx.services.config.tools.terminal.timeoutMs / 1000) * 1000, 600_000);
-    const r = await terminalOf(ctx).run(a.command, { cwd, timeoutMs, signal: ctx.signal });
+    const { backend, workspace } = await shellFor(ctx);
+    const r = await backend.run(a.command, { cwd, timeoutMs, signal: ctx.signal, workspace });
     const parts = [`exit_code: ${r.exitCode ?? 'killed'}${r.timedOut ? ' (timed out)' : ''}`];
     if (r.stdout) parts.push(`stdout:\n${r.stdout}`);
     if (r.stderr) parts.push(`stderr:\n${r.stderr}`);
@@ -58,7 +71,8 @@ export const processStart = defineTool<{ command: string; cwd?: string }>({
   parameters: params({ command: str('Shell command'), cwd: str('Working directory') }, ['command']),
   async execute(a, ctx) {
     const cwd = resolvePath(ctx, a.cwd);
-    const p = processesOf(ctx).start(ctx.principal.userId, terminalOf(ctx).argv(a.command, { cwd }), cwd, a.command);
+    const { backend, workspace } = await shellFor(ctx);
+    const p = processesOf(ctx).start(ctx.principal.userId, backend.argv(a.command, { cwd, workspace }), cwd, a.command);
     return `Started process ${p.id}. Use process_output to read its output.`;
   },
 });

@@ -9,10 +9,13 @@
  *  - host:   child process (timeout, temp cwd, scrubbed env, own process group). Not a sandbox.
  *  - docker: container with no network, all capabilities dropped, read-only root and code
  *            mount, nobody user, pid/memory/CPU limits. Tool calls use stdin/stderr framing.
- *  - auto:   docker when `tools.terminal.backend` is docker, otherwise host.
+ *  - auto:   (default) v5.14.0: when `tools.terminal.backend` is also auto, docker when a Docker
+ *            daemon is reachable, otherwise the script is REFUSED (fail closed, never the host);
+ *            docker when the terminal backend is docker; host when the operator explicitly chose a
+ *            host terminal backend (local/ssh/plugin). See sandbox/docker.ts.
  */
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -21,6 +24,7 @@ import { randomBytes } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { errorMessage, newId, type MercuryConfig, type ToolContext } from '@mercury/core';
 import { safeEnv } from '../terminal/backends.js';
+import { ensureImage, resolveExecuteCodeBackendLive } from './docker.js';
 
 /** Tools a script may not call (no recursion, no spawning agents from scripts). */
 export const SANDBOX_BLOCKED_TOOLS = new Set(['execute_code', 'delegate_task', 'run_workflow', 'schedule_create', 'send_message']);
@@ -81,7 +85,12 @@ globalThis.callTool = (name, args = {}) => new Promise((resolve, reject) => { co
 
 export type ExecuteCodeBackend = 'host' | 'docker';
 
-/** Resolve the configured backend ('auto' follows the terminal backend). */
+/**
+ * Static mapping of the configured backend ('auto' follows the terminal backend; anything but an
+ * explicit docker terminal maps to host). Kept for compatibility: since v5.14.0 executeCode() resolves
+ * with resolveExecuteCodeBackendLive(), which probes for Docker when both backends are 'auto' and
+ * refuses instead of using the host.
+ */
 export function resolveExecuteCodeBackend(config: MercuryConfig): ExecuteCodeBackend {
   const b = config.tools.executeCode.backend ?? 'auto';
   if (b === 'auto') return config.tools.terminal.backend === 'docker' ? 'docker' : 'host';
@@ -122,9 +131,19 @@ export interface ExecuteCodeResult {
 export async function executeCode(ctx: ToolContext, language: 'python' | 'javascript', code: string, opts: ExecuteCodeOptions = {}): Promise<ExecuteCodeResult> {
   const config = ctx.services.config;
   const cfg = config.tools.executeCode;
-  const backend = opts.backend ?? resolveExecuteCodeBackend(config);
+  // Throws IsolationUnavailableError when 'auto' finds no Docker daemon (fail closed, v5.14.0).
+  const backend = opts.backend ?? (await resolveExecuteCodeBackendLive(config));
   const stdioRpc = backend === 'docker' || opts.transport === 'stdio';
-  const dir = mkdtempSync(join(tmpdir(), 'mercury-code-'));
+  let pulled: string | undefined;
+  if (backend === 'docker') {
+    const image = language === 'python' ? cfg.pythonImage : cfg.nodeImage;
+    if ((await ensureImage(image, (l) => ctx.services.logger.info(l))) === 'pulled') pulled = image;
+  }
+  // The docker daemon must see the script directory: under systemd PrivateTmp=true (and with rootless
+  // or remote daemons) the process's /tmp is not the daemon's, so docker scripts live in the data dir.
+  const base = backend === 'docker' ? join(config.dataDir, 'tmp') : tmpdir();
+  if (backend === 'docker') mkdirSync(base, { recursive: true, mode: 0o700 });
+  const dir = mkdtempSync(join(base, 'mercury-code-'));
   const file = join(dir, language === 'python' ? 'main.py' : 'main.mjs');
   const prelude = language === 'python' ? (stdioRpc ? PY_PRELUDE_STDIO : PY_PRELUDE) : stdioRpc ? JS_PRELUDE_STDIO : JS_PRELUDE;
   writeFileSync(file, prelude + '\n' + code + '\n');
@@ -236,5 +255,6 @@ export async function executeCode(ctx: ToolContext, language: 'python' | 'javasc
   });
   rpc.destroy();
   rmSync(dir, { recursive: true, force: true });
+  if (pulled) stderr = `[mercury] pulled the sandbox image ${pulled} (first use)\n${stderr}`;
   return { stdout, stderr, exitCode, toolCalls, timedOut };
 }

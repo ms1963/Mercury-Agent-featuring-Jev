@@ -1,14 +1,39 @@
-# Mercury — Build Status (honest snapshot, 2026-12-16, through v5.13.2)
+# Mercury — Build Status (honest snapshot, 2026-12-17, through v5.14.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.13.2: `npx eslint .` exits 0; `npm run build` passes; vitest: 113 files, 2053 passed, 1 failed, 3 skipped (2057 tests).
+Gates for v5.14.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 114 files, 2085 passed, 1 failed, 3 skipped (2089 tests).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
 
-## 0. New in v5.13.2 — `mercury update` for npm installs, npm publish on release tags
+## 0. New in v5.14.0 — isolated execution by default, Docker CI fixed, npm install smoke test
+
+- **Shell and `execute_code` run in a Docker container by default** (offline-tested, `tests/isolation.test.ts`, 24 tests,
+  including real-container tests that ran on this VM with Docker 29.1.3). `tools.terminal.backend` now defaults to `auto`:
+  Mercury probes Docker; if it is reachable, `terminal` runs in a throwaway container (workspace mounted at `/workspace`,
+  non-root user, all capabilities dropped, `no-new-privileges`, memory/CPU/PID limits) and `execute_code` (backend `auto`)
+  follows it into a container. If Docker is not reachable, both tools refuse with a message that names the two ways out
+  (start Docker, or opt in to host execution) instead of silently running on the host. Explicit `local`/`host` settings
+  are honoured unchanged. `mercury setup` asks (or `--execution isolated|host`), `mercury doctor` prints an Execution
+  section. The Docker images set `local`/`host` because the container is already the isolation boundary.
+  Live on this VM (2026-12-17, deployed build, `POST /api/tools/<name>/run` with a temporary `tools` token, revoked
+  afterwards): `terminal` printed `/.dockerenv` present, hostname `f8ded47b8c9b` (VM: `vm`), `uid=2000` (the service
+  user), cwd `/workspace`; `execute_code` (python) printed `/.dockerenv` True, hostname `72ebe572cc42`, uid 65534, after
+  pulling `python:3.12-slim` on first use. `mercury doctor` reports both as "docker container (auto)". The refusal path
+  without Docker is unit-tested only (Docker is installed on this VM).
+- **Not covered by the new default:** the opt-in `exec` toolset (off by default, every call approval-gated, host by
+  design) and polyglot tools (`tools.polyglotBackend`, unchanged). See GAPS §2bp.
+- **Docker CI job fixed** (CI result recorded before the tag). Root cause: the hosted runner image shipped Docker Hub
+  credentials that hit `429 Too Many Requests: too many failed login attempts` when pulling `node:22-slim`. The job
+  now pulls anonymously, falls back to the ECR Public mirror, and smoke-tests the built image.
+- **npm install smoke test** (`.github/workflows/install-smoke.yml`): fresh global install and upgrade from the previous
+  npm release on ubuntu-latest, macos-latest and windows-latest (GitHub-hosted runners, not a user's own Mac).
+  Results are recorded here before the tag (fresh install) and after the npm publish (upgrade). `mercury update` now
+  calls `npm.cmd` on Windows; `scripts/npm-stage.mjs` too.
+
+## 0-prev. New in v5.13.2 — `mercury update` for npm installs, npm publish on release tags
 
 - **`mercury update` detects the install type** (offline-tested, `tests/npm-update.test.ts`, 33 tests; live-checked).
   npm global or local installs are upgraded with `npm install [-g --prefix <prefix>] mercury-agent-jev@<version>` after a
@@ -23,7 +48,7 @@ marker that is deliberately left failing.
   10 minutes (fixed on `main` after the tag).
 - **Not verified:** the npm path on macOS and Windows (only Linux was exercised; the Windows prefix layout is unit-tested).
 
-## 0-prev. New in v5.13.1 — policy `approve` binds GREEN tools, package on the npm registry
+## 0-prev2. New in v5.13.1 — policy `approve` binds GREEN tools, package on the npm registry
 
 - **Policy `approve` rules now prompt for GREEN tools** (offline-tested, `tests/policy-approve-green.test.ts`, 11 tests).
   Before, the GREEN short-circuit in `approve()` returned before an `approve` verdict was considered, so a GREEN payment
@@ -34,7 +59,7 @@ marker that is deliberately left failing.
 - **npm registry publish** (live-verified): `mercury-agent-jev@5.13.0` was published on 2026-12-16 (dist-tag `latest`);
   `npx -y mercury-agent-jev@5.13.0 version` in a clean directory printed `mercury 5.13.0`. 5.13.1 is published the same way.
 
-## 0-prev2. New in v5.13.0 — four adapters and voice verified live, installable package, launch cleanup
+## 0-prev3. New in v5.13.0 — four adapters and voice verified live, installable package, launch cleanup
 
 Live tests on 2026-12-16 against real servers on this VM (LLM: OpenRouter `deepseek/deepseek-v4.1-flash-1017`),
 driven by `scripts/gateway-livetest/` (ngIRCd, Conduit Matrix homeserver, GreenMail):
@@ -63,7 +88,7 @@ driven by `scripts/gateway-livetest/` (ngIRCd, Conduit Matrix homeserver, GreenM
 - **Known gap at the time:** a policy rule with `effect: approve` did not prompt for a GREEN tool, because
   GREEN is binding (v5.12.0). Closed in v5.13.1 (GAPS §2bn).
 
-## 0-prev3. New in v5.12.0 — GREEN is binding, Jev made visible, edit/delete user items
+## 0-prev4. New in v5.12.0 — GREEN is binding, Jev made visible, edit/delete user items
 
 - **GREEN is binding** (live root cause confirmed in the audit DB, fix offline-tested). `web_read` is
   a sensitive tool. After untrusted output (`web_search`), a GREEN call used to fall through to the Jev
@@ -348,11 +373,11 @@ These areas have code that compiles. In most cases it also has mock-based tests.
 - **Gateway adapters:** *(updated in v5.13.0)* webhook, email, IRC and Matrix are verified live against local real servers (see §0). Not live-tested against the real platforms: Telegram, Discord, Slack, WhatsApp, Signal, Mattermost, Teams, Facebook, X, LinkedIn, SMS/Twilio, Home Assistant, RSS.
 - **Voice:** *(updated in v5.13.0)* Piper TTS and Whisper STT are verified live (see §0). OpenAI, edge-tts and command providers remain unexercised live; the browser mic was not recorded with real audio.
 - **MCP client:** connections to external MCP servers (stdio/HTTP/SSE) and sampling.
-- **Terminal backends:** Docker and SSH. **Browser backend:** Playwright (fetch backend only).
+- **Terminal backends:** SSH. *(updated in v5.14.0)* The Docker terminal and `execute_code` backends now run against a real Docker daemon in `tests/isolation.test.ts` and on the live deployment (see §0). **Browser backend:** Playwright (fetch backend only).
 - **Web search providers:** DuckDuckGo, SearXNG, Brave. Image generation providers.
 - **Go polyglot tool** (`tools/hash_go`): no Go toolchain is installed here.
 - **Deployment:**
-  - `Dockerfile` / `docker-compose.yml`: the docker CLI exists, but there is no daemon, so the image build failed to connect and the build was never run.
+  - `Dockerfile` / `docker-compose.yml`: *(updated in v5.14.0)* the image is built and smoke-tested (`--version`) by the CI job *docker image builds*; `docker compose up` itself has not been run.
   - `deploy/mercury.service`, `install.sh` and `.github/workflows/ci.yml` have not been run.
 - **`mercury update`**, `skills install <git-url>` and `import-agent` from a real Hermes install.
 

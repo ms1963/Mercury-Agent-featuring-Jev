@@ -45,5 +45,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build container image
-        run: docker build -t mercury-agent:ci .
+      # Since 2026-12-16 the hosted runner image ships Docker Hub credentials
+      # that Docker Hub rejects ("429 too many failed login attempts"); BuildKit
+      # sent them when fetching the pull token for node:22-slim, so the build
+      # failed before any step ran. The base image is public, so build with an
+      # empty Docker config (anonymous pull). If Docker Hub still refuses the
+      # pull, use the same official image from its public ECR mirror.
+      - name: Build container image (anonymous pull)
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/docker-anon
+        run: |
+          mkdir -p "$DOCKER_CONFIG"
+          echo '{}' > "$DOCKER_CONFIG/config.json"
+          IMG=node:22-slim
+          if ! docker pull "$IMG"; then
+            echo "::warning::Docker Hub pull failed; using the public.ecr.aws mirror"
+            IMG=public.ecr.aws/docker/library/node:22-slim
+            docker pull "$IMG"
+          fi
+          docker build --build-arg NODE_IMAGE="$IMG" -t mercury-agent:ci .
+      - name: Smoke-test the image
+        run: docker run --rm mercury-agent:ci node packages/cli/dist/bin.js --version

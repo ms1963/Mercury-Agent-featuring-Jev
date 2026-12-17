@@ -119,8 +119,9 @@ backward-compatible — new keys default to safe values).
   environment is scrubbed by `safeEnv` (no provider keys / secrets inherited), output is capped, and
   each run has a timeout (default 60s, max 600s). Script/program files referenced by `path` are
   resolved inside the jail.
-- **Host execution** (`terminal`, `process_start`, `execute_code`) runs on the host and bypasses the
-  path jail. For non-admin users every such call needs an **admin's** approval, in every approval
+- **Host execution** (`terminal`, `process_start`, `execute_code`) runs in a Docker container by
+  default since v5.14.0 (see *Terminal backends* below); with an explicit host backend it runs on the
+  host and bypasses the path jail. These tools count as host access in both cases. For non-admin users every such call needs an **admin's** approval, in every approval
   mode including `auto` (`tools.hostAccess.nonAdmin`: `approve` (default), `deny`, or `allow` for the
   old behaviour). Commands run with a scrubbed environment (PATH/HOME/LANG...); provider keys and
   `MERCURY_*` secrets are not inherited unless listed in `tools.terminal.envPassthrough` (`'*'` =
@@ -138,14 +139,32 @@ backward-compatible — new keys default to safe values).
   IPv6 forms that embed IPv4 (`::ffff:`, NAT64 `64:ff9b::`, 6to4 `2002::`) unless
   `tools.web.allowPrivateNetworks` is true. The connection is pinned to the validated address (no
   DNS-rebinding window) and every redirect hop is re-validated. It also caps response size.
-- **Terminal backends**: `local` (default) runs as the Mercury OS user. For isolation use the
-  `docker` backend (`tools.terminal.backend`; containers run with `no-new-privileges`, pid/memory/CPU
-  limits), or run Mercury itself in Docker / under the systemd unit in `deploy/mercury.service`
-  (`NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, write access only to `~/.mercury` and
-  the project dir). `execute_code` follows `tools.executeCode.backend`: `host` (child process, not a
-  sandbox), `docker` (container with `--network none`, `--cap-drop ALL`, read-only root and code
-  mount, user `nobody`, pid/memory/CPU limits; images `pythonImage`/`nodeImage`) or `auto` (default:
-  docker when the terminal backend is docker). Tool calls from the script still go through the
+- **Terminal backends** (isolated by default since v5.14.0): `tools.terminal.backend` is `auto`
+  (default), `docker`, `local`, `ssh` or a plugin backend. `auto` probes the Docker daemon
+  (`docker version`, 3 s timeout; a success is cached for 60 s, a failure for 10 s) and runs the
+  command in a container; **when no daemon is reachable the call fails closed** with an actionable
+  error (start Docker Desktop / `sudo systemctl start docker`, or opt into host execution) and never
+  falls back to the host. The shell container mounts only the caller's per-user workspace,
+  read-write, at `/workspace` (nothing else from the host), runs as a non-root user (Mercury's own
+  uid:gid, or `65534:65534` when Mercury runs as root) with `--cap-drop ALL`,
+  `--security-opt no-new-privileges`, `--pids-limit 512`, `--memory 1g`, `--cpus 1`, `HOME=/tmp`
+  and `--init`; the image (`tools.terminal.dockerImage`, default `node:22-slim`) is pulled once on
+  first use and a failed pull returns a clear error. **Network policy:** the shell container keeps
+  Docker's default bridge network so package installs and git clones work; SSRF-style isolation is
+  not applied to shell commands, so the command denylist, approvals and `tools.hostAccess.nonAdmin`
+  remain the controls there. `local` (the pre-5.14 default) runs as the Mercury OS user on the
+  host. Defence in depth: run Mercury itself in Docker / under the systemd unit in
+  `deploy/mercury.service` (`NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, write access
+  only to `~/.mercury` and the project dir). `execute_code` follows `tools.executeCode.backend`:
+  `host` (child process, not a sandbox), `docker` (container with `--network none`, `--cap-drop
+  ALL`, read-only root and code mount, user `nobody`, pid/memory/CPU limits; images
+  `pythonImage`/`nodeImage`, pulled once) or `auto` (default: docker when the terminal backend is
+  `auto` and a daemon is reachable, refused without one; docker when the terminal backend is
+  `docker`; host when the terminal backend was explicitly set to `local`/`ssh`/a plugin, which
+  `mercury doctor` flags). `mercury doctor` prints the effective backends and Docker reachability
+  and warns on host execution; `mercury setup --execution isolated|host` writes the choice. Restore
+  the old behaviour with `mercury setup --execution host` or `tools.terminal.backend: local` plus
+  `tools.executeCode.backend: host`. Tool calls from the script still go through the
   executor. Non-admin calls keep needing admin approval in both modes. Polyglot tools are
   admin-installed programs. `tools.polyglotBackend` decides where they run: `host`, `docker`
   (tool folder read-only at `/tool`, caller workdir at `/work` read-only unless tool.json sets
@@ -248,6 +267,7 @@ live gateway. Treat it as a staging/CI tool.
 - Keep `$MERCURY_HOME` (database, `secret.key`, attachments) readable only by the Mercury user.
 - Prefer scoped, expiring API tokens over admin JWTs for integrations.
 - Run under Docker or the provided systemd unit, not as root.
+- Keep Docker available so `terminal`/`execute_code` stay isolated; check with `mercury doctor`.
 - Leave tool approvals on `manual` unless the agent only sees trusted input.
 
 ## Reporting vulnerabilities

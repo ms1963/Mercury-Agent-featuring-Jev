@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.13.2"
+node packages/cli/dist/bin.js version      # → "mercury 5.14.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -186,13 +186,18 @@ Mercury needs (a) an admin account and (b) one LLM provider before it can answer
 mercury setup
 ```
 
-This prompts for an admin username and password and walks you through selecting and wiring an LLM
-provider. Run `mercury doctor` afterwards to confirm the environment.
+This prompts for an admin username and password, walks you through selecting and wiring an LLM
+provider, and asks where shell commands and code run: *Execution (isolated|host)*. `isolated` (the
+default since v5.14.0) runs `terminal`/`process_start`/`execute_code` in Docker containers and needs a
+running Docker daemon (Docker Desktop on macOS/Windows); without one those tools refuse to run. `host`
+runs them directly on this machine, as before 5.14. Run `mercury doctor` afterwards to confirm the
+environment and the effective execution backends.
 
 **Non-interactive (scripts, CI, containers):**
 
 ```bash
-mercury setup --username admin --password '<pw>' --provider ollama --model ollama/llama3.1
+mercury setup --username admin --password '<pw>' --provider ollama --model ollama/llama3.1 \
+  --execution isolated        # or: --execution host (no Docker; commands run on this machine)
 ```
 
 Alternatively, start the server and register the first account through the web UI — **the first
@@ -607,8 +612,14 @@ escalate|halt`) regardless of the per-user rules above. Budgets are also managea
   `tools.jail.allowOutside: true` to disable (not recommended).
 - **SSRF guard**: web tools block private/loopback/link-local addresses unless
   `tools.web.allowPrivateNetworks: true`, and cap response size at `tools.web.maxBytes`.
-- **Terminal isolation**: `tools.terminal.backend` = `local` (default, runs as the Mercury OS user),
-  `docker` (isolated, image `tools.terminal.dockerImage`), or `ssh` (to a configured host).
+- **Terminal isolation** (v5.14.0: isolated by default): `tools.terminal.backend` = `auto` (default:
+  a Docker container when a daemon is reachable, otherwise the call is **refused** — never a silent
+  host fallback), `docker` (always a container, image `tools.terminal.dockerImage`), `local` (runs on
+  the host as the Mercury OS user; the pre-5.14 default), or `ssh` (to a configured host). The shell
+  container mounts only the per-user workspace at `/workspace`, runs non-root with all capabilities
+  dropped, `no-new-privileges` and memory/CPU/pids limits, and keeps the default bridge network.
+  `execute_code` follows `tools.executeCode.backend` (`auto` default, `docker` without network, or
+  `host`). Restore host execution with `mercury setup --execution host`.
 
 Keep approvals on `manual` whenever the agent can read untrusted content and act on it.
 
@@ -1045,12 +1056,16 @@ In chat, `/tools` lists what is currently available. Over the API: `GET /api/too
 
 ## 6.3 Backends behind the tools
 
-- **`terminal`** runs through the configured backend: `local` (default), `docker`
-  (`tools.terminal.dockerImage`, default `node:22-slim`), or `ssh` (`tools.terminal.ssh.{host,user,keyPath}`).
-  Dangerous command patterns (`rm -rf /`, disk formatting, fork bombs, `curl | sh`, `sudo`, credential
-  access) always require approval.
-- **`execute_code`** runs a script in a child process that can call tools back over JSON-RPC, with
-  `tools.executeCode.timeoutMs` (30 s) and `maxToolCalls` (50) limits and a scrubbed environment.
+- **`terminal`** runs through the configured backend: `auto` (default since v5.14.0: Docker when a
+  daemon is reachable, refused otherwise), `docker` (`tools.terminal.dockerImage`, default
+  `node:22-slim`, pulled once on first use; per-user workspace at `/workspace`, non-root,
+  `--cap-drop ALL`, `no-new-privileges`, 1 GB / 1 CPU / 512 pids), `local` (host), or `ssh`
+  (`tools.terminal.ssh.{host,user,keyPath}`). Dangerous command patterns (`rm -rf /`, disk formatting,
+  fork bombs, `curl | sh`, `sudo`, credential access) always require approval.
+- **`execute_code`** runs a script that can call tools back over JSON-RPC, with
+  `tools.executeCode.timeoutMs` (30 s) and `maxToolCalls` (50) limits and a scrubbed environment;
+  `tools.executeCode.backend` = `auto` (default: a container without network when the terminal is
+  `auto` and Docker is reachable, refused without Docker), `docker`, or `host` (child process).
 - **`browser_*`** uses Playwright when installed, otherwise a fetch-based fallback (`tools.browser.backend`
   = `auto`|…, `cdpUrl` to attach to a remote Chrome).
 - **`web_*`** go through `safeFetch` (SSRF guard + size cap); search provider is `tools.web.searchProvider`
@@ -1069,9 +1084,10 @@ In chat, `/tools` lists what is currently available. Over the API: `GET /api/too
   `OPENAI_API_KEY is not set` when unconfigured.
 - **`file_*`** are confined by the path jail (`tools.jail`).
 
-> **Status:** the Docker and SSH terminal backends, the Playwright browser backend, real web-search
-> providers, and real image generation have **not** been exercised against live services (only the
-> local terminal and the fetch browser backend were run). The former mock search/weather/image
+> **Status:** since v5.14.0 the Docker terminal and `execute_code` backends run against a real
+> Docker daemon in the test suite (skipped when none is available). The SSH terminal backend, the
+> Playwright browser backend, real web-search providers, and real image generation have **not** been
+> exercised against live services. The former mock search/weather/image
 > branches have been removed, so these tools now require a real, configured backend and fail explicitly
 > otherwise. The Go polyglot example tool (`tools/hash_go`) is present but no Go toolchain is installed
 > in the test environment.
@@ -1630,7 +1646,7 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | --- | --- | --- |
 | `chat [message]` | One-shot or interactive chat with the agent. With no message, starts an interactive REPL. | `--model <id>`, `--session <id>`, `--pattern <name>`, `--user <id>` |
 | `serve` | Start the HTTP server (REST + SSE + web UI + MCP endpoint). | `--port <n>` (default 3000) |
-| `setup` | Interactive first-run wizard: creates the admin user, picks a provider and default model, writes config. | `--username`, `--password`, `--provider`, `--model` |
+| `setup` | Interactive first-run wizard: creates the admin user, picks a provider and default model, chooses where shell/code run (isolated in Docker, or host), writes config. | `--username`, `--password`, `--provider`, `--model`, `--execution isolated\|host` |
 | `model [provider/model]` | Show the active default model, or set it (e.g. `model openai/gpt-4o`). | — |
 | `fallback` | Manage the automatic provider/model fallback chain (`llm.fallback`) tried, in order, when a model is unavailable. | `list`, `add <provider> <model> [--base-url u]`, `remove <provider> <model> --force`, `clear --force` |
 | `route` | Manage criteria-based model selection (`llm.routing`): pick a model by request criteria/tags. | `list`, `add <provider> <model> [criteria...]`, `remove <provider> <model> --force`, `clear --force` |
@@ -1657,11 +1673,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.13.2`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.14.0`). | — |
 
-> **Version note.** This guide documents the **5.13.2** release (every workspace `package.json` is `5.13.2`).
+> **Version note.** This guide documents the **5.14.0** release (every workspace `package.json` is `5.14.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.13.2` and tracks the release automatically.
+> package.json, so it reports `mercury 5.14.0` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a
@@ -1948,7 +1964,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `tools.hostAccess.nonAdmin` | `'approve'` | Host-access tools for non-admins: `approve` (admin must approve), `deny`, or `allow`. |
 | `tools.jail.roots` | `[]` | Allowed filesystem roots (path jail). |
 | `tools.jail.allowOutside` | `false` | Allow access outside the jail. |
-| `tools.terminal.backend` | `'local'` | `local`, Docker, or SSH. |
+| `tools.terminal.backend` | `'auto'` | `auto` (Docker when reachable, else refused; v5.14.0), `docker`, `local` (host), or `ssh`. |
 | `tools.terminal.dockerImage` | `'node:22-slim'` | Image for the Docker backend. |
 | `tools.terminal.ssh` | `{ host?, user?, keyPath? }` | SSH backend target. |
 | `tools.terminal.timeoutMs` | `60000` | Terminal command timeout. |
@@ -1963,7 +1979,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `tools.image.model` | `'dall-e-3'` | Image model. |
 | `tools.executeCode.timeoutMs` | `30000` | Code-execution timeout. |
 | `tools.executeCode.maxToolCalls` | `50` | Max nested tool calls from executed code. |
-| `tools.executeCode.backend` | `'auto'` | `host`, `docker` (no network, no capabilities, read-only) or `auto` (docker when `tools.terminal.backend` is docker). |
+| `tools.executeCode.backend` | `'auto'` | `host`, `docker` (no network, no capabilities, read-only) or `auto` (docker when the terminal backend is `auto` with a reachable daemon or `docker`; refused when `auto` finds no daemon; host when the terminal is explicitly `local`/`ssh`). |
 | `tools.executeCode.pythonImage` / `nodeImage` | `python:3.12-slim` / `node:22-slim` | Images for the docker backend. |
 | `tools.polyglotDirs` | `[]` | Directories scanned for polyglot (multi-language) tools. |
 
@@ -2256,7 +2272,8 @@ Backup = copy the whole directory (stop the server first, or use a SQLite-aware 
 ## Appendix E — Troubleshooting & `mercury doctor`
 
 Run `mercury doctor` first — it checks the Node version, the data directory, the config file, configured
-providers, and provider keys, and reports what is missing.
+providers, provider keys and Docker reachability, prints the effective execution backend of the shell
+and `execute_code` tools (warning when they run on the host), and reports what is missing.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -2266,6 +2283,7 @@ providers, and provider keys, and reports what is missing.
 | "ExperimentalWarning: SQLite is an experimental feature" | Expected with `node:sqlite` | Ignore (or set `NODE_NO_WARNINGS=1`). |
 | Want to try it with no real provider | — | Set `MERCURY_ENABLE_MOCK=1` to enable the mock LLM. |
 | Port already in use | Another process on 3000 | `serve --port <n>` or free the port. |
+| *Refused to run this shell command / this execute_code script: isolated execution is the default (backend "auto") and no Docker daemon is reachable* | v5.14.0 runs these tools in Docker by default and refuses without a daemon | Start Docker (Docker Desktop, or `sudo systemctl start docker`), or opt into host execution: `mercury setup --execution host`. |
 | Changes to `mcp.json` not picked up | — | It is hot-reloaded; check the file is valid JSON and the server logs. |
 
 > Honest-status note: the mock LLM and the full offline path are exercised by the test suite

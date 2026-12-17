@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.11.2
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.14.0
 
 ---
 
@@ -19,9 +19,15 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.13.2
+## What's new in v5.14.0
 
-This edition of the handbook documents **Mercury Agent v5.13.2**, the current release. **v5.13.2 (GAPS §2bo)**:
+This edition of the handbook documents **Mercury Agent v5.14.0**, the current release. **v5.14.0 (GAPS §2bp)**:
+
+- **Behaviour change: shell and code run isolated by default.** `terminal`, `process_start` and `execute_code` now run in a Docker container. Both backends default to `auto`: Docker when a daemon is reachable; **without Docker the call is refused** with an error that explains how to start Docker or opt into host execution (Mercury never falls back to the host on its own). The shell container mounts only your per-user workspace at `/workspace`, runs as a non-root user with all capabilities dropped, `no-new-privileges` and memory/CPU/process limits; `execute_code` has no network. `mercury setup` asks *Execution (isolated|host)* (`--execution isolated|host`) and writes the choice; `mercury doctor` shows the effective backends and Docker reachability. **To keep the old behaviour:** `mercury setup --execution host`, or set `tools.terminal.backend: local` and `tools.executeCode.backend: host`. The official Docker image keeps in-container execution (the container is the boundary). See §4.4.
+- **Docker image CI fixed.** The image build had failed since 2026-12-16 because Docker Hub rejected the credentials baked into the hosted runner (429 *too many failed login attempts*). CI now pulls the base image anonymously (with an ECR Public mirror as fallback) and smoke-tests the built image.
+- **npm install smoke test on Linux, macOS and Windows.** The new workflow `install-smoke.yml` installs the packed tarball globally on GitHub-hosted runners and checks `mercury --version`, `mercury update --check` and `--dry-run`; after each npm publish it runs a real `mercury update` from 5.13.2. `mercury update` now calls `npm.cmd` on Windows.
+
+**Previously, v5.13.2 (GAPS §2bo)**:
 
 - **`mercury update` works for npm installs.** It detects how Mercury was installed. For an npm install (global or inside a project) it asks the registry for the newest version and runs `npm install -g --prefix <prefix> mercury-agent-jev@<version>` (or the local equivalent), then confirms the new version. `mercury update --check` only reports, `--dry-run` prints the command, `mercury update next` follows the pre-release channel and `mercury update <x.y.z>` installs an exact version (also to go back). A git checkout still pulls and rebuilds; an npx run gets the `npx mercury-agent-jev@latest` hint. See §1.9.
 - **Releases publish to npm automatically.** Pushing a `v*` tag runs the GitHub Actions workflow *Publish to npm* (`.github/workflows/npm-publish.yml`): it checks that the tag matches the version, builds, lints, runs the release tests, stages the package and publishes it with npm provenance (`latest`, or `next` for a pre-release).
@@ -341,6 +347,8 @@ docker compose down         # stop — the named volume (your data) survives
 ```
 
 The repo ships a `Dockerfile` and a `docker-compose.yml` declaring a named volume `mercury-data` mounted at the data directory, so your DB, config and secrets survive container restarts. Pass provider keys via the compose `environment:` block or an `env_file:` — **never bake keys into the image.**
+
+Inside the image Mercury is already containerised and there is no Docker daemon, so the image sets `MERCURY__tools__terminal__backend=local` and `MERCURY__tools__executeCode__backend=host`: shell and code run inside the Mercury container, which is the isolation boundary. Override them with `-e` (for example `docker` when you mount a Docker socket on purpose).
 
 For offline voice (STT/TTS) inside the container, build the voice-enabled image — it bundles `ffmpeg` + `whisper` + `piper` (larger, includes CPU PyTorch):
 
@@ -912,8 +920,9 @@ Counted from the registered built-ins (`BUILTIN_TOOLS` in `@mercury/tools`): **8
 
 Some tools are thin front-ends over a backend you choose:
 
-- **`terminal`** runs through `tools.terminal.backend`: `local` (default), `docker` (`tools.terminal.dockerImage`, default `node:22-slim`), or `ssh` (`tools.terminal.ssh.{host,user,keyPath}`). Dangerous command patterns — `rm -rf /`, disk formatting, fork bombs, `curl | sh`, `sudo`, credential access — **always** require approval, regardless of mode.
-- **`execute_code`** runs a script in a child process that can call tools back over JSON-RPC, under `tools.executeCode.timeoutMs` (30 s) and `maxToolCalls` (50) limits, with a scrubbed environment.
+- **`terminal`** (and `process_start`) runs through `tools.terminal.backend`: `auto` (default since v5.14.0), `docker`, `local`, or `ssh` (`tools.terminal.ssh.{host,user,keyPath}`). `auto` uses Docker when a daemon is reachable (probe with a 3 s timeout, cached) and **refuses the call** with an actionable error when it is not; it never falls back to the host. The container (`tools.terminal.dockerImage`, default `node:22-slim`, pulled once on first use) mounts only the caller's per-user workspace read-write at `/workspace`, runs as a non-root user with `--cap-drop ALL`, `no-new-privileges`, 1 GB memory, 1 CPU and 512 processes, and keeps Docker's default bridge network so package installs work. `local` runs on the host as the Mercury OS user (the pre-5.14 default). Dangerous command patterns — `rm -rf /`, disk formatting, fork bombs, `curl | sh`, `sudo`, credential access — **always** require approval, regardless of mode or backend.
+- **`execute_code`** runs a script that can call tools back over JSON-RPC, under `tools.executeCode.timeoutMs` (30 s) and `maxToolCalls` (50) limits, with a scrubbed environment. `tools.executeCode.backend`: `auto` (default; Docker with the terminal on `auto` and a reachable daemon, refused without one), `docker` (no network, read-only root and code mount, user `nobody`, `pythonImage`/`nodeImage`) or `host` (child process, not a sandbox).
+- **Choosing and checking.** `mercury setup --execution isolated|host` writes both keys explicitly (`isolated` = `auto`/`auto`, `host` = `local`/`host`). `mercury doctor` prints *Execution* lines with the effective backend of each tool, whether Docker is reachable, and a ⚠ warning when commands run on the host. Restore the old behaviour with `mercury setup --execution host` or `mercury config set tools.terminal.backend local` plus `mercury config set tools.executeCode.backend host`.
 - **`browser_*`** uses Playwright when installed, otherwise a fetch-based fallback (`tools.browser.backend` = `auto`|…; `cdpUrl` attaches to a remote Chrome).
 - **`web_*`** go through `safeFetch` (SSRF guard + size cap). Search provider is `tools.web.searchProvider`: `duckduckgo` (default, **no key needed**), `searxng` (needs `searxngUrl`), or `brave` (needs `BRAVE_API_KEY`).
 - **`image_generate`** uses `tools.image.provider` (`openai` default, or any OpenAI-compatible image provider/model).
@@ -926,9 +935,10 @@ Some tools are thin front-ends over a backend you choose:
 > throws `OPENAI_API_KEY is not set`) instead of returning placeholder output. Configure a real
 > backend for any of these tools you intend to use.
 >
-> **Status.** The Docker and SSH terminal backends, the Playwright browser backend, real
-> web-search providers and real image generation were **not** exercised against live services — only
-> the local terminal and the fetch browser backend were run. See [`../STATUS.md`](../STATUS.md).
+> **Status.** Since v5.14.0 the Docker terminal and `execute_code` backends are exercised against a
+> real Docker daemon by the test suite (skipped when no daemon is available). The SSH terminal
+> backend, the Playwright browser backend, real web-search providers and real image generation were
+> **not** exercised against live services. See [`../STATUS.md`](../STATUS.md).
 
 ## 4.5 Polyglot tools: a tool can be written in any language
 

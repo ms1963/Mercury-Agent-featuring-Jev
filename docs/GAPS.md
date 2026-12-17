@@ -3065,6 +3065,56 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bp — Release v5.14.0: isolated execution by default, Docker CI fix, npm install smoke test
+
+- **Gap:** `terminal`, `process_start` and `execute_code` ran on the host by default (`tools.terminal.backend: local`,
+  and `execute_code` `auto` only picked Docker when the terminal was already `docker`). **Closed:** both backends now
+  default to `auto`. `packages/tools/src/sandbox/docker.ts` probes the daemon (`docker version`, 3 s timeout; cached
+  60 s on success, 10 s on failure, concurrent callers share one probe) and `effectiveExecution()` maps config + probe to
+  the effective backend for the runtime and `mercury doctor` alike. With no daemon the call **fails closed** with
+  `IsolationUnavailableError`, whose text names Docker Desktop / `systemctl start docker`, the get-docker URL and the
+  explicit opt-ins (`tools.terminal.backend: local`, `tools.executeCode.backend: host`, `mercury setup --execution
+  host`); there is no silent host fallback. Explicit `local`/`host`/`ssh`/`docker`/plugin values are honoured.
+  `resolveExecuteCodeBackend()` (the static mapping pinned by SC-12) is unchanged; the runtime uses the new
+  `resolveExecuteCodeBackendLive()`, which probes only when both backends are `auto`.
+- **Gap:** the docker shell backend mounted the working directory and ran with Docker's defaults. **Closed:**
+  `DockerBackend` mounts only the caller's per-user workspace (`ensureUserWorkspace`) read-write at `/workspace`
+  (a cwd inside it maps to the matching subdirectory, anything else to `/workspace`), runs as Mercury's own uid:gid
+  (`65534:65534` when Mercury is root), `--cap-drop ALL`, `--security-opt no-new-privileges`, `--pids-limit 512`,
+  `--memory 1g`, `--cpus 1`, `--init`, `HOME=/tmp`. Network policy: the default bridge network stays on so package
+  installs work (documented in docs/SECURITY.md); `execute_code` containers keep `--network none`. Images are pulled
+  once (`ensureImage`, 600 s) with a status line, and a failed pull returns an actionable error. `execute_code`
+  writes its temp code dir under `<dataDir>/tmp`, because the systemd unit's `PrivateTmp` hides `/tmp` from the
+  Docker daemon.
+- **Gap:** nothing told the user which backend was in effect. **Closed:** `mercury setup` asks *Execution
+  (isolated|host)* (`--execution`) and writes both keys explicitly; `mercury doctor` reports Docker reachability
+  (required when a backend is `auto`) and an *Execution* section with the effective shell and code backends and a
+  warning on host execution. No Web UI change: there is no execution settings surface to extend. The official Docker
+  images set `MERCURY__tools__terminal__backend=local` and `MERCURY__tools__executeCode__backend=host`, because
+  Mercury is already containerised there and has no daemon.
+- **Not covered:** the opt-in `exec` toolset (`run_python`, `run_shell_script`, `run_application`) stays host
+  execution by design (off by default, always approval-gated). `tools.polyglotBackend: auto` still means docker only
+  when `tools.terminal.backend` is literally `docker`, so polyglot tools run on the host under the new `auto`
+  default, as before.
+- **Gap:** the CI job *docker image builds* failed since 2026-12-16 ~20:36 UTC at `load metadata for
+  docker.io/library/node:22-slim`. Root cause: the hosted runner image carried Docker Hub credentials, and Docker Hub
+  answered the token request with `429 Too Many Requests: too many failed login attempts for username or IP
+  address`; the workflow itself never logs in. **Closed:** the job builds with an empty `DOCKER_CONFIG` (anonymous
+  pull), falls back to `public.ecr.aws/docker/library/node:22-slim` with a warning when Docker Hub still refuses,
+  passes the base via the new `NODE_IMAGE` build argument and smoke-tests the image with `--version`.
+- **Gap:** `mercury update` on an npm install had never run on macOS or Windows. **Closed:** `.github/workflows/
+  install-smoke.yml` runs on ubuntu, macos and windows runners (GitHub-hosted, Node 22). *fresh install from this
+  tree* (every push to `main`): `npm-stage --pack`, `npm install -g` of the tarball, `mercury --version`, setup in a
+  temporary `MERCURY_HOME`, doctor, `mercury update --check` (must detect a global install with the npm prefix) and
+  `--dry-run`. *upgrade from npm* (after *Publish to npm* succeeds, or on dispatch): install 5.13.2 from the registry,
+  run a real `mercury update`, and assert the newest registry version. Bugs found while writing it: the updater and
+  `npm-stage.mjs` called `npm` without a shell, which cannot start `npm.cmd` on Windows (new `platformCommand()`),
+  and `npm-stage.mjs` compared its own path case-sensitively, so it never ran on Windows. 5.13.2 itself still has the
+  Windows updater bug; the workflow then installs `@latest` directly and says so with a warning.
+- **Tests:** `tests/isolation.test.ts` (24, the real-container block runs only when Docker is reachable),
+  `tests/npm-update.test.ts` (33 -> 41: `platformCommand`, the install-smoke workflow shape). `tests/helpers.ts` pins
+  the test runtime to `local`/`host` so the rest of the suite does not depend on a daemon.
+
 ### §2bo — Release v5.13.2: `mercury update` for npm installs, npm publish on release tags
 
 - **Gap (from §2bn):** `mercury update` only knew git checkouts. On an npm install it stopped with "not a git checkout;

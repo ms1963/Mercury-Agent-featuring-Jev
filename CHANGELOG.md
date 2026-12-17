@@ -7,7 +7,49 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.14.0] - 2026-12-17
+
+### Behaviour change
+- **Shell commands and `execute_code` run in a Docker container by default** (GAPS §2bp). `tools.terminal.backend`
+  now defaults to `auto` (was `local`), and `tools.executeCode.backend: auto` now means the same thing: a container
+  when a Docker daemon is reachable. **Without Docker, `terminal`, `process_start` and `execute_code` refuse to run**
+  with an error that says how to start Docker or opt into host execution; Mercury never falls back to the host on its
+  own. Explicit `local`, `host`, `ssh`, `docker` and plugin backends are honoured unchanged.
+  **To restore the previous behaviour (host execution):** run `mercury setup --execution host`, or set
+  `tools.terminal.backend: local` and `tools.executeCode.backend: host` in `config.yaml`
+  (`mercury config set tools.terminal.backend local`, `mercury config set tools.executeCode.backend host`), then
+  restart Mercury. The official Docker images keep in-container execution via
+  `MERCURY__tools__terminal__backend=local` / `MERCURY__tools__executeCode__backend=host`.
+
+### Added
+- Docker probe and image handling (`packages/tools/src/sandbox/docker.ts`): `docker version` with a 3 s timeout,
+  cached (60 s ok / 10 s failure), one pull per missing image with a status line and an actionable error on failure.
+- `mercury setup` asks *Execution (isolated|host)* and writes the choice explicitly (`--execution isolated|host`
+  for scripts). `mercury doctor` reports Docker reachability and the effective backend of the shell tools and
+  `execute_code`, with a warning when they run on the host.
+- `.github/workflows/install-smoke.yml`: on GitHub-hosted ubuntu, macos and windows runners (Node 22), a fresh global
+  install of the packed tarball with `mercury --version`, `mercury update --check` and `--dry-run` on every push to
+  `main`, and a real `mercury update` from 5.13.2 to the newest release after each npm publish (or on dispatch).
+- `tests/isolation.test.ts` (24 tests, including real-container checks that skip without Docker); 8 new tests in
+  `tests/npm-update.test.ts`.
+
+### Changed
+- Docker shell backend hardened: only the per-user workspace is mounted (read-write, at `/workspace`), non-root user,
+  `--cap-drop ALL`, `no-new-privileges`, `--pids-limit 512`, `--memory 1g`, `--cpus 1`, `--init`. The default bridge
+  network stays on for package installs (documented in docs/SECURITY.md); `execute_code` stays without network.
+- `execute_code` (docker) keeps its temporary code directory under `<dataDir>/tmp`, so it also works under the
+  systemd unit's `PrivateTmp`.
+- Docs: README feature matrix, docs/SECURITY.md, HANDBOOK, GUIDE, help topics `security` and `updates` (EN/DE),
+  GAPS §2bp, STATUS.
+
 ### Fixed
+- CI job *docker image builds* (failing since 2026-12-16): Docker Hub rejected the credentials shipped on the hosted
+  runner with `429 too many failed login attempts`. The job now pulls the base image anonymously, falls back to the
+  ECR Public mirror of `node:22-slim`, passes it through the new `NODE_IMAGE` build argument, and smoke-tests the
+  image.
+- `mercury update` on Windows: npm is started as `npm.cmd` through the shell (it could not be spawned before).
+  `scripts/npm-stage.mjs` gets the same fix and now detects being run directly on Windows; `--pack` prints the tarball
+  name last.
 - *Publish to npm* workflow: the registry check now waits up to 10 minutes. The v5.13.2 run published the package
   (with provenance) but its 2-minute check timed out while npm was still processing the upload.
 

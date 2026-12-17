@@ -81,6 +81,12 @@ Start.
 - Läuft Mercury über `npx`? Dann gibt es nichts an Ort und Stelle zu aktualisieren —
   `npx mercury-agent-jev@latest <befehl>` startet immer die neueste Version;
   `npm install -g mercury-agent-jev@latest` installiert sie dauerhaft.
+- Windows: Seit v5.14.0 ruft der Updater `npm.cmd` über die Shell auf. Unter 5.13.2 kann `mercury update`
+  unter Windows fehlschlagen; aktualisiere dann einmalig mit `npm install -g mercury-agent-jev@latest`.
+- Jeder Push auf `main` startet den Workflow install-smoke auf GitHub-gehosteten Linux-, macOS- und
+  Windows-Runnern: frische `npm install -g`-Installation des gepackten Tarballs, `mercury update --check` /
+  `--dry-run` und (nach jeder npm-Veröffentlichung) ein echtes `mercury update` von 5.13.2 auf die neueste
+  Version.
 
 **Git-Checkout** (installiert mit `install.sh` oder `git clone`) — `mercury update` aktualisiert den
 Code an Ort und Stelle:

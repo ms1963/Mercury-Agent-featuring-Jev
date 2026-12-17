@@ -5,10 +5,10 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, unsetConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
-import type { Mercury } from '@mercury/runtime';
+import { effectiveExecution, probeDocker, type EffectiveBackend, type Mercury } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { flag, type Args } from './args.js';
-import { runUpdate } from './npm-update.js';
+import { platformCommand, runUpdate } from './npm-update.js';
 import { repl } from './repl.js';
 
 const out = (v: unknown, json?: boolean) => console.log(json || typeof v !== 'string' ? JSON.stringify(v, null, 2) : v);
@@ -338,8 +338,20 @@ export async function gatewayCmd(m: Mercury, a: Args): Promise<void> {
 }
 
 /** Environment checks with actionable hints. */
+/** One doctor line for an effective execution backend (v5.14.0). */
+export function describeBackend(e: EffectiveBackend): string {
+  if (e.refused) return 'REFUSED - auto needs a reachable Docker daemon (fail closed)';
+  const how = e.source === 'auto' ? 'auto' : e.source === 'follows-terminal' ? 'auto, follows tools.terminal.backend' : 'explicit';
+  if (e.isolated) return `docker container (${how})`;
+  if (e.onHost) return `HOST - runs on this machine with Mercury's user rights (${e.backend}, ${how})`;
+  return `${e.backend} (${how}; not a local container)`;
+}
+
 export async function doctor(m: Mercury): Promise<void> {
   const has = (bin: string, arg = '--version') => spawnSync(bin, [arg], { stdio: 'ignore' }).status === 0;
+  const probe = await probeDocker({ fresh: true });
+  const exec = effectiveExecution(m.config, probe.reachable, probe.error);
+  const wantsDocker = [exec.shell, exec.code].some((e) => e.isolated || e.refused);
   const checks: Array<[string, boolean, string]> = [
     ['Node.js >= 22', Number(process.versions.node.split('.')[0]) >= 22, 'install Node 22+'],
     ['data dir writable', existsSync(m.config.dataDir), m.config.dataDir],
@@ -347,11 +359,19 @@ export async function doctor(m: Mercury): Promise<void> {
     ['real LLM provider (REQUIRED)', m.providers.list().some((p) => p.id !== 'mock'), 'run `mercury setup`, or configure chatllm / openrouter / ollama / lmstudio / openai-compatible / anthropic (see docs/PROVIDERS.md)'],
     ['Jev decisions (optional, OPENROUTER_API_KEY)', m.decisions.chain()[0] === 'jev', `optional; current chain: ${m.decisions.chain().join(' → ')}`],
     ['python3 (execute_code, polyglot)', has('python3'), 'optional'],
-    ['docker (terminal backend)', has('docker'), 'optional'],
+    [`Docker daemon reachable${probe.version ? ` (server ${probe.version})` : ''}`, probe.reachable, `${wantsDocker ? 'REQUIRED for isolated execution' : 'optional'}: ${probe.error ?? 'not reachable'} - start Docker (Docker Desktop on macOS/Windows, \`sudo systemctl start docker\` on Linux)`],
     ['ffmpeg (video/audio)', has('ffmpeg', '-version'), 'optional'],
     ['git (skills install, update)', has('git'), 'optional'],
   ];
   for (const [name, ok, hint] of checks) console.log(`${ok ? '✔' : '✖'} ${name}${ok ? '' : `  — ${hint}`}`);
+  console.log(`\nExecution (v5.14.0: isolated by default)`);
+  console.log(`  shell commands (terminal, process_start): ${describeBackend(exec.shell)}`);
+  console.log(`  model-written code (execute_code):        ${describeBackend(exec.code)}`);
+  if (exec.shell.refused || exec.code.refused) console.log('  ✖ Shell/code tool calls are refused until Docker is reachable, or opt in to host execution: mercury setup --execution host');
+  if (exec.shell.onHost || exec.code.onHost) {
+    const keys = [exec.shell.onHost && 'tools.terminal.backend', exec.code.onHost && 'tools.executeCode.backend'].filter(Boolean).join(' and ');
+    console.log(`  ⚠ Host execution is configured (${keys}): model-requested commands run outside any container. Isolated: mercury setup --execution isolated`);
+  }
   console.log(`\n${m.tools.list().length} tools · ${m.skills.list().length} skills · ${m.workflows.list().length} workflows · decision chain: ${m.decisions.chain().join(' → ')}`);
 }
 
@@ -398,8 +418,15 @@ export async function updateCmd(m: Mercury, a?: Args): Promise<void> {
     m.assets,
     { spec: a?._[1], check: isOn('check'), dryRun: isOn('dry-run') },
     {
-      run: (cmd, args, opts) => void execFileSync(cmd, args, { cwd: opts.cwd, stdio: 'inherit' }),
-      capture: (cmd, args, opts) => execFileSync(cmd, args, { cwd: opts.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
+      // v5.14.0: platformCommand runs npm as npm.cmd through the shell on Windows (ENOENT/EINVAL otherwise).
+      run: (cmd, args, opts) => {
+        const p = platformCommand(cmd, args);
+        execFileSync(p.file, p.args, { cwd: opts.cwd, stdio: 'inherit', shell: p.shell });
+      },
+      capture: (cmd, args, opts) => {
+        const p = platformCommand(cmd, args);
+        return execFileSync(p.file, p.args, { cwd: opts.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: p.shell });
+      },
       log: (line) => console.log(line),
     },
   );

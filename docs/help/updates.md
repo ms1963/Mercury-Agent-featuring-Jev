@@ -73,6 +73,11 @@ directory (`~/.mercury`) is not touched; config migrations run on the next start
   `npm config set prefix ~/.npm-global` (and put `~/.npm-global/bin` on your `PATH`).
 - Running from `npx`? There is nothing to update in place — `npx mercury-agent-jev@latest <command>`
   always runs the newest version; `npm install -g mercury-agent-jev@latest` installs it permanently.
+- Windows: since v5.14.0 the updater calls `npm.cmd` through the shell. On 5.13.2, `mercury update` can fail
+  on Windows; upgrade that one time with `npm install -g mercury-agent-jev@latest`.
+- Every push to `main` runs the install-smoke workflow on GitHub-hosted Linux, macOS and Windows runners:
+  fresh `npm install -g` of the packed tarball, `mercury update --check` / `--dry-run`, and (after each npm
+  publish) a real `mercury update` from 5.13.2 to the newest release.
 
 **Git checkout** (installed with `install.sh` or `git clone`) — `mercury update` updates the code in
 place:

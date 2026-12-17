@@ -21,8 +21,8 @@
  *   node scripts/npm-stage.mjs --pack                      # stage + write the .tgz into the repo root
  *   node scripts/npm-stage.mjs --publish                   # stage + `npm publish` (needs npm auth)
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
@@ -109,17 +109,28 @@ export function stage() {
   return { stageDir: STAGE, manifest };
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+/**
+ * Run npm. On Windows npm is `npm.cmd`, which execFileSync cannot spawn without a shell (ENOENT, and
+ * EINVAL since Node 18.20.2), so it goes through the shell there with arguments quoted.
+ */
+function npm(args, opts) {
+  if (process.platform !== 'win32') return execFileSync('npm', args, opts);
+  const quoted = args.map((a) => (/^[\w@.,/:\\=+-]+$/.test(a) ? a : `"${a}"`));
+  return execFileSync('npm.cmd', quoted, { ...opts, shell: true });
+}
+
+const isMain = process.argv[1] && resolve(fileURLToPath(import.meta.url)).toLowerCase() === resolve(process.argv[1]).toLowerCase();
 if (isMain) {
   const args = new Set(process.argv.slice(2));
   const { stageDir, manifest } = stage();
   console.log(`staged ${manifest.name}@${manifest.version} in ${stageDir}`);
   if (args.has('--publish')) {
-    execFileSync('npm', ['publish'], { cwd: stageDir, stdio: 'inherit' });
+    npm(['publish'], { cwd: stageDir, stdio: 'inherit' });
   } else if (args.has('--pack')) {
-    execFileSync('npm', ['pack', '--pack-destination', ROOT], { cwd: stageDir, stdio: 'inherit' });
-    console.log(readdirSync(ROOT).filter((f) => f.startsWith(`${NPM_NAME}-`) && f.endsWith('.tgz')).join('\n'));
+    npm(['pack', '--pack-destination', ROOT], { cwd: stageDir, stdio: 'inherit' });
+    // The last line is the tarball of this version (older ones may still lie around in the root).
+    console.log(`${NPM_NAME}-${manifest.version}.tgz`);
   } else {
-    execFileSync('npm', ['pack', '--dry-run'], { cwd: stageDir, stdio: 'inherit' });
+    npm(['pack', '--dry-run'], { cwd: stageDir, stdio: 'inherit' });
   }
 }

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { createLogger, setConfigValue, SYSTEM_PRINCIPAL } from '@mercury/core';
-import { createMercury, type Mercury } from '@mercury/runtime';
+import { createMercury, probeDocker, type Mercury } from '@mercury/runtime';
 import { startServer } from '@mercury/server';
 import { serveStdio } from '@mercury/mcp';
 import { serveAcpStdio, serveLspStdio } from '@mercury/core';
@@ -20,8 +20,8 @@ Usage: mercury <command> [options]
   chat [message]            Interactive chat (or one-shot when a message is given)
                             --model <id> --session <id> --pattern <name> --user <name>
   serve [--port 3000]       Start the HTTP API + web UI (+ scheduler, gateway, MCP endpoint)
-  setup                     First-run wizard (admin user, LLM provider)
-                            non-interactive: --username --password --provider --model
+  setup                     First-run wizard (admin user, LLM provider, execution isolated|host)
+                            non-interactive: --username --password --provider --model --execution
   model [provider/model]    Show or set the default model
   fallback [list|add|remove|clear]   Automatic provider/model fallback chain (tried in order when a
                             model is unavailable: model-not-found, bad/missing key, connection refused,
@@ -154,12 +154,45 @@ async function setup(m: Mercury, a: Args): Promise<void> {
     }
     const file = setConfigValue('llm.defaultModel', model, m.configFile);
     console.log(`✔ default model ${model} saved to ${file}`);
+    await setupExecution(m, ask, !!rl);
     if (['openai', 'anthropic', 'openrouter', 'chatllm'].includes(provider)) console.log(`  Put your API key in ~/.mercury/.env, e.g. ${provider.toUpperCase().replace('-', '_')}_API_KEY=...${provider === 'chatllm' ? '  (your Abacus.AI ChatLLM / RouteLLM key; ABACUS_API_KEY also works)' : ''}`);
     if (['ollama', 'lmstudio', 'openai-compatible'].includes(provider)) console.log(`  Make sure your local server is running and reachable.`);
     console.log('Next: `mercury chat` or `mercury serve` and open http://localhost:3000');
   } finally {
     rl?.close();
   }
+}
+
+/**
+ * v5.14.0 (GAPS §2bp): where model-requested shell commands and execute_code scripts run. The choice is
+ * always written explicitly. `isolated` (recommended, the default) = backend auto for both: a Docker
+ * container when a daemon is reachable, refused otherwise. `host` = tools.terminal.backend local +
+ * tools.executeCode.backend host. Re-running setup keeps the current choice unless told otherwise.
+ */
+async function setupExecution(m: Mercury, ask: (q: string, def?: string) => Promise<string>, interactive: boolean): Promise<void> {
+  const t = m.config.tools;
+  const current = t.terminal.backend === 'local' && t.executeCode.backend === 'host' ? 'host' : 'isolated';
+  if (interactive) {
+    console.log(
+      '\nExecution: where shell commands and execute_code scripts requested by the model run.\n' +
+        '  isolated (recommended): a throwaway Docker container (only your workspace mounted, non-root, no capabilities);\n' +
+        '            Mercury refuses these tool calls while Docker is not running.\n' +
+        '  host:     directly on this machine with your user rights (the pre-5.14 behaviour).',
+    );
+  }
+  const choice = (await ask('Execution (isolated|host)', current)).trim().toLowerCase();
+  if (choice !== 'isolated' && choice !== 'host') throw new Error(`--execution must be isolated or host (got "${choice}")`);
+  setConfigValue('tools.terminal.backend', choice === 'host' ? 'local' : 'auto', m.configFile);
+  const file = setConfigValue('tools.executeCode.backend', choice === 'host' ? 'host' : 'auto', m.configFile);
+  if (choice === 'host') {
+    console.log(`✔ execution: host (tools.terminal.backend local, tools.executeCode.backend host) saved to ${file}`);
+    console.log('  ⚠ Shell commands and scripts run on this machine with your user rights. `mercury setup --execution isolated` switches back.');
+    return;
+  }
+  console.log(`✔ execution: isolated (tools.terminal.backend auto, tools.executeCode.backend auto) saved to ${file}`);
+  const probe = await probeDocker({ fresh: true });
+  if (probe.reachable) console.log(`  Docker ${probe.version} is reachable: shell commands and scripts run in containers.`);
+  else console.log(`  ⚠ Docker is not reachable (${probe.error}). Shell commands and execute_code are refused until it is: start Docker Desktop (macOS/Windows) or \`sudo systemctl start docker\` (Linux), or re-run with --execution host.`);
 }
 
 /** Resolve the CLI package version from its package.json (never hardcode). */

@@ -13,6 +13,7 @@ import {
   npmInstallCommand,
   parseRegistryView,
   planUpdate,
+  platformCommand,
   resolveTarget,
   runUpdate,
   type FsLike,
@@ -261,7 +262,10 @@ describe('CLI wiring', () => {
     const args = readFileSync(join(root, 'packages/cli/src/args.ts'), 'utf8');
     expect(args).toMatch(/'check', 'dry-run'/);
     const cmds = readFileSync(join(root, 'packages/cli/src/commands.ts'), 'utf8');
-    expect(cmds).toContain("import { runUpdate } from './npm-update.js';");
+    expect(cmds).toContain("import { platformCommand, runUpdate } from './npm-update.js';");
+    // v5.14.0: both child-process hooks go through platformCommand (npm.cmd + shell on Windows).
+    expect(cmds.match(/const p = platformCommand\(cmd, args\);/g)).toHaveLength(2);
+    expect(cmds).toContain('shell: p.shell');
     expect(cmds).not.toContain('is not a git checkout; reinstall with install.sh');
   });
 });
@@ -295,6 +299,69 @@ describe('.github/workflows/npm-publish.yml', () => {
     expect(pub.run).toBe('npm publish --access public --provenance --tag "${{ steps.meta.outputs.channel }}"');
     expect(pub.env).toEqual({ NODE_AUTH_TOKEN: '${{ secrets.NPM_TOKEN }}' });
     expect(step(/Verify/)!.run).toContain('npm view "$PACKAGE@$VERSION" version');
+  });
+  it('never contains a literal token', () => {
+    expect(text).not.toMatch(/npm_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}/);
+  });
+});
+
+describe('platformCommand (v5.14.0: npm on Windows)', () => {
+  it('leaves every command untouched off Windows', () => {
+    for (const platform of ['linux', 'darwin']) {
+      expect(platformCommand('npm', ['view', 'mercury-agent-jev', 'version'], platform)).toEqual({ file: 'npm', args: ['view', 'mercury-agent-jev', 'version'], shell: false });
+    }
+  });
+  it('runs npm as npm.cmd through the shell on win32 and quotes arguments with spaces', () => {
+    const p = platformCommand('npm', ['install', '-g', '--prefix', 'C:\\Users\\John Smith\\AppData\\Roaming\\npm', 'mercury-agent-jev@5.14.0'], 'win32');
+    expect(p.file).toBe('npm.cmd');
+    expect(p.shell).toBe(true);
+    expect(p.args).toEqual(['install', '-g', '--prefix', '"C:\\Users\\John Smith\\AppData\\Roaming\\npm"', 'mercury-agent-jev@5.14.0']);
+  });
+  it('git stays a plain executable on win32 (git.exe needs no shell)', () => {
+    expect(platformCommand('git', ['pull', '--ff-only'], 'win32')).toEqual({ file: 'git', args: ['pull', '--ff-only'], shell: false });
+  });
+});
+
+describe('.github/workflows/install-smoke.yml (v5.14.0)', () => {
+  const text = readFileSync(join(root, '.github/workflows/install-smoke.yml'), 'utf8');
+  type Step = { name?: string; run?: string; uses?: string };
+  type Job = { if: string; 'runs-on': string; strategy: { matrix: { os: string[] } }; defaults: { run: { shell: string } }; steps: Step[] };
+  const wf = parseYaml(text) as { on: Record<string, unknown>; permissions: Record<string, string>; jobs: { fresh: Job; upgrade: Job } };
+  const runs = (j: Job) => j.steps.map((s) => s.run ?? '').join('\n');
+
+  it('runs on push to main, by hand, and after "Publish to npm" completes', () => {
+    expect((wf.on.push as { branches: string[] }).branches).toEqual(['main']);
+    expect(wf.on.workflow_dispatch).toBeTruthy();
+    expect(wf.on.workflow_run).toEqual({ workflows: ['Publish to npm'], types: ['completed'] });
+    expect(wf.permissions).toEqual({ contents: 'read' });
+  });
+  it('both jobs cover Linux, macOS and Windows with bash', () => {
+    for (const j of [wf.jobs.fresh, wf.jobs.upgrade]) {
+      expect(j.strategy.matrix.os).toEqual(['ubuntu-latest', 'macos-latest', 'windows-latest']);
+      expect(j.defaults.run.shell).toBe('bash');
+      expect(j.steps.find((s) => s.uses?.startsWith('actions/setup-node'))).toBeTruthy();
+    }
+  });
+  it('fresh: packs this tree, installs it globally, checks the version, setup, update --check / --dry-run', () => {
+    const r = runs(wf.jobs.fresh);
+    expect(wf.jobs.fresh.if).toContain("github.event_name == 'push'");
+    expect(r).toContain('node scripts/npm-stage.mjs --pack');
+    expect(r).toContain('npm install -g "./${{ steps.pack.outputs.tgz }}"');
+    expect(r).toContain('test "$GOT" = "mercury ${{ steps.pack.outputs.version }}"');
+    expect(r).toContain('mercury setup --username');
+    expect(r).toContain('mercury doctor');
+    expect(r).toContain('mercury update --check');
+    expect(r).toContain('(global install, prefix');
+    expect(r).toContain('mercury update --dry-run');
+    expect(r).toMatch(/npm install -g --prefix/);
+  });
+  it('upgrade: installs the old release from npm, runs a real mercury update, expects the latest version', () => {
+    const r = runs(wf.jobs.upgrade);
+    expect(wf.jobs.upgrade.if).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(r).toContain('npm install -g "$PACKAGE@$FROM"');
+    expect(r).toContain('mercury update 2>&1 | tee update.log');
+    expect(r).toContain('test "$GOT" = "mercury ${{ steps.reg.outputs.latest }}"');
+    expect(r).toContain('mercury update "$FROM"');
   });
   it('never contains a literal token', () => {
     expect(text).not.toMatch(/npm_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}/);
