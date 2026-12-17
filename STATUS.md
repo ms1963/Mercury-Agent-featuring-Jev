@@ -36,8 +36,11 @@ marker that is deliberately left failing.
   `windows-2025-vs2026`): `mercury --version` = 5.14.0, `mercury update --check` reported
   `mercury-agent-jev 5.14.0 (global install, prefix C:\npm\prefix)` on Windows and the toolcache prefix on macOS, and
   the `--dry-run` pin printed the in-place `npm install -g --prefix ...` command. The first push of the workflow was
-  rejected before any job ran (`runner.temp` in job-level `env`); fixed in 327c259. *Upgrade from npm* runs after the
-  npm publish (result recorded after the publish). `mercury update` now calls `npm.cmd` on Windows; `scripts/npm-stage.mjs`
+  rejected before any job ran (`runner.temp` in job-level `env`); fixed in 327c259. *Upgrade from npm* (run 50180472567,
+  triggered by *Publish to npm* run 50180010739) passed on all three: Linux and macOS `mercury update` 5.13.2 -> 5.14.0;
+  on Windows the 5.13.2 updater could not start npm (known, fixed in 5.14.0), the job used `npm install -g @latest`
+  with a warning, and then the 5.14.0 updater replaced itself in place (5.14.0 -> 5.13.2) on all three, Windows
+  included. `mercury update` now calls `npm.cmd` on Windows; `scripts/npm-stage.mjs`
   too.
 
 ## 0-prev. New in v5.13.2 — `mercury update` for npm installs, npm publish on release tags
