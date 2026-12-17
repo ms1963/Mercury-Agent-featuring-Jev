@@ -30,7 +30,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `.github/workflows/install-smoke.yml`: on GitHub-hosted ubuntu, macos and windows runners (Node 22), a fresh global
   install of the packed tarball with `mercury --version`, `mercury update --check` and `--dry-run` on every push to
   `main`, and a real `mercury update` from 5.13.2 to the newest release after each npm publish (or on dispatch).
-- `tests/isolation.test.ts` (24 tests, including real-container checks that skip without Docker); 8 new tests in
+- `tests/isolation.test.ts` (24 tests, including real-container checks that skip without Docker); 9 new tests in
   `tests/npm-update.test.ts`.
 
 ### Changed
