@@ -366,4 +366,10 @@ describe('.github/workflows/install-smoke.yml (v5.14.0)', () => {
   it('never contains a literal token', () => {
     expect(text).not.toMatch(/npm_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}/);
   });
+  it('job-level env never uses the runner context (GitHub rejects the whole workflow)', () => {
+    for (const j of [wf.jobs.fresh, wf.jobs.upgrade] as (Job & { env?: Record<string, string> })[]) {
+      for (const v of Object.values(j.env ?? {})) expect(String(v)).not.toContain('runner.');
+    }
+    for (const j of [wf.jobs.fresh, wf.jobs.upgrade]) expect(runs(j)).toContain('MERCURY_HOME=$T/mercury-home');
+  });
 });

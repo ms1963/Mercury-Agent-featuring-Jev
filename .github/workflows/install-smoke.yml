@@ -43,9 +43,13 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      MERCURY_HOME: ${{ runner.temp }}/mercury-home
+    # MERCURY_HOME is set in a step: the runner context is not available in job-level env.
     steps:
+      - name: Throwaway MERCURY_HOME under the runner temp directory
+        run: |
+          T="$RUNNER_TEMP"
+          if [ "$RUNNER_OS" = Windows ]; then T=$(cygpath -m "$RUNNER_TEMP"); fi
+          echo "MERCURY_HOME=$T/mercury-home" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -110,9 +114,13 @@ jobs:
       run:
         shell: bash
     env:
-      MERCURY_HOME: ${{ runner.temp }}/mercury-home
       FROM: ${{ inputs.from_version || '5.13.2' }}
     steps:
+      - name: Throwaway MERCURY_HOME under the runner temp directory
+        run: |
+          T="$RUNNER_TEMP"
+          if [ "$RUNNER_OS" = Windows ]; then T=$(cygpath -m "$RUNNER_TEMP"); fi
+          echo "MERCURY_HOME=$T/mercury-home" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
