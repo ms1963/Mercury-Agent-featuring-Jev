@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.14.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.15.0
 
 ---
 
@@ -19,9 +19,11 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.14.0
+## What's new in v5.15.0
 
-This edition of the handbook documents **Mercury Agent v5.14.0**, the current release. **v5.14.0 (GAPS §2bp)**:
+This edition of the handbook documents **Mercury Agent v5.15.0**, the current release. **v5.15.0** gives Mercury a new logo: a glass sphere with a gold orbit ring on dark navy. It appears in the web UI (browser tab icon, home-screen icon, login card, sidebar), at the top of the README and the main documents, and in the documentation screenshots. There are no functional changes.
+
+**Previously, v5.14.0 (GAPS §2bp)**:
 
 - **Behaviour change: shell and code run isolated by default.** `terminal`, `process_start` and `execute_code` now run in a Docker container. Both backends default to `auto`: Docker when a daemon is reachable; **without Docker the call is refused** with an error that explains how to start Docker or opt into host execution (Mercury never falls back to the host on its own). The shell container mounts only your per-user workspace at `/workspace`, runs as a non-root user with all capabilities dropped, `no-new-privileges` and memory/CPU/process limits; `execute_code` has no network. `mercury setup` asks *Execution (isolated|host)* (`--execution isolated|host`) and writes the choice; `mercury doctor` shows the effective backends and Docker reachability. **To keep the old behaviour:** `mercury setup --execution host`, or set `tools.terminal.backend: local` and `tools.executeCode.backend: host`. The official Docker image keeps in-container execution (the container is the boundary). See §4.4.
 - **Docker image CI fixed.** The image build had failed since 2026-12-16 because Docker Hub rejected the credentials baked into the hosted runner (429 *too many failed login attempts*). CI now pulls the base image anonymously (with an ECR Public mirror as fallback) and smoke-tests the built image.

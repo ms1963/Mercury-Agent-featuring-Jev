@@ -7,6 +7,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.15.0] - 2026-12-18
+
+### Changed
+- **New Mercury logo.** The winged-M icon is replaced by a glass sphere with a gold orbit ring on dark navy.
+  - `assets/mercury_agent.png` is now the new logo (1254x1254 PNG). The README, `docs/GUIDE.md`, `docs/HANDBOOK.md`,
+    `docs/GAPS.md`, `docs/QUICK.md`, `docs/EASY_START.md`, `docs/INSTALL_GUIDE.md`, `docs/COMPARISON.md` and
+    `docs/PROVIDERS.md` already point at this path, so they show the new logo without further edits.
+  - The web UI icon `packages/server/public/mercury_agent.png` (128x128, used as the browser tab icon, the
+    home-screen icon, and the logo on the login card and in the sidebar) is regenerated from the new logo.
+    `index.html` now requests it as `/mercury_agent.png?v=5.15.0` so browsers and the CDN fetch the new file.
+  - The sidebar logo in the five documentation screenshots under `docs/screenshots/` is replaced with the new one.
+    The rest of each screenshot is unchanged (they still show the 5.13.0 version label they were taken with).
+  - The previous logo is kept, unreferenced, as `assets/mercury_agent_old.png`.
+- No functional changes. `tests/webui-styles.test.ts` checks the new cache-busting query on every logo reference.
+
 ## [5.14.0] - 2026-12-17
 
 ### Behaviour change

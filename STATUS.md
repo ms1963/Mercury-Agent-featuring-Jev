@@ -1,12 +1,19 @@
-# Mercury — Build Status (honest snapshot, 2026-12-17, through v5.14.0)
+# Mercury — Build Status (honest snapshot, 2026-12-18, through v5.15.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.14.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 114 files, 2085 passed, 1 failed, 3 skipped (2089 tests).
+Gates for v5.15.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 114 files, 2087 passed, 1 failed, 3 skipped (2091 tests).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.15.0 (2026-12-18): new logo, no functional changes.** `assets/mercury_agent.png` is the new logo (glass sphere
+with a gold orbit ring; see CHANGELOG 5.15.0). The web UI icon
+`packages/server/public/mercury_agent.png` (128x128) was regenerated from it and is requested as
+`/mercury_agent.png?v=5.15.0`; the sidebar logo in the five `docs/screenshots/` images was replaced. Live: after the
+restart both `/health` endpoints reported 5.15.0, the icon served on the public URL had the same sha256 as the file in
+the repository, and the login page in a browser showed the new logo in the card and the browser tab.
 
 ## 0. New in v5.14.0 — isolated execution by default, Docker CI fixed, npm install smoke test
 
