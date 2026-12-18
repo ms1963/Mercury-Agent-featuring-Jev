@@ -32,6 +32,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   line. ARCHITECTURE: section 5.27, security summary and the `undo/` and `audit.key` entries in the data layout.
   WEB_UI: receipt card and Settings -> Autonomy. GAPS §2bs: live-verification bullet. `mercury.example.yaml`: a
   commented `autonomy` block. Docs only.
+- Cheatsheets added to the repo: `docs/Mercury_CLI_Cheatsheet` and `docs/Mercury_WebUI_Cheatsheet` (HTML source and
+  rendered PDF), both at v5.16.0. The CLI sheet has a new Earned Autonomy section (`/receipt`, `/undo`, levels and
+  enforce mode); the Web UI sheet shows the receipt card and Settings -> Autonomy, with a v5.16.0 screenshot in
+  `assets/webui_chat_v5.16.0.png`. Images use repo-relative paths. Docs only.
 
 ## [5.16.0] - 2026-12-18
 

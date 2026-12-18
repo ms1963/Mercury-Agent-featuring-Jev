@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mercury Web UI Cheatsheet — v5.16.0</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.0/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false},{left:'\\[',right:'\\]',display:true}]});"></script>
+<style>
+/* Page setup */
+@page {
+  size: A4 portrait;
+  margin: 8mm 11mm 10mm 11mm;
+  @top-right {
+    content: "Mercury Web UI v5.16.0 Cheatsheet";
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 7pt;
+    font-weight: 600;
+    color: #5b7bb4;
+  }
+  @bottom-left {
+    content: "Mercury Agentic AI Platform \00B7 https://github.com/ms1963/Mercury-Agent-featuring-Jev";
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 7pt;
+    color: #718096;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 7pt;
+    font-weight: 600;
+    color: #0a1733;
+  }
+}
+@page :first {
+  @top-right { content: none; }
+}
+
+/* Base resets & typography */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: #1e293b;
+  background-color: #ffffff;
+  font-size: 8pt;
+  line-height: 1.3;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* Overflow Prevention */
+pre, table, figure, img, svg, .mermaid, blockquote, .equation, code {
+  max-width: 100%; box-sizing: border-box; overflow-wrap: break-word;
+}
+pre { overflow-x: auto; white-space: pre-wrap; word-wrap: break-word; }
+figure img, figure svg { max-width: 80%; max-height: 40vh; height: auto; }
+a { word-break: break-all; }
+.katex-display { overflow-x: auto; }
+
+/* Page break utilities */
+.page-break {
+  page-break-before: always;
+  break-before: page;
+}
+.page-content {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header Banner on Page 1 */
+.cheatsheet-header {
+  background: linear-gradient(135deg, #071126 0%, #0a1733 50%, #0f1f44 100%);
+  color: #ffffff;
+  border-radius: 5px;
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  border-bottom: 2.5px solid #5b7bb4;
+}
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.header-branding {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+  object-fit: contain;
+  background: #0a1733;
+  border: 1px solid #5b7bb4;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+}
+.title-group h1 {
+  font-size: 15pt;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0;
+  letter-spacing: 0.3px;
+  line-height: 1.15;
+}
+.title-group .subtitle {
+  font-size: 8.2pt;
+  color: #c9d2e3;
+  margin: 2px 0 0 0;
+  font-weight: 500;
+}
+.badge-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.version-badge {
+  background: #5b7bb4;
+  color: #ffffff;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 7.2pt;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.tagline-badge {
+  color: #94a3b8;
+  font-size: 6.8pt;
+  font-family: "JetBrains Mono", monospace;
+}
+.header-intro {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(201, 210, 227, 0.2);
+  font-size: 7.6pt;
+  color: #e2e8f0;
+  line-height: 1.25;
+}
+.header-intro code {
+  background: rgba(255,255,255,0.15);
+  color: #ffffff;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 7.3pt;
+}
+
+/* Section Headings */
+.section-block {
+  margin-bottom: 4px;
+}
+.section-header {
+  background: linear-gradient(90deg, #0a1733 0%, #15274d 100%);
+  color: #ffffff;
+  padding: 2.5px 7px;
+  border-radius: 3px;
+  margin-top: 3px;
+  margin-bottom: 3.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-left: 3.5px solid #5b7bb4;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+.section-title {
+  font-size: 8.8pt;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: #ffffff;
+}
+.section-tag {
+  background: rgba(201, 210, 227, 0.2);
+  color: #e8edf5;
+  font-size: 6.5pt;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+/* Command Cards */
+.cmd-card {
+  background: #ffffff;
+  border: 1px solid #dce4ef;
+  border-left: 3px solid #0f1f44;
+  border-radius: 3px;
+  padding: 2.5px 6px;
+  margin-bottom: 2.5px;
+  page-break-inside: avoid;
+  break-inside: avoid;
+  box-shadow: 0 1px 2px rgba(10, 23, 51, 0.03);
+}
+.cmd-card.accent-alt {
+  border-left-color: #5b7bb4;
+}
+.cmd-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 1px;
+}
+.cmd-syntax {
+  font-family: "JetBrains Mono", SFMono-Regular, Consolas, Menlo, monospace;
+  font-size: 8.2pt;
+  font-weight: 700;
+  color: #0a1733;
+}
+.cmd-alias {
+  font-size: 7pt;
+  font-weight: 600;
+  color: #5b7bb4;
+  background: #f0f4fa;
+  padding: 0.5px 3px;
+  border-radius: 2px;
+  margin-left: 3px;
+  font-family: "JetBrains Mono", monospace;
+}
+.cmd-desc {
+  font-size: 7.8pt;
+  color: #334155;
+  line-height: 1.25;
+}
+.cmd-details {
+  margin-top: 1.5px;
+  padding: 1.5px 5px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 2px;
+  font-size: 7.2pt;
+  font-family: "JetBrains Mono", monospace;
+  color: #1e293b;
+  line-height: 1.25;
+}
+.cmd-details code {
+  color: #0a1733;
+  font-weight: 600;
+}
+
+/* Slash commands grid */
+.slash-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 5px;
+  row-gap: 2px;
+  margin-top: 2px;
+}
+.slash-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: #ffffff;
+  border: 1px solid #dce4ef;
+  border-left: 2.5px solid #5b7bb4;
+  border-radius: 2px;
+  padding: 1.5px 5px;
+  font-size: 7.4pt;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+.slash-cmd {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  color: #0a1733;
+  background: #eef2f8;
+  padding: 0.5px 3px;
+  border-radius: 2px;
+  font-size: 7.3pt;
+  white-space: nowrap;
+}
+.slash-desc {
+  color: #334155;
+  font-size: 7.3pt;
+}
+
+/* Notes callout box */
+.conventions-box {
+  background: #f1f5fb;
+  border-left: 3.5px solid #5b7bb4;
+  border-radius: 0 3px 3px 0;
+  padding: 3.5px 7px;
+  margin-top: 3px;
+  font-size: 7.3pt;
+  color: #1e293b;
+  line-height: 1.25;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+.conventions-box strong {
+  color: #0a1733;
+}
+.conventions-box code {
+  background: #e2e8f0;
+  color: #0f1f44;
+  padding: 0.5px 3px;
+  border-radius: 2px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 7.1pt;
+}
+
+/* Screenshot figure */
+.ui-screenshot {
+  display: block;
+  margin: 4px 0 5px 0;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+.ui-screenshot img {
+  width: 100%;
+  height: auto;
+  max-height: 28vh;
+  object-fit: contain;
+  border: 1px solid #dce4ef;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(10,23,51,0.10);
+}
+.ui-screenshot figcaption {
+  font-size: 6.8pt;
+  color: #718096;
+  text-align: center;
+  margin-top: 2px;
+  font-style: italic;
+}
+
+/* Chat quick-ref table */
+.chat-ref-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 3px;
+  font-size: 7.6pt;
+}
+.chat-ref-table th {
+  background: #0a1733;
+  color: #ffffff;
+  font-weight: 700;
+  padding: 2.5px 6px;
+  text-align: left;
+  font-size: 7.2pt;
+}
+.chat-ref-table tr:nth-child(even) { background: #f6f8fc; }
+.chat-ref-table tr:nth-child(odd) { background: #ffffff; }
+.chat-ref-table td {
+  padding: 2.5px 6px;
+  border-bottom: 1px solid #e8edf5;
+  vertical-align: top;
+  line-height: 1.25;
+}
+.chat-ref-table td:first-child {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  color: #0a1733;
+  white-space: nowrap;
+  font-size: 7.3pt;
+  min-width: 110px;
+}
+
+/* Admin badge on section-tag */
+.section-tag.admin-tag {
+  background: rgba(201, 130, 60, 0.25);
+  color: #f5c48a;
+}
+
+/* Panel-name label */
+.panel-name {
+  font-family: "JetBrains Mono", SFMono-Regular, Consolas, Menlo, monospace;
+  font-size: 8.5pt;
+  font-weight: 700;
+  color: #0f1f44;
+}
+.panel-route {
+  font-size: 6.8pt;
+  font-weight: 600;
+  color: #5b7bb4;
+  background: #eef2f8;
+  padding: 0.5px 4px;
+  border-radius: 2px;
+  margin-left: 4px;
+  font-family: "JetBrains Mono", monospace;
+}
+
+/* kbd key styling */
+kbd {
+  background: #e8edf5;
+  border: 1px solid #c9d2e3;
+  border-radius: 2px;
+  padding: 0px 3px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 7pt;
+  font-weight: 700;
+  color: #0a1733;
+}
+</style>
+</head>
+<body>
+
+<!-- PAGE 1: HEADER + WORKSPACE + BUILD -->
+<div class="page-content">
+
+  <!-- Branded Header -->
+  <div class="cheatsheet-header">
+    <div class="header-top">
+      <div class="header-branding">
+        <img src="../assets/mercury_agent.png" alt="Mercury Logo" class="brand-logo" />
+        <div class="title-group">
+          <h1>Mercury Web UI Cheatsheet</h1>
+          <div class="subtitle">Complete browser UI reference — Mercury v5.16.0 &nbsp;&middot;&nbsp; served by <code>mercury serve</code> at <code>localhost:3000</code></div>
+        </div>
+      </div>
+      <div class="badge-group">
+        <span class="version-badge">v5.16.0 RELEASE</span>
+        <span class="tagline-badge">Mercury-Agent-featuring-Jev</span>
+      </div>
+    </div>
+    <div class="header-intro">
+      Single-page app served by the Mercury server. Sign in at the server URL — the first user to register becomes <strong>admin</strong>. Layout: a left <strong>sidebar</strong> with grouped navigation and a main <strong>view panel</strong>. Sidebar groups: <strong>Workspace</strong> (Chat, Sessions, Memory), <strong>Build</strong> (Skills, Tools and MCP, Workflows, Self-Extending Tools, Agent Bundles, Teams), <strong>Operate</strong> (Runs, Scheduler, Integrations, Models and budgets, LLM, Proactive, Reflections), <strong>Insights</strong> (Evaluations, Learning, Distilled Skills, Run Replay, Verification, Reliability), <strong>Admin</strong> (Users, Governance, Observability). Sidebar foot: Settings, Account and tokens, Help, Language selector, density toggle and Log out. <strong>Admin-only</strong> panels are hidden for non-admins; Insights and Admin groups collapse by default.
+    </div>
+  </div>
+
+  <!-- Screenshot -->
+  <figure class="ui-screenshot">
+    <img src="../assets/webui_chat_v5.16.0.png" alt="Mercury 5.16.0 Chat view" />
+    <figcaption>Mercury 5.16.0 — Chat view with an expanded run receipt (live run)</figcaption>
+  </figure>
+
+  <!-- SECTION 1: WORKSPACE -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">1. WORKSPACE</span>
+      <span class="section-tag">Nav Group</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Chat</span>
+      </div>
+      <div class="cmd-desc">Main conversation view.
+        <strong>Top bar:</strong> status light (Ready / Waiting for you / Busy), model pill, Copy chat button, conversation switcher, read-aloud toggle, auto-send toggle, Companion toggle (opens the proactive side panel "Your proactive chief of staff"), Run settings, New session.
+        <strong>Composer:</strong> <kbd>Enter</kbd> to send, <kbd>Shift+Enter</kbd> for a newline. Attach files; type <code>/</code> to open the slash-command palette. Stop cancels the running turn; Record enables voice dictation.
+        <strong>Per answer:</strong> Copy message, Regenerate, Edit and resend. Code blocks have a copy-code button. Each reply has an "Activity (n)" strip — click it to see the full tool-call trace with args, result and all events. Thumbs up / thumbs down ratings feed reflection and routing calibration. The answer footer shows model, pattern, tokens and cost.
+        <strong>Approval needed:</strong> a risky tool call pauses with Approve / Deny buttons — the tool does not run until you decide.
+      </div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Sessions</span>
+      </div>
+      <div class="cmd-desc">Browse, rename, continue (reopens in Chat) or delete past conversations. Each session keeps its own history, model and settings. A per-user <strong>Workspace files</strong> card shows files the agent has written or changed in the current workspace.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Memory</span>
+      </div>
+      <div class="cmd-desc">Curated long-term memory. Areas: <strong>Facts</strong>, <strong>Curated memory</strong>, <strong>User model</strong> (About you), <strong>Agent notes</strong>, <strong>Namespaces</strong>, <strong>Knowledge</strong> (add, ingest a file into chunks, search with provenance), <strong>Audit log</strong>, <strong>Governance</strong>. PII is redacted; policy can block entries.</div>
+    </div>
+  </div>
+
+  <!-- SECTION 2: BUILD -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">2. BUILD</span>
+      <span class="section-tag">Nav Group</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Skills</span>
+      </div>
+      <div class="cmd-desc">Create, edit, install (from path or URL) and delete reusable skills. A skill is a Markdown instruction set. User-defined skills can be edited and deleted. Built-in skills are labeled "built-in" and are read-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Tools &amp; MCP</span>
+      </div>
+      <div class="cmd-desc">Manage toolsets and MCP servers. Each tool shows a <strong>traffic-light risk indicator</strong>: green (safe), yellow (moderate) or red (dangerous). The green designation is binding — green tools never need approval. Connect an MCP server by Command (stdio) or URL with Transport, passing Arguments as JSON, Environment variables and Headers; reference secrets as <code>${SECRET:key}</code> — never paste values inline. User-defined MCP servers can be edited and removed; built-in presets are read-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Workflows</span>
+      </div>
+      <div class="cmd-desc">Create a runnable workflow from a template: name it, pick a coordination type, list agents as "name" or "name: role", define steps, then run it. User-defined workflows can be edited and deleted. Review recent workflow runs with per-step status and results.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Self-Extending Tools</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">When a capability is repeatedly needed but no registered tool provides it, Mercury can draft a new tool for review and approval. User-defined synthesized tools can be edited and deleted. Admin-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Agent Bundles</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">Package a Mercury configuration (skills, workflows, personality, policy and MCP presets) into a shareable signed bundle. Admin-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Teams</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">Compose role-specialised agents into governed, budget-aware runs with a coordinator and a pipeline. Admin-only.</div>
+    </div>
+
+  </div>
+
+</div>
+
+<!-- PAGE 2: OPERATE + INSIGHTS + ADMIN -->
+<div class="page-content page-break">
+
+  <!-- SECTION 3: OPERATE -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">3. OPERATE</span>
+      <span class="section-tag">Nav Group</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Runs</span>
+        <span class="cmd-alias">Agent runs</span>
+      </div>
+      <div class="cmd-desc">Inspect agent runs: event trace, event flow, live events, subagents, workflow and final result. New in 5.16.0: each run has a <strong>receipt card</strong> — one summary line "Receipt r_x — N actions — N approvals — cost — #hash". Expand it to see a table (Tool / Risk / Level / Outcome / Approval / Undo), policy decisions, cost breakdown, signed hash and verification status. Three action buttons appear: <strong>Verify</strong> (checks hash and chain integrity), <strong>Undo file changes</strong> (reverts workspace files the run wrote), and <strong>Force undo after a conflict</strong> (overrides the skip-on-conflict guard).</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Scheduler</span>
+        <span class="cmd-alias">Scheduled tasks</span>
+      </div>
+      <div class="cmd-desc">Schedule tasks in natural language ("every weekday at 9am") or cron. The schedule editor is inline — click a task to edit it without leaving the page. Run now; see next run time and history.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Integrations</span>
+      </div>
+      <div class="cmd-desc">Platform adapters — enable or disable (some require a token or env var and a restart). Pending pairing codes for linking a chat identity. Linked chat identities. Human review queue (respond or dismiss).</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Models &amp; budgets</span>
+        <span class="cmd-alias">Models, router &amp; budgets</span>
+      </div>
+      <div class="cmd-desc">Set the default model; manage providers; test the router; set budgets; view 30-day usage. Jev routing: Decisions, Lanes and Calibration. Economics: per-task budgets, cost versus value, over-budget flags.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">LLM</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">Live model management. Switch the active model immediately; optionally save the change to config so it persists across restarts. Manage the fallback chain — providers tried in order when the primary is unavailable. Add a new model or provider; remove one that is no longer needed. Admin-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Proactive</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">Proactive companion configuration. Enable or disable the companion ("Your proactive chief of staff"). Morning briefing: schedule and content. User-added proactive skills run on a schedule or trigger. Event rules map sources and kinds to actions: high-priority events interrupt immediately; low-priority ones batch into a digest queue. Admin-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Reflections</span>
+      </div>
+      <div class="cmd-desc">Lessons the agent has reflected on from past runs — guides future behavior and routing.</div>
+    </div>
+  </div>
+
+  <!-- SECTION 4: INSIGHTS -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">4. INSIGHTS</span>
+      <span class="section-tag admin-tag">Collapsed by default &middot; Most panels admin-only</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Evaluations</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">Promote real or thumbs-up-rated runs into labeled eval cases and replay a suite for a single blended score. Admin-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Learning</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">Shows a "What Mercury has learned about you" card and the broader learning state: routing hints injected from similar past successes, auto-tuned model routing per difficulty bucket, and failure playbooks (error signature to remediation). Toggle learning on or off. Admin-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Distilled Skills</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">Mercury distils reusable, parameterised skills from successful runs. Approve, retire or auto-approve; set match threshold and retire-below controls; shows use count, version and average cost per skill. Admin-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Run Replay</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">Time-travel debugging: scrub the timeline, inspect reconstructed state at each step (LLM calls, tool calls, cost, tokens), and re-run from a step (fork) with an edited instruction. Admin-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Verification</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">A task is done only on evidence (passed checks), not because the model claimed done. Shows goal, output, confidence, checks done and not done. Escalations queue for human review. Admin-only.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Reliability</span>
+        <span class="panel-route">admin</span>
+      </div>
+      <div class="cmd-desc">SLOs per agent (success rate, intervention rate, cost per task, escalations). Chaos testing (inject tool failures or timeouts to verify recovery — off by default). Recorded runs replayed as regression tests. Admin-only.</div>
+    </div>
+  </div>
+
+  <!-- SECTION 5: ADMIN -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">5. ADMIN</span>
+      <span class="section-tag admin-tag">Collapsed by default &middot; Admin-only</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Users</span>
+      </div>
+      <div class="cmd-desc">Manage users: change role (admin or regular), enable or disable an account, add a new user, permanently delete.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Governance</span>
+        <span class="cmd-alias">Governance &amp; security</span>
+      </div>
+      <div class="cmd-desc"><strong>Capability grants</strong> — least-privilege, time-limited; no standing keys. <strong>Policy-as-code</strong> — declarative rules evaluated before sensitive actions; strictest effect wins (deny beats approve beats allow); test a decision from this panel. <strong>Replayable audit trail</strong> (answers "why did you do that?"). <strong>Pending approvals</strong> — approve or deny risky actions queued for human review.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Observability</span>
+        <span class="cmd-alias">Observability &amp; debugging</span>
+      </div>
+      <div class="cmd-desc">Paused runs. Breakpoints (continue or abort). Audit log. Prometheus metrics endpoint.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- PAGE 3: SETTINGS + CHAT QUICK REF + SLASH COMMANDS + KEYBOARD TIPS -->
+<div class="page-content page-break">
+
+  <!-- SECTION 6: SETTINGS & ACCOUNT -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">6. SETTINGS &amp; ACCOUNT (sidebar foot)</span>
+      <span class="section-tag">All Users</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Settings</span>
+      </div>
+      <div class="cmd-desc">
+        <strong>Appearance</strong> — Theme (light or dark), Density toggle, Language (EN / DE). &nbsp;
+        <strong>Voice</strong> — Read answers aloud; auto-send after voice dictation. &nbsp;
+        <strong>Chat defaults</strong> — Default model, pattern and personality for new sessions. &nbsp;
+        <strong>Adapters and Integrations</strong> — per-adapter options; secrets live in <code>~/.mercury/.env</code>; restart to apply. &nbsp;
+        <strong>Updates</strong> — Check for a newer version; admins can trigger a self-update from this card. &nbsp;
+        <strong>Decision layer (Jev)</strong> — Status, signing key and "Run live check" button (makes one real Jev decision to confirm it is working). &nbsp;
+        <strong>Autonomy</strong> (new in 5.16.0) — Mode: off / track / enforce. Per-tool level, clean-call count, next required step and last incident. Admins can pin or reset any tool. "Show all tools" expands the full list. See level guide below.
+      </div>
+      <div class="cmd-details">
+        Autonomy levels (apply to YELLOW / moderate tools only): 0 = asks every time, 1 = less frequent, 2 = mostly trusted, 3 = fully trusted. GREEN tools never need approval at any level. RED tools are always blocked.
+      </div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Account &amp; tokens</span>
+      </div>
+      <div class="cmd-desc">Manage API tokens: create a token with scopes (chat, mcp, etc.). The token value is shown only once — copy it immediately.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="panel-name">Help</span>
+      </div>
+      <div class="cmd-desc">Two-pane help browser: topic list on the left, content on the right.</div>
+    </div>
+  </div>
+
+  <!-- SECTION 7: CHAT QUICK REFERENCE -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">7. Chat Quick Reference</span>
+      <span class="section-tag">Composer &amp; Controls</span>
+    </div>
+
+    <table class="chat-ref-table">
+      <thead>
+        <tr><th style="width:28%">Control / Area</th><th>What it does</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><kbd>Enter</kbd></td><td>Send message</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Insert newline in composer</td></tr>
+        <tr><td><kbd>/</kbd> at start</td><td>Open slash-command palette (see Section 8)</td></tr>
+        <tr><td>Status light</td><td>Shows whether Mercury is Ready, Waiting for you, or Busy</td></tr>
+        <tr><td>Model pill</td><td>Displays the active model; click to switch it for this session</td></tr>
+        <tr><td>Companion toggle</td><td>Opens the proactive side panel "Your proactive chief of staff"</td></tr>
+        <tr><td>Conversation switcher</td><td>Jump to a recent session without leaving the chat view</td></tr>
+        <tr><td>New session</td><td>Start a fresh conversation (preserves history of the old session)</td></tr>
+        <tr><td>Attach</td><td>Upload files to include in the agent's context</td></tr>
+        <tr><td>Stop</td><td>Cancel the currently running turn</td></tr>
+        <tr><td>Record</td><td>Voice dictation; optionally auto-sends after silence</td></tr>
+        <tr><td>Read aloud toggle</td><td>Enables text-to-speech playback for each reply</td></tr>
+        <tr><td>Auto-send toggle</td><td>Sends voice input automatically after dictation ends</td></tr>
+        <tr><td>Run settings</td><td>Per-session overrides (pattern, personality, tools, budget)</td></tr>
+        <tr><td>Activity (n) strip</td><td>Expandable trace showing all tool calls, arguments and results for one reply</td></tr>
+        <tr><td>Receipt card</td><td>Summary line + expandable detail (Tool / Risk / Level / Outcome / Approval / Undo) + Verify and Undo buttons</td></tr>
+        <tr><td>Approval needed</td><td>Risky tool call paused — Approve or Deny before it runs</td></tr>
+        <tr><td>Thumbs up / down</td><td>Rate the answer; feeds reflection and routing calibration</td></tr>
+        <tr><td>Copy message</td><td>Copy the full assistant reply as text</td></tr>
+        <tr><td>Copy code</td><td>Copy a code block (button appears on each block)</td></tr>
+        <tr><td>Regenerate</td><td>Re-run the last assistant turn with the same input</td></tr>
+        <tr><td>Edit and resend</td><td>Edit your last message and resubmit it</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- SECTION 8: SLASH COMMANDS -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">8. Slash Commands (Chat composer)</span>
+      <span class="section-tag">Agent Core</span>
+    </div>
+
+    <div class="slash-grid">
+      <div class="slash-item"><span class="slash-cmd">/help [topic]</span><span class="slash-desc">Show commands or a help topic</span></div>
+      <div class="slash-item"><span class="slash-cmd">/new</span><span class="slash-desc">Start a new session</span></div>
+      <div class="slash-item"><span class="slash-cmd">/reset</span><span class="slash-desc">Clear current session history</span></div>
+      <div class="slash-item"><span class="slash-cmd">/model [id|auto]</span><span class="slash-desc">Show or switch model for this session</span></div>
+      <div class="slash-item"><span class="slash-cmd">/pattern [name|auto]</span><span class="slash-desc">Show or switch reasoning pattern</span></div>
+      <div class="slash-item"><span class="slash-cmd">/personality [name]</span><span class="slash-desc">Show or switch personality</span></div>
+      <div class="slash-item"><span class="slash-cmd">/retry</span><span class="slash-desc">Re-run the last user message</span></div>
+      <div class="slash-item"><span class="slash-cmd">/undo</span><span class="slash-desc">Remove the last exchange from the session</span></div>
+      <div class="slash-item"><span class="slash-cmd">/stop</span><span class="slash-desc">Stop the running turn in this session</span></div>
+      <div class="slash-item"><span class="slash-cmd">/queue [list|cancel &lt;id&gt;]</span><span class="slash-desc">List or cancel queued turns</span></div>
+      <div class="slash-item"><span class="slash-cmd">/compress</span><span class="slash-desc">Summarise older messages to free context</span></div>
+      <div class="slash-item"><span class="slash-cmd">/usage</span><span class="slash-desc">Token usage and cost of this session</span></div>
+      <div class="slash-item"><span class="slash-cmd">/insights [days]</span><span class="slash-desc">Usage insights over time</span></div>
+      <div class="slash-item"><span class="slash-cmd">/skills [name]</span><span class="slash-desc">List skills or show one</span></div>
+      <div class="slash-item"><span class="slash-cmd">/rollback [checkpoint-id]</span><span class="slash-desc">Roll back to a saved checkpoint</span></div>
+      <div class="slash-item"><span class="slash-cmd">/approve &lt;id&gt;</span><span class="slash-desc">Approve a pending tool call</span></div>
+      <div class="slash-item"><span class="slash-cmd">/deny &lt;id&gt;</span><span class="slash-desc">Deny a pending tool call</span></div>
+      <div class="slash-item"><span class="slash-cmd">/approvals</span><span class="slash-desc">List all pending approvals</span></div>
+      <div class="slash-item"><span class="slash-cmd">/memory [query]</span><span class="slash-desc">Show or search curated memory</span></div>
+      <div class="slash-item"><span class="slash-cmd">/feedback good|bad</span><span class="slash-desc">Rate last answer (feeds reflection)</span></div>
+      <div class="slash-item"><span class="slash-cmd">/debug on|off|llm|tool|list|resume &lt;id&gt;|skip &lt;id&gt;</span><span class="slash-desc">Debug breakpoints and step control</span></div>
+      <div class="slash-item"><span class="slash-cmd">/tools</span><span class="slash-desc">List enabled toolsets</span></div>
+      <div class="slash-item"><span class="slash-cmd">/sessions [query]</span><span class="slash-desc">List or search past sessions</span></div>
+      <div class="slash-item"><span class="slash-cmd">/profile</span><span class="slash-desc">Show the agent's model of the current user</span></div>
+      <div class="slash-item"><span class="slash-cmd">/reflect</span><span class="slash-desc">Trigger a fresh user reflection</span></div>
+      <div class="slash-item"><span class="slash-cmd">/briefing</span><span class="slash-desc">Generate the morning briefing now</span></div>
+      <div class="slash-item"><span class="slash-cmd">/&lt;skill&gt;</span><span class="slash-desc">Run a skill directly by its name</span></div>
+    </div>
+
+    <div class="conventions-box" style="margin-top:5px;">
+      <strong>In Telegram, Discord, Slack and other chat apps:</strong> <code>/receipt &lt;id&gt;</code> shows a run receipt inline; <code>/undo &lt;id&gt; [force]</code> reverts its workspace file changes. Sending a bare <code>/undo</code> without an id only prints usage — it does not undo anything.
+    </div>
+  </div>
+
+    <div class="conventions-box" style="margin-top:5px;">
+      <strong>Keyboard &amp; Nav:</strong>
+      <strong>Send:</strong> <kbd>Enter</kbd> &nbsp;&middot;&nbsp;
+      <strong>Newline:</strong> <kbd>Shift</kbd>+<kbd>Enter</kbd> &nbsp;&middot;&nbsp;
+      type <kbd>/</kbd> to open the slash-command palette &nbsp;&middot;&nbsp;
+      Companion toggle in the top bar opens the proactive side panel &nbsp;&middot;&nbsp;
+      Sidebar on small screens: hamburger icon in the top bar &nbsp;&middot;&nbsp;
+      Theme and density toggle in the sidebar foot &nbsp;&middot;&nbsp;
+      Language selector in the sidebar foot (EN / DE) &nbsp;&middot;&nbsp;
+      <strong>Insights</strong> and <strong>Admin</strong> groups are collapsed by default — click the group header to expand &nbsp;&middot;&nbsp;
+      Admin-only panels are hidden for non-admin users.
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

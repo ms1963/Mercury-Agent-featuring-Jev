@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mercury CLI Cheatsheet — v5.16.0</title>
+<style>
+/* Page setup */
+@page {
+  size: A4 portrait;
+  margin: 8mm 11mm 10mm 11mm;
+  @top-right {
+    content: "Mercury CLI v5.16.0 Cheatsheet";
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 7pt;
+    font-weight: 600;
+    color: #5b7bb4;
+  }
+  @bottom-left {
+    content: "Mercury Agentic AI Platform \00B7 https://github.com/ms1963/Mercury-Agent-featuring-Jev";
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 7pt;
+    color: #718096;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 7pt;
+    font-weight: 600;
+    color: #0a1733;
+  }
+}
+@page :first {
+  @top-right { content: none; }
+}
+
+/* Base resets & typography */
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: #1e293b;
+  background-color: #ffffff;
+  font-size: 8pt;
+  line-height: 1.3;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* Overflow Prevention */
+pre, table, figure, img, svg, .mermaid, blockquote, .equation, code {
+  max-width: 100%; box-sizing: border-box; overflow-wrap: break-word;
+}
+pre { overflow-x: auto; white-space: pre-wrap; word-wrap: break-word; }
+figure img, figure svg { max-width: 80%; max-height: 40vh; height: auto; }
+a { word-break: break-all; }
+.katex-display { overflow-x: auto; }
+
+/* Page break utilities */
+.page-break {
+  page-break-before: always;
+  break-before: page;
+}
+.page-content {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header Banner on Page 1 */
+.cheatsheet-header {
+  background: linear-gradient(135deg, #071126 0%, #0a1733 50%, #0f1f44 100%);
+  color: #ffffff;
+  border-radius: 5px;
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  border-bottom: 2.5px solid #5b7bb4;
+}
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.header-branding {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.brand-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+  object-fit: contain;
+  background: #0a1733;
+  border: 1px solid #5b7bb4;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+}
+.title-group h1 {
+  font-size: 15pt;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0;
+  letter-spacing: 0.3px;
+  line-height: 1.15;
+}
+.title-group .subtitle {
+  font-size: 8.2pt;
+  color: #c9d2e3;
+  margin: 2px 0 0 0;
+  font-weight: 500;
+}
+.badge-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.version-badge {
+  background: #5b7bb4;
+  color: #ffffff;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 7.2pt;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.tagline-badge {
+  color: #94a3b8;
+  font-size: 6.8pt;
+  font-family: "JetBrains Mono", monospace;
+}
+.header-intro {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(201, 210, 227, 0.2);
+  font-size: 7.6pt;
+  color: #e2e8f0;
+  line-height: 1.25;
+}
+.header-intro code {
+  background: rgba(255,255,255,0.15);
+  color: #ffffff;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 7.3pt;
+}
+
+/* Section Headings */
+.section-block {
+  margin-bottom: 4px;
+}
+.section-header {
+  background: linear-gradient(90deg, #0a1733 0%, #15274d 100%);
+  color: #ffffff;
+  padding: 2.5px 7px;
+  border-radius: 3px;
+  margin-top: 3px;
+  margin-bottom: 3.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-left: 3.5px solid #5b7bb4;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+.section-title {
+  font-size: 8.8pt;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: #ffffff;
+}
+.section-tag {
+  background: rgba(201, 210, 227, 0.2);
+  color: #e8edf5;
+  font-size: 6.5pt;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+/* Command Cards */
+.cmd-card {
+  background: #ffffff;
+  border: 1px solid #dce4ef;
+  border-left: 3px solid #0f1f44;
+  border-radius: 3px;
+  padding: 2.5px 6px;
+  margin-bottom: 2.5px;
+  page-break-inside: avoid;
+  break-inside: avoid;
+  box-shadow: 0 1px 2px rgba(10, 23, 51, 0.03);
+}
+.cmd-card.accent-alt {
+  border-left-color: #5b7bb4;
+}
+.cmd-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 1px;
+}
+.cmd-syntax {
+  font-family: "JetBrains Mono", SFMono-Regular, Consolas, Menlo, monospace;
+  font-size: 8.2pt;
+  font-weight: 700;
+  color: #0a1733;
+}
+.cmd-syntax .cmd-name {
+  color: #0f1f44;
+}
+.cmd-syntax .cmd-sub {
+  color: #1d4ed8;
+}
+.cmd-syntax .cmd-req {
+  color: #0284c7;
+  font-weight: 600;
+}
+.cmd-syntax .cmd-opt {
+  color: #475569;
+  font-weight: 500;
+}
+.cmd-syntax .cmd-flag {
+  color: #0d9488;
+  font-weight: 600;
+}
+.cmd-alias {
+  font-size: 7pt;
+  font-weight: 600;
+  color: #5b7bb4;
+  background: #f0f4fa;
+  padding: 0.5px 3px;
+  border-radius: 2px;
+  margin-left: 3px;
+  font-family: "JetBrains Mono", monospace;
+}
+.cmd-desc {
+  font-size: 7.8pt;
+  color: #334155;
+  line-height: 1.25;
+}
+.cmd-details {
+  margin-top: 1.5px;
+  padding: 1.5px 5px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 2px;
+  font-size: 7.2pt;
+  font-family: "JetBrains Mono", monospace;
+  color: #1e293b;
+  line-height: 1.25;
+}
+.cmd-details code {
+  color: #0a1733;
+  font-weight: 600;
+}
+
+/* Slash commands grid */
+.slash-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 5px;
+  row-gap: 2px;
+  margin-top: 2px;
+}
+.slash-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: #ffffff;
+  border: 1px solid #dce4ef;
+  border-left: 2.5px solid #5b7bb4;
+  border-radius: 2px;
+  padding: 1.5px 5px;
+  font-size: 7.4pt;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+.slash-cmd {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  color: #0a1733;
+  background: #eef2f8;
+  padding: 0.5px 3px;
+  border-radius: 2px;
+  font-size: 7.3pt;
+  white-space: nowrap;
+}
+.slash-desc {
+  color: #334155;
+  font-size: 7.3pt;
+}
+
+/* Global flags grid */
+.flags-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 5px;
+  row-gap: 2px;
+  margin-top: 2px;
+}
+.flag-item {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  background: #ffffff;
+  border: 1px solid #dce4ef;
+  border-left: 2.5px solid #0f1f44;
+  border-radius: 2px;
+  padding: 1.5px 5px;
+  font-size: 7.4pt;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+.flag-syntax {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  color: #0d9488;
+  white-space: nowrap;
+  font-size: 7.3pt;
+}
+.flag-desc {
+  color: #334155;
+  font-size: 7.3pt;
+}
+
+/* Notes callout box */
+.conventions-box {
+  background: #f1f5fb;
+  border-left: 3.5px solid #5b7bb4;
+  border-radius: 0 3px 3px 0;
+  padding: 3.5px 7px;
+  margin-top: 3px;
+  font-size: 7.3pt;
+  color: #1e293b;
+  line-height: 1.25;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+.conventions-box strong {
+  color: #0a1733;
+}
+.conventions-box code {
+  background: #e2e8f0;
+  color: #0f1f44;
+  padding: 0.5px 3px;
+  border-radius: 2px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 7.1pt;
+}
+
+/* Autonomy levels table */
+.levels-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 3px;
+  font-size: 7.6pt;
+}
+.levels-table th {
+  background: #0a1733;
+  color: #ffffff;
+  font-weight: 700;
+  padding: 2px 6px;
+  text-align: left;
+  font-size: 7.2pt;
+}
+.levels-table tr:nth-child(even) { background: #f6f8fc; }
+.levels-table tr:nth-child(odd) { background: #ffffff; }
+.levels-table td {
+  padding: 2px 6px;
+  border-bottom: 1px solid #e8edf5;
+  vertical-align: top;
+  line-height: 1.25;
+}
+.levels-table td:first-child {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 700;
+  color: #0a1733;
+  white-space: nowrap;
+  font-size: 7.3pt;
+}
+</style>
+</head>
+<body>
+
+<!-- PAGE 1: HEADER + SECTIONS 1 AND 2 -->
+<div class="page-content">
+  <!-- Branded Header -->
+  <div class="cheatsheet-header">
+    <div class="header-top">
+      <div class="header-branding">
+        <img src="../assets/mercury_agent.png" alt="Mercury Logo" class="brand-logo" />
+        <div class="title-group">
+          <h1>Mercury CLI Cheatsheet</h1>
+          <div class="subtitle">Complete command reference — <code>mercury</code> v5.16.0 &nbsp;&middot;&nbsp; repo: ms1963/Mercury-Agent-featuring-Jev</div>
+        </div>
+      </div>
+      <div class="badge-group">
+        <span class="version-badge">v5.16.0 RELEASE</span>
+        <span class="tagline-badge">Mercury-Agent-featuring-Jev</span>
+      </div>
+    </div>
+    <div class="header-intro">
+      Install globally: <code>npm install -g mercury-agent-jev</code> &nbsp;&middot;&nbsp; Or run once: <code>npx mercury-agent-jev</code>. The <code>mercury</code> command is the single entry point to the platform — chat, serving, models, tools, memory, automation, protocols, security, earned autonomy, and ops. Run <code>mercury help</code> or <code>mercury help &lt;topic&gt;</code> for details.
+    </div>
+  </div>
+
+  <!-- SECTION 1 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">1. Getting started &amp; core</span>
+      <span class="section-tag">Core Platform</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">setup</span></span>
+      </div>
+      <div class="cmd-desc">First-run wizard (creates admin user, picks LLM provider and model). Non-interactive flags: <span class="cmd-syntax"><span class="cmd-flag">--username</span> <span class="cmd-flag">--password</span> <span class="cmd-flag">--provider</span> <span class="cmd-flag">--model</span></span>. New in 5.14.0: <span class="cmd-syntax"><span class="cmd-flag">--execution</span> <span class="cmd-opt">isolated|host</span></span> — <code>isolated</code> (default) runs shell commands and <code>execute_code</code> in a Docker sandbox; <code>host</code> runs them directly on the machine.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">chat</span> <span class="cmd-opt">[message]</span></span>
+      </div>
+      <div class="cmd-desc">Interactive chat REPL, or one-shot when a message is given. Flags: <span class="cmd-syntax"><span class="cmd-flag">--model</span> <span class="cmd-req">&lt;id&gt;</span> <span class="cmd-flag">--session</span> <span class="cmd-req">&lt;id&gt;</span> <span class="cmd-flag">--pattern</span> <span class="cmd-req">&lt;name&gt;</span> <span class="cmd-flag">--user</span> <span class="cmd-req">&lt;name&gt;</span></span>.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">serve</span> <span class="cmd-opt">[--port 3000]</span> <span class="cmd-opt">[--host &lt;h&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">Start the HTTP API and web UI (also runs scheduler, gateway, MCP endpoint).</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">console</span></span>
+      </div>
+      <div class="cmd-desc">Operator REPL with a banner showing version, user, data dir, db path and config.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">doctor</span></span>
+      </div>
+      <div class="cmd-desc">Check the environment (Node version, config, DB, providers).</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">update</span> <span class="cmd-opt">[latest|next|&lt;x.y.z&gt;]</span> <span class="cmd-opt">[--check]</span> <span class="cmd-opt">[--dry-run]</span></span>
+      </div>
+      <div class="cmd-desc">Update Mercury. In a git checkout: pull + install + build. For an npm install: runs <code>npm install -g mercury-agent-jev@&lt;version&gt;</code>. Use <code>--check</code> to only report whether an update is available, without applying it.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">version</span></span>
+        <span class="cmd-alias">alias: mercury -v</span>
+      </div>
+      <div class="cmd-desc">Print the CLI version.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">help</span> <span class="cmd-opt">[topic]</span></span>
+      </div>
+      <div class="cmd-desc">Show help. <code>mercury help</code> lists all help topics.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">completion</span> <span class="cmd-req">&lt;bash|zsh|fish&gt;</span></span>
+      </div>
+      <div class="cmd-desc">Print a shell-completion script to source or save.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">user-profile</span> <span class="cmd-opt">[show|reflect]</span></span>
+      </div>
+      <div class="cmd-desc">View or refresh the agent's understanding of the current user. <code>show</code> prints the stored user model; <code>reflect</code> triggers a fresh reflection from recent interactions.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">decisions</span> <span class="cmd-req">status|check</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Jev decision layer. <code>status</code> shows the chain, signing key, last decision call, 24-hour counts and fallback settings. <code>check</code> makes one real Jev decision and one real chat completion so you can confirm the layer is working end-to-end.</div>
+    </div>
+  </div>
+
+  <!-- SECTION 2 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">2. Models, routing &amp; budgets</span>
+      <span class="section-tag">Inference &amp; Resource Control</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">model</span> <span class="cmd-opt">[provider/model]</span></span>
+      </div>
+      <div class="cmd-desc">Show or set the default model.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">fallback</span> <span class="cmd-opt">[list|add|remove|clear]</span></span>
+      </div>
+      <div class="cmd-desc">Automatic provider/model fallback chain, tried in order when a model is unavailable (not found, bad key, rate-limit, overload).</div>
+      <div class="cmd-details">
+        <code>add &lt;provider&gt; &lt;model&gt; [--base-url u]</code> &nbsp;&middot;&nbsp; <code>remove</code> / <code>clear --force</code>
+      </div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">route</span> <span class="cmd-opt">[list|add|remove|clear]</span></span>
+      </div>
+      <div class="cmd-desc">Criteria-based model selection. Criteria tags: general / code / reasoning / fast / cheap / vision / local / private. An empty or "default" criteria entry acts as catch-all.</div>
+      <div class="cmd-details">
+        <code>add &lt;provider&gt; &lt;model&gt; [criteria...]</code> &nbsp;&middot;&nbsp; <code>remove</code> / <code>clear --force</code>
+      </div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">budget</span> <span class="cmd-opt">[list|add|remove|usage]</span></span>
+      </div>
+      <div class="cmd-desc">Per-user / per-model token and cost caps (daily or monthly).</div>
+      <div class="cmd-details">
+        <code>add --user &lt;id|*&gt; --model &lt;glob|*&gt; --period daily|monthly [--max-tokens N] [--max-cost USD]</code> &nbsp;&middot;&nbsp; <code>remove &lt;id&gt; --force</code> &nbsp;&middot;&nbsp; <code>usage [--user id] [--days N]</code>
+      </div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">voice</span> <span class="cmd-opt">[presets|show|use &lt;stt|tts&gt; &lt;preset&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">Swap the speech-to-text or text-to-speech stack in one step (openai, speaches, whisper, openedai, kokoro, piper, edge-tts).</div>
+    </div>
+  </div>
+</div>
+
+<!-- PAGE 2: SECTIONS 3, 4 AND 5 -->
+<div class="page-content page-break">
+  <!-- SECTION 3 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">3. Tools, skills &amp; extensions</span>
+      <span class="section-tag">Extensibility &amp; Capabilities</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">tools</span> <span class="cmd-opt">[list|toolsets|enable &lt;name&gt;|disable &lt;name&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">List available toolsets; enable or disable an individual tool.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">skills</span> <span class="cmd-opt">[list|view &lt;name&gt;|edit &lt;name&gt;|install &lt;src&gt;|remove &lt;name&gt;|distilled [list|edit|delete]|distill [status|on|off]]</span></span>
+      </div>
+      <div class="cmd-desc">Manage skills. <code>edit &lt;name&gt;</code> opens an installed skill for editing. <code>distilled</code> manages skills that Mercury distilled from successful runs (list, edit or delete them). <code>distill on</code> enables automatic skill distillation.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">new</span> <span class="cmd-req">&lt;tool|skill|workflow|adapter|plugin&gt;</span> <span class="cmd-req">&lt;name&gt;</span> <span class="cmd-opt">[--lang python|js|go|cpp|java]</span></span>
+      </div>
+      <div class="cmd-desc">Scaffold a new extension from a template.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">addin</span> <span class="cmd-opt">[list|scaffold &lt;name&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">Manage declarative add-ins (tools, personalities, permissions).</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">plugins</span> <span class="cmd-opt">[list|install|update|remove]</span></span>
+      </div>
+      <div class="cmd-desc">Manage plugins.</div>
+      <div class="cmd-details">
+        <code>install &lt;path|git-url&gt; [--name n] [--force] [--build]</code> &nbsp;&middot;&nbsp; <code>update &lt;name&gt;|--all</code> &nbsp;&middot;&nbsp; <code>remove &lt;name&gt; --force</code>
+      </div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">bundle</span> <span class="cmd-opt">[list|export &lt;name&gt;|inspect &lt;file&gt;|install &lt;file&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">Export or install a signed, versioned agent bundle.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">selfextend</span> <span class="cmd-req">&lt;status|enable|disable|list|edit|delete|gaps|synthesize|approve|deny&gt;</span></span>
+      </div>
+      <div class="cmd-desc">Self-extending tools — dynamic tool synthesis (DISABLED by default). <code>edit</code> modifies a synthesized tool; <code>delete</code> removes one.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">hooks</span> <span class="cmd-req">&lt;list|events|add|remove|run&gt;</span></span>
+      </div>
+      <div class="cmd-desc">Shell-script lifecycle hooks (approval-gated).</div>
+    </div>
+  </div>
+
+  <!-- SECTION 4 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">4. Automation, workflows &amp; multi-agent</span>
+      <span class="section-tag">Orchestration</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">schedule</span> <span class="cmd-opt">[list|add|pause|resume|delete|run]</span></span>
+      </div>
+      <div class="cmd-desc">Scheduled tasks. Example: <code>schedule add --when "every day at 9am" Summarise news</code>.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">workflow</span> <span class="cmd-opt">[list|run &lt;name&gt; &lt;input&gt;|edit &lt;name&gt; [--description d]|delete &lt;name&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">List, run, edit or delete workflows. <code>edit</code> opens the workflow definition. <code>delete</code> removes it permanently.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">team</span> <span class="cmd-opt">[list|create &lt;name&gt;|show &lt;id&gt;|delete &lt;id&gt;|run &lt;id&gt; &lt;task&gt;|runs]</span></span>
+      </div>
+      <div class="cmd-desc">Multi-agent orchestration with role-specialised agents in a governed team.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">moa</span> <span class="cmd-req">"&lt;prompt&gt;"</span></span>
+      </div>
+      <div class="cmd-desc">Mixture-of-Agents: fan a prompt out to several proposer models and aggregate. Flags: <span class="cmd-syntax"><span class="cmd-flag">--strategy</span> <span class="cmd-opt">synthesize|vote</span> <span class="cmd-flag">--proposers</span> <span class="cmd-req">a,b</span> <span class="cmd-flag">--aggregator</span> <span class="cmd-req">x</span> <span class="cmd-flag">--show-proposals</span> <span class="cmd-flag">--json</span></span>.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">proactive</span> <span class="cmd-opt">[rules|events|digest|daemon|briefing|emit &lt;source&gt; &lt;kind&gt;|flush|poll]</span></span>
+      </div>
+      <div class="cmd-desc">Event triggers and proactive companion. <code>daemon</code> runs one companion cycle (useful for testing). <code>briefing</code> generates the morning briefing immediately. <code>emit</code> accepts <code>[--title T] [--body B]</code>.</div>
+    </div>
+  </div>
+
+  <!-- SECTION 5 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">5. Memory, knowledge &amp; learning</span>
+      <span class="section-tag">Long-Term Storage &amp; Graph</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">memory</span> <span class="cmd-opt">[remember &lt;text&gt;|recall &lt;query&gt;|forget &lt;id&gt;|ns|knowledge add|knowledge search|audit]</span></span>
+      </div>
+      <div class="cmd-desc">Governed long-term memory and knowledge layer.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">wiki</span> <span class="cmd-opt">[init|status|ingest &lt;path|-&gt;|query "&lt;q&gt;"|lint [--delta] [--no-llm]]</span></span>
+      </div>
+      <div class="cmd-desc">Knowledge wiki — ingest files and query with provenance.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">learn</span> <span class="cmd-opt">[stats [bucket]|hints &lt;task&gt;|playbooks]</span></span>
+      </div>
+      <div class="cmd-desc">What the agent learned from its runs (routing hints and failure playbooks).</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">memory-graph</span> <span class="cmd-opt">[--since &lt;dur|ISO&gt;]</span> <span class="cmd-opt">[--until &lt;dur|ISO&gt;]</span> <span class="cmd-opt">[--limit n]</span> <span class="cmd-opt">[--top n]</span> <span class="cmd-opt">[--dot]</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Graph view over stored memory (facts, skills, runs, sessions, knowledge).</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">journey</span> <span class="cmd-opt">[--since &lt;dur|ISO&gt;]</span> <span class="cmd-opt">[--until &lt;dur|ISO&gt;]</span> <span class="cmd-opt">[--limit n]</span> <span class="cmd-opt">[--kind k1,k2]</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Chronological timeline of memory, skill, run and learn events.</div>
+    </div>
+  </div>
+</div>
+
+<!-- PAGE 3: SECTIONS 6, 7 AND 8 -->
+<div class="page-content page-break">
+  <!-- SECTION 6 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">6. Protocols &amp; integrations (MCP / ACP / LSP / Gateway)</span>
+      <span class="section-tag">External Interop</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">mcp</span> <span class="cmd-opt">[status|serve|presets|enable &lt;preset&gt; [--name n] [--connect]|disable &lt;server&gt;|edit &lt;server&gt; --set k=v|remove &lt;server&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">MCP connections and optional integrations. All MCP presets are DISABLED by default. <code>enable &lt;preset&gt;</code> turns one on; <code>disable</code>/<code>remove</code> turns it off or deletes the connection. <code>edit &lt;server&gt; --set k=v</code> updates one or more settings on an existing server without removing it. <code>serve</code> runs the stdio MCP server.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">acp</span> <span class="cmd-opt">[serve|info|methods]</span></span>
+      </div>
+      <div class="cmd-desc">Expose Mercury over the Agent Client Protocol for editors and IDEs. <code>serve</code> runs the stdio JSON-RPC server.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">lsp</span> <span class="cmd-opt">[serve|info|methods]</span></span>
+      </div>
+      <div class="cmd-desc">Expose Mercury over the Language Server Protocol for editors and IDEs. <code>serve</code> runs the stdio JSON-RPC server (Content-Length framed).</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">gateway</span> <span class="cmd-opt">[status|start|pending|pair &lt;CODE&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">Chat/transport gateway — adapters for Telegram, Slack, Discord, email and more.</div>
+    </div>
+  </div>
+
+  <!-- SECTION 7 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">7. Users, security &amp; governance</span>
+      <span class="section-tag">Access &amp; Audit</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">user</span> <span class="cmd-opt">[list|add|passwd|role|delete]</span></span>
+      </div>
+      <div class="cmd-desc">Manage users: list, add, change password, change role, delete.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">token</span> <span class="cmd-opt">[list|create &lt;name&gt; --scopes chat,mcp|revoke &lt;id&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">API tokens for programmatic access.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">perms</span> <span class="cmd-opt">[list|show &lt;personality&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">Inspect per-agent and per-personality permission profiles.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">audit</span> <span class="cmd-opt">[list|verify]</span> <span class="cmd-opt">[--actor id]</span> <span class="cmd-opt">[--action token]</span> <span class="cmd-opt">[--since ISO]</span> <span class="cmd-opt">[--limit n]</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Tamper-evident audit log. <code>verify</code> checks the hash chain integrity.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">security</span> <span class="cmd-opt">[audit]</span> <span class="cmd-opt">[--npm]</span> <span class="cmd-opt">[--mcp]</span> <span class="cmd-opt">[--plugins]</span> <span class="cmd-opt">[--lockfile &lt;path&gt;]</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Supply-chain CVE audit (OSV.dev) of npm dependencies, MCP servers and plugins.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">secrets</span> <span class="cmd-opt">[backends|list|get &lt;ref&gt; [--reveal]|resolve [--config p]]</span></span>
+      </div>
+      <div class="cmd-desc">External secret stores. Reference secrets as <code>${SECRET:key}</code> in config — never paste values inline.</div>
+    </div>
+  </div>
+
+  <!-- SECTION 8 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">8. Configuration &amp; environment</span>
+      <span class="section-tag">Environment Setup</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">config</span> <span class="cmd-opt">[path|get &lt;key&gt;|set &lt;key&gt; &lt;value&gt;]</span></span>
+      </div>
+      <div class="cmd-desc">View or change configuration values in <code>~/.mercury/config.yaml</code>.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">timezone</span> <span class="cmd-opt">[show|set &lt;zone&gt;|clear]</span></span>
+        <span class="cmd-alias">alias: tz</span>
+      </div>
+      <div class="cmd-desc">Override the scheduler time zone (default: host computer's zone).</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">profile</span> <span class="cmd-opt">[list|create &lt;name&gt; [--home p] [--desc t] [--use]|use &lt;name&gt;|show [name]|current|remove &lt;name&gt; --force [--purge]]</span></span>
+      </div>
+      <div class="cmd-desc">Fully isolated Mercury instances — each has its own MERCURY_HOME. <code>use</code> prints the export line to activate a profile.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">project</span> <span class="cmd-opt">[list|create &lt;name&gt; [--dir p] [--folder p1,p2] [--desc t] [--use]|use &lt;name&gt;|show [name]|current|remove &lt;name&gt; --force [--purge]]</span></span>
+      </div>
+      <div class="cmd-desc">Named workspaces that scope config and memory per project.</div>
+    </div>
+  </div>
+</div>
+
+<!-- PAGES 4-5: SECTIONS 9 THROUGH 13 (natural flow) -->
+<div class="page-content page-break">
+  <!-- SECTION 9 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">9. Backup, restore &amp; data</span>
+      <span class="section-tag">Data Management</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">backup</span> <span class="cmd-opt">[--out f]</span> <span class="cmd-opt">[--include-secrets]</span></span>
+      </div>
+      <div class="cmd-desc">Back up the full Mercury home (~/.mercury) to a .mbak archive.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">backup inspect</span> <span class="cmd-req">&lt;file&gt;</span></span>
+      </div>
+      <div class="cmd-desc">Verify a backup archive (digest, hashes, signature) without restoring.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">import</span> <span class="cmd-req">&lt;file&gt;</span> <span class="cmd-opt">[--force]</span></span>
+        <span class="cmd-alias">alias: restore</span>
+      </div>
+      <div class="cmd-desc">Restore a .mbak archive into the Mercury home.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">import-agent</span> <span class="cmd-opt">[~/.hermes]</span></span>
+      </div>
+      <div class="cmd-desc">Import memories, profile and skills from Hermes Agent.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">sessions</span> <span class="cmd-opt">[list|rename|export|delete|prune]</span></span>
+      </div>
+      <div class="cmd-desc">Manage persisted chat sessions.</div>
+      <div class="cmd-details">
+        <code>list [--limit n] [--search t]</code> &nbsp;&middot;&nbsp; <code>rename &lt;id&gt; &lt;title&gt;</code> &nbsp;&middot;&nbsp; <code>export &lt;id&gt; [--format md] [--out f]</code> &nbsp;&middot;&nbsp; <code>delete &lt;id&gt; --force</code> &nbsp;&middot;&nbsp; <code>prune [--older-than 30d] [--keep n] [--empty] [--force]</code>
+      </div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">migrate</span> <span class="cmd-opt">[status|up]</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Report or apply database migrations.</div>
+    </div>
+  </div>
+
+  <!-- SECTION 10 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">10. Observability &amp; diagnostics</span>
+      <span class="section-tag">Telemetry &amp; Audit</span>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">insights</span> <span class="cmd-opt">[--by day|model|agent|session]</span> <span class="cmd-opt">[--since &lt;dur|ISO&gt;]</span> <span class="cmd-opt">[--until &lt;dur|ISO&gt;]</span> <span class="cmd-opt">[--top n]</span> <span class="cmd-opt">[--limit n]</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Usage analytics from the recorded token and cost ledger.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">logs</span> <span class="cmd-opt">[--limit n]</span> <span class="cmd-opt">[--since &lt;dur|ISO&gt;]</span> <span class="cmd-opt">[--until &lt;dur|ISO&gt;]</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Recent activity from recorded runs (read-only).</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">replay</span> <span class="cmd-req">&lt;runId&gt;</span></span>
+      </div>
+      <div class="cmd-desc">Print the recorded event trace of a run step by step.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">reliability</span> <span class="cmd-opt">[slo [--days N]|record &lt;runId&gt; [--name N]|recordings|replay &lt;recordingId&gt;|chaos]</span></span>
+      </div>
+      <div class="cmd-desc">Per-agent SLOs, record/replay regression testing, chaos status.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">eval</span> <span class="cmd-opt">[--tag &lt;tag&gt;]</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Run the built-in self-evaluation suite (offline) with token and cost accounting.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">prompt-size</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Estimate the size (characters and approximate tokens) of the assembled system prompt.</div>
+    </div>
+  </div>
+
+
+  <!-- SECTION 11: EARNED AUTONOMY (new in 5.16.0) -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">11. Earned Autonomy — receipts, undo and autonomy levels</span>
+      <span class="section-tag">New in 5.16.0</span>
+    </div>
+
+    <div class="cmd-card accent-alt" style="page-break-inside: auto; break-inside: auto;">
+      <div class="cmd-head">
+        <span class="cmd-syntax">Autonomy level guide</span>
+      </div>
+      <table class="levels-table" style="page-break-inside: auto; break-inside: auto;">
+        <thead>
+          <tr><th style="width:12%">Level</th><th>What it means</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>0</td><td>Asks for approval every time the tool is about to run.</td></tr>
+          <tr><td>1</td><td>Approval required less often — the tool has a few clean calls on record.</td></tr>
+          <tr><td>2</td><td>Mostly trusted — approval is rare, only on unusual inputs.</td></tr>
+          <tr><td>3</td><td>Fully trusted — the tool runs without pausing for approval.</td></tr>
+        </tbody>
+      </table>
+      <div class="cmd-desc" style="margin-top:4px;">
+        <strong>Important:</strong> Levels only make a difference for YELLOW (moderate-risk) tools. GREEN tools never need approval at any level — they always run freely. RED tools are always blocked, regardless of level.
+      </div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">receipt</span> <span class="cmd-opt">list [--limit n] [--offset n] [--user name] [--json]</span></span>
+      </div>
+      <div class="cmd-desc">List run receipts. Each receipt is a signed summary of one run: actions taken, approvals, cost and an audit hash.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">receipt</span> <span class="cmd-req">&lt;runId&gt;</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Show the full receipt for a specific run: tool calls, risk levels, autonomy levels, outcomes, approvals, cost and signed hash.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">receipt verify</span> <span class="cmd-req">&lt;runId&gt;</span> <span class="cmd-opt">[--json]</span></span>
+      </div>
+      <div class="cmd-desc">Verify a receipt: checks the hash, signature, audit entry and position in the hash chain. Confirms the record has not been tampered with.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">undo</span> <span class="cmd-req">&lt;runId&gt;</span> <span class="cmd-opt">[--force]</span></span>
+      </div>
+      <div class="cmd-desc">Revert the workspace file changes made by a run. Files that have been changed again since the run was recorded are skipped (to avoid overwriting newer edits) unless you add <code>--force</code>. Actions other than file changes — like API calls or sent messages — are marked "not reversible" on the receipt.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">autonomy</span> <span class="cmd-opt">list [--all]</span></span>
+      </div>
+      <div class="cmd-desc">Show the current autonomy level for each tool. Without <code>--all</code>, only tools with a non-default level are shown.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">autonomy mode</span> <span class="cmd-req">off|track|enforce</span></span>
+      </div>
+      <div class="cmd-desc">Control how autonomy levels are used. <strong>off</strong> — levels are ignored; approval rules work as before. <strong>track</strong> (default) — levels and clean-call counts are recorded but do not change approvals. <strong>enforce</strong> — levels become binding; a tool at level 3 is never paused for approval.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">autonomy pin</span> <span class="cmd-req">&lt;tool&gt; &lt;level&gt;</span></span>
+      </div>
+      <div class="cmd-desc">Manually set a tool's autonomy level (admin override). Levels rise normally through clean calls, so a pin is typically only needed to lower a level after an incident.</div>
+    </div>
+
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span class="cmd-syntax"><span class="cmd-name">mercury</span> <span class="cmd-sub">autonomy reset</span> <span class="cmd-req">&lt;tool&gt;</span></span>
+      </div>
+      <div class="cmd-desc">Reset a tool's autonomy level back to the default (level 0).</div>
+    </div>
+
+  </div>
+
+  <!-- SECTION 12: REPL SLASH COMMANDS -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">12. Interactive REPL slash commands</span>
+      <span class="section-tag">Chat &amp; Console REPL</span>
+    </div>
+    <div style="font-size: 7.4pt; color: #475569; margin-bottom: 3px;">
+      Available inside <code>mercury chat</code>, <code>mercury console</code>, and the web UI chat interface. Type a command at the start of your message.
+    </div>
+    <div class="slash-grid">
+      <div class="slash-item"><span class="slash-cmd">/help [topic]</span> <span class="slash-desc">List slash commands or show a help topic</span></div>
+      <div class="slash-item"><span class="slash-cmd">/new</span> <span class="slash-desc">Start a new session</span></div>
+      <div class="slash-item"><span class="slash-cmd">/reset</span> <span class="slash-desc">Clear current session history</span></div>
+      <div class="slash-item"><span class="slash-cmd">/model [provider/model|auto]</span> <span class="slash-desc">Show or switch model for this session</span></div>
+      <div class="slash-item"><span class="slash-cmd">/pattern [name|auto]</span> <span class="slash-desc">Show or switch the reasoning pattern</span></div>
+      <div class="slash-item"><span class="slash-cmd">/personality [name]</span> <span class="slash-desc">Show or switch the active personality</span></div>
+      <div class="slash-item"><span class="slash-cmd">/retry</span> <span class="slash-desc">Re-run the last user message</span></div>
+      <div class="slash-item"><span class="slash-cmd">/undo</span> <span class="slash-desc">Remove the last exchange from the session</span></div>
+      <div class="slash-item"><span class="slash-cmd">/stop</span> <span class="slash-desc">Abort the currently running turn</span></div>
+      <div class="slash-item"><span class="slash-cmd">/queue [list|cancel &lt;id&gt;]</span> <span class="slash-desc">List or cancel queued turns</span></div>
+      <div class="slash-item"><span class="slash-cmd">/compress</span> <span class="slash-desc">Summarise older messages to free context</span></div>
+      <div class="slash-item"><span class="slash-cmd">/usage</span> <span class="slash-desc">Token usage and cost of this session</span></div>
+      <div class="slash-item"><span class="slash-cmd">/insights [days]</span> <span class="slash-desc">Usage insights over time</span></div>
+      <div class="slash-item"><span class="slash-cmd">/skills [name]</span> <span class="slash-desc">List skills or show one skill</span></div>
+      <div class="slash-item"><span class="slash-cmd">/rollback [checkpoint-id]</span> <span class="slash-desc">Roll back to a saved checkpoint</span></div>
+      <div class="slash-item"><span class="slash-cmd">/approve &lt;id&gt;</span> <span class="slash-desc">Approve a pending tool call</span></div>
+      <div class="slash-item"><span class="slash-cmd">/deny &lt;id&gt;</span> <span class="slash-desc">Deny a pending tool call</span></div>
+      <div class="slash-item"><span class="slash-cmd">/approvals</span> <span class="slash-desc">List all pending approvals</span></div>
+      <div class="slash-item"><span class="slash-cmd">/memory [query]</span> <span class="slash-desc">Show or search curated memory</span></div>
+      <div class="slash-item"><span class="slash-cmd">/feedback good|bad</span> <span class="slash-desc">Rate the last answer (feeds reflection)</span></div>
+      <div class="slash-item"><span class="slash-cmd">/debug on|off|llm|tool|list|resume &lt;id&gt;|skip &lt;id&gt;</span> <span class="slash-desc">Debug breakpoints and step control</span></div>
+      <div class="slash-item"><span class="slash-cmd">/tools</span> <span class="slash-desc">List enabled toolsets</span></div>
+      <div class="slash-item"><span class="slash-cmd">/sessions [query]</span> <span class="slash-desc">List or search past sessions</span></div>
+      <div class="slash-item"><span class="slash-cmd">/profile</span> <span class="slash-desc">Show the agent's model of the current user</span></div>
+      <div class="slash-item"><span class="slash-cmd">/reflect</span> <span class="slash-desc">Trigger a fresh user reflection</span></div>
+      <div class="slash-item"><span class="slash-cmd">/briefing</span> <span class="slash-desc">Generate the morning briefing now</span></div>
+      <div class="slash-item"><span class="slash-cmd">/&lt;skill&gt;</span> <span class="slash-desc">Run a skill directly by its name</span></div>
+      <div class="slash-item"><span class="slash-cmd">/exit &nbsp;&middot;&nbsp; /quit</span> <span class="slash-desc">Leave the REPL</span></div>
+    </div>
+
+    <div class="conventions-box" style="margin-top:5px;">
+      <strong>In Telegram, Discord, Slack and other chat apps:</strong> <code>/receipt &lt;id&gt;</code> shows a run receipt inline; <code>/undo &lt;id&gt; [force]</code> reverts its workspace file changes. Sending a bare <code>/undo</code> without an id only prints usage — it does not undo anything.
+    </div>
+  </div>
+
+  <!-- SECTION 13 -->
+  <div class="section-block">
+    <div class="section-header">
+      <span class="section-title">13. Global flags &amp; conventions</span>
+      <span class="section-tag">CLI Reference</span>
+    </div>
+
+    <div class="flags-grid">
+      <div class="flag-item"><span class="flag-syntax">--json</span> <span class="flag-desc">Machine-readable JSON output (supported on most list and query commands).</span></div>
+      <div class="flag-item"><span class="flag-syntax">--config &lt;path&gt;</span> <span class="flag-desc">Use an alternate config file.</span></div>
+      <div class="flag-item"><span class="flag-syntax">--model &lt;id&gt;</span> <span class="flag-desc">Override the model for this invocation (chat).</span></div>
+      <div class="flag-item"><span class="flag-syntax">--session &lt;id&gt;</span> <span class="flag-desc">Continue a specific chat session.</span></div>
+      <div class="flag-item"><span class="flag-syntax">--pattern &lt;name&gt;</span> <span class="flag-desc">Use a specific agent pattern (chat).</span></div>
+      <div class="flag-item"><span class="flag-syntax">--user &lt;name&gt;</span> <span class="flag-desc">Act as a specific user or principal.</span></div>
+      <div class="flag-item"><span class="flag-syntax">--port &lt;n&gt; / --host &lt;h&gt;</span> <span class="flag-desc">Serve bind options.</span></div>
+      <div class="flag-item"><span class="flag-syntax">--force</span> <span class="flag-desc">Skip confirmation on destructive actions.</span></div>
+      <div class="flag-item"><span class="flag-syntax">--watch</span> <span class="flag-desc">Keep running or re-run on change (where supported).</span></div>
+      <div class="flag-item"><span class="flag-syntax">-v / --version</span> <span class="flag-desc">Print version and exit.</span></div>
+      <div class="flag-item" style="grid-column: span 2;"><span class="flag-syntax">--help</span> <span class="flag-desc">Show help for the current command.</span></div>
+    </div>
+
+    <div class="conventions-box">
+      <strong>CLI Conventions:</strong> Positional arguments come first, then <code>--flag value</code>, <code>--flag=value</code>, or boolean <code>--flag</code>. Everything after a bare <code>--</code> is treated as positional. The Mercury home defaults to <code>~/.mercury</code> (override with <code>MERCURY_HOME</code>). Log verbosity is controlled by <code>MERCURY_LOG_LEVEL</code>.
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
