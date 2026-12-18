@@ -3065,6 +3065,26 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bq — Release v5.15.1: Discord answers replace the deferred response
+
+- **Gap:** the Discord adapter acknowledged `/ask` with a deferred response (type 5) and sent the answer as a new
+  message with `POST /channels/{id}/messages`. The deferred response was never completed, so Discord kept showing
+  "... is thinking" until the interaction expired, and in DMs or for user-installed apps, where the bot shares no
+  server with the user, the channel call fails and the answer was lost. Found while connecting the real bot on the dev
+  VM (2026-12-18). **Closed:** `handleWebhook` stores the interaction's `application_id` and `token` per channel; the
+  first `send` for that channel within 14 minutes edits `@original` through the interaction webhook (no bot token
+  needed), later chunks and replies use follow-ups (`POST /webhooks/{app}/{token}`), and without a fresh interaction
+  the adapter falls back to the channel message with the bot token. The edit is retried up to 3 times on 404.
+- **Gap:** `send` ignored the HTTP status, so a rejected message (bot not in the server, missing permission) vanished
+  without a trace. **Closed:** non-2xx answers throw `discord <METHOD> <status>: <Discord message>`; the gateway logs it
+  and, for an inbound turn, tries to report it in the chat.
+- **Hardening:** replies carry `allowed_mentions: { parse: [] }`, so text produced by the model cannot ping
+  `@everyone`, `@here`, roles or users.
+- **Not covered:** the interaction is tracked per channel, so when a second `/ask` arrives in the same channel while
+  the first is still running, both answers use the newer token (the older "thinking" message then expires on its own). Reading ordinary
+  channel messages and @mentions still needs the Discord Gateway websocket, which is not implemented.
+- **Tests:** `tests/discord-adapter.test.ts` (7, new; the adapter had no tests before).
+
 ### §2bp — Release v5.14.0: isolated execution by default, Docker CI fix, npm install smoke test
 
 - **Gap:** `terminal`, `process_start` and `execute_code` ran on the host by default (`tools.terminal.backend: local`,

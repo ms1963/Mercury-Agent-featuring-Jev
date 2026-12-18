@@ -7,6 +7,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.15.1] - 2026-12-18
+
+### Fixed
+- **Discord: answers to `/ask` now replace the "... is thinking" message** (GAPS §2bq). The adapter acknowledged every
+  slash command with a deferred response and then posted the answer as a separate channel message, so the deferred
+  response stayed on "thinking" until Discord gave up on it, and in DMs or for user-installed apps (no shared server)
+  the answer could not be delivered at all. The first reply to a fresh interaction now edits the deferred response
+  through the interaction webhook (`PATCH /webhooks/{application}/{token}/messages/@original`); further chunks and
+  replies within the token lifetime (14 minutes) are follow-ups. Proactive messages and late answers still go to
+  `POST /channels/{id}/messages` with the bot token. The edit is retried briefly on 404, because Discord can see the
+  edit before it has registered the deferred acknowledgement.
+- **Discord: failed sends are reported instead of dropped.** A non-2xx answer from the Discord API (for example
+  `403 Missing Access` when the bot is not in the server) now raises an error with Discord's message; before, it was
+  silently ignored.
+
+### Security
+- Discord replies are sent with `allowed_mentions.parse = []`, so model output cannot ping `@everyone`, `@here`, roles
+  or users.
+
+### Tests
+- New `tests/discord-adapter.test.ts` (7): signature verification, PING, deferred `/ask`, edit then follow-up,
+  channel fallback with the bot token, retry on 404, error propagation. The Discord adapter had no tests before.
+
 ## [5.15.0] - 2026-12-18
 
 ### Changed

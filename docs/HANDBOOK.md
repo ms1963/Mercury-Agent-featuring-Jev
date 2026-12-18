@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.15.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.15.1
 
 ---
 
@@ -19,9 +19,11 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.15.0
+## What's new in v5.15.1
 
-This edition of the handbook documents **Mercury Agent v5.15.0**, the current release. **v5.15.0** gives Mercury a new logo: a glass sphere with a gold orbit ring on dark navy. It appears in the web UI (browser tab icon, home-screen icon, login card, sidebar), at the top of the README and the main documents, and in the documentation screenshots. There are no functional changes.
+This edition of the handbook documents **Mercury Agent v5.15.1**, the current release. **v5.15.1** fixes Discord replies (GAPS §2bq): the answer to `/ask` now replaces the "... is thinking" message through the interaction webhook instead of arriving as a separate channel message, which also makes `/ask` work in DMs with the bot and for user-installed apps. Failed Discord sends are now reported instead of dropped, and replies cannot ping `@everyone`, `@here`, roles or users.
+
+**Previously, v5.15.0**: v5.15.0 gives Mercury a new logo: a glass sphere with a gold orbit ring on dark navy. It appears in the web UI (browser tab icon, home-screen icon, login card, sidebar), at the top of the README and the main documents, and in the documentation screenshots. There are no functional changes.
 
 **Previously, v5.14.0 (GAPS §2bp)**:
 
@@ -1294,7 +1296,7 @@ Every adapter is configured under `gateway.adapters.<name>`. Most secrets can be
 |---|---|---|
 | **telegram** | long polling (no public URL needed) | `token` (`TELEGRAM_BOT_TOKEN`), `apiBase` |
 | **slack** | Events API webhook | `token` (`SLACK_BOT_TOKEN`), `signingSecret` (`SLACK_SIGNING_SECRET`) |
-| **discord** | HTTP interactions webhook (Ed25519-verified) | `token` (`DISCORD_BOT_TOKEN`), `publicKey` (`DISCORD_PUBLIC_KEY`) |
+| **discord** | HTTP interactions webhook (Ed25519-verified), slash command `/ask`; the answer replaces the deferred response | `token` (`DISCORD_BOT_TOKEN`), `publicKey` (`DISCORD_PUBLIC_KEY`) |
 | **whatsapp** | Meta Cloud API webhook | `token` (`WHATSAPP_TOKEN`), `phoneNumberId`, `verifyToken`, `appSecret` |
 | **facebook** | Messenger webhook (Meta, HMAC-verified) | `pageId` (`FACEBOOK_PAGE_ID`), `token` (`FACEBOOK_PAGE_TOKEN`), `verifyToken` (`FACEBOOK_VERIFY_TOKEN`), `appSecret` (`FACEBOOK_APP_SECRET`) |
 | **x** | Account Activity API webhook (CRC + HMAC-verified) | `consumerSecret` (`X_CONSUMER_SECRET`), `token` (`X_BEARER_TOKEN`), `botUserId` (`X_BOT_USER_ID`) |

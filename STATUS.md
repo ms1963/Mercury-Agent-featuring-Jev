@@ -1,12 +1,23 @@
-# Mercury — Build Status (honest snapshot, 2026-12-18, through v5.15.0)
+# Mercury — Build Status (honest snapshot, 2026-12-18, through v5.15.1)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.15.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 114 files, 2087 passed, 1 failed, 3 skipped (2091 tests).
+Gates for v5.15.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 115 files, 2094 passed, 1 failed, 3 skipped (2098 tests).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.15.1 (2026-12-18): Discord replies fixed (GAPS §2bq).** The answer to `/ask` now replaces the deferred
+"... is thinking" response through the interaction webhook (edit `@original`, then follow-ups), with the channel
+message as fallback; failed Discord sends raise an error; replies disable mentions. Offline-tested in
+`tests/discord-adapter.test.ts` (7). Live on this VM with the real bot: Discord accepted
+`https://14444ce25a.abacusai.cloud/webhooks/discord` as the Interactions Endpoint after the 5.15.1 restart (Discord
+sends a signed PING and checks the answer before it saves the URL), an unsigned request gets 401, `/api/gateway`
+shows `discord` connected, and `/ask` is registered for servers, the bot's DMs and user installs. **Not yet
+live:** a real `/ask` round trip, because the bot has not been added to a server or a user account yet.
+**Telegram is live-verified** (2026-12-18, bot on long polling): pairing code approved, then "What is 17 times 23"
+answered "391" in the same Telegram chat (session `ses_a1569c1588ae4134bfd3`), and an outbound message was delivered.
 
 **v5.15.0 (2026-12-18): new logo, no functional changes.** `assets/mercury_agent.png` is the new logo (glass sphere
 with a gold orbit ring; see CHANGELOG 5.15.0). The web UI icon
@@ -93,7 +104,7 @@ driven by `scripts/gateway-livetest/` (ngIRCd, Conduit Matrix homeserver, GreenM
   registered on ngIRCd; it now falls back to a safe nick and reconnects. Matrix never joined rooms it was invited to and
   replied to old timeline events after a restart; it now auto-joins on invite and skips events older than its start.
   Offline-tested in `tests/gateway-live-fixes.test.ts`, then confirmed live.
-- **Still not live-tested:** Telegram, Discord, Slack, WhatsApp, Signal, Mattermost, Teams, Facebook, X, LinkedIn, SMS,
+- **Still not live-tested (as of v5.13.0; Telegram verified live in v5.15.1, see the top):** Telegram, Discord, Slack, WhatsApp, Signal, Mattermost, Teams, Facebook, X, LinkedIn, SMS,
   Home Assistant, RSS. The README now says "20 gateway adapters, 4 verified live".
 - **GREEN `web_read` live check:** a GREEN `web_read` after `web_search` ran with 0 approval prompts (audit
   `tool.green.override`, run `run_b966d8f4657b445ca4b5`).
