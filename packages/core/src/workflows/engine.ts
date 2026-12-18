@@ -143,7 +143,7 @@ export class WorkflowEngine {
     const controller = new AbortController();
     opts.signal?.addEventListener('abort', () => controller.abort(), { once: true });
     const depth = opts.depth ?? 0;
-    const parent: ParentInfo = { principal: opts.principal, runId, depth, platform: opts.platform ?? 'web', signal: controller.signal, maxSubagents: spec.budget?.maxSubagents, maxDepth: spec.budget?.maxDepth !== undefined ? depth + spec.budget.maxDepth : undefined, maxRuns: spec.budget?.maxRuns ?? 30 };
+    const parent: ParentInfo = { principal: opts.principal, runId, depth, platform: opts.platform ?? 'web', signal: controller.signal, maxSubagents: spec.budget?.maxSubagents, maxDepth: spec.budget?.maxDepth !== undefined ? depth + spec.budget.maxDepth : undefined, maxRuns: spec.budget?.maxRuns ?? 30, taskType: spec.name };
     this.db.run('INSERT INTO runs (id, user_id, parent_run_id, kind, status, input, workflow, depth, started_at) VALUES (?,?,?,?,?,?,?,?,?)', runId, opts.principal.userId, opts.parentRunId, 'workflow', 'running', input.slice(0, 10_000), spec.name, depth, nowIso());
     this.bus.emit({ type: 'workflow.start', runId, userId: opts.principal.userId, data: { workflow: spec.name, type: spec.type, agents: spec.agents.map((a) => a.name) } });
 

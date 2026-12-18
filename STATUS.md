@@ -1,14 +1,24 @@
-# Mercury — Build Status (honest snapshot, 2026-12-18, through v5.15.1)
+# Mercury — Build Status (honest snapshot, 2026-12-18, through v5.16.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.15.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 115 files, 2094 passed, 1 failed, 3 skipped (2098 tests).
+Gates for v5.16.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 122 files, 2187 passed, 1 failed, 3 skipped (2191 tests).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
 
-**v5.15.1 (2026-12-18): Discord replies fixed (GAPS §2bq).** The answer to `/ask` now replaces the deferred
+**v5.16.0 (2026-12-18): Earned Autonomy (GAPS §2bs) and the policy-approve fix (GAPS §2br).** Signed run receipts,
+per-tool autonomy levels 0-3 (mode `track` by default, `enforce` opt-in) and undo of workspace file changes, in the web UI
+(receipt card, Settings -> Autonomy), CLI (`receipt`, `undo`, `autonomy`), chat apps (`/receipt`, `/undo`) and API.
+Offline-tested: 83 new tests (receipts 13, autonomy track 19, undo 14, gateway receipts 6, routes 7, web helpers 24) plus
+`tests/policy-approve-any-state.test.ts` (10). Browser-checked on a separate throwaway instance with the mock model
+(Verify, Undo with conflict and "Overwrite anyway", history card, Settings -> Autonomy, dark theme). Live on this VM after
+the restart: `/health` reports 5.16.0 locally and on the public URL, `GET /api/autonomy` returns 200 with mode `track`,
+`GET /api/receipts` returns 200 (no receipts yet), unauthenticated requests get 401. **Not yet live:** a receipt from a
+real model run, a live undo, and `enforce` mode on the deployment.
+
+ (GAPS §2bq).** The answer to `/ask` now replaces the deferred
 "... is thinking" response through the interaction webhook (edit `@original`, then follow-ups), with the channel
 message as fallback; failed Discord sends raise an error; replies disable mentions. Offline-tested in
 `tests/discord-adapter.test.ts` (7). Live on this VM with the real bot: Discord accepted

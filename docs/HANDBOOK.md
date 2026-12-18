@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.15.1
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.16.0
 
 ---
 
@@ -19,9 +19,18 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.15.1
+## What's new in v5.16.0
 
-This edition of the handbook documents **Mercury Agent v5.15.1**, the current release. **v5.15.1** fixes Discord replies (GAPS §2bq): the answer to `/ask` now replaces the "... is thinking" message through the interaction webhook instead of arriving as a separate channel message, which also makes `/ask` work in DMs with the bot and for user-installed apps. Failed Discord sends are now reported instead of dropped, and replies cannot ping `@everyone`, `@here`, roles or users.
+This edition of the handbook documents **Mercury Agent v5.16.0**, the current release. **v5.16.0** adds **Earned Autonomy** (GAPS §2bs): trust is earned per tool and every run can be checked afterwards.
+
+- **Signed run receipts.** Every run that used a tool ends with a receipt: each action with tool, risk, approval (who, how), the matched policy rule, whether it can be undone, a short evidence excerpt and the autonomy level applied, plus the run's cost and an anchor into the audit chain. It is hashed, signed with the audit key and recorded in the audit log. In the web UI a receipt card appears under the answer (also in past sessions) with **Verify** and **Undo file changes**; `mercury receipt list|<runId>|verify <runId>` in the terminal; `/receipt <id>` and `/undo <id>` in chat apps.
+- **Per-tool autonomy levels 0-3.** 0 asks before every call, 1 is the previous behaviour, 2 asks only for dangerous calls, 3 runs without asking within budget. Ten clean calls in a row raise a tool by one level; an error lowers it by one; an incident (rejected approval, policy deny, budget overrun, undone run) drops it to 0; `autonomy.maxLevel` (default 2) caps it. The default mode `track` only records and shows levels; an admin switches to `enforce` in **Settings -> Autonomy** or with `mercury autonomy mode enforce`, and can pin or reset single tools. A policy deny always blocks and a policy approve always asks, at every level.
+- **Undo for workspace files.** File tools keep the previous content of the files they change; `mercury undo <runId>` (or the button) restores it. Files changed again after the run are reported as conflicts and skipped unless forced. Shell, web, messaging, memory, schedule, skill and MCP actions cannot be undone and are marked so in the receipt.
+- **Security fix (GAPS §2br):** a policy-as-code `approve` rule now asks for every risk class and traffic-light state; no other setting can pre-authorize a matching call.
+
+See `/help autonomy` (English and German). Not yet included: per-task-type levels, undo for memory, schedule and skill writes, and Approve/Reject buttons in chat apps.
+
+**Previously, v5.15.1**: **v5.15.1** fixes Discord replies (GAPS §2bq): the answer to `/ask` now replaces the "... is thinking" message through the interaction webhook instead of arriving as a separate channel message, which also makes `/ask` work in DMs with the bot and for user-installed apps. Failed Discord sends are now reported instead of dropped, and replies cannot ping `@everyone`, `@here`, roles or users.
 
 **Previously, v5.15.0**: v5.15.0 gives Mercury a new logo: a glass sphere with a gold orbit ring on dark navy. It appears in the web UI (browser tab icon, home-screen icon, login card, sidebar), at the top of the README and the main documents, and in the documentation screenshots. There are no functional changes.
 

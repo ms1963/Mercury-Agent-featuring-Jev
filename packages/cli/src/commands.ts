@@ -4,7 +4,7 @@ import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, unsetConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
+import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, unsetConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, ReceiptService, formatMoney, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
 import { effectiveExecution, probeDocker, type EffectiveBackend, type Mercury } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { flag, type Args } from './args.js';
@@ -3110,4 +3110,102 @@ export async function decisionsCmd(m: Mercury, a: Args): Promise<void> {
     return out([`decisions check ${r.at}`, part('Jev', r.jev), part('LLM', r.llm), r.ok ? 'OK — Jev and the chat LLM answered for real.' : 'FAILED — see above.'].join('\n'));
   }
   throw new Error(`usage: ${DECISIONS_HELP}`);
+}
+
+// ---- Earned Autonomy (v5.16.0): receipts, undo, autonomy levels ------------------------------------
+
+const RECEIPT_HELP = 'mercury receipt <runId|receiptId> | receipt list [--limit n] [--offset n] [--user name] | receipt verify <runId|receiptId>   (--json everywhere)';
+
+export async function receiptCmd(m: Mercury, a: Args): Promise<void> {
+  const [, sub, arg] = a._;
+  const json = !!a.flags.json;
+  if (!sub) throw new Error(`usage: ${RECEIPT_HELP}`);
+  if (sub === 'list') {
+    const user = flag(a, 'user');
+    const userId = user ? m.principalFor(user).userId : undefined;
+    const res = m.receipts.list({ userId, limit: flag(a, 'limit') ? Number(flag(a, 'limit')) : 20, offset: flag(a, 'offset') ? Number(flag(a, 'offset')) : 0 });
+    if (json) return out(res, true);
+    const lines = res.receipts.map((r) => `${r.id}  ${r.createdAt}  ${r.runId}  ${r.taskType.padEnd(14)} ${String(r.actions).padStart(3)} actions  ${String(r.approvals).padStart(2)} approvals  ${formatMoney(r.cost)}  ${r.status}`);
+    return out(`${lines.join('\n') || '(no receipts yet)'}\n\n${res.receipts.length} of ${res.total} shown`);
+  }
+  if (sub === 'verify') {
+    const id = need(arg, RECEIPT_HELP);
+    const v = m.receipts.verify(id);
+    if (!v) throw new Error(`no receipt for "${id}"`);
+    if (!v.ok) process.exitCode = 1;
+    if (json) return out(v, true);
+    const yn = (b: boolean | null, na = 'not checked') => (b === null ? na : b ? 'ok' : 'FAILED');
+    return out(
+      [
+        `Receipt ${v.receiptId} (run ${v.runId}): ${v.ok ? 'VERIFIED' : 'NOT VERIFIED'}`,
+        `  hash:          ${yn(v.hashOk)} (${v.hash.slice(0, 16)})`,
+        `  signature:     ${yn(v.hmacOk, 'unsigned or key not available')}`,
+        `  audit entry:   ${v.auditEnabled ? (v.auditEntry ? `ok (seq ${v.auditEntry.seq})` : 'MISSING') : 'audit disabled'}`,
+        `  audit anchor:  ${yn(v.anchorOk, 'none')}`,
+        `  audit chain:   ${v.chain.ok ? `ok (${v.chain.count} entries)` : `BROKEN at seq ${v.chain.brokenAt}`}`,
+      ].join('\n'),
+    );
+  }
+  const rc = m.receipts.get(sub);
+  if (!rc) throw new Error(`no receipt for "${sub}"`);
+  if (json) return out(rc, true);
+  return out(ReceiptService.render(rc));
+}
+
+export async function undoCmd(m: Mercury, a: Args): Promise<void> {
+  const id = need(a._[1], 'mercury undo <runId|receiptId> [--force]');
+  const p = await m.localPrincipal();
+  const res = m.receipts.undo(id, p, !!a.flags.force);
+  if (a.flags.json) return out(res, true);
+  return out(res.message);
+}
+
+const AUTONOMY_HELP = 'mercury autonomy list | autonomy mode <off|track|enforce> | autonomy pin <tool> <level> | autonomy reset <tool>   (--json for list)';
+
+export async function autonomyCmd(m: Mercury, a: Args): Promise<void> {
+  const [, sub = 'list', name, value] = a._;
+  const cfg = m.config.autonomy;
+  if (sub === 'list') {
+    const all = !!a.flags.all;
+    const tools = m.autonomy.list(all ? m.tools.list().map((t) => t.name) : []);
+    if (a.flags.json) return out({ mode: cfg.mode, defaultLevel: cfg.defaultLevel, maxLevel: cfg.maxLevel, promoteAfter: cfg.promoteAfter, tools }, true);
+    const head = `Autonomy mode ${cfg.mode} (default level ${cfg.defaultLevel}, max level ${cfg.maxLevel}, promotion after ${cfg.promoteAfter} clean calls)`;
+    const lines = tools.map((t) => {
+      const next = t.pinned !== undefined ? 'pinned' : t.toNextPromotion === null ? 'at max' : `${t.toNextPromotion} to next`;
+      const inc = t.lastIncidentAt ? `  last incident ${t.lastIncidentAt}: ${t.lastIncidentReason ?? ''}` : '';
+      return `  ${t.tool.padEnd(28)} level ${t.effective}${t.pinned !== undefined ? ` (pinned ${t.pinned})` : ''}  clean ${t.cleanCount} (${next})  errors ${t.failures}  incidents ${t.incidents}${inc}`;
+    });
+    return out(`${head}\n${lines.join('\n') || `  (no track record yet; --all lists every tool at level ${Math.min(cfg.defaultLevel, cfg.maxLevel)})`}`);
+  }
+  if (sub === 'mode') {
+    const mode = need(name, AUTONOMY_HELP) as 'off' | 'track' | 'enforce';
+    if (!['off', 'track', 'enforce'].includes(mode)) throw new Error('mode must be off, track or enforce');
+    const before = cfg.mode;
+    const file = setConfigValue('autonomy.mode', mode, m.configFile);
+    cfg.mode = mode;
+    m.audit.record('cli', 'autonomy.mode', mode, { from: before, to: mode });
+    return out(`autonomy mode ${mode} (was ${before}), saved to ${file}. A running 'mercury serve' picks it up after a restart; the web UI and the API change it live.`);
+  }
+  if (sub === 'pin') {
+    const tool = need(name, AUTONOMY_HELP);
+    const level = Number(need(value, AUTONOMY_HELP));
+    if (!Number.isInteger(level) || level < 0 || level > cfg.maxLevel) throw new Error(`level must be an integer from 0 to ${cfg.maxLevel} (autonomy.maxLevel)`);
+    if (!m.tools.get(tool) && !(tool in cfg.pins)) throw new Error(`unknown tool "${tool}"`);
+    const pins = { ...cfg.pins, [tool]: level };
+    setConfigValue('autonomy.pins', pins, m.configFile);
+    cfg.pins = pins;
+    m.audit.record('cli', 'autonomy.pin', tool, { level });
+    return out(`${tool} pinned at level ${level} (saved to config)`);
+  }
+  if (sub === 'reset') {
+    const tool = need(name, AUTONOMY_HELP);
+    const pins = { ...cfg.pins };
+    delete pins[tool];
+    setConfigValue('autonomy.pins', pins, m.configFile);
+    cfg.pins = pins;
+    m.autonomy.reset(tool);
+    m.audit.record('cli', 'autonomy.reset', tool, {});
+    return out(`${tool}: pin removed and track record cleared (starts again at level ${Math.min(cfg.defaultLevel, cfg.maxLevel)})`);
+  }
+  throw new Error(`usage: ${AUTONOMY_HELP}`);
 }

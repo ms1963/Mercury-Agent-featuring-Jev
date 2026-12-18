@@ -1255,6 +1255,35 @@ export const ConfigSchema = z.object({
     })
     .prefault({}),
 
+  /**
+   * Earned Autonomy (v5.16.0): signed run receipts, per-tool autonomy levels and undo of workspace file
+   * changes. Levels: 0 = ask before every call (GREEN included); 1 = today's behaviour (traffic lights,
+   * risk, approval mode); 2 = ask only for dangerous (RED-risk) calls; 3 = run without asking, within
+   * budget. A policy deny always blocks and a policy approve always asks, at every level; budgets and the
+   * hard denials (RED, grants, permission/code-exec deny, non-admin host access) always apply.
+   *   mode 'off'     = no tracking (receipts and undo still work);
+   *   mode 'track'   = (default) the track record is kept and levels are shown, approvals behave as level 1;
+   *   mode 'enforce' = the effective level drives the approval decision.
+   * Effective level = min(pinned level, or the earned level, maxLevel).
+   */
+  autonomy: z
+    .object({
+      mode: z.enum(['off', 'track', 'enforce']).default('track'),
+      /** Level a tool starts at before it has a track record. */
+      defaultLevel: z.number().int().min(0).max(3).default(1),
+      /** Ceiling for earned and pinned levels (0-3). */
+      maxLevel: z.number().int().min(0).max(3).default(2),
+      /** Consecutive clean calls needed for a promotion by one level. */
+      promoteAfter: z.number().int().positive().default(10),
+      /** Admin pins: tool name -> fixed level (still capped by maxLevel). */
+      pins: z.record(z.string(), z.number().int().min(0).max(3)).default({}),
+      /** Days to keep undo pre-images under <dataDir>/undo before they are pruned at startup. */
+      undoRetentionDays: z.number().int().positive().default(14),
+      /** Characters of each action's output kept as evidence in the receipt (the full output is hashed). */
+      evidenceChars: z.number().int().min(0).max(2000).default(200),
+    })
+    .prefault({}),
+
   plugins: z.array(z.string()).default([]),
   hooks: z
     .array(

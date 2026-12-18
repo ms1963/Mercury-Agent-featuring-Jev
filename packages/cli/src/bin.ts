@@ -70,6 +70,12 @@ Usage: mercury <command> [options]
   user [list|add|passwd|role|delete]
   token [list|create <name> --scopes chat,mcp|revoke <id>]
   audit [list|verify] [--actor id] [--action token] [--since ISO] [--limit n] [--json]
+  receipt <runId>|list|verify <runId>   Signed run receipts (what the agent did, approvals, cost, audit anchor)
+                            list [--limit n] [--offset n] [--user name]; verify checks hash, signature,
+                            audit entry and chain   (--json everywhere)
+  undo <runId> [--force]    Revert a run's workspace file changes (files changed since are skipped unless --force)
+  autonomy [list [--all]|mode <off|track|enforce>|pin <tool> <level>|reset <tool>]
+                            Earned Autonomy: per-tool levels 0-3 earned by clean calls (default mode track)
   security [audit] [--npm] [--mcp] [--plugins] [--lockfile <path>] [--json]
                             Supply-chain CVE audit (OSV.dev) of npm deps, MCP servers & plugins
   backup [--out f] [--include-secrets]  Back up the full Mercury home (~/.mercury) to a .mbak archive
@@ -286,6 +292,13 @@ async function main(argv: string[]): Promise<void> {
         return await cmd.tokenCmd(m, a);
       case 'audit':
         return await cmd.auditCmd(m, a);
+      case 'receipt':
+      case 'receipts':
+        return await cmd.receiptCmd(m, a);
+      case 'undo':
+        return await cmd.undoCmd(m, a);
+      case 'autonomy':
+        return await cmd.autonomyCmd(m, a);
       case 'security':
         return await cmd.securityCmd(m, a);
       case 'backup':

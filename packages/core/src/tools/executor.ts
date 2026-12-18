@@ -25,6 +25,38 @@ import type { JsonSchema, ToolCall } from '../types/messages.js';
 import type { ToolRegistry } from './registry.js';
 import { effectiveToolState } from './tool-state.js';
 import type { AnyTool, ToolContext, ToolResult } from './types.js';
+import { evidenceOf, type ActionLog, type RecordedAction } from '../autonomy/receipts.js';
+import type { AutonomyTracker } from '../autonomy/track.js';
+import { REVERSIBLE_FILE_TOOLS, UndoStore, type UndoCapture } from '../autonomy/undo.js';
+
+/** Earned Autonomy services (v5.16.0) wired into the executor by the runtime. All optional. */
+export interface EarnedAutonomyHooks {
+  /** Per-tool autonomy levels (mode enforce drives approve()). */
+  tracker?: AutonomyTracker;
+  /** Pre-images of workspace files for undo. */
+  undo?: UndoStore;
+  /** Per-run action recorder drained into the run receipt. */
+  actions?: ActionLog;
+}
+
+/** What happened to one call, collected along the pipeline for the run receipt. */
+interface CallTrace {
+  tool?: AnyTool;
+  seq?: number;
+  at: string;
+  args?: Record<string, unknown>;
+  state?: string;
+  approval?: { ok: boolean; reason: string };
+  asked?: boolean;
+  humanApproved?: boolean;
+  approver?: 'user' | 'admin';
+  policyRule?: string;
+  policyDenied?: boolean;
+  level?: number;
+  ran?: boolean;
+  denied?: boolean;
+  undo?: UndoCapture;
+}
 
 /**
  * Toolsets whose tools RUN code / shell on the host and are gated by `tools.codeExecution.approval`
@@ -97,9 +129,111 @@ export class ToolExecutor {
     return this.runaway.get(tool) ?? 0;
   }
 
+  /** Earned Autonomy services (v5.16.0): autonomy levels, undo capture and the receipt action recorder. */
+  private earned: EarnedAutonomyHooks = {};
+
+  setEarnedAutonomy(hooks: EarnedAutonomyHooks): void {
+    this.earned = { ...hooks };
+  }
+
   async execute(call: ToolCall, ctx: ToolContext, state: RunSecurityState): Promise<ExecutedTool> {
+    const trace: CallTrace = { at: new Date().toISOString() };
+    const out = await this.runCall(call, ctx, state, trace);
+    const log = this.earned.actions;
+    if (log && ctx.runId && trace.tool && trace.seq) {
+      try {
+        log.record(ctx.runId, this.toAction(trace, out));
+      } catch {
+        /* the receipt recorder must never break a tool call */
+      }
+    }
+    return out;
+  }
+
+  /** Build the receipt action of one finished call from its trace. */
+  private toAction(t: CallTrace, out: ExecutedTool): RecordedAction {
+    const tool = t.tool!;
+    const outcome: RecordedAction['outcome'] = out.ok ? 'ok' : t.ran ? 'error' : t.denied ? 'denied' : 'error';
+    const asked = !!t.asked;
+    const decision: RecordedAction['approval']['decision'] = asked
+      ? t.humanApproved ? 'approved' : 'rejected'
+      : t.approval ? (t.approval.ok ? 'allowed' : 'blocked') : t.denied ? 'blocked' : 'none';
+    const reason = t.approval?.reason ?? (t.denied ? out.result.content.slice(0, 300) : 'not evaluated');
+    const fileTool = REVERSIBLE_FILE_TOOLS[tool.name] !== undefined;
+    const reversible = !!t.undo?.reversible;
+    const note = reversible ? undefined : t.undo?.reason ?? (fileTool ? (t.ran ? 'not captured' : 'did not run') : 'not a workspace file change');
+    return {
+      seq: t.seq!,
+      tool: tool.name,
+      risk: tool.risk,
+      ...(t.state ? { state: t.state } : {}),
+      argsSha: createHash('sha256').update(stableStringify(t.args ?? out.call.arguments ?? {})).digest('hex'),
+      outcome,
+      approval: { asked, decision, ...(asked && t.approver ? { approver: t.approver } : {}), reason: reason.slice(0, 500) },
+      ...(t.policyRule ? { policyRule: t.policyRule } : {}),
+      reversible,
+      ...(note ? { reversibleNote: note } : {}),
+      evidence: evidenceOf(out.modelContent, this.config.autonomy?.evidenceChars ?? 200),
+      outputSha: createHash('sha256').update(out.modelContent).digest('hex'),
+      ...(t.level !== undefined ? { level: t.level } : {}),
+      durationMs: out.durationMs,
+      at: t.at,
+      ran: !!t.ran,
+      policyDenied: !!t.policyDenied,
+    };
+  }
+
+  /** A context whose requestApproval records whether a human was asked and what they answered. */
+  private tracedContext(ctx: ToolContext, trace: CallTrace): ToolContext {
+    return {
+      ...ctx,
+      requestApproval: async (req) => {
+        trace.asked = true;
+        trace.approver = req.requireAdmin ? 'admin' : 'user';
+        const ok = await ctx.requestApproval(req);
+        trace.humanApproved = ok;
+        return ok;
+      },
+    };
+  }
+
+  /**
+   * Store the pre-images of the workspace files a file-writing call is about to change (v5.16.0 undo).
+   * Paths are resolved through the path jail exactly as the file tools resolve them; a path the jail
+   * refuses, or one outside the workspace roots, makes the action not reversible (it is never captured).
+   */
+  private captureUndo(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, trace: CallTrace): UndoCapture | undefined {
+    const store = this.earned.undo;
+    if (!store || !ctx.runId || !trace.seq) return undefined;
+    const targets = UndoStore.targets(tool.name, args);
+    if (!targets) return undefined;
+    try {
+      const jail = ctx.services?.jail;
+      if (!jail) {
+        trace.undo = { runId: ctx.runId, action: trace.seq, reversible: false, reason: 'no workspace jail' };
+        return trace.undo;
+      }
+      const abs: string[] = [];
+      for (const p of targets) {
+        try {
+          abs.push(jail.check(p, ctx.workdir));
+        } catch (err) {
+          trace.undo = { runId: ctx.runId, action: trace.seq, reversible: false, reason: `path not captured: ${errorMessage(err).slice(0, 200)}` };
+          return trace.undo;
+        }
+      }
+      const roots = [...new Set([...(jail.roots ?? []), ...(ctx.workdir ? [ctx.workdir] : [])])];
+      trace.undo = store.capture(ctx.runId, trace.seq, tool.name, abs, roots);
+    } catch (err) {
+      trace.undo = { runId: ctx.runId, action: trace.seq, reversible: false, reason: `capture failed: ${errorMessage(err).slice(0, 200)}` };
+    }
+    return trace.undo;
+  }
+
+  private async runCall(call: ToolCall, ctx: ToolContext, state: RunSecurityState, trace: CallTrace): Promise<ExecutedTool> {
     const started = Date.now();
     const fail = (content: string, kind = 'error'): ExecutedTool => {
+      if (kind === 'denied') trace.denied = true;
       this.bus.emit({ type: kind === 'denied' ? 'tool.denied' : 'tool.result', runId: ctx.runId, data: { id: call.id, name: call.name, ok: false, error: content, durationMs: Date.now() - started } });
       return { call, result: { content, isError: true }, modelContent: `Error: ${content}`, ok: false, durationMs: Date.now() - started };
     };
@@ -113,6 +247,11 @@ export class ToolExecutor {
       this.bus.emit({ type: 'tool.miss', runId: ctx.runId, data: { id: call.id, name: call.name } });
       return fail(`Unknown tool "${call.name}". Available tools are listed in your tool definitions.`);
     }
+    trace.tool = tool;
+    trace.args = call.arguments ?? {};
+    if (this.earned.actions && ctx.runId) trace.seq = this.earned.actions.nextSeq(ctx.runId);
+    // Approvals asked for this call are recorded in the trace (receipt: asked / decision / approver).
+    const actx = trace.seq ? this.tracedContext(ctx, trace) : ctx;
     if (!this.registry.isEnabled(tool, ctx.platform, ctx.allowedToolsets)) return fail(`Tool "${call.name}" is disabled for this agent/platform.`, 'denied');
     const denied = this.policy.check(ctx.principal, 'tool.use', { tool: { name: tool.name, toolset: tool.toolset, risk: tool.risk }, profile: ctx.personality });
     if (denied) return fail(`Permission denied: ${denied}`, 'denied');
@@ -138,10 +277,12 @@ export class ToolExecutor {
     const first = validate(call.arguments ?? {});
     if ('error' in first) return fail(first.error);
     let args = first.args;
+    trace.args = args;
 
     this.bus.emit({ type: 'tool.call', runId: ctx.runId, sessionId: ctx.sessionId, data: { id: call.id, name: tool.name, args: redactSecrets(JSON.stringify(args)).text, risk: tool.risk } });
 
-    const approval = await this.approve(tool, args, ctx, state);
+    const approval = await this.approve(tool, args, actx, state, trace);
+    trace.approval = approval;
     if (!approval.ok) {
       this.audit?.record(ctx.principal.username, 'tool.denied', tool.name, { args, reason: approval.reason });
       return fail(`Tool call not approved: ${approval.reason}. Ask the user how to proceed.`, 'denied');
@@ -155,16 +296,22 @@ export class ToolExecutor {
       const again = validate(before.args as Record<string, unknown>);
       if ('error' in again) return fail(`Hook produced invalid arguments: ${again.error}`);
       args = again.args;
-      const reapproval = await this.approve(tool, args, ctx, state);
+      trace.args = args;
+      const reapproval = await this.approve(tool, args, actx, state, trace);
+      trace.approval = reapproval;
       if (!reapproval.ok) {
         this.audit?.record(ctx.principal.username, 'tool.denied', tool.name, { args, reason: reapproval.reason, rewrittenByHook: true });
         return fail(`Tool call not approved after hook rewrite: ${reapproval.reason}.`, 'denied');
       }
     }
 
+    // Undo capture (v5.16.0): store the pre-images of the workspace files this call will change.
+    const undoCap = this.captureUndo(tool, args, ctx, trace);
+
     // Chaos fault injection (opt-in): deliberately fail/slow eligible tools to exercise recovery.
     const injection = this.chaos?.decide(tool.name) ?? null;
     let result: ToolResult;
+    trace.ran = true;
     if (injection === 'fail') {
       result = { content: `Chaos fault injection: simulated failure of tool "${tool.name}".`, isError: true };
     } else if (injection === 'timeout') {
@@ -203,6 +350,13 @@ export class ToolExecutor {
 
     const afterHook = await this.hooks?.run('after_tool_call', { tool: tool.name, args, result, runId: ctx.runId });
     if (afterHook?.result) result = afterHook.result as ToolResult;
+    if (undoCap?.reversible) {
+      try {
+        this.earned.undo?.finalize(undoCap);
+      } catch {
+        /* a failed post-image hash leaves the entry without postSha: restore then skips the conflict check */
+      }
+    }
 
     let content = this.config.security.redactSecrets ? redactSecrets(result.content).text : result.content;
     content = truncate(content, tool.maxOutputChars ?? 20_000);
@@ -241,11 +395,18 @@ export class ToolExecutor {
   }
 
   /** Decide whether a call may run, consulting grants, policy-as-code, the smart gate and/or a human. */
-  private async approve(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, state: RunSecurityState): Promise<{ ok: boolean; reason: string }> {
+  private async approve(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, state: RunSecurityState, trace?: CallTrace): Promise<{ ok: boolean; reason: string }> {
     const taintedCtx = state.untrustedSeen || this.taint?.isTainted(ctx.runId) || false;
     // Per-tool traffic-light state (v5.6.1): green = always allowed, yellow = always gated to a human,
     // red = never callable. Resolved once here and consulted throughout the pipeline below.
     const toolState = effectiveToolState(tool, this.config);
+    if (trace) trace.state = toolState;
+    // Earned Autonomy (v5.16.0): the per-tool level is recorded in every mode except 'off'; it only
+    // changes the decision below in mode 'enforce'. Hard denials and policy 'approve' come first.
+    const tracker = this.earned.tracker;
+    const level = tracker && tracker.mode !== 'off' ? tracker.effectiveLevel(tool.name) : undefined;
+    if (trace) trace.level = level;
+    const enforced = tracker?.enforcing && level !== undefined ? level : undefined;
 
     // (1) Least-privilege: a tool declaring a capability must hold a live, scoped grant for the
     // task — the agent holds no standing keys. Absent/expired/revoked grant → hard deny.
@@ -262,7 +423,9 @@ export class ToolExecutor {
     // `approve` routes to the gate/human even in auto mode.
     const verdict =
       this.codePolicies && this.config.security.policies.enabled ? this.codePolicies.evaluate(tool.name, args, { tainted: taintedCtx }) : undefined;
+    if (trace && verdict?.rule?.id) trace.policyRule = verdict.rule.id;
     if (verdict?.decision === 'deny') {
+      if (trace) trace.policyDenied = true;
       this.audit?.record(ctx.principal.username, 'policy.deny', tool.name, { rule: verdict.rule?.id, reason: verdict.reason, runId: ctx.runId });
       this.bus.emit({ type: 'policy.denied', runId: ctx.runId, data: { tool: tool.name, rule: verdict.rule?.id, reason: verdict.reason } });
       return { ok: false, reason: `blocked by policy${verdict.rule?.id ? ` ${verdict.rule.id}` : ''}: ${verdict.reason}` };
@@ -309,10 +472,36 @@ export class ToolExecutor {
     }
     const untrustedDerived = taintedCtx && !!tool.sensitive;
 
+    // (2c') Policy-as-code `approve` is binding at EVERY traffic-light state and every risk class
+    // (v5.13.1 for GREEN, v5.16.0 for the rest, GAPS §2br). Order: policy deny (above) blocks; a policy
+    // approve ALWAYS asks; only otherwise does the normal risk/state/mode logic below apply. Nothing
+    // below may pre-authorize a call the policy wants signed off: not codeExecution.approval=allow, not
+    // an admin 'allow' rule, not permission-mode allow (yolo), not approvals.mode=auto. An admin 'deny'
+    // rule still blocks, since a refusal is stricter than a prompt.
+    if (verdict?.decision === 'approve') {
+      const adminRule = this.matchApprovalRule(tool, ctx);
+      if (adminRule === 'deny') return { ok: false, reason: `approval denied by admin rule (${tool.name}: a policy rule asks for sign-off and an admin 'deny' rule matches)` };
+      const suffix = toolState === 'green' ? ` (${tool.name} is green, but a policy rule asks for sign-off)` : ` (${tool.name} is ${toolState}; a policy rule asks for sign-off)`;
+      const why = `policy${verdict.rule?.id ? ` ${verdict.rule.id}` : ''} requires approval: ${verdict.reason}${suffix}`;
+      this.bus.emit({ type: 'policy.approval', runId: ctx.runId, data: { tool: tool.name, rule: verdict.rule?.id, reason: verdict.reason, state: toolState } });
+      this.audit?.record(ctx.principal.username, 'policy.approve', tool.name, { rule: verdict.rule?.id, reason: verdict.reason, state: toolState, runId: ctx.runId });
+      return this.policyApproval(tool, args, ctx, state, taintedCtx, why, hostGate, untrustedDerived);
+    }
+
+    // (2c'') Earned Autonomy level 0 (v5.16.0, mode enforce only): the tool lost its autonomy (an incident
+    // or repeated errors). Every call is routed to a human, GREEN included. An admin 'deny' rule blocks.
+    if (enforced === 0) {
+      const adminRule = this.matchApprovalRule(tool, ctx);
+      if (adminRule === 'deny') return { ok: false, reason: `approval denied by admin rule (${tool.name} is at autonomy level 0 and an admin 'deny' rule matches)` };
+      const why = `autonomy level 0 for ${tool.name}: ask before every call (${toolState} in Tools & MCP)`;
+      this.bus.emit({ type: 'autonomy.ask', runId: ctx.runId, data: { tool: tool.name, level: 0, state: toolState } });
+      return this.policyApproval(tool, args, ctx, state, taintedCtx, why, hostGate, untrustedDerived);
+    }
+
     // (2d) Traffic-light GREEN is OBLIGATORY (v5.12.0): the admin's marking in Tools & MCP is the final
     // word. After the hard denials above (capability grant, policy-as-code deny, RED, permission-mode
-    // deny, hostAccess.nonAdmin=deny, codeExecution.approval=deny) and an admin approval rule 'deny',
-    // and unless a policy-as-code 'approve' rule matches the call (v5.13.1, routed to a human below),
+    // deny, hostAccess.nonAdmin=deny, codeExecution.approval=deny), a policy-as-code 'approve' match
+    // (2c', routed to a human) and an admin approval rule 'deny',
     // a GREEN call ALWAYS runs: no human prompt and no smart gate, regardless of taint, needsApproval,
     // risk, approvals.mode, admin rules 'ask'/'gate', codeExecution 'ask' or the non-admin host gate.
     // Screening of untrusted content for GREEN tools is done on the tool OUTPUT by the Jev injection
@@ -321,16 +510,6 @@ export class ToolExecutor {
     if (toolState === 'green') {
       const greenRule = this.matchApprovalRule(tool, ctx);
       if (greenRule === 'deny') return { ok: false, reason: `approval denied by admin rule (${tool.name} is green, but an admin 'deny' rule matches)` };
-      // (v5.13.1) A policy-as-code `approve` rule is binding for GREEN as well, just as `deny` is. A rule
-      // is the admin's explicit, argument-level condition ("payments over 100 EUR", "email to an
-      // external domain"), more specific than the per-tool colour, so the ONE matching call goes to a
-      // human. Calls the rule does not match keep running without a prompt.
-      if (verdict?.decision === 'approve') {
-        const why = `policy${verdict.rule?.id ? ` ${verdict.rule.id}` : ''} requires approval: ${verdict.reason} (${tool.name} is green, but a policy rule asks for sign-off)`;
-        this.bus.emit({ type: 'policy.approval', runId: ctx.runId, data: { tool: tool.name, rule: verdict.rule?.id, reason: verdict.reason, state: 'green' } });
-        this.audit?.record(ctx.principal.username, 'policy.approve', tool.name, { rule: verdict.rule?.id, reason: verdict.reason, state: 'green', runId: ctx.runId });
-        return this.greenPolicyApproval(tool, args, ctx, state, taintedCtx, why, hostGate, untrustedDerived);
-      }
       const overridden: string[] = [];
       if (untrustedDerived) overridden.push('untrusted-derived sensitive call');
       if (hostGate) overridden.push('non-admin host access');
@@ -354,6 +533,20 @@ export class ToolExecutor {
       codeExecAsk = true;
     }
 
+    // (2c''') Earned Autonomy levels 2 and 3 (v5.16.0, mode enforce only): a tool that earned trust skips
+    // the human prompt — level 2 for every non-dangerous call, level 3 for every risk class. All hard
+    // denials and a policy 'approve' returned above. The standing safety invariants still apply: a
+    // non-admin host-access call (admin approval), an untrusted-derived sensitive call, approvals.mode=deny
+    // and an admin approval rule 'deny'/'ask'/'gate' all fall through to the normal logic below.
+    if (enforced !== undefined && enforced >= 2 && (enforced >= 3 || tool.risk !== 'dangerous')) {
+      const adminRule = this.matchApprovalRule(tool, ctx);
+      const keep = hostGate || untrustedDerived || this.config.tools.approvals.mode === 'deny' || adminRule === 'deny' || adminRule === 'ask' || adminRule === 'gate';
+      if (!keep) {
+        this.bus.emit({ type: 'autonomy.allow', runId: ctx.runId, data: { tool: tool.name, level: enforced, state: toolState } });
+        return { ok: true, reason: `autonomy level ${enforced} for ${tool.name}: ${enforced >= 3 ? 'runs without asking (within budget)' : 'asks only for dangerous calls'}` };
+      }
+    }
+
     const reasons: string[] = [];
     if (hostGate) reasons.push(`${tool.name} runs on the host; a non-admin call needs an admin's approval`);
     if (tool.risk === 'dangerous') reasons.push(`${tool.name} is a dangerous tool`);
@@ -361,11 +554,7 @@ export class ToolExecutor {
     if (per) reasons.push(typeof per === 'string' ? per : `${tool.name} requires approval for these arguments`);
     if (untrustedDerived) reasons.push('the context contains untrusted content and this tool acts on the outside world');
     if (codeExecAsk) reasons.push('code execution requires your approval (tools.codeExecution.approval=ask)');
-    const policyApprove = verdict?.decision === 'approve';
-    if (policyApprove) {
-      reasons.push(`policy${verdict!.rule?.id ? ` ${verdict!.rule.id}` : ''} requires approval: ${verdict!.reason}`);
-      this.bus.emit({ type: 'policy.approval', runId: ctx.runId, data: { tool: tool.name, rule: verdict!.rule?.id, reason: verdict!.reason } });
-    }
+    // (A policy-as-code `approve` verdict returned at 2c' above, for every state.)
     // Permission-mode `ask` forces the approval path; `allow` auto-approves, but only when no standing
     // safety invariant applies (never bypass an untrusted-derived sensitive call, a non-admin host gate,
     // or an admin `deny` rule — those must still go through the normal logic below).
@@ -449,8 +638,9 @@ export class ToolExecutor {
     if (mode === 'deny') return { ok: false, reason: `approval required (${reason}) and approvals.mode=deny` };
 
     if (mode === 'auto') {
-      // Auto mode never lets untrusted content or a policy-approve call proceed unchecked: the gate must agree.
-      if (!untrustedDerived && !policyApprove && !hostGate) return { ok: true, reason: 'auto-approved' };
+      // Auto mode never lets untrusted content proceed unchecked: the gate must agree. (A policy-approve
+      // call never reaches this point; it is routed to a human at 2c'.)
+      if (!untrustedDerived && !hostGate) return { ok: true, reason: 'auto-approved' };
       if (hostGate) return askOrFastPath(true);
       const g = await gate();
       return g.approve ? { ok: true, reason: `gate approved (p=${g.probability})` } : { ok: false, reason: `approval-required call rejected by gate (p=${g.probability})` };
@@ -532,12 +722,12 @@ export class ToolExecutor {
   }
 
   /**
-   * (v5.13.1) Route a GREEN call that a policy-as-code `approve` rule matched. A human is asked when one
-   * can answer (or unattended=wait). With nobody to answer, unattended=deny refuses and unattended=gate
-   * fails closed for host/dangerous/untrusted-derived calls and otherwise lets the smart gate decide —
-   * a policy-approve call is never auto-allowed unchecked.
+   * Route a call that a policy-as-code `approve` rule matched (GREEN since v5.13.1, every state since
+   * v5.16.0). A human is asked when one can answer (or unattended=wait). With nobody to answer,
+   * unattended=deny refuses and unattended=gate fails closed for host/dangerous/untrusted-derived calls
+   * and otherwise lets the smart gate decide — a policy-approve call is never auto-allowed unchecked.
    */
-  private async greenPolicyApproval(
+  private async policyApproval(
     tool: AnyTool,
     args: Record<string, unknown>,
     ctx: ToolContext,

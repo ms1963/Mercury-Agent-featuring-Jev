@@ -887,3 +887,33 @@ html[data-theme="dark"] .companion-aside { background: linear-gradient(180deg, #
   .chat-layout { flex-direction: column; height: auto; }
   .companion-aside { flex-basis: auto; width: 100%; max-height: 50vh; }
 }
+
+/* Run receipt card under agent replies (v5.16.0, Earned Autonomy). Collapsed: one summary line. */
+details.receipt-card {
+  margin-top: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--code) 55%, var(--panel)); font-size: var(--fs-1);
+}
+details.receipt-card > summary {
+  cursor: pointer; list-style: none; user-select: none; color: var(--muted);
+  padding: 6px var(--space-3); overflow-wrap: anywhere;
+}
+details.receipt-card > summary::-webkit-details-marker { display: none; }
+details.receipt-card > summary::before { content: '▸ '; }
+details.receipt-card[open] > summary::before { content: '▾ '; }
+details.receipt-card > summary:hover { color: var(--text); }
+details.receipt-card[open] > summary { border-bottom: 1px solid var(--border); }
+.receipt-body { padding: var(--space-2) var(--space-3) var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.receipt-table th, .receipt-table td { padding: 4px 8px; font-size: var(--fs-1); }
+.receipt-table th { text-transform: none; letter-spacing: 0; }
+.receipt-section strong { display: block; margin-bottom: 2px; }
+.receipt-policy { margin: 0; padding-left: 18px; }
+.receipt-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.receipt-buttons button { padding: 4px 10px; font-size: var(--fs-1); }
+.receipt-result:empty { display: none; }
+.receipt-result { overflow-wrap: anywhere; }
+
+/* Settings → Autonomy card (v5.16.0). */
+.autonomy-card .settings-row select { max-width: 340px; }
+.autonomy-table td code { white-space: nowrap; }
+.autonomy-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
+.autonomy-actions select, .autonomy-actions button { padding: 3px 8px; font-size: var(--fs-1); width: auto; }

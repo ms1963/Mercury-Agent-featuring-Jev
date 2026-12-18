@@ -5,6 +5,8 @@
 import { api, h, loadLocale, safe, state, t, toast , apiCached} from './core.js';
 import { applyTheme, settings } from './settings.js';
 import { isAdmin } from './panels-common.js';
+import { confirmDialog } from './modal.js';
+import { autonomyIncidentText, autonomyProgressText, pinChoices, trackedTools } from './receipt-format.js';
 import { fetchUpdateStatus, formatUpdateMessage } from './update-check.js';
 // Versioned (§2bj): static imports don't inherit app.js's ?v, and the CDN caches JS for hours — a stale
 // self-update.js lacking the new exports would break this whole panel after an update.
@@ -48,6 +50,89 @@ function adapterEditor(scope, item) {
     (item.requiredEnv && item.requiredEnv.length) ? h('p.small.muted', {}, t('settings.requiredEnv', 'Secrets (set in ~/.mercury/.env): ') + item.requiredEnv.join(', ')) : null,
     controls.length ? h('div', {}, controls.map(({ k, c }) => fieldRow(k, c.el))) : h('p.small.muted', {}, t('settings.noOptions', 'No configurable options.')),
     h('button.primary', { onclick: save }, t('common.save', 'Save')));
+}
+
+/**
+ * Earned Autonomy card (v5.16.0): the autonomy mode and every tool's level from GET /api/autonomy.
+ * Everyone can read it; admins can change the mode (PUT /api/autonomy/mode), pin a tool to a level
+ * or reset its track record (PUT /api/autonomy/tools/:tool). By default only tools with a track
+ * record or a pin are listed; "Show all tools" lists the rest (they sit at the default level).
+ */
+async function autonomyCard() {
+  const first = await api('/api/autonomy').catch(() => null);
+  if (!first) return card(t('autonomy.title'), h('p.small.error', {}, t('autonomy.loadFailed')));
+  const admin = isAdmin();
+  const body = h('div', { 'aria-live': 'polite' });
+  let showAll = false;
+  const reload = async () => render(await api('/api/autonomy'));
+  const modeLabel = (m) => ({ off: t('autonomy.modeOff'), track: t('autonomy.modeTrack'), enforce: t('autonomy.modeEnforce') })[m] || m;
+
+  const toolActions = (x, maxLevel) => {
+    const pin = h('select.small', { 'aria-label': `${t('autonomy.pin')} ${x.tool}` },
+      h('option', { value: '' }, t('autonomy.pinTo')),
+      pinChoices(maxLevel).map((n) => h('option', { value: String(n), selected: x.pinned === n }, t('autonomy.level').replace('{n}', String(n)))));
+    pin.onchange = safe(async () => {
+      if (pin.value === '') return;
+      await api(`/api/autonomy/tools/${encodeURIComponent(x.tool)}`, { method: 'PUT', body: { level: Number(pin.value) } });
+      toast(t('autonomy.pinSaved'));
+      await reload();
+    });
+    const reset = h('button.small', { type: 'button' }, t('autonomy.reset'));
+    reset.onclick = safe(async () => {
+      if (!(await confirmDialog(t('autonomy.resetConfirm').replace('{tool}', x.tool), { title: t('autonomy.title'), okLabel: t('autonomy.reset'), danger: true }))) return;
+      await api(`/api/autonomy/tools/${encodeURIComponent(x.tool)}`, { method: 'PUT', body: { reset: true } });
+      toast(t('autonomy.resetDone'));
+      await reload();
+    });
+    return h('span.autonomy-actions', {}, pin, reset);
+  };
+
+  function render(a) {
+    let modeCtl;
+    if (admin) {
+      modeCtl = h('select', {}, ['off', 'track', 'enforce'].map((m) => h('option', { value: m, selected: m === a.mode }, modeLabel(m))));
+      modeCtl.onchange = safe(async () => {
+        const prev = a.mode;
+        try {
+          await api('/api/autonomy/mode', { method: 'PUT', body: { mode: modeCtl.value } });
+        } catch (err) {
+          modeCtl.value = prev;
+          throw err;
+        }
+        a.mode = modeCtl.value;
+        toast(t('autonomy.modeSaved'));
+      });
+    } else {
+      modeCtl = h('strong', {}, modeLabel(a.mode));
+    }
+    const tracked = trackedTools(a.tools);
+    const list = showAll ? a.tools || [] : tracked;
+    const headers = [t('autonomy.colTool'), t('autonomy.colLevel'), t('autonomy.colClean'), t('autonomy.colProgress'), t('autonomy.colIncident'), ...(admin ? [t('autonomy.colActions')] : [])];
+    const rows = list.map((x) => h('tr', {},
+      h('td', {}, h('code', {}, x.tool)),
+      h('td', {}, x.pinned !== undefined && x.pinned !== null ? `${x.effective} (${t('autonomy.pinned')})` : String(x.effective)),
+      h('td', {}, String(x.cleanCount)),
+      h('td', {}, autonomyProgressText(x, t)),
+      h('td', {}, autonomyIncidentText(x, t)),
+      ...(admin ? [h('td', {}, toolActions(x, a.maxLevel))] : [])));
+    const toggle = (a.tools || []).length > tracked.length
+      ? h('button.small', { type: 'button', onclick: () => { showAll = !showAll; render(a); } }, showAll ? t('autonomy.showTracked') : t('autonomy.showAll'))
+      : null;
+    // Native replaceChildren() would render a null argument as the text "null", so drop the empty slots.
+    body.replaceChildren(...[
+      h('p.small.muted', {}, t('autonomy.intro')),
+      h('label.settings-row', {}, h('span', {}, t('autonomy.mode')), modeCtl),
+      h('p.small.muted', {}, t('autonomy.limits').replace('{d}', String(a.defaultLevel)).replace('{m}', String(a.maxLevel)).replace('{n}', String(a.promoteAfter))),
+      list.length
+        ? h('div.table-wrap', {}, h('table.autonomy-table', {}, h('thead', {}, h('tr', {}, headers.map((x) => h('th', {}, x)))), h('tbody', {}, rows)))
+        : h('p.small.muted', {}, t('autonomy.noTools')),
+      toggle,
+      admin ? null : h('p.small.muted', {}, t('autonomy.adminOnly')),
+    ].filter(Boolean));
+  }
+
+  render(first);
+  return h('div.card.autonomy-card', {}, h('h3', {}, t('autonomy.title')), body);
 }
 
 export async function renderSettings(view) {
@@ -246,6 +331,8 @@ export async function renderSettings(view) {
     }
   }
 
+  const autonomy = await autonomyCard();
+
   const updatesCard = card(t('settings.updates', 'Updates'),
     h('p.small.muted', {}, t('settings.updateIntro', 'Check whether the latest released version of Mercury is running.')),
     checkUpdate,
@@ -268,7 +355,8 @@ export async function renderSettings(view) {
         fieldRow(t('settings.pattern'), pattern),
         fieldRow(t('settings.personality'), personality)),
       updatesCard),
-    ...(decisionsCard ? [h('div.grid2', {}, decisionsCard)] : []));
+    ...(decisionsCard ? [h('div.grid2', {}, decisionsCard)] : []),
+    autonomy);
 
   // Adapters & Integrations (admins) — every gateway adapter and MCP integration's configurable
   // options, editable here and persisted to config.yaml. Previously these were only visible read-only

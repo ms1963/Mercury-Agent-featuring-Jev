@@ -199,7 +199,7 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     if (isControl || sessionBusy) {
       try {
         const r = await m.commands.handle({ ...opts, onDelta: (text: string) => stream.send('delta', { text }) });
-        stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued });
+        stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued, receipt: r.run?.receipt });
       } catch (err) {
         req.log.error({ err }, 'chat stream failed');
         stream.send('error', { error: publicError(err, 'the request failed; see server logs') });
@@ -370,7 +370,9 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     // §2bb: tell the client whether a background agent is still generating a turn for this session,
     // so it can re-attach to the live stream (replay partial output) instead of showing a dead turn.
     const { running, runId } = sessionRunning(id);
-    return { session, messages, running, runId };
+    // v5.16.0: run receipts of this session keyed by run id, so restored history shows the receipt cards.
+    const receipts = Object.fromEntries(m.receipts.briefsForSession(id, p.userId).map((b) => [b.runId, b]));
+    return { session, messages, running, runId, receipts };
   });
   app.patch('/api/sessions/:id', async (req) => {
     const p = auth(req, 'memory.write');

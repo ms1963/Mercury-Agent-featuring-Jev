@@ -25,7 +25,8 @@ import type { ToolRegistry } from '../tools/registry.js';
 import type { ToolServices } from '../tools/services.js';
 import type { ToolContext } from '../tools/types.js';
 import type { AttachmentStore } from '../attachments/store.js';
-import { MercuryError, errorMessage, extractJson, newId, nowIso, type Principal } from '../types/common.js';
+import { BudgetExceededError, MercuryError, errorMessage, extractJson, newId, nowIso, type Principal } from '../types/common.js';
+import type { ReceiptBrief, ReceiptService } from '../autonomy/receipts.js';
 import type { Attachment, ChatMessage, DeltaHandler, TrustLevel } from '../types/messages.js';
 import { discoverContextFiles, renderContextFiles } from './context-files.js';
 import { mercuryHome } from '../config/load.js';
@@ -60,6 +61,8 @@ export interface AgentDeps {
   attachments: AttachmentStore;
   services: ToolServices;
   reflector?: Reflector;
+  /** Run receipts (v5.16.0): issued after every run that executed at least one tool call. */
+  receipts?: ReceiptService;
 }
 
 export interface RunOptions {
@@ -99,6 +102,8 @@ export interface RunOptions {
    */
   servicesExtra?: Record<string, unknown>;
   kind?: 'chat' | 'subagent' | 'workflow' | 'schedule' | 'mcp';
+  /** Task type recorded on the run receipt (workflow or schedule name; defaults to the run kind, e.g. "chat"). */
+  taskType?: string;
   /** Run reflection after the turn (default: config.reflection.enabled && depth 0). */
   reflect?: boolean;
   debug?: Partial<Breakpoints>;
@@ -116,6 +121,8 @@ export interface RunResult {
   usage: RunUsage;
   error?: string;
   reflection?: Promise<Reflection | undefined>;
+  /** The run receipt (v5.16.0), when the run executed at least one tool call. */
+  receipt?: ReceiptBrief;
 }
 
 export class Agent {
@@ -242,7 +249,7 @@ export class Agent {
       const stopped = err instanceof RunStoppedError || controller.signal.aborted;
       const output = stopped ? '(stopped)' : `Error: ${errorMessage(err)}${err instanceof MercuryError && err.helpTopic ? ` (help: ${err.helpTopic})` : ''}`;
       await d.hooks.run('error', { runId, error: errorMessage(err) });
-      return this.finish(run, opts, { output, status: stopped ? 'stopped' : 'error', pattern: patternName, userMsg: { role: 'user', content: opts.input }, error: stopped ? undefined : errorMessage(err) });
+      return this.finish(run, opts, { output, status: stopped ? 'stopped' : 'error', pattern: patternName, userMsg: { role: 'user', content: opts.input }, error: stopped ? undefined : errorMessage(err), budgetExceeded: err instanceof BudgetExceededError || (err instanceof MercuryError && err.code === 'budget_exceeded') });
     }
   }
 
@@ -250,7 +257,7 @@ export class Agent {
   private async finish(
     run: RunState,
     opts: RunOptions,
-    r: { output: string; status: RunResult['status']; pattern: string; userMsg: ChatMessage; newMessages?: ChatMessage[]; error?: string },
+    r: { output: string; status: RunResult['status']; pattern: string; userMsg: ChatMessage; newMessages?: ChatMessage[]; error?: string; budgetExceeded?: boolean },
   ): Promise<RunResult> {
     const d = this.deps;
     if (!opts.ephemeral) {
@@ -265,6 +272,25 @@ export class Agent {
     d.debug.clearRun(run.runId);
 
     const result: RunResult = { runId: run.runId, sessionId: run.sessionId, output: r.output, status: r.status, pattern: r.pattern, model: run.lastModel ?? run.model, toolCalls: run.toolCalls, toolNames: run.toolNames, usage: run.usage, error: r.error };
+    // Run receipt (v5.16.0): what the run did, signed and anchored in the audit chain. Never breaks a run.
+    if (d.receipts) {
+      try {
+        const brief = d.receipts.issue({
+          runId: run.runId,
+          sessionId: opts.ephemeral ? undefined : run.sessionId,
+          userId: run.principal.userId,
+          actor: run.principal.username,
+          taskType: opts.taskType ?? opts.kind ?? (run.depth ? 'subagent' : 'chat'),
+          platform: run.platform,
+          runStatus: r.status,
+          usage: run.usage,
+          budgetExceeded: !!r.budgetExceeded,
+        });
+        if (brief) result.receipt = brief;
+      } catch {
+        d.receipts.actions.take(run.runId);
+      }
+    }
     const shouldReflect = (opts.reflect ?? (d.config.reflection.enabled && run.depth === 0)) && r.status === 'completed' && !!d.reflector;
     if (shouldReflect) {
       const p = d

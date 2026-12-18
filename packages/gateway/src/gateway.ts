@@ -10,7 +10,10 @@
 import {
   newId,
   nowIso,
+  NotFoundError,
+  ReceiptService,
   type ApprovalService,
+  type ReceiptBrief,
   type Attachment,
   type AttachmentStore,
   type Db,
@@ -34,7 +37,7 @@ export interface TurnContext {
   attachments: Attachment[];
 }
 
-export type TurnHandler = (principal: Principal, text: string, ctx: TurnContext) => Promise<{ output: string; sessionId: string }>;
+export type TurnHandler = (principal: Principal, text: string, ctx: TurnContext) => Promise<{ output: string; sessionId: string; receipt?: ReceiptBrief }>;
 
 export interface GatewayDeps {
   config: MercuryConfig;
@@ -49,6 +52,8 @@ export interface GatewayDeps {
   judgment: Judgment;
   handleTurn: TurnHandler;
   transport?: HttpTransport;
+  /** Run receipts and undo (v5.16.0): enables `/receipt <id>` and `/undo <id>` from chat. */
+  receipts?: ReceiptService;
 }
 
 export const TRIAGE_CATEGORIES = {
@@ -208,6 +213,10 @@ export class Gateway {
       return this.reply(msg, ok ? `Request ${ap[1]!.toLowerCase()}d.` : 'No pending approval with that id.');
     }
 
+    // Run receipts and undo (v5.16.0). Paired users only (checked above); the run owner or an admin.
+    const rc = /^\/(receipt|undo)(?:@\S+)?(?:\s+(\S+))?(?:\s+(force|--force))?\s*$/i.exec(msg.text.trim());
+    if (rc) return this.reply(msg, this.receiptCommand(rc[1]!.toLowerCase() as 'receipt' | 'undo', rc[2], !!rc[3], principal));
+
     const { text, attachments } = await this.prepare(msg, user.id);
     if (!text.trim() && !attachments.length) return;
 
@@ -227,7 +236,27 @@ export class Gateway {
     const prev = this.deps.db.get<{ value: string }>('SELECT value FROM kv WHERE key = ?', key)?.value;
     const result = await this.deps.handleTurn(principal, text, { platform: msg.platform, chatId: msg.chatId, sessionId: prev, attachments });
     this.deps.db.run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', key, result.sessionId);
-    if (result.output) await this.reply(msg, result.output);
+    // One plain-text receipt line under a reply whose run used tools (v5.16.0).
+    const line = result.receipt && this.deps.receipts ? ReceiptService.summaryLine(result.receipt) : '';
+    const out = [result.output, line].filter(Boolean).join('\n\n');
+    if (out) await this.reply(msg, out);
+  }
+
+  /** `/receipt <id>` and `/undo <id> [force]` from chat. Another user's receipt reads as not found. */
+  private receiptCommand(cmd: 'receipt' | 'undo', id: string | undefined, force: boolean, principal: Principal): string {
+    const receipts = this.deps.receipts;
+    if (!receipts) return 'Run receipts are not available on this server.';
+    if (!id) return cmd === 'receipt' ? 'Usage: /receipt <receipt id or run id>' : 'Usage: /undo <receipt id or run id> [force]';
+    if (cmd === 'receipt') {
+      const r = receipts.get(id, principal);
+      return r ? ReceiptService.render(r) : `No receipt "${id}" that you can see.`;
+    }
+    try {
+      return receipts.undo(id, principal, force).message;
+    } catch (err) {
+      if (err instanceof NotFoundError) return `No receipt "${id}" that you can see.`;
+      return `Undo failed: ${String((err as Error)?.message ?? err)}`;
+    }
   }
 
   /** Save attachments; voice memos are transcribed and their text becomes the prompt. */

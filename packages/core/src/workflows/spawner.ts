@@ -21,6 +21,8 @@ export interface ParentInfo {
   maxSubagents?: number;
   maxDepth?: number;
   maxRuns?: number;
+  /** Task type recorded on the subagents' run receipts (e.g. the workflow name; default "subagent"). */
+  taskType?: string;
 }
 
 export interface SubagentTask {
@@ -75,6 +77,7 @@ export class Spawner {
         parentRunId: parent.runId,
         ephemeral: true,
         kind: 'subagent',
+        ...(parent.taskType ? { taskType: parent.taskType } : {}),
         toolsets,
         model: task.model,
         pattern: task.pattern,

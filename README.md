@@ -11,7 +11,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.15.1-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.16.0-6f42c1.svg)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
@@ -23,10 +23,10 @@ breakdown is in [STATUS.md](STATUS.md).
 
 ---
 
-## Why Mercury: four controls most agents do not have
+## Why Mercury: five controls most agents do not have
 
 Most agents ask you to trust them. Mercury lets you decide in advance what the agent may do, stops it
-when it reaches a limit, and shows you afterwards exactly what it did. These four controls are part
+when it reaches a limit, and shows you afterwards exactly what it did. These five controls are part
 of the core, not plugins.
 
 ### 1. Tool approvals: green, yellow, red
@@ -113,6 +113,16 @@ and re-run from that step as a new linked run. `mercury replay <runId>` prints t
 terminal, and the hash-chained audit log (`mercury audit verify`) shows it was not altered.
 
 ![Run Replay panel: a 136-step trace with web_search, web_read, taint and Jev decisions](docs/screenshots/run-replay.png)
+
+### 5. Earned autonomy: receipts, levels, undo (v5.16.0)
+
+Every run that used a tool ends with a signed receipt: each action, who approved it, which policy rule
+matched, what it cost, and an anchor into the audit chain. **Verify** checks it; `mercury receipt
+verify <runId>` does the same in the terminal. Each tool also earns an autonomy level from 0 (ask every
+time) to 3 (run without asking, within budget): clean calls raise it, errors and incidents lower it,
+and an admin caps or pins it. The default mode `track` only records and shows levels; `enforce` lets
+them drive approvals. Workspace file changes can be undone per run, with conflict detection. See
+`/help autonomy`.
 
 ---
 

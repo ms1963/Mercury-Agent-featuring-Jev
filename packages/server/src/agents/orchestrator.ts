@@ -60,6 +60,7 @@ function donePayload(r: TurnOutput): Record<string, unknown> {
     pattern: r.run?.pattern,
     data: r.data,
     queued: r.queued,
+    receipt: r.run?.receipt,
   };
 }
 

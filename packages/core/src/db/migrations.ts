@@ -264,4 +264,20 @@ ALTER TABLE team_runs ADD COLUMN user_id TEXT;
 CREATE INDEX idx_team_runs_user ON team_runs(user_id, started_at);
 ALTER TABLE learning_playbooks ADD COLUMN user_id TEXT;
 `,
+  /* 17: earned autonomy — signed run receipts and the per-tool autonomy track record (v5.16.0) */ `
+CREATE TABLE receipts (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL UNIQUE, session_id TEXT, user_id TEXT NOT NULL,
+  task_type TEXT NOT NULL DEFAULT 'chat', status TEXT NOT NULL DEFAULT 'issued',
+  started_at TEXT NOT NULL, ended_at TEXT NOT NULL, actions INTEGER NOT NULL DEFAULT 0,
+  approvals INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, body TEXT NOT NULL,
+  hash TEXT NOT NULL, hmac TEXT, audit_seq INTEGER, audit_hash TEXT,
+  undone_at TEXT, undo_result TEXT, created_at TEXT NOT NULL
+);
+CREATE INDEX idx_receipts_user ON receipts(user_id, created_at);
+CREATE TABLE autonomy_track (
+  tool TEXT PRIMARY KEY, level INTEGER NOT NULL DEFAULT 1, clean_count INTEGER NOT NULL DEFAULT 0,
+  failures INTEGER NOT NULL DEFAULT 0, incidents INTEGER NOT NULL DEFAULT 0,
+  last_incident_at TEXT, last_incident_reason TEXT, updated_at TEXT NOT NULL
+);
+`,
 ];

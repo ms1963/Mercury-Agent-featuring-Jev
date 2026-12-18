@@ -3065,6 +3065,54 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bs — Release v5.16.0: Earned Autonomy (run receipts, per-tool autonomy levels, undo)
+
+- **Gap:** after a run, a user could see the chat and, with effort, the replay and the audit log, but there was no
+  single, verifiable record of what the agent did, who approved each step and what it cost. **Closed:** every run
+  with at least one tool call issues a receipt (`packages/core/src/autonomy/receipts.ts`, table `receipts`,
+  migration 17): per action the tool, risk, sha256 of the arguments, outcome, approval (asked, decision, approver,
+  reason), matched policy rule, reversibility, an evidence excerpt (`autonomy.evidenceChars`, default 200) plus the
+  sha256 of the full output, and the autonomy level; the run's tokens and cost; the audit head (seq, hash) at the
+  end of the run. The receipt hash is the sha256 of the canonical JSON body, HMAC-SHA256-signed with the audit key,
+  and bound to the audit chain by a `receipt.issued` entry. `verify` recomputes hash and HMAC, checks that both audit
+  entries exist and that the whole chain still verifies. Issued for chat, workflow, schedule, sub-agent and gateway
+  runs. Surfaces: web UI card (live and in session history), `mercury receipt`, `/receipt <id>` in chat apps,
+  `GET /api/receipts`, `GET /api/runs/:id/receipt[/verify]`. Non-admins only see their own receipts; another user's
+  receipt reads as not found.
+- **Gap:** the approval behaviour of a tool was fixed by configuration; a tool that had run cleanly a hundred times
+  was asked about exactly like a new one, and a tool that had just caused an incident was not asked about more.
+  **Closed:** per-tool autonomy levels (`packages/core/src/autonomy/track.ts`, table `autonomy_track`): 0 = ask
+  before every call, 1 = previous behaviour, 2 = ask only for RED-risk calls, 3 = no prompt within budget. Promotion
+  by one level after `promoteAfter` (10) consecutive clean calls; a tool error demotes by one; an incident (approval
+  rejected, policy deny hit, budget overrun in the run, run undone) drops to 0 and resets the count. Effective level
+  = min(pin or earned, `maxLevel` (2)). `autonomy.mode`: `off` | `track` (default; record and show, approvals behave
+  as level 1) | `enforce` (the executor applies levels 0/2/3). At every level a policy deny blocks, a policy approve
+  asks (§2br), and budgets plus the hard denials (RED, grants, permission/code-exec deny, non-admin host access)
+  apply. Admin surfaces: Settings -> Autonomy, `mercury autonomy`, `GET /api/autonomy`, `PUT /api/autonomy/mode`,
+  `PUT /api/autonomy/tools/:tool`; mode changes, pins and resets are audited.
+- **Gap:** a run that changed workspace files could not be reverted. **Closed:** `packages/core/src/autonomy/undo.ts`
+  stores pre-images of files that `write_file`, `edit_file`, `delete_file`, `move_file`, `multi_edit`,
+  `notebook_edit`, `document_write` and `apply_patch` (paths from the patch headers) touch inside the run's workspace (`<dataDir>/undo/<runId>/`) and the sha256
+  of each post-image. Restore runs in reverse order and is idempotent; a file whose current content no longer
+  matches the post-image is a conflict and is skipped unless forced. The receipt becomes `undone` or `partial`, and
+  the undo counts as an incident for the run's tools. Retention `undoRetentionDays` (14), pruned at startup.
+- **Not covered:** shell commands, HTTP calls, messages, memory, schedule, skill and MCP actions are not reversible
+  (marked in the receipt). Files above the capture size limit are recorded as not reversible.
+  Levels are per tool, not per task type. Chat apps have `/receipt` and `/undo` but no inline Approve/Reject buttons.
+  These are planned for 5.16.x.
+- **Tests:** `tests/receipts.test.ts` (13), `tests/autonomy-track.test.ts` (19), `tests/undo.test.ts` (14),
+  `tests/gateway-receipts.test.ts` (6), `tests/autonomy-routes.test.ts` (7), `tests/receipt-format.test.ts` (24).
+
+### §2br — Release v5.16.0: a policy `approve` rule asks at every tool state
+
+- **Gap:** v5.13.1 made a policy-as-code `approve` rule ask for GREEN tools, but `ToolExecutor.approve()` still had
+  paths that returned "allowed" for a matching non-green call before the policy verdict was consulted (for example
+  `tools.codeExecution.approval: allow`). A rule written to force a human check could therefore be bypassed by an
+  unrelated setting. **Closed:** the order is now fixed: (1) policy deny blocks, (2) policy approve always asks, for
+  every risk class and traffic-light state, (3) only then the risk / traffic-light / approval-mode logic. The admin
+  `deny` rule, events and audit entries are unchanged; calls the rule does not match behave as before.
+- **Tests:** `tests/policy-approve-any-state.test.ts` (10).
+
 ### §2bq — Release v5.15.1: Discord answers replace the deferred response
 
 - **Gap:** the Discord adapter acknowledged `/ask` with a deferred response (type 5) and sent the answer as a new

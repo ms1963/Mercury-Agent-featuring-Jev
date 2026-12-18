@@ -7,6 +7,57 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.16.0] - 2026-12-18
+
+### Added
+- **Earned Autonomy: signed run receipts** (GAPS §2bs). After every run that called at least one tool, Mercury
+  issues a receipt: each action with tool, risk class, sha256 of the arguments, outcome, approval (who, how), the
+  matched policy rule, whether it can be undone, a short evidence excerpt plus the sha256 of the full output, and the
+  autonomy level applied; the run's tokens and cost; and an anchor into the audit chain. The receipt hash is the
+  sha256 of the canonical JSON body, signed with HMAC-SHA256 when the audit key is set, and recorded as a
+  `receipt.issued` audit entry. Receipts are issued for chat, workflow, schedule, sub-agent and gateway runs.
+  - Web UI: a collapsible receipt card under the answer (actions, policy decisions, cost, **Verify**, **Undo file
+    changes**), also in past sessions.
+  - CLI: `mercury receipt list | <runId> | verify <runId>`.
+  - Chat apps: replies end with a short receipt line; `/receipt <id>` and `/undo <id> [force]`.
+  - API: `GET /api/receipts`, `GET /api/runs/:id/receipt`, `GET /api/runs/:id/receipt/verify`. Users see only their
+    own receipts.
+- **Earned Autonomy: per-tool autonomy levels 0-3.** Level 0 asks before every call (green tools included), 1 is
+  the previous behaviour, 2 asks only for dangerous (red-risk) calls, 3 runs without asking within budget. A tool
+  rises one level after `autonomy.promoteAfter` (10) clean calls in a row; a tool error lowers it by one; an incident
+  (approval rejected, policy deny hit, budget overrun, run undone) drops it to 0. Effective level =
+  min(pin or earned level, `autonomy.maxLevel` (2)). A policy deny always blocks, a policy approve always asks, and
+  budgets and hard denials always apply.
+  - `autonomy.mode`: `off`, `track` (default: record and show levels, approvals unchanged) or `enforce` (levels drive
+    approvals). Admins switch it.
+  - Web UI: **Settings -> Autonomy** (mode selector for admins, tool table with level, clean calls, progress to the
+    next level and last incident; pin and reset).
+  - CLI: `mercury autonomy list | mode <off|track|enforce> | pin <tool> <level> | reset <tool>`.
+  - API: `GET /api/autonomy`, `PUT /api/autonomy/mode`, `PUT /api/autonomy/tools/:tool` (admin).
+- **Earned Autonomy: undo of workspace file changes.** Before `write_file`, `edit_file`, `delete_file`, `move_file`,
+  `multi_edit`, `notebook_edit`, `document_write` or `apply_patch` changes a file in the run's workspace, the previous content is
+  kept under `<dataDir>/undo/<runId>/`. Undo restores it newest change first. A file changed again after the run is
+  reported as a conflict and skipped unless forced (`mercury undo <runId> --force`, **Overwrite anyway**,
+  `/undo <id> force`). Shell, web, messaging, memory, schedule, skill and MCP actions are marked not reversible.
+  Pre-images are pruned after `autonomy.undoRetentionDays` (14). API: `POST /api/runs/:id/undo`.
+- Help topic `autonomy` (English and German).
+- Database migration 17: tables `receipts` and `autonomy_track`.
+
+### Security
+- **A policy-as-code `approve` rule now asks for every risk class and traffic-light state** (GAPS §2br). v5.13.1
+  closed the GREEN case; the remaining paths that could pre-authorize a matching non-green call (for example
+  `codeExecution.approval: allow` returning before the policy verdict was read) are closed. The order in
+  `ToolExecutor.approve()` is now: policy deny blocks, policy approve asks, only then the risk / traffic-light / mode
+  logic.
+
+### Tests
+- New: `tests/policy-approve-any-state.test.ts` (10), `tests/receipts.test.ts` (13), `tests/autonomy-track.test.ts`
+  (19), `tests/undo.test.ts` (14), `tests/gateway-receipts.test.ts` (6), `tests/autonomy-routes.test.ts` (7),
+  `tests/receipt-format.test.ts` (24).
+
+### Not included (planned for 5.16.x)
+- Per-task-type levels, undo for memory, schedule and skill writes, and inline Approve/Reject buttons in chat apps.
+
 ## [5.15.1] - 2026-12-18
 
 ### Fixed

@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.15.1"
+node packages/cli/dist/bin.js version      # → "mercury 5.16.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1668,16 +1668,19 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `import-agent [path]` | Import an existing Hermes agent/config (default `~/.hermes`). | — |
 | `new <kind> <name>` | Scaffold a new extension. `kind` ∈ `tool\|skill\|workflow\|adapter\|plugin`. | `--lang <python\|js\|go\|cpp\|java>` |
 | `replay <runId>` | Re-run a recorded run from its persisted events (debugging). | — |
+| `receipt` | **Signed run receipts (5.16.0)**: what a run did, who approved each action, policy rule, cost, audit anchor. See [help/autonomy.md](help/autonomy.md). | `list` (`--json`), `<runId>`, `verify <runId>` |
+| `undo <runId>` | **Undo (5.16.0)**: restore the workspace files a run changed; files changed since are reported as conflicts and skipped. | `--force` |
+| `autonomy` | **Per-tool autonomy levels 0-3 (5.16.0)**, earned by clean calls (admin for changes). | `list` (`--all`, `--json`), `mode <off\|track\|enforce>`, `pin <tool> <level>`, `reset <tool>` |
 | `eval` | Run the built-in deterministic self-evaluation suite against the agent and report pass/score with per-run token/cost accounting. | `--tag <tag>` (filter: `basic\|tools\|memory\|reasoning\|grounding`), `--json` |
 | `bundle <list\|export\|inspect\|install>` | **Sharable agent bundles (1.3.0)** — export selected config sections to a signed bundle, inspect one without installing, install one (verify signature → check compat → idempotent governed apply), or list installed bundles. | `--sections <a,b>`, `--out <file>`, `--version <v>`, `--desc <text>`, `--author <name>`, `--json` |
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.15.1`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.16.0`). | — |
 
-> **Version note.** This guide documents the **5.15.1** release (every workspace `package.json` is `5.15.1`).
+> **Version note.** This guide documents the **5.16.0** release (every workspace `package.json` is `5.16.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.15.1` and tracks the release automatically.
+> package.json, so it reports `mercury 5.16.0` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a

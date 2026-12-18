@@ -14,6 +14,10 @@ import {
   ApprovalService,
   AttachmentStore,
   AuditLog,
+  ActionLog,
+  AutonomyTracker,
+  ReceiptService,
+  UndoStore,
   loadOrCreateAuditKey,
   BudgetService,
   TaskBudgetService,
@@ -263,6 +267,10 @@ export class Mercury {
   readonly llm: LLMService;
   readonly tools: ToolRegistry;
   readonly executor: ToolExecutor;
+  /** Earned Autonomy (v5.16.0): per-tool autonomy levels and their track record. */
+  readonly autonomy: AutonomyTracker;
+  /** Earned Autonomy (v5.16.0): run receipts and undo of workspace file changes. */
+  readonly receipts: ReceiptService;
   readonly approvals: ApprovalService;
   readonly memory: MemoryManager;
   readonly skills: SkillRegistry;
@@ -404,6 +412,18 @@ export class Mercury {
     // Reliability: chaos fault injector (off by default) is passed into the real tool path.
     this.chaos = new ChaosController(config, this.bus);
     this.executor = new ToolExecutor(config, this.tools, this.policy, this.bus, this.judgment, this.hooks, this.audit, this.codePolicies, this.grants, this.taint, this.chaos);
+    // Earned Autonomy (v5.16.0): run receipts, per-tool autonomy levels and undo of workspace file changes.
+    this.autonomy = new AutonomyTracker(config, this.db, this.audit, this.bus);
+    const undoStore = new UndoStore(dataDir);
+    const actionLog = new ActionLog();
+    this.receipts = new ReceiptService({ config, db: this.db, audit: this.audit, bus: this.bus, undo: undoStore, tracker: this.autonomy, actions: actionLog });
+    this.executor.setEarnedAutonomy({ tracker: this.autonomy, undo: undoStore, actions: actionLog });
+    try {
+      const pruned = this.receipts.pruneUndo();
+      if (pruned) this.logger.info('undo data pruned', { runs: pruned, retentionDays: config.autonomy.undoRetentionDays });
+    } catch (err) {
+      this.logger.warn('undo prune failed', { error: String(err) });
+    }
     this.approvals = new ApprovalService(this.bus, {
       timeoutMs: config.tools.approvals.timeoutMs,
       noHandlerTimeoutMs: config.tools.approvals.noHandlerTimeoutMs,
@@ -517,7 +537,7 @@ export class Mercury {
       config, db: this.db, bus: this.bus, hooks: this.hooks, llm: this.llm, tools: this.tools, executor: this.executor,
       memory: this.memory, skills: this.skills, judgment: this.judgment, approvals: this.approvals, debug: this.debug,
       guardrails: this.guardrails, personalities: this.personalities, patterns: this.patterns, jail: this.jail,
-      attachments: this.attachments, services: this.services, reflector: this.reflector,
+      attachments: this.attachments, services: this.services, reflector: this.reflector, receipts: this.receipts,
     });
     this.queue = new SessionQueue();
     this.commands = new CommandProcessor(this.agent, this.help, this.checkpoints, this.approvals, this.reflector, this.queue, this.profile, (userId) => this.reflectProfile(userId), async () => (await this.daemon.generateBriefing()).body);
@@ -630,14 +650,15 @@ export class Mercury {
           { role: 'user', content: user },
         ], { budgetOverride: true })).content,
     });
-    this.scheduler = new Scheduler(this.db, (s, signal) => this.runSchedule(s.userId, s.task, signal), this.bus, { tickMs: config.scheduler.tickMs, defaultRetries: config.scheduler.maxRetries, timezone: config.scheduler.timezone || undefined });
+    this.scheduler = new Scheduler(this.db, (s, signal) => this.runSchedule(s.userId, s.task, signal, s.name), this.bus, { tickMs: config.scheduler.tickMs, defaultRetries: config.scheduler.maxRetries, timezone: config.scheduler.timezone || undefined });
     this.gateway = new Gateway({
       config, db: this.db, bus: this.bus, logger: this.logger, users: this.users, pairing: this.pairing, approvals: this.approvals,
       attachments: this.attachments, voice: this.voice, judgment: this.judgment, transport: opts.transport,
       handleTurn: async (principal, text, ctx) => {
         const r = await this.commands.handle({ principal, input: text, platform: ctx.platform, chatId: ctx.chatId, sessionId: ctx.sessionId, attachments: ctx.attachments, trust: 'user' });
-        return { output: r.output, sessionId: r.sessionId };
+        return { output: r.output, sessionId: r.sessionId, ...(r.run?.receipt ? { receipt: r.run.receipt } : {}) };
       },
+      receipts: this.receipts,
     });
     const deliver = (platform: string, target: string, text: string) => this.gateway.deliver(platform, target, text);
     this.scheduler.deliver = (d, text) => deliver(d.platform, d.target, text);
@@ -827,7 +848,7 @@ export class Mercury {
   }
 
   /** Scheduled jobs run as their owner, on the "scheduler" platform, without a persistent session. */
-  private async runSchedule(userId: string, task: string, signal: AbortSignal): Promise<string> {
+  private async runSchedule(userId: string, task: string, signal: AbortSignal, name?: string): Promise<string> {
     // Sentinel job: the proactive subsystem reuses the scheduler to flush its deferred digest.
     const owner = this.users.get(userId);
     if (task === PROACTIVE_DIGEST_TASK) {
@@ -843,7 +864,7 @@ export class Mercury {
       return `proactive daemon: ran ${r.ran}, skipped ${r.skipped.length}, errors ${r.errors.length}`;
     }
     const principal = this.users.principalFor(owner);
-    const r = await this.agent.run({ principal, input: task, platform: 'scheduler', signal, kind: 'schedule', ephemeral: true, reflect: false });
+    const r = await this.agent.run({ principal, input: task, platform: 'scheduler', signal, kind: 'schedule', taskType: name || 'schedule', ephemeral: true, reflect: false });
     if (r.status === 'error') throw new Error(r.error ?? 'run failed');
     return r.output;
   }

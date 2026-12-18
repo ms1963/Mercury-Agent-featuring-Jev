@@ -62,6 +62,29 @@ export class AuditLog {
     });
   }
 
+  /** Whether entries are being recorded at all (security.audit). */
+  get isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  /** Whether a key is set (new entries are HMAC-chained). */
+  get hasKey(): boolean {
+    return !!this.key;
+  }
+
+  /** The newest entry's sequence number and hash (the chain head), or undefined when the log is empty. */
+  head(): { seq: number; hash: string } | undefined {
+    return this.db.get<{ seq: number; hash: string }>('SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1');
+  }
+
+  /**
+   * HMAC-SHA256 of `data` with the audit key (v5.16.0, run receipts). Returns undefined without a key.
+   * A receipt signed this way cannot be re-forged by someone who can write the database but not read the key.
+   */
+  sign(data: string): string | undefined {
+    return this.key ? createHmac('sha256', this.key).update(data).digest('hex') : undefined;
+  }
+
   list(limit = 100, offset = 0): AuditEntry[] {
     return this.db.all<AuditEntry>('SELECT * FROM audit ORDER BY seq DESC LIMIT ? OFFSET ?', limit, offset);
   }

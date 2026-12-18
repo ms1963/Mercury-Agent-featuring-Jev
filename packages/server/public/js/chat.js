@@ -21,6 +21,19 @@ import {
   trafficLightState,
   wrapCodeBlocks,
 } from './chat-helpers.js';
+import {
+  canUndo,
+  policyDecisionText,
+  policyDecisions,
+  receiptCostText,
+  receiptRows,
+  receiptSummaryText,
+  shortHash,
+  statusLabel,
+  undoHasConflicts,
+  undoResultLines,
+  verifyText,
+} from './receipt-format.js';
 
 const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, attach: null, recorder: null, listener: null, lastUser: '', voiceComposed: false, speakingBtn: null, turnSeq: 0 };
 
@@ -196,6 +209,123 @@ function refreshReplyPlaybackButtons() {
 function feedbackButtons(runId) {
   const send = (positive) => safe(async () => (await api(`/api/runs/${runId}/feedback`, { body: { positive } }), toast(t('common.saved'))));
   return [h('button.ghost', { title: t('chat.good'), onclick: send(true) }, '👍'), h('button.ghost', { title: t('chat.bad'), onclick: send(false) }, '👎')];
+}
+
+/** Small table helper for the receipt card: header labels + rows of plain strings. */
+function receiptTable(headers, rows) {
+  return h('div.table-wrap', {},
+    h('table.receipt-table', {},
+      h('thead', {}, h('tr', {}, headers.map((x) => h('th', {}, x)))),
+      h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c)))))));
+}
+
+/**
+ * Run receipt card (v5.16.0) under an assistant reply. Collapsed: one summary line. On the first
+ * expand the full receipt is loaded (GET /api/runs/:id/receipt) and shows the actions, policy
+ * decisions, cost and the Verify / Undo buttons. Undo is offered only while the run still has
+ * reversible workspace file changes; overwriting files changed after the run is offered only after
+ * an undo reported such conflicts.
+ */
+function receiptCard(brief) {
+  const ref = encodeURIComponent(brief.runId || brief.id);
+  const summary = h('summary', { title: t('receipt.summaryHint') }, receiptSummaryText(brief, t));
+  const body = h('div.receipt-body', {}, h('span.muted.small', {}, t('receipt.loading')));
+  const card = h('details.receipt-card', {}, summary, body);
+  card.dataset.receiptId = brief.id;
+  let loaded = false;
+
+  const render = (rc) => {
+    const rows = receiptRows(rc, t).map((r) => [`${r.seq}. ${r.tool}`, r.risk, r.level, r.outcome, r.approval, r.reversible]);
+    const decisions = policyDecisions(rc);
+    const result = h('div.receipt-result.small', { role: 'status', 'aria-live': 'polite' });
+    const metaText = (status) => `${t('receipt.hash')}: ${shortHash(rc.hash)}${rc.hmac ? ` (${t('receipt.signed')})` : ''} · ${t('receipt.status')}: ${statusLabel(status, t)}`;
+    const meta = h('div.muted', {}, metaText(rc.status));
+    const verifyBtn = h('button.small', { type: 'button' }, t('receipt.verify'));
+    verifyBtn.onclick = safe(async () => {
+      verifyBtn.disabled = true;
+      result.className = 'receipt-result small muted';
+      result.textContent = t('receipt.verifying');
+      try {
+        const v = await api(`/api/runs/${ref}/receipt/verify`);
+        result.className = `receipt-result small ${v.ok ? 'ok' : 'error'}`;
+        result.textContent = verifyText(v, t);
+      } catch (err) {
+        result.className = 'receipt-result small error';
+        result.textContent = `${t('receipt.verifyFailed')} ${err.message || ''}`.trim();
+      } finally {
+        verifyBtn.disabled = false;
+      }
+    });
+    const buttons = h('div.receipt-buttons', {}, verifyBtn);
+    let undoBtn = null;
+    let forceBtn = null;
+    const runUndo = async (force) => {
+      result.className = 'receipt-result small muted';
+      result.textContent = t('receipt.undoing');
+      buttons.querySelectorAll('button').forEach((b) => (b.disabled = true));
+      try {
+        const o = await api(`/api/runs/${ref}/undo`, { body: { force } });
+        const conflict = undoHasConflicts(o);
+        result.className = `receipt-result small ${conflict ? 'warn' : 'ok'}`;
+        result.replaceChildren(...undoResultLines(o, t).map((line) => h('div', {}, line)));
+        summary.textContent = receiptSummaryText({ ...brief, status: o.status }, t);
+        if (o.status) meta.textContent = metaText(o.status);
+        undoBtn?.remove();
+        forceBtn?.remove();
+        if (conflict) {
+          forceBtn = h('button.danger.small', { type: 'button' }, t('receipt.forceUndo'));
+          forceBtn.onclick = safe(async () => {
+            if (!(await confirmDialog(t('receipt.undoForce'), { title: t('receipt.undo'), okLabel: t('receipt.forceUndo'), danger: true }))) return;
+            await runUndo(true);
+          });
+          buttons.append(forceBtn);
+        }
+      } catch (err) {
+        result.className = 'receipt-result small error';
+        result.textContent = `${t('receipt.undoFailed')} ${err.message || ''}`.trim();
+      } finally {
+        buttons.querySelectorAll('button').forEach((b) => (b.disabled = false));
+      }
+    };
+    if (canUndo(rc)) {
+      undoBtn = h('button.small', { type: 'button' }, t('receipt.undo'));
+      undoBtn.onclick = safe(async () => {
+        if (!(await confirmDialog(t('receipt.undoConfirm'), { title: t('receipt.undo'), okLabel: t('receipt.undo') }))) return;
+        await runUndo(false);
+      });
+      buttons.append(undoBtn);
+    }
+    body.replaceChildren(
+      receiptTable([t('receipt.colTool'), t('receipt.colRisk'), t('receipt.colLevel'), t('receipt.colOutcome'), t('receipt.colApproval'), t('receipt.colReversible')], rows),
+      h('div.receipt-section', {},
+        h('strong', {}, t('receipt.policy')),
+        decisions.length
+          ? h('ul.receipt-policy', {}, decisions.map((d) => h('li', {}, policyDecisionText(d, t))))
+          : h('div.muted.small', {}, t('receipt.noPolicy'))),
+      h('div.receipt-section.small', {},
+        h('div', {}, `${t('receipt.cost')}: ${receiptCostText(rc, t)}`),
+        meta,
+        rc.budgetOverrun ? h('div.warn', {}, t('receipt.budgetOverrun')) : null),
+      buttons,
+      result,
+    );
+  };
+
+  card.addEventListener('toggle', () => {
+    if (!card.open || loaded) return;
+    loaded = true;
+    api(`/api/runs/${ref}/receipt`).then(render, (err) => {
+      loaded = false; // allow a retry on the next expand
+      body.replaceChildren(h('span.error.small', {}, `${t('receipt.loadFailed')} ${err.message || ''}`.trim()));
+    });
+  });
+  return card;
+}
+
+/** Attach a receipt card to an assistant bubble (between the meta row and the hover actions). */
+function attachReceipt(b, brief) {
+  if (!brief || !brief.id || b.el.querySelector('.receipt-card')) return;
+  b.el.insertBefore(receiptCard(brief), b.actions);
 }
 
 /** Per-reply hover actions: copy the reply, regenerate (resend last user turn), edit-and-resend. */
@@ -428,6 +558,7 @@ async function send(ui, text, fromVoice = false) {
         if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
         b.meta.append(playButton(b.raw, fromVoice));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));
+        if (d.receipt) attachReceipt(b, d.receipt);
         fillAssistantActions(b, ui);
         if (voicePrefs.autospeak) safe(() => speaker.speak(b.raw))();
       } else if (type === 'error') b.body.innerHTML = `<span class="error">${esc(t('common.error'))}: ${esc(d.error)}</span>`;
@@ -520,6 +651,7 @@ function attachToSession(ui, sessionId) {
           if (d.usage) bb.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
           bb.meta.append(playButton(bb.raw));
           if (d.runId) bb.meta.append(...feedbackButtons(d.runId));
+          if (d.receipt) attachReceipt(bb, d.receipt);
           fillAssistantActions(bb, ui);
           settle();
         } else if (type === 'error') {
@@ -553,7 +685,14 @@ async function loadHistory(ui) {
   }
   if (!r || !r.messages) { setSession(undefined); return ui.showEmpty(); }
   ui.messages.replaceChildren();
-  for (const m of r.messages) {
+  // v5.16.0: run receipts keyed by run id. A run can leave several assistant messages; the card goes
+  // under the LAST shown assistant message of that run (the final reply), like in the live chat.
+  const receipts = r.receipts || {};
+  const lastOfRun = new Map();
+  r.messages.forEach((m, i) => {
+    if (m.role === 'assistant' && m.run_id && receipts[m.run_id] && m.content && m.content.trim()) lastOfRun.set(m.run_id, i);
+  });
+  for (const [i, m] of r.messages.entries()) {
     // Skip empty assistant bubbles (intermediate tool-step turns carry no reply text) so a blank
     // bubble never appears in restored history — double-safety with the server-side filter.
     if (m.role === 'assistant' && !(m.content && m.content.trim())) continue;
@@ -561,6 +700,7 @@ async function loadHistory(ui) {
     hydrateAttachments(b.body); // media in restored history needs the authenticated blob swap too
     if (m.role === 'assistant') {
       b.meta.append(playButton(m.content));
+      if (m.run_id && lastOfRun.get(m.run_id) === i) attachReceipt(b, receipts[m.run_id]);
       fillAssistantActions(b, ui);
     } else if (m.role === 'user') {
       fillUserActions(b);
