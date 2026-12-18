@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.16.0"
+node packages/cli/dist/bin.js version      # → "mercury 5.17.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1698,11 +1698,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.16.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.17.0`). | — |
 
-> **Version note.** This guide documents the **5.16.0** release (every workspace `package.json` is `5.16.0`).
+> **Version note.** This guide documents the **5.17.0** release (every workspace `package.json` is `5.17.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.16.0` and tracks the release automatically.
+> package.json, so it reports `mercury 5.17.0` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a
@@ -2197,6 +2197,23 @@ Admin-only routes require the `admin` role.
 | `POST` | `/api/tools/toggle` | Enable/disable a tool. |
 | `GET` | `/api/models` | List models. |
 | `POST` | `/api/models/route` | Ask the router to pick a model. |
+
+### LLM panel: active model, models and providers
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/llm/active` | Active model, configured default, fallback chain, live provider ids and model profiles. |
+| `POST` | `/api/llm/active` | Body `{ "model": "<id>"\|"auto", "persist"?: true }` switches the active model live; `persist` also writes `llm.defaultModel` (scope `config.manage`). |
+| `GET` | `/api/llm/models` | Every model and provider with `userDefined`, `source`, `active`, `inUse` (active/default/fallback/routing) and `deletable`; providers report `hasApiKey`, never the key. |
+| `POST` | `/api/llm/models` | Add a model and its provider (if new): `{ provider, model, type?, baseUrl?, apiKeyEnv?, apiKey?, displayName?, contextWindow?, tools?, vision? }`. Persisted and live (scope `config.manage`). |
+| `PUT` | `/api/llm/models/<id>` | Edit a user-entered model (v5.17.0): `provider`, `model` (name without the provider prefix; a rename moves the active, default and fallback/routing references), `displayName` (`""` clears), `contextWindow`, `tools`, `vision`, and the provider's `type`, `baseUrl`, `apiKeyEnv`, `apiKey` (blank keeps it), `clearApiKey`. Built-in/environment models: 400; unknown: 404; rename onto an existing id: 409 (scope `config.manage`). |
+| `DELETE` | `/api/llm/models/<id>` | Delete a user-entered model (v5.17.0). **409** while it is the active model, the configured default or in the fallback/routing chain (scope `config.manage`). |
+| `PUT` | `/api/llm/providers/<id>` | Edit a user-entered provider (v5.17.0): `type`, `baseUrl`, `apiKeyEnv`, `apiKey`, `clearApiKey`, `enabled`. Disabling a provider that a referenced model uses: 409 (scope `config.manage`). |
+| `DELETE` | `/api/llm/providers/<id>` | Delete a user-entered provider (v5.17.0); 409 while any user-entered or referenced model uses it (scope `config.manage`). |
+
+Model ids contain `/` (`provider/model`); the model routes accept them URL-encoded or not. Every change is
+validated first, written to `config.yaml` in one validated write and then applied live; audited as
+`llm.model.add|update|delete` and `llm.provider.update|delete`.
 
 ### Learning (1.1.1)
 

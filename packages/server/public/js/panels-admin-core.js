@@ -1,7 +1,7 @@
 /** Admin panels (core set): scheduler, integrations, models/router/budgets, users,
  * observability/debug, reflections, help, account. Split from panels-admin.js in Phase 5. */
 import { api, badge, h, json, markdown, safe, setToken, state, t, table, toast, when , apiCached} from './core.js';
-import { confirmDialog, dangerConfirm } from './modal.js';
+import { confirmDialog, dangerConfirm, modal } from './modal.js';
 import { card, field, isAdmin, panel } from './panels-common.js';
 
 export const renderScheduler = (view) => panel(view, t('scheduler.title'), async (reload) => {
@@ -148,10 +148,177 @@ export const renderModels = (view) => panel(view, t('models.title'), async (relo
   ];
 });
 
+// ---- LLM panel helpers (v5.17.0, GAPS §2bt: edit/delete user-entered models and providers) ------
+/** Provider types offered by the add and edit forms. */
+const LLM_TYPES = ['openai-compatible', 'openai', 'openrouter', 'anthropic', 'ollama', 'lmstudio', 'chatllm'];
+/** Fill `{name}` placeholders of a translated string. */
+const fill = (s, vars) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), s);
+const modalField = (label, hint, input) => h('label.modal-field', {}, h('span.modal-label', {}, label), hint ? h('span.modal-hint.small', {}, hint) : null, input);
+const checkField = (box, label) => h('label.small', { style: 'display:flex;gap:.4rem;align-items:center;margin-bottom:.6rem' }, box, label);
+const modalInput = (value, attrs = {}) => {
+  const el = h('input.modal-input', { autocomplete: 'off', ...attrs });
+  el.value = value ?? '';
+  return el;
+};
+const typeSelect = (value) => h('select.modal-input', {},
+  ...[...LLM_TYPES, ...(value && !LLM_TYPES.includes(value) ? [value] : [])].map((ty) => h('option', { value: ty, selected: ty === value || undefined }, ty)));
+/** Short label of a model reference kind (why a model is in use). */
+const refLabel = (kind) => ({
+  active: t('llm.activeBadge', 'active'),
+  default: t('llm.defaultBadge', 'default'),
+  fallback: t('llm.fallbackBadge', 'fallback'),
+  routing: t('llm.routingBadge', 'routing'),
+})[kind] || kind;
+/** Why a model cannot be deleted ('' when it can): the active model first, then other references. */
+const modelDeleteBlock = (r) => {
+  if (r.active) return t('llm.cannotDeleteActive', 'The active model cannot be deleted. Switch to another model first.');
+  if (r.inUse && r.inUse.length) return fill(t('llm.cannotDeleteInUse', 'Cannot be deleted while it is in use as: {reasons}'), { reasons: r.inUse.map(refLabel).join(', ') });
+  return '';
+};
+const providerDeleteBlock = (p) => {
+  const users = [...new Set([...(p.models || []), ...(p.inUseBy || [])])];
+  return users.length ? fill(t('llm.providerInUse', 'Cannot be deleted while it is used by: {users}'), { users: users.join(', ') }) : '';
+};
+
 /**
- * LLM switcher (v5.3.0): inspect the active provider/model and switch it on the fly. The switch is
- * LIVE but NOT persisted — it changes `llm.defaultModel` in the running process only, so a restart
- * reverts to config.yaml. Admins (config.manage) can switch; everyone with access can view.
+ * The provider part of the edit forms. `p` is a provider row from GET /api/llm/models, or undefined
+ * for a provider that does not exist yet. values() returns only the fields that changed (all of them
+ * for a new provider), so an unchanged provider is not re-created. The raw API key is write-only:
+ * the field starts empty, blank keeps the stored key, the checkbox removes it.
+ */
+function providerFields(p, { withEnabled = false } = {}) {
+  const type = typeSelect(p?.type || 'openai-compatible');
+  const baseUrl = modalInput(p?.baseUrl, { placeholder: 'https://api.example.com/v1' });
+  const keyEnv = modalInput(p?.apiKeyEnv, { placeholder: 'OPENAI_API_KEY' });
+  const apiKey = modalInput('', { type: 'password', autocomplete: 'new-password', placeholder: p?.hasApiKey ? t('llm.apiKeyKeep', 'leave blank to keep the stored key') : t('llm.apiKeyOptional', 'optional, prefer an env var') });
+  const clearKey = h('input', { type: 'checkbox' });
+  const enabled = h('input', { type: 'checkbox', checked: p ? p.enabled !== false : true });
+  const nodes = [
+    modalField(t('llm.type', 'Type'), null, type),
+    modalField(t('llm.baseUrl', 'Base URL / endpoint (optional)'), null, baseUrl),
+    modalField(t('llm.apiKeyEnv', 'API key env var (optional)'), null, keyEnv),
+    modalField(t('llm.apiKey', 'API key (optional)'), t('llm.apiKeyHint', 'Write-only: a stored key is never shown. Prefer an env var so no secret is written to config.yaml.'), apiKey),
+    p?.hasApiKey ? checkField(clearKey, t('llm.clearApiKey', 'Remove the stored API key')) : null,
+    withEnabled ? checkField(enabled, t('llm.providerEnabled', 'Provider enabled')) : null,
+  ].filter(Boolean); // replaceChildren() would render a null as the text "null"
+  const values = () => {
+    const out = {};
+    const put = (k, v, was) => { if (!p || v !== (was ?? '')) out[k] = v; };
+    put('type', type.value, p?.type);
+    put('baseUrl', baseUrl.value.trim(), p?.baseUrl);
+    put('apiKeyEnv', keyEnv.value.trim(), p?.apiKeyEnv);
+    if (apiKey.value.trim()) out.apiKey = apiKey.value.trim();
+    else if (clearKey.checked) out.clearApiKey = true;
+    if (withEnabled && (!p || enabled.checked !== (p.enabled !== false))) out.enabled = enabled.checked;
+    return out;
+  };
+  return { nodes, values };
+}
+
+const modalActions = (done, submit) => h('div.modal-actions', {},
+  h('button.ghost', { onclick: () => done(null) }, t('common.cancel', 'Cancel')),
+  h('button.primary', { onclick: submit }, t('common.save', 'Save')));
+
+/**
+ * Edit a user-entered model: provider id, model name, display name, context window, tools/vision, and
+ * the settings of its provider (shared by every model of that provider). Changing the provider id
+ * re-renders the provider section for the new id (editable, read-only or "will be created").
+ */
+function openModelForm(r, providers, reload) {
+  return modal((done) => {
+    const err = h('p.error.modal-error');
+    const provIn = modalInput(r.provider, { placeholder: 'acme' });
+    const nameIn = modalInput(r.model, { placeholder: 'gpt-4o-mini' });
+    const dispIn = modalInput(r.displayName && r.displayName !== r.id ? r.displayName : '', { placeholder: r.id });
+    const ctxIn = modalInput(r.contextWindow != null ? String(r.contextWindow) : '', { type: 'number', min: '1', step: '1' });
+    const toolsBox = h('input', { type: 'checkbox', checked: !!r.tools });
+    const visionBox = h('input', { type: 'checkbox', checked: !!r.vision });
+    const provBox = h('div.llm-provider-section');
+    let prov = null; // the editable provider fields, or null when the provider is read-only
+    const renderProvider = () => {
+      const pid = provIn.value.trim();
+      const p = providers.find((x) => x.id === pid);
+      prov = null;
+      if (p && !p.userDefined) {
+        provBox.replaceChildren(h('p.modal-hint', {}, fill(t('llm.providerReadOnly', 'Provider "{provider}" is built-in or comes from the environment; its settings are read-only.'), { provider: pid })));
+        return;
+      }
+      prov = providerFields(p);
+      provBox.replaceChildren(
+        h('h4', {}, `${t('llm.providerSection', 'Provider settings')}: ${pid || '?'}`),
+        h('p.modal-hint', {}, p
+          ? fill(t('llm.providerShared', 'These settings belong to provider "{provider}" and are shared by every model of that provider ({models}).'), { provider: pid, models: (p.models || []).join(', ') || r.id })
+          : fill(t('llm.providerNew', 'Provider "{provider}" does not exist yet and will be created with these settings.'), { provider: pid })),
+        ...prov.nodes);
+    };
+    provIn.onchange = renderProvider;
+    renderProvider();
+    const submit = safe(async () => {
+      err.textContent = '';
+      const body = {
+        provider: provIn.value.trim(), model: nameIn.value.trim(), displayName: dispIn.value.trim(),
+        tools: toolsBox.checked, vision: visionBox.checked,
+        ...(ctxIn.value.trim() ? { contextWindow: Number(ctxIn.value) } : {}),
+        ...(prov ? prov.values() : {}),
+      };
+      if (!body.provider || !body.model) { err.textContent = t('llm.addMissing', 'Provider and model id are required'); return; }
+      try {
+        const res = await api(`/api/llm/models/${encodeURIComponent(r.id)}`, { method: 'PUT', body });
+        toast(res.renamed ? `${t('llm.renamed', 'Renamed')}: ${res.previousId} → ${res.id}` : `${t('llm.updated', 'Saved')}: ${res.id}`, { variant: 'success' });
+        done(true);
+        await reload();
+      } catch (e) {
+        err.textContent = e.message || String(e);
+      }
+    });
+    return [
+      h('p.modal-body', {}, r.active ? t('llm.editActiveHint', 'This is the active model. Changes apply immediately; a rename keeps it active.') : t('llm.editHint', 'Changes apply immediately and are saved to config.yaml.')),
+      modalField(t('llm.provider', 'Provider id'), null, provIn),
+      modalField(t('llm.modelName', 'Model name (without the provider prefix)'), null, nameIn),
+      modalField(t('llm.displayName', 'Display name (optional)'), null, dispIn),
+      modalField(t('llm.contextWindow', 'Context window (tokens)'), null, ctxIn),
+      checkField(toolsBox, t('llm.tools', 'Tools')),
+      checkField(visionBox, t('llm.vision', 'Vision')),
+      provBox,
+      err,
+      modalActions(done, submit),
+    ];
+  }, { title: `${t('llm.editModel', 'Edit model')}: ${r.id}`, cancelValue: null });
+}
+
+/** Edit a user-entered provider: type, base URL, API key env var, raw key (write-only), enabled. */
+function openProviderForm(p, reload) {
+  return modal((done) => {
+    const err = h('p.error.modal-error');
+    const f = providerFields(p, { withEnabled: true });
+    const submit = safe(async () => {
+      err.textContent = '';
+      const body = f.values();
+      if (!Object.keys(body).length) { done(null); return; }
+      try {
+        await api(`/api/llm/providers/${encodeURIComponent(p.id)}`, { method: 'PUT', body });
+        toast(`${t('llm.updated', 'Saved')}: ${p.id}`, { variant: 'success' });
+        done(true);
+        await reload();
+      } catch (e) {
+        err.textContent = e.message || String(e);
+      }
+    });
+    return [
+      h('p.modal-body', {}, fill(t('llm.providerShared', 'These settings belong to provider "{provider}" and are shared by every model of that provider ({models}).'), { provider: p.id, models: (p.models || []).join(', ') || t('llm.keyNone', 'none') })),
+      ...f.nodes,
+      err,
+      modalActions(done, submit),
+    ];
+  }, { title: `${t('llm.editProvider', 'Edit provider')}: ${p.id}`, cancelValue: null });
+}
+
+/**
+ * LLM panel. v5.3.0: inspect the active provider/model and switch it on the fly (live; "save" also
+ * writes llm.defaultModel to config.yaml). v5.5.0: add a model. v5.17.0 (GAPS §2bt): edit or delete
+ * the models and providers a user entered (llm.models / llm.providers); built-in and env-derived
+ * entries stay read-only, and the active model (or one in the default/fallback/routing chain) cannot
+ * be deleted. Admins (config.manage) can change things; everyone with access can view.
  */
 export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & model'), async (reload) => {
   const d = await api('/api/llm/active');
@@ -171,28 +338,78 @@ export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & mo
     await reload();
   });
 
-  // --- Add-model form (admin): provider + model id + base URL + display name + API key env ---
+  // --- Add-model form (admin): provider + model id + base URL + display name + API key env / key ---
   const fProvider = field(t('llm.provider', 'Provider id'), { className: 'grow' });
-  const fType = h('select', {}, ...['openai-compatible', 'openai', 'openrouter', 'anthropic', 'ollama', 'lmstudio', 'chatllm'].map((ty) => h('option', { value: ty }, ty)));
+  const fType = h('select', {}, ...LLM_TYPES.map((ty) => h('option', { value: ty }, ty)));
   const fModel = field(t('llm.modelId', 'Model id (e.g. gpt-4o-mini)'), { className: 'grow' });
   const fBase = field(t('llm.baseUrl', 'Base URL / endpoint (optional)'), { className: 'grow' });
   const fName = field(t('llm.displayName', 'Display name (optional)'), { className: 'grow' });
   const fKeyEnv = field(t('llm.apiKeyEnv', 'API key env var (optional, e.g. OPENAI_API_KEY)'), { className: 'grow' });
+  const fKey = field(t('llm.apiKey', 'API key (optional)'), { className: 'grow', type: 'password', autocomplete: 'new-password' });
   const addModel = safe(async () => {
-    const body = { provider: fProvider.value.trim(), type: fType.value, model: fModel.value.trim(), baseUrl: fBase.value.trim() || undefined, displayName: fName.value.trim() || undefined, apiKeyEnv: fKeyEnv.value.trim() || undefined };
+    const body = { provider: fProvider.value.trim(), type: fType.value, model: fModel.value.trim(), baseUrl: fBase.value.trim() || undefined, displayName: fName.value.trim() || undefined, apiKeyEnv: fKeyEnv.value.trim() || undefined, apiKey: fKey.value.trim() || undefined };
     if (!body.provider || !body.model) { toast(t('llm.addMissing', 'Provider and model id are required')); return; }
     const r = await api('/api/llm/models', { body });
     toast(`${t('llm.added', 'Model added')}: ${r.id}`);
     await reload();
   });
 
+  // --- Edit / delete (admin, user-entered entries only; v5.17.0) ---
+  const builtinTag = () => h('span.badge', { title: t('llm.builtinHint', 'Built-in and environment-derived entries are read-only. Only entries added here or in config.yaml (llm.models / llm.providers) can be changed.') }, t('llm.builtin', 'built-in'));
+  const deleteModel = (r) => safe(async () => {
+    if (!(await dangerConfirm(t('llm.deleteModelConfirm', 'Delete this model? It is removed from config.yaml and from the running server.'), { expected: r.id, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') }))) return;
+    await api(`/api/llm/models/${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+    toast(`${t('llm.deleted', 'Deleted')}: ${r.id}`, { variant: 'success' });
+    await reload();
+  });
+  const deleteProvider = (p) => safe(async () => {
+    if (!(await dangerConfirm(t('llm.deleteProviderConfirm', 'Delete this provider? It is removed from config.yaml and from the running server.'), { expected: p.id, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') }))) return;
+    await api(`/api/llm/providers/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+    toast(`${t('llm.deleted', 'Deleted')}: ${p.id}`, { variant: 'success' });
+    await reload();
+  });
+  // A disabled Delete keeps its reason as a tooltip (on the wrapper too, since disabled buttons
+  // do not receive hover events in every browser).
+  const deleteButton = (onclick, block) => h('span.llm-delete', { title: block || null },
+    h('button.danger', { onclick, disabled: Boolean(block), title: block || null, 'aria-label': block || t('common.delete') }, t('common.delete')));
+  const modelActions = (r) => (r.editable
+    ? h('span.llm-actions', {},
+        h('button', { onclick: safe(() => openModelForm(r, cfg.providers, reload)) }, t('common.edit', 'Edit')),
+        deleteButton(deleteModel(r), modelDeleteBlock(r)))
+    : builtinTag());
+  const providerActions = (p) => (p.userDefined
+    ? h('span.llm-actions', {},
+        h('button', { onclick: safe(() => openProviderForm(p, reload)) }, t('common.edit', 'Edit')),
+        deleteButton(deleteProvider(p), providerDeleteBlock(p)))
+    : builtinTag());
+  const usage = (r) => h('span', {},
+    ...(r.inUse || []).map((k) => h(`span.badge${k === 'active' ? '.on' : ''}`, { style: 'margin-right:.25rem' }, refLabel(k))),
+    r.enabled === false ? h('span.badge.off', {}, t('common.disabled', 'disabled')) : null);
+  const sourceLabel = (p) => ({ config: t('llm.sourceConfig', 'user-entered'), environment: t('llm.sourceEnvironment', 'environment'), 'built-in': t('llm.sourceBuiltin', 'built-in') })[p.source] || p.source || '';
+  const keyCell = (p) => (p.apiKeyEnv ? h('code', {}, p.apiKeyEnv) : p.hasApiKey ? h('span.badge', {}, t('llm.keyStored', 'stored key')) : h('span.muted', {}, t('llm.keyNone', 'none')));
+
   const modelCols = [
-    [t('llm.displayName', 'Name'), (r) => r.displayName || r.id],
-    [t('llm.modelId', 'Model id'), (r) => h('code', {}, r.id)],
+    // Display name with the model id under it (one column keeps the table narrow enough for the actions).
+    [t('llm.modelId', 'Model id'), (r) => h('div', {},
+      r.displayName && r.displayName !== r.id ? h('div', {}, r.displayName) : null,
+      h('code', {}, r.id))],
     [t('llm.provider', 'Provider'), (r) => r.provider],
     [t('llm.context', 'Context'), (r) => String(r.contextWindow)],
     [t('llm.tools', 'Tools'), (r) => (r.tools ? '✓' : '')],
     [t('llm.vision', 'Vision'), (r) => (r.vision ? '✓' : '')],
+    [t('llm.usage', 'In use'), usage],
+    ...(isAdmin() ? [[t('common.actions', 'Actions'), modelActions]] : []),
+  ];
+  // Id + type and status + source share a column each, so the actions fit without a horizontal scroll.
+  const providerCols = [
+    [t('llm.provider', 'Provider id'), (p) => h('div', {}, h('code', {}, p.id), h('div.small.muted', { title: t('llm.type', 'Type') }, p.type))],
+    [t('llm.baseUrlShort', 'Base URL'), (p) => (p.baseUrl ? h('code.small.llm-url', {}, p.baseUrl) : '')],
+    [t('llm.apiKeyCol', 'API key'), keyCell],
+    [t('common.status', 'Status'), (p) => h('div', {},
+      badge(p.enabled !== false, t('common.enabled', 'enabled'), t('common.disabled', 'disabled')),
+      h('div.small.muted', { title: t('llm.source', 'Source') }, sourceLabel(p)))],
+    [t('llm.usedBy', 'Used by'), (p) => h('span.small', {}, [...new Set([...(p.models || []), ...(p.inUseBy || [])])].join(', '))],
+    ...(isAdmin() ? [[t('common.actions', 'Actions'), providerActions]] : []),
   ];
 
   return [
@@ -205,13 +422,14 @@ export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & mo
             h('label.small.muted', { style: 'display:flex;gap:.4rem;align-items:center;margin-top:.4rem' }, persistBox, t('llm.persist', 'Save to config (persist across restarts)')))
         : h('p.small.muted', {}, t('llm.adminOnly', 'Admin only.'))),
     card(t('llm.models', 'Configured models'),
+      isAdmin() ? h('p.small.muted', {}, t('llm.manageHint', 'Models and providers you entered can be edited or deleted. The active model, the configured default and models in the fallback chain cannot be deleted.')) : null,
       cfg.models.length
-        ? table(cfg.models, modelCols)
+        ? h('div.llm-table', {}, table(cfg.models, modelCols))
         : h('p.small.muted', {}, t('llm.noModels', 'No model profiles configured yet.'))),
     isAdmin()
       ? card(t('llm.addModel', 'Add a model'),
           h('p.small.muted', {}, t('llm.addHint', 'Register a new model. Prefer an API key env var so no secret is written to config.yaml; a raw key, if used, is stored with the config file locked to owner-only.')),
-          h('div', { style: 'display:flex;flex-direction:column;gap:.4rem' }, h('div.row', {}, fProvider, fType), h('div.row', {}, fModel), h('div.row', {}, fBase), h('div.row', {}, fName), h('div.row', {}, fKeyEnv),
+          h('div', { style: 'display:flex;flex-direction:column;gap:.4rem' }, h('div.row', {}, fProvider, fType), h('div.row', {}, fModel), h('div.row', {}, fBase), h('div.row', {}, fName), h('div.row', {}, fKeyEnv), h('div.row', {}, fKey),
             h('div.row', {}, h('button.primary', { onclick: addModel }, t('llm.add', 'Add model')))))
       : null,
     card(t('llm.fallbacks', 'Fallback chain'),
@@ -219,7 +437,9 @@ export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & mo
         ? h('ol.small', {}, ...d.fallbacks.map((id) => h('li', {}, h('code', {}, id))))
         : h('p.small.muted', {}, t('llm.noFallbacks', 'No fallback chain configured. Add one in config.yaml (llm.fallbacks) or with `mercury fallback add`.'))),
     card(t('llm.providers', 'Configured providers'),
-      cfg.providers.length ? h('p', {}, ...cfg.providers.map((p) => h('code', { style: 'margin-right:.5rem', title: p.baseUrl || p.type }, p.id))) : h('p.small.muted', {}, t('llm.noProviders', 'No providers configured.'))),
+      cfg.providers.length
+        ? [isAdmin() ? h('p.small.muted', {}, t('llm.providerCardHint', 'Provider settings (type, base URL, API key) are shared by every model of that provider. A provider cannot be deleted while a model still uses it.')) : null, h('div.llm-table', {}, table(cfg.providers, providerCols))]
+        : h('p.small.muted', {}, t('llm.noProviders', 'No providers configured.'))),
   ];
 });
 

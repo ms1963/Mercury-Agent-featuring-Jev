@@ -7,6 +7,23 @@ Modell-IDs haben die Form `provider/model` (z. B. `openai/gpt-4o-mini`, `anthrop
 - **Budgets**: tägliche/monatliche Kosten- und Token-Grenzen pro Benutzer oder global (`budgets.manage`). Bei Budgetüberschreitung → Ausweichmodell oder Ablehnung.
 - **Jev** (`typesafe/jev-1.13` via OpenRouter): das Entscheidungsmodell, das für Routing, Injection-Prüfungen, Freigaben, Gateway-Triage und Reflexion verwendet wird. Aktiv, wenn `OPENROUTER_API_KEY` gesetzt ist (`decision.provider: auto`); andernfalls greift Mercury auf das konfigurierte LLM zurück und schließlich auf einen Mock-Richter.
 
+## Modelle in der Weboberfläche hinzufügen, bearbeiten und löschen
+
+Admins verwalten Modelle im Bereich **LLM**. "Modell hinzufügen" legt ein Modell und seinen Provider an
+(Provider-ID, Typ, Modell-ID, Basis-URL, Anzeigename, Umgebungsvariable für den API-Schlüssel oder ein
+Schlüssel im Klartext). Seit v5.17.0 haben alle dort oder in `config.yaml` unter `llm.models` /
+`llm.providers` eingetragenen Modelle und Provider die Schaltflächen **Bearbeiten** und **Löschen**:
+
+- **Bearbeiten** ändert die Modell-ID (beim Umbenennen bleibt das Modell aktiv, Standard- und
+  Fallback-Einträge werden angepasst), den Anzeigenamen, das Kontextfenster, Tools/Vision und die
+  Provider-Einstellungen. Provider-Einstellungen (Typ, Basis-URL, API-Schlüssel) gelten für alle Modelle
+  dieses Providers.
+- Der API-Schlüssel wird nie angezeigt. Ein leeres Feld behält ihn; das Kontrollkästchen entfernt ihn.
+- **Das aktive Modell kann nicht gelöscht werden.** Ebenso wenig das konfigurierte Standardmodell oder
+  ein Modell in der Fallback- oder Routing-Kette; wechseln oder entfernen Sie es dort zuerst. Ein Provider,
+  der noch verwendet wird, kann nicht gelöscht werden.
+- Eingebaute Modelle und Modelle aus einem Umgebungsschlüssel sind schreibgeschützt.
+
 ## Siehe auch
 
 - **`mercury help fallback`** — automatische Anbieter-/Modell-Fallback-Kette (`llm.fallback`): beim

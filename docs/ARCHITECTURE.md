@@ -764,6 +764,26 @@ Tests: `receipts`, `autonomy-track`, `undo`, `autonomy-routes`, `gateway-receipt
 (all offline). The receipt, the undo with conflict and force, and enforce mode at level 0 and level 2
 were also checked live on 2026-12-18 (see [STATUS.md](../STATUS.md)).
 
+### 5.28 LLM model and provider configuration (`server/src/routes/llm.ts`) - v5.17.0
+The routes behind the admin LLM panel (`renderLLM` in `panels-admin-core.js`); the active-model switch
+(`GET`/`POST /api/llm/active`) stays in `routes/manage.ts`.
+
+- `GET /api/llm/models`: every model profile and provider with `userDefined`, `source`, `active`, `inUse`
+  (active, default, fallback, routing) and `deletable`; providers report `hasApiKey`, never the key.
+- `POST /api/llm/models` (v5.5.0): add a model and its provider. `PUT`/`DELETE /api/llm/models/<id>`
+  (wildcard route; ids contain `/`) and `PUT`/`DELETE /api/llm/providers/<id>` (v5.17.0) edit and delete
+  **user-entered** entries only, i.e. `llm.models` and `llm.providers` in `config.yaml`; built-in and
+  environment entries answer 400. All mutations need scope `config.manage` and are audited
+  (`llm.model.add|update|delete`, `llm.provider.update|delete`).
+- Rules: the live active model, the configured default and fallback/routing models cannot be deleted
+  (409); a provider in use cannot be deleted or disabled (409); a rename moves those references. Each
+  request is validated first (provider instance built with `createProvider`, base URL, env-var name),
+  then the `llm` section is written in one validated `setConfigValue('llm', ...)` call (0600 when it holds a raw key),
+  then the change is applied live through `ProviderRegistry` (`register`, `upsertProfile`, and the new
+  `removeProfile`, `removeProvider`, `ensureBuiltinProfiles`, `capabilityOverrides`).
+
+Tests: `llm-models` and `llm-models-edit-delete` (offline).
+
 ---
 
 ## 6. Extension points

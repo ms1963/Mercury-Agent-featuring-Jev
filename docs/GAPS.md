@@ -3065,6 +3065,41 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bt — Release v5.17.0: edit and delete user-entered models and providers in the LLM panel
+
+- **Gap:** the LLM panel (v5.5.0) could add a model and its provider, but an entry with a wrong base URL, a typo
+  in the model id or an outdated key could only be fixed by editing `config.yaml` by hand and restarting.
+  Nothing stopped an admin from removing the model the server was running on. **Closed:** new routes in
+  `packages/server/src/routes/llm.ts` (the GET/POST routes moved there from `manage.ts`):
+  `PUT`/`DELETE /api/llm/models/<id>` (wildcard route, so ids with `/` work encoded or not) and
+  `PUT`/`DELETE /api/llm/providers/<id>`, all with scope `config.manage`.
+  - Only user-entered entries (`llm.models`, `llm.providers`) can be changed. A built-in or environment-derived
+    entry answers 400 (read-only), an unknown id 404.
+  - Model edits cover provider, model id, display name, context window, tools/vision and the provider settings
+    (type, base URL, API key env var, raw API key). A rename onto an existing id answers 409. A rename moves the
+    active model, the configured default and fallback/routing entries, live and in `config.yaml`.
+  - The raw key is write-only: GET returns `hasApiKey` only, blank keeps the key, `clearApiKey: true` removes it,
+    and `config.yaml` is locked to 0600 while it holds one.
+  - **Delete refusals:** the live active model, the configured default (`llm.defaultModel`, `llm.default`) and
+    models in the fallback or routing chain answer 409, with the reason in that order. The reference check runs
+    first, so the active model is refused whatever its source. A provider still used by a user-entered model or
+    one of those references cannot be deleted or disabled (409).
+  - **Atomicity:** every request is built and validated first (http(s) base URL, an env-var name rather than a
+    key, a known provider type, a positive whole context window), then written in one validated
+    `setConfigValue('llm', ...)` call, then applied live (`ProviderRegistry.removeProfile`, `removeProvider`,
+    `ensureBuiltinProfiles` and `capabilityOverrides` are new). A rejected request leaves file and server as they were.
+  - **Audit:** `llm.model.add`, `llm.model.update`, `llm.model.delete`, `llm.provider.update` and
+    `llm.provider.delete`. Key values are never logged, only `set` or `cleared`.
+  - **Web UI** (`panels-admin-core.js`): Edit/Delete per row for admins in "Configured models" and the new
+    "Configured providers" table, plus "In use" and "Source" columns. The edit dialogs say that provider settings
+    are shared by all of the provider's models. Deletes use the themed danger confirm. Delete is disabled, with a
+    tooltip, on the active model, the default, fallback/routing models and providers in use. The add form gets an
+    optional raw key field. EN/DE strings.
+- **Not covered:** there is no CLI command to add, edit or delete model entries (only `mercury model` for the
+  default and `mercury config set llm...`), so there is no CLI parity. Editing a provider's custom `headers` is
+  not offered; they are kept as they are.
+- **Tests:** `tests/llm-models-edit-delete.test.ts` (21).
+
 ### §2bs — Release v5.16.0: Earned Autonomy (run receipts, per-tool autonomy levels, undo)
 
 - **Gap:** after a run, a user could see the chat and, with effort, the replay and the audit log, but there was no

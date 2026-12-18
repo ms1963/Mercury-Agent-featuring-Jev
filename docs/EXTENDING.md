@@ -495,6 +495,11 @@ LLM panel or the API:
   Prefer `apiKeyEnv` so no secret is written to disk; a raw `apiKey`, if supplied, is persisted with
   the config file locked to `0600`. An invalid provider type/baseUrl is rejected before anything is
   persisted.
+- `PUT` / `DELETE /api/llm/models/<id>` and `PUT` / `DELETE /api/llm/providers/<id>` (v5.17.0, auth
+  `config.manage`): edit or delete the models and providers a user entered (`llm.models`,
+  `llm.providers`); built-in and environment entries are read-only (400). The active model, the
+  configured default and fallback/routing models cannot be deleted (409), nor can a provider in use.
+  A raw `apiKey` is write-only (blank keeps it, `clearApiKey: true` removes it).
 - `POST /api/llm/active` — set the active model live; pass `{ persist: true }` to also write it to
   `config.yaml` so it survives a restart.
 

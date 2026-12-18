@@ -7,6 +7,45 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.17.0] - 2026-12-19
+
+### Added
+- **Edit and delete user-entered models and providers in the LLM panel** (GAPS §2bt). Models and providers that a
+  user entered, i.e. the entries in `llm.models` and `llm.providers` of `config.yaml` (added in the panel's "Add a
+  model" form or by hand), now have **Edit** and **Delete** buttons (admin only) in the panel's "Configured models"
+  and new "Configured providers" tables. Built-in and environment-derived entries stay read-only and are marked so.
+  - The model dialog changes the provider, the model id, the display name, the context window and the tools/vision
+    flags. It also changes the provider settings (type, base URL, API key env var, raw API key) and says that these
+    are shared by every model of that provider. Picking a provider id that does not exist yet creates it.
+  - The provider dialog changes type, base URL, API key env var, raw API key and enabled.
+  - The raw API key is write-only: the field starts empty, blank keeps the stored key, and a checkbox (API:
+    `clearApiKey: true`) removes it. GET never returns it (only `hasApiKey`). `config.yaml` is locked to 0600 while it holds a raw key.
+  - Renaming a model moves the active model, the configured default and the fallback/routing entries to the new id,
+    live and in `config.yaml`. Editing the active model is allowed.
+  - **The active model cannot be deleted.** Neither can the configured default (`llm.defaultModel` /
+    `llm.default`) nor a model in the fallback or routing chain: the API answers 409 with the reason, and the panel
+    disables Delete with a tooltip that says why. A provider cannot be deleted, or disabled, while a user-entered
+    model or one of those references still uses it (409).
+  - Deletes ask for confirmation in the themed danger dialog. Every change is validated before anything is
+    written, persisted with one validated write of the `llm` section, then applied live (no restart needed); an
+    invalid edit (bad base URL, a key pasted into the env-var field, an unknown type, a rename onto an existing id)
+    changes nothing.
+  - API: `PUT` and `DELETE /api/llm/models/<id>` (ids containing `/` work encoded or not) and `PUT` and
+    `DELETE /api/llm/providers/<id>`, all with scope `config.manage`. Audited as `llm.model.update`,
+    `llm.model.delete`, `llm.provider.update` and `llm.provider.delete`; adding a model is now audited as
+    `llm.model.add`.
+  - The "Add a model" form gets an optional raw API key field (a password field; the env var stays preferred).
+  - EN and DE strings for everything new.
+
+### Changed
+- `GET /api/llm/models` now also lists built-in and environment providers, and every entry carries `userDefined`,
+  `source` and `deletable`. Models carry `editable`, `active` and `inUse` (active, default, fallback, routing);
+  providers carry `apiKeyEnv`, `hasApiKey`, `models` and `inUseBy`. The existing fields are unchanged.
+- The LLM routes moved from `routes/manage.ts` to the new `routes/llm.ts`. `POST /api/llm/models` behaves as before,
+  but now validates the whole configuration before it writes and registers anything live.
+- CLI: there is no CLI command to add, edit or delete model entries (`mercury model` sets the default model,
+  `mercury config set llm...` edits the file), so this release has no new CLI command.
+
 ### Fixed
 
 - Tests: `tests/edit-delete-user-items.test.ts` no longer writes the real `~/.mercury/config.yaml`. The MCP

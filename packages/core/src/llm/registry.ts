@@ -50,10 +50,7 @@ export class ProviderRegistry {
     // this, auto-routed ids like "chatllm/route-llm" (vision via profile, but no vision
     // keyword in the name) get their images silently dropped by the provider. Read lazily
     // so profiles populated later in this constructor are visible at call time.
-    const overridesFor = (id: string) => (model: string): Partial<ModelCapabilities> | undefined => {
-      const prof = this.profiles.get(`${id}/${model}`);
-      return prof ? { tools: prof.tools, vision: prof.vision, audio: prof.audio, contextWindow: prof.contextWindow } : undefined;
-    };
+    const overridesFor = (id: string) => this.capabilityOverrides(id);
     // Auto-enable cloud providers whose API key is present in the environment.
     for (const [id, env] of Object.entries(ENV_KEYS)) {
       if (process.env[env] && !config.llm.providers[id]) this.register(createProvider(id, { type: id, enabled: true }, config.llm.timeoutMs, overridesFor(id)));
@@ -102,6 +99,52 @@ export class ProviderRegistry {
 
   upsertProfile(p: ModelProfile): void {
     this.profiles.set(p.id, p);
+  }
+
+  /**
+   * Capability overrides for provider `id`, read lazily from the model profiles, so a provider's own
+   * wire-format builder sees the same flags the router uses (see the constructor). Public so a provider
+   * created at runtime (LLM panel add/edit, v5.17.0) gets the same wiring as one built at startup.
+   */
+  capabilityOverrides(id: string): (model: string) => Partial<ModelCapabilities> | undefined {
+    return (model) => {
+      const prof = this.profiles.get(`${id}/${model}`);
+      return prof ? { tools: prof.tools, vision: prof.vision, audio: prof.audio, contextWindow: prof.contextWindow } : undefined;
+    };
+  }
+
+  /**
+   * Drop a model profile live (v5.17.0). When a built-in profile with the same id exists and its
+   * provider is live, the built-in comes back: exactly what a restart shows once the config entry is gone.
+   */
+  removeProfile(id: string): void {
+    this.profiles.delete(id);
+    const builtin = BUILTIN_PROFILES.find((p) => p.id === id);
+    if (builtin && this.providers.has(id.split('/')[0]!)) this.profiles.set(id, normalizeProfile(builtin));
+  }
+
+  /** Add the built-in profiles of provider `id` that are missing (e.g. after re-enabling it live). */
+  ensureBuiltinProfiles(id: string): void {
+    if (!this.providers.has(id)) return;
+    for (const p of BUILTIN_PROFILES) if (p.id.split('/')[0] === id && !this.profiles.has(p.id)) this.profiles.set(p.id, normalizeProfile(p));
+  }
+
+  /**
+   * Remove provider `id` live (v5.17.0; deleted or disabled in the LLM panel). Mirrors a restart without
+   * an enabled config entry: when the id is no longer in `llm.providers` and its conventional API key is
+   * in the environment, the env-derived default takes its place (as the constructor would register it);
+   * otherwise the built-in profiles that only existed because the provider was live are dropped.
+   * User-entered profiles (`llm.models`) are never touched here.
+   */
+  removeProvider(id: string): void {
+    this.providers.delete(id);
+    const env = ENV_KEYS[id];
+    if (env && process.env[env] && !this.config.llm.providers[id]) {
+      this.register(createProvider(id, { type: id, enabled: true }, this.config.llm.timeoutMs, this.capabilityOverrides(id)));
+      return;
+    }
+    const userIds = new Set(this.config.llm.models.map((p) => p.id));
+    for (const pid of [...this.profiles.keys()]) if (pid.startsWith(`${id}/`) && !userIds.has(pid)) this.profiles.delete(pid);
   }
 
   capabilities(modelId: string): ModelCapabilities {

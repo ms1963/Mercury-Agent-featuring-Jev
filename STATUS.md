@@ -1,12 +1,29 @@
-# Mercury — Build Status (honest snapshot, 2026-12-18, through v5.16.0)
+# Mercury — Build Status (honest snapshot, 2026-12-19, through v5.17.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.16.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 122 files, 2187 passed, 1 failed, 3 skipped (2191 tests).
+Gates for v5.17.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 123 files, 2213 tests, 2209 passed, 1 failed, 3 skipped.
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.17.0 (2026-12-19): edit and delete user-entered models and providers in the LLM panel (GAPS §2bt).** Admins
+can edit the models and providers entered in the LLM panel or in `config.yaml` (`llm.models`, `llm.providers`):
+provider, model id, display name, context window, tools/vision, and the provider's type, base URL, API key env var
+and raw API key (write-only). They can also delete them. The active model, the configured default and
+fallback/routing models cannot be deleted (409, Delete disabled with a tooltip), and neither can a provider in use.
+Built-in and environment entries stay read-only. New routes `PUT`/`DELETE /api/llm/models/<id>` and
+`PUT`/`DELETE /api/llm/providers/<id>`.
+Offline-tested: `tests/llm-models-edit-delete.test.ts` (21). Browser-checked on a throw-away instance (mock LLM,
+1024 px, light and dark theme): added `bcprov/bc-model-1`, then edited it in the modal (base URL, display name, rename
+to `bcprov/bc-model-2`). The change showed in the table and in `config.yaml`. With it active, Delete was disabled with
+the tooltip "The active model cannot be deleted" and the API refused with 409 (409 also for deleting its provider,
+400 for a built-in model, 404 for an unknown id). After switching back to `auto` it was deleted through the
+type-to-confirm dialog. The provider was then edited (base URL, disabled, raw key set and removed again; the key was
+never returned by the API, and `config.yaml` stayed mode 600) and deleted. Audit entries `llm.model.add|update|delete`
+and `llm.provider.update|delete` were recorded. Two layout bugs found in the check were fixed before the release:
+"null" text in the provider section of the edit modal, and a horizontal scroll on the providers table.
 
 **v5.16.0 (2026-12-18): Earned Autonomy (GAPS §2bs) and the policy-approve fix (GAPS §2br).** Signed run receipts,
 per-tool autonomy levels 0-3 (mode `track` by default, `enforce` opt-in) and undo of workspace file changes, in the web UI

@@ -106,8 +106,12 @@ selector like every other panel. Section headers come from the
 
 You need exactly one provider enabled before Chat will respond.
 
-- **In the UI:** open the **Models** panel to view and route against configured
-  models and budgets.
+- **In the UI:** admins open the **LLM** panel to add a model and its provider
+  (provider id, type, model id, base URL, display name, API key env var or a raw
+  API key) and to switch the active model. Since v5.17.0 the models and providers
+  entered there (or in `config.yaml` under `llm.models` / `llm.providers`) can
+  also be **edited** and **deleted** in the same panel; see the LLM row in
+  section 5. The **Models** panel shows routing and budgets.
 - **At the CLI (one line):**
 
   ```bash
@@ -133,6 +137,7 @@ See [docs/PROVIDERS.md](PROVIDERS.md) for the full list of providers.
 | **Scheduler**     | Create, edit (inline Name/When/Task editor — the **Task** field is a multi‑line textarea for longer instructions), run now, inspect history, pause/resume/delete scheduled tasks                                       | `mercury schedule`                 |
 | **Integrations**  | Chat‑gateway pairing; admins get a review queue to respond to or dismiss messages                                                              | `mercury gateway`                  |
 | **Models**        | Route a task to a model; view model (with lane), router and budget configuration; a **cost‑vs‑value** card per active task (cost so far, projected final cost, value/cost ratio, budget‑used) | `mercury config` (`llm.*`)         |
+| **LLM** (admin)   | Switch the **active model** live (optionally persisted), view the default and fallback chain, **add** a model and its provider, and since v5.17.0 **edit or delete** the models and providers you entered: every row of the **Configured models** and **Configured providers** tables shows **Edit** and **Delete** for user-entered entries (built-in and environment entries are read-only). The edit dialog changes provider, model id (a rename moves the active/default/fallback references), display name, context window, tools/vision, and the provider settings type, base URL, API key env var and raw API key (write-only: blank keeps the stored key, a checkbox removes it). Provider settings are shared by all models of that provider. **The active model cannot be deleted**: its Delete button is disabled with a tooltip, and so is Delete for the configured default and fallback/routing models and for a provider that is still in use. | `mercury model`, `mercury config` (`llm.*`); API `GET/POST /api/llm/models`, `PUT/DELETE /api/llm/models/<id>`, `PUT/DELETE /api/llm/providers/<id>` |
 | **Governance** (admin) | Issue / revoke least‑privilege **credential grants**, list and **test policy‑as‑code** rules, and open a **replayable run trace** ("why did you do that?") | (UI only; `GET /api/grants` · `/api/policies` · `/api/runs/:id/trace`) |
 | **Verification** (admin) | Inspect evidence‑based completion checks and aggregate **confidence** scores, run an ad‑hoc verification, and review / resolve low‑confidence **escalations** | `GET /api/verifications[/:id]` · `POST /api/verify` · `GET /api/escalations` · `POST /api/escalations/:id/resolve` |
 | **Reliability** (admin) | View per‑agent **SLOs** (success / intervention / cost vs targets), record a run and **replay** it as a regression diff, and see **chaos** fault‑injection status (off by default) | `mercury reliability` · `GET /api/slo` · `/api/chaos` · `GET/POST /api/recordings` · `POST /api/recordings/:id/replay` |

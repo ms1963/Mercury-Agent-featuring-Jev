@@ -12,6 +12,7 @@ import { registerCoreRoutes } from './routes/core.js';
 import { registerManageRoutes } from './routes/manage.js';
 import { registerIntegrationRoutes } from './routes/integration.js';
 import { registerAutonomyRoutes } from './routes/autonomy.js';
+import { registerLlmRoutes } from './routes/llm.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -147,6 +148,7 @@ export async function createServer(m: Mercury): Promise<FastifyInstance> {
   registerManageRoutes(app, ctx);
   registerIntegrationRoutes(app, ctx);
   registerAutonomyRoutes(app, ctx);
+  registerLlmRoutes(app, ctx);
 
   // Static single-page app (no build step).
   //

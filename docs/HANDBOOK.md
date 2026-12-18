@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.16.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.17.0
 
 ---
 
@@ -19,9 +19,16 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.16.0
+## What's new in v5.17.0
 
-This edition of the handbook documents **Mercury Agent v5.16.0**, the current release. **v5.16.0** adds **Earned Autonomy** (GAPS §2bs): trust is earned per tool and every run can be checked afterwards.
+This edition of the handbook documents **Mercury Agent v5.17.0**, the current release. **v5.17.0** lets admins **edit and delete the models and providers they entered in the LLM panel** (GAPS §2bt).
+
+- **Edit.** Every user-entered model (the entries in `llm.models`, added in the panel or in `config.yaml`) has an **Edit** button: change the provider, the model id, the display name, the context window and the tools/vision flags, and the provider settings type, base URL, API key env var and raw API key. Provider settings are shared by all models of that provider; the dialog says so. A rename moves the active model, the default and the fallback entries to the new id. The new **Configured providers** table has its own Edit (including enabled). Changes apply at once and are saved to `config.yaml`; an invalid edit changes nothing.
+- **Delete.** User-entered models and providers can be deleted after a confirmation. **The active model cannot be deleted**, and neither can the configured default or a fallback/routing model: Delete is disabled with a tooltip and the API answers 409. A provider that is still used cannot be deleted either.
+- **Keys stay hidden.** The raw API key is write-only: it is never shown, blank keeps it, a checkbox removes it. Built-in and environment entries (for example a model that comes from `OPENROUTER_API_KEY`) remain read-only.
+- **API:** `PUT`/`DELETE /api/llm/models/<id>` and `PUT`/`DELETE /api/llm/providers/<id>` (scope `config.manage`, audited). There is no CLI command for model entries, so this release adds none.
+
+**Previously, v5.16.0**: **v5.16.0** adds **Earned Autonomy** (GAPS §2bs): trust is earned per tool and every run can be checked afterwards.
 
 - **Signed run receipts.** Every run that used a tool ends with a receipt: each action with tool, risk, approval (who, how), the matched policy rule, whether it can be undone, a short evidence excerpt and the autonomy level applied, plus the run's cost and an anchor into the audit chain. It is hashed, signed with the audit key and recorded in the audit log. In the web UI a receipt card appears under the answer (also in past sessions) with **Verify** and **Undo file changes**; `mercury receipt list|<runId>|verify <runId>` in the terminal; `/receipt <id>` and `/undo <id>` in chat apps.
 - **Per-tool autonomy levels 0-3.** 0 asks before every call, 1 is the previous behaviour, 2 asks only for dangerous calls, 3 runs without asking within budget. Ten clean calls in a row raise a tool by one level; an error lowers it by one; an incident (rejected approval, policy deny, budget overrun, undone run) drops it to 0; `autonomy.maxLevel` (default 2) caps it. The default mode `track` only records and shows levels; an admin switches to `enforce` in **Settings -> Autonomy** or with `mercury autonomy mode enforce`, and can pin or reset single tools. A policy deny always blocks and a policy approve always asks, at every level.
@@ -752,7 +759,7 @@ The web UI is a single no-build, **dependency-free** page served by `mercury ser
 | **Scheduler** | create/edit/run scheduled tasks | [Part 6](#61-the-scheduler-tasks-that-run-on-their-own) |
 | **Integrations** | gateway: chat-platform adapters, pairing | [Part 7](#part-7--connecting-to-the-world-integrations--mcp-the-seventh-movement-reaching-beyond-the-box) |
 | **Models** | model catalogue, per-user/model cost & token budgets | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) + [Part 8](#84-budgets-spending-caps-that-actually-stop-spending) |
-| **LLM** (admin) | list/add models (`GET`/`POST /api/llm/models`), select and persist the active model (`POST /api/llm/active`), view the config-driven default + ordered fallback chain | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) |
+| **LLM** (admin) | list/add models (`GET`/`POST /api/llm/models`), edit or delete user-entered models and providers (v5.17.0; `PUT`/`DELETE /api/llm/models/<id>` and `/api/llm/providers/<id>`; the active, default and fallback models cannot be deleted), select and persist the active model (`POST /api/llm/active`), view the config-driven default + ordered fallback chain | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) |
 | **Verification** (admin) | output-verification policies & results | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
 | **Reliability** (admin) | retries, circuit-breakers, health | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
 | **Learning** (admin) | routing/pattern learning signals (on by default since v5.7.0) and the **"What Mercury has learned about you"** card | [Part 5](#55-reflection--memory-lessons-how-mercury-gets-better) + [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
@@ -2106,11 +2113,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build` — restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.16.0**) | — |
+| `version`, `-v` | Print the version (**mercury 5.17.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.16.0** release (every workspace
-> `package.json` is `5.16.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.16.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.17.0** release (every workspace
+> `package.json` is `5.17.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.17.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

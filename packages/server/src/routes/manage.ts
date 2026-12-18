@@ -3,10 +3,9 @@
  * workflows, scheduler, gateway, models/router/budgets, reflections, decisions,
  * observability/debug, help, i18n and settings.
  */
-import { chmodSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { installSkills, insights, redactDeep, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, createProvider, normalizeProfile, effectiveToolState, defaultToolState, type MercuryEvent, type ModelProfile, type ProviderConfig, type ToolTrafficState } from '@mercury/core';
+import { installSkills, insights, redactDeep, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -623,93 +622,13 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     // Optionally persist the choice to config.yaml so it survives a restart (v5.5.0).
     let persisted = false;
     if (b.persist === true) {
-      setConfigValue('llm.defaultModel', model);
+      setConfigValue('llm.defaultModel', model, m.configFile);
       persisted = true;
     }
     return { ok: true, active: model, persisted };
   });
-  // ---- LLM: list / add model configurations (v5.5.0) -------------------------------------------
-  // GET  → every configured model profile (id, provider, displayName, capabilities, enabled) plus
-  //        the configured providers and the active/default model — the data the LLM panel renders.
-  // POST → add a provider (if new) and a model profile, PERSIST both to config.yaml and register
-  //        them LIVE so the model is selectable immediately. A raw apiKey is persisted with the
-  //        config file locked to 0600; prefer apiKeyEnv so no secret is written to disk at all.
-  app.get('/api/llm/models', async (req) => {
-    auth(req);
-    const llm = m.config.llm;
-    const live = new Set(m.providers.list().map((p) => p.id));
-    return {
-      active: llm.defaultModel,
-      default: llm.default ?? null,
-      providers: Object.entries(llm.providers).map(([id, pc]) => ({ id, type: pc.type, baseUrl: pc.baseUrl ?? null, enabled: pc.enabled, live: live.has(id) })),
-      models: m.providers.profilesList().map((p) => ({
-        id: p.id,
-        displayName: p.displayName ?? p.id,
-        provider: p.id.split('/')[0],
-        tags: p.tags,
-        contextWindow: p.contextWindow,
-        tools: p.tools,
-        vision: p.vision,
-        enabled: p.enabled,
-      })),
-    };
-  });
-  app.post('/api/llm/models', async (req) => {
-    auth(req, 'config.manage');
-    const b = (req.body as Body) ?? {};
-    const providerId = String(b.provider ?? '').trim();
-    const modelName = String(b.model ?? b.modelId ?? '').trim();
-    if (!providerId || !modelName) throw new HttpError(400, 'provider and model are required');
-    if (!/^[\w.-]+$/.test(providerId)) throw new HttpError(400, 'provider id must be alphanumeric (letters, digits, _ . -)');
-    const fullId = modelName.includes('/') ? modelName : `${providerId}/${modelName}`;
-    if (fullId.split('/')[0] !== providerId) throw new HttpError(400, `model id "${fullId}" must start with the provider "${providerId}/"`);
-
-    // Build (or update) the provider config. A provider is needed when it is not already configured.
-    const existingProvider = m.config.llm.providers[providerId];
-    const type = String(b.type ?? existingProvider?.type ?? 'openai-compatible').trim();
-    const baseUrl = b.baseUrl != null ? String(b.baseUrl).trim() : existingProvider?.baseUrl;
-    const apiKeyEnv = b.apiKeyEnv != null ? String(b.apiKeyEnv).trim() : existingProvider?.apiKeyEnv;
-    const apiKey = b.apiKey != null ? String(b.apiKey) : existingProvider?.apiKey;
-    const pc: ProviderConfig = { type, enabled: true, ...(baseUrl ? { baseUrl } : {}), ...(apiKeyEnv ? { apiKeyEnv } : {}), ...(apiKey ? { apiKey } : {}) };
-
-    // Build the model profile. Optional capability/label overrides come from the request body.
-    const profile: ModelProfile = normalizeProfile({
-      id: fullId,
-      ...(b.displayName != null ? { displayName: String(b.displayName) } : {}),
-      ...(b.params != null && typeof b.params === 'object' ? { params: b.params as Record<string, unknown> } : {}),
-      ...(Array.isArray(b.tags) ? { tags: b.tags.map(String) } : {}),
-      ...(typeof b.contextWindow === 'number' ? { contextWindow: b.contextWindow } : {}),
-      ...(typeof b.vision === 'boolean' ? { vision: b.vision } : {}),
-      ...(typeof b.tools === 'boolean' ? { tools: b.tools } : {}),
-    });
-
-    // Register LIVE first so an invalid provider type/baseUrl fails before we persist anything.
-    let provider;
-    try {
-      provider = createProvider(providerId, pc, m.config.llm.timeoutMs);
-    } catch (e) {
-      throw new HttpError(400, e instanceof Error ? e.message : 'invalid provider configuration');
-    }
-    m.providers.register(provider);
-    m.providers.upsertProfile(profile);
-
-    // Persist: provider config + the models array (dedupe by id), updating the in-memory config too.
-    m.config.llm.providers[providerId] = pc;
-    const models = m.config.llm.models.filter((p) => p.id !== fullId);
-    models.push(profile);
-    m.config.llm.models = models;
-    setConfigValue('llm.providers', m.config.llm.providers);
-    const file = setConfigValue('llm.models', models);
-    // A raw apiKey is a secret: lock the config file down so only the owner can read it.
-    if (apiKey) {
-      try {
-        chmodSync(file, 0o600);
-      } catch {
-        /* best-effort on platforms without POSIX perms */
-      }
-    }
-    return { ok: true, id: fullId, provider: providerId, displayName: profile.displayName ?? fullId };
-  });
+  // GET/POST /api/llm/models (list/add) and the v5.17.0 edit/delete routes for models and providers
+  // live in routes/llm.ts.
   app.get('/api/budgets', async (req) => {
     const p = auth(req);
     return { rules: m.budgets.rules(), report: m.budgets.report(p.role === 'admin' ? '*' : p.userId, 30), insights: insights(m.db, p.role === 'admin' ? undefined : p.userId, 30) };
