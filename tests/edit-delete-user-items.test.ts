@@ -6,7 +6,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '@mercury/server';
-import { makeMercury } from './helpers.js';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { makeMercury, tempDir } from './helpers.js';
+
+// The MCP persist/edit/delete routes write the config file; an isolated test instance has none, so the
+// write falls back to <MERCURY_HOME>/config.yaml. Point MERCURY_HOME at a throw-away directory so a test
+// run never touches the real ~/.mercury/config.yaml.
+const prevHome = process.env.MERCURY_HOME;
+const home = tempDir('mercury-edit-delete-home-');
+process.env.MERCURY_HOME = home;
 
 let ctx: Awaited<ReturnType<typeof makeMercury>>;
 let app: FastifyInstance;
@@ -31,6 +40,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await ctx.close();
+  rmSync(home, { recursive: true, force: true });
+  if (prevHome === undefined) delete process.env.MERCURY_HOME;
+  else process.env.MERCURY_HOME = prevHome;
 });
 
 describe('skills edit/delete', () => {
@@ -132,6 +144,14 @@ describe('MCP servers edit/delete', () => {
     expect(ctx.m.config.mcp.servers.demo).toBeUndefined();
     expect(await audited('mcp.edit', 'demo')).toBe(true);
     expect(await audited('mcp.delete', 'demo')).toBe(true);
+  });
+});
+
+describe('config writes stay in the test home', () => {
+  it('persists MCP changes to <MERCURY_HOME>/config.yaml in the temp directory, not ~/.mercury', () => {
+    const file = join(home, 'config.yaml');
+    expect(existsSync(file)).toBe(true);
+    expect(readFileSync(file, 'utf8')).not.toContain('s3cret');
   });
 });
 

@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Tests: `tests/edit-delete-user-items.test.ts` no longer writes the real `~/.mercury/config.yaml`. The MCP
+  persist/edit/delete routes fall back to `<MERCURY_HOME>/config.yaml` when an isolated test instance has no config
+  file; the test now points `MERCURY_HOME` at a throw-away directory (restored afterwards) and checks that the
+  write lands there. Test-only change, nothing in the shipped package differs.
+
 ## [5.16.0] - 2026-12-18
 
 ### Added
