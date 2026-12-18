@@ -129,6 +129,12 @@ Domain), braucht eine Freigabe; alle anderen Aufrufe des Tools laufen weiter ohn
 niemand da, der antworten kann, entscheidet `tools.approvals.unattended` (`deny` lehnt ab, `gate`
 überlässt die Entscheidung der intelligenten Prüfung).
 
+Seit v5.16.0 hat jedes Tool außerdem eine Autonomiestufe (0 bis 3). Im Standardmodus `track` wird
+die Stufe nur erfasst. Im Modus `enforce` fragt Stufe 0 vor jedem Aufruf, auch bei GRÜN, und die
+Stufen 2 und 3 lassen ein GELBES Tool ohne Rückfrage laufen (Stufe 2 fragt bei einem gefährlichen
+Aufruf weiterhin). ROT bleibt auf jeder Stufe gesperrt. Bei einem GRÜNEN Tool ändert nur Stufe 0
+etwas. Siehe `/help autonomy`.
+
 ## Bearbeiten und Löschen (v5.12.0)
 
 - MCP-Server: **Bearbeiten** (JSON-Konfiguration; maskierte Zugangsdaten bleiben erhalten) und

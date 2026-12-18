@@ -15,8 +15,11 @@ key and recorded as a `receipt.issued` audit entry.
 - Web UI: a receipt card appears under the answer. Expand it to see the actions, then **Verify**
   or **Undo file changes**. Past sessions show the same card.
 - CLI: `mercury receipt list`, `mercury receipt <runId>`, `mercury receipt verify <runId>`.
-- Chat apps (Telegram, Discord, ...): replies end with a short receipt line; `/receipt <id>`
-  shows it and `/undo <id>` reverts it.
+- Chat apps (Telegram, Discord, ...): replies end with a short receipt line in the form
+  `Receipt <id>: <n> actions, <n> approvals, <cost>. Reply /undo <id> to revert file changes.`
+  (the undo hint appears only when the run changed files). `/receipt <id>` shows the receipt and
+  `/undo <id>` reverts it. In a chat app, `/undo` always
+  needs a receipt or run id; to remove the last exchange, use `/undo` in the web chat or the CLI.
 - API: `GET /api/receipts`, `GET /api/runs/:id/receipt`, `GET /api/runs/:id/receipt/verify`.
 
 Verify recomputes the hash and the signature and checks that the audit chain is intact. You only
@@ -45,6 +48,45 @@ Modes (`autonomy.mode`):
 
 At every level a policy deny still blocks, a policy approve still asks, and budgets and the hard
 denials still apply.
+
+### Levels and the traffic lights
+
+In enforce mode the level works together with the traffic light a tool has in **Tools & MCP**:
+
+| Traffic light | Level 0 | Level 1 | Level 2 | Level 3 |
+|---|---|---|---|---|
+| GREEN | asks | runs | runs | runs |
+| YELLOW | asks | asks | runs, asks if dangerous | runs |
+| RED | blocked | blocked | blocked | blocked |
+
+A GREEN tool already runs without asking at level 1, so for a GREEN tool only level 0 changes
+anything. Levels 1, 2 and 3 differ only for YELLOW tools. Out of the box every tool is GREEN except
+the `exec` toolset and `delete_file` (RED), so enforce mode has a visible effect only for tools that
+dropped to level 0 or that an admin marked YELLOW. If you want a tool to earn its way out of
+prompts, mark it YELLOW and switch to enforce.
+
+Other settings can still ask or allow at levels 2 and 3: a non-admin host-access call, an
+untrusted-derived sensitive call, `tools.approvals.mode: deny` and an admin approval rule
+`deny`, `ask` or `gate` keep their normal effect. `tools.codeExecution.approval: allow` lets
+code-running tools run at every level above 0; `ask` does not keep its prompt at levels 2 and 3
+(the same as for a GREEN tool), so pin a code-running tool to level 1 if it must always ask.
+
+### Trying enforce mode
+
+1. `mercury autonomy mode enforce` (admin).
+2. `mercury autonomy pin <tool> 0` and ask Mercury to use the tool: it asks first, even if the
+   tool is GREEN.
+3. `mercury autonomy pin <tool> 2` and repeat: a GREEN or YELLOW tool now runs without asking
+   (a dangerous call still asks).
+4. Every run's receipt shows the level that was applied and whether Mercury asked.
+5. Back to normal: `mercury autonomy reset <tool>` and `mercury autonomy mode track`.
+
+The CLI commands `mode` and `pin` write `config.yaml`; a running `mercury serve` picks them up
+after a restart. **Settings -> Autonomy** in the web UI and the API change them immediately.
+
+The same checks (level 0 asks, level 2 runs without asking, a YELLOW tool asks at level 1, the
+receipt shows the level) were run on a live deployment with a real model on 2026-12-18; the run
+and receipt ids are in STATUS.md.
 
 - Web UI: **Settings -> Autonomy** shows the mode and every tool with its level. Admins can switch
   the mode, pin a tool to a level and reset a tool.

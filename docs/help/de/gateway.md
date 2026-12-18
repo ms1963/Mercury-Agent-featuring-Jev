@@ -12,3 +12,9 @@ IRC, Home Assistant, RSS-Feeds, generische Webhooks, Web-Chat und die CLI.
 
 Sprachnachrichten werden automatisch transkribiert. Nachrichten, bei denen sich die Jev-Triage unsicher ist, landen in
 der menschlichen Prüfungs-Warteschlange.
+
+Seit v5.16.0 endet eine Antwort, deren Lauf Werkzeuge benutzt hat, mit einer kurzen Belegzeile
+(`Receipt <id>: <n> actions, <n> approvals, <cost>.`, dazu ein Rückgängig-Hinweis, wenn Dateien
+geändert wurden). `/receipt <id>` zeigt den vollständigen Beleg, `/undo <id> [force]` macht die
+Dateiänderungen des Laufs im Arbeitsbereich rückgängig. `/approve <id>` und `/deny <id>` lösen
+ausstehende Tool-Freigaben. Siehe `/help autonomy`.

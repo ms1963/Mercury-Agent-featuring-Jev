@@ -3102,6 +3102,13 @@ cache token → `v5.11.1`.
   These are planned for 5.16.x.
 - **Tests:** `tests/receipts.test.ts` (13), `tests/autonomy-track.test.ts` (19), `tests/undo.test.ts` (14),
   `tests/gateway-receipts.test.ts` (6), `tests/autonomy-routes.test.ts` (7), `tests/receipt-format.test.ts` (24).
+- **Live-verified 2026-12-18** (real model runs on the deployment; ids in [STATUS.md](../STATUS.md)): a receipt from
+  a real scheduled run verifies (hash, HMAC, audit entry, anchor, chain); undo restores a changed file and removes a
+  created one, a second undo is a no-op and write_file is demoted to level 0; a hand-edited file is skipped as a
+  conflict until `force`; in `enforce` a GREEN tool at level 0 asks, a tool pinned to level 2 runs without a prompt,
+  and a YELLOW tool asks at level 1 but not at level 2.
+- **Note (levels vs traffic lights):** GREEN tools never ask above level 0, so levels 1-3 only change anything for
+  YELLOW tools; RED stays blocked at every level. Documented in `docs/help/autonomy.md` and HANDBOOK section 8.2.
 
 ### §2br — Release v5.16.0: a policy `approve` rule asks at every tool state
 

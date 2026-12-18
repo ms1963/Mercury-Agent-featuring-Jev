@@ -20,6 +20,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   run verified, undo restored files on disk including a conflict and a forced overwrite, enforce mode asked at level 0
   and not at level 2, and level 1 versus level 2 checked on a yellow tool). Also restores the v5.15.1 heading line
   that the v5.16.0 edit had cut. Docs only.
+- Earned Autonomy documented across the user docs. `docs/help/autonomy.md` (EN/DE) explains how levels and the
+  traffic lights work together (GREEN never asks above level 0, RED stays blocked, levels 1-3 only matter for YELLOW
+  tools; `tools.codeExecution.approval: ask` does not keep its prompt at levels 2/3), how to try enforce mode, the
+  receipt line and `/receipt`, `/undo` in chat apps. The `commands`, `gateway` and `tools` help topics (EN/DE) now
+  mention them, and `/undo` without an id is marked as web chat and CLI only. GUIDE: config table, approvals,
+  receipt card, chat-app commands, `autonomy` config keys, the receipt/undo/autonomy API routes and the
+  `undo/` folder and tables. HANDBOOK: section 8.2 decision order rewritten to match the executor (14 steps with the
+  autonomy steps), CLI table rows, version note 5.16.0, and a note that the feature was live-verified on 2026-12-18.
+  SECURITY: new section on receipts, levels, admin-only changes and the plaintext undo pre-images, plus a checklist
+  line. ARCHITECTURE: section 5.27, security summary and the `undo/` and `audit.key` entries in the data layout.
+  WEB_UI: receipt card and Settings -> Autonomy. GAPS §2bs: live-verification bullet. `mercury.example.yaml`: a
+  commented `autonomy` block. Docs only.
 
 ## [5.16.0] - 2026-12-18
 

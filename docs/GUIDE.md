@@ -440,6 +440,7 @@ The complete, every-key-with-default reference is **Appendix B**. The top-level 
 | `wiki` | LLM Wiki — enable, directory, schema file, stub threshold |
 | `addins` | declarative Add-In discovery — enable, directory |
 | `permissions` | per-agent/personality permission-profile directory |
+| `autonomy` | Earned Autonomy (v5.16.0): mode off/track/enforce, default and maximum level, promotion threshold, pins, undo retention, receipt evidence length |
 | `plugins`, `hooks` | plugin module list, event hooks (log/webhook) |
 
 ## 3.4 Configuring LLM providers
@@ -608,6 +609,16 @@ escalate|halt`) regardless of the per-user rules above. Budgets are also managea
   (`tools.hostAccess.nonAdmin`). Code-running tools that are not green also pass the code-execution gate
   `tools.codeExecution.approval` (`ask` default | `allow` | `deny`). The full decision order is in
   [HANDBOOK.md §8.2](HANDBOOK.md#82-permissions--approvals-the-leash).
+- **Earned autonomy** (v5.16.0) `autonomy.mode`: every tool also has an autonomy level 0-3 that it
+  earns with clean calls. In the default mode `track` the level is only recorded and shown. In mode
+  `enforce` level 0 asks before every call (GREEN included), level 2 lets a YELLOW tool run without
+  asking unless the call is dangerous, and level 3 lets it run without asking. A GREEN tool already
+  runs at level 1, so for GREEN only level 0 changes anything; RED stays blocked at every level.
+  Policy deny/approve, budgets, the hard denials, the non-admin host gate, untrusted-derived calls,
+  `approvals.mode: deny` and admin rules `deny`/`ask`/`gate` keep their effect at every level. Set it
+  in **Settings -> Autonomy**, with `mercury autonomy mode|pin|reset`, or via `/api/autonomy`. Every
+  run that used tools gets a signed receipt, and its workspace file changes can be undone. See the
+  [`autonomy`](help/autonomy.md) help topic and Appendix B `autonomy`.
 - **Path jail** `tools.jail.roots`: confines file tools to the listed roots plus the workspace. Set
   `tools.jail.allowOutside: true` to disable (not recommended).
 - **SSRF guard**: web tools block private/loopback/link-local addresses unless
@@ -723,7 +734,12 @@ loads), so startup stays light.
 
 - **Chat**: streaming markdown (tables, code blocks with copy), tool chips, inline approvals, usage
   and feedback, a **conversation switcher**, per-message actions (copy, regenerate, edit & resend),
-  and an activity trace.
+  and an activity trace. Since v5.16.0 a **receipt card** appears under every answer whose run used
+  tools: expand it to see the actions (tool, risk, outcome, approval, autonomy level), then
+  **Verify** the signature and audit anchor or **Undo file changes** (with **Overwrite anyway** when a
+  file was changed again since). Past sessions show the same card.
+- **Settings -> Autonomy** (v5.16.0): the autonomy mode and every tool with its level and track
+  record; admins switch the mode, pin a tool to a level and reset a tool. Changes apply immediately.
 - **Dialogs** are accessible, focus-trapped **modals** — Mercury no longer uses the browser's native
   `prompt()`/`confirm()`. High-risk deletes require a **typed confirmation**.
 - **Tool-run forms** are generated from each tool's JSON schema; actions report via **toasts**
@@ -763,6 +779,12 @@ Slash commands are implemented once (`core/src/agent/commands.ts`) and work the 
 | `/tools` | List available tools |
 | `/sessions [query]` | List or search sessions |
 | `/exit`, `/quit` | Leave the REPL (REPL only) |
+
+In chat apps (Telegram, Discord, Slack, ...) the gateway handles two commands itself (v5.16.0):
+`/receipt <id>` shows the receipt of a run and `/undo <id> [force]` reverts that run's workspace file
+changes (receipt id or run id). There, a bare `/undo` only answers with its usage; to remove the last
+exchange use `/undo` in the web chat or the REPL. Replies whose run used tools end with a receipt
+line `Receipt <id>: <n> actions, <n> approvals, <cost>.`, plus an undo hint when files changed.
 
 ## 5.4 Sessions, attachments & references
 
@@ -2078,6 +2100,27 @@ Per-agent / per-personality permission profiles. The effective policy is the **i
 | --- | --- | --- |
 | `permissions.dir` | `''` | Permission-profiles directory; empty → `<dataDir>/permissions`. |
 
+### `autonomy` (5.16.0)
+
+Earned Autonomy: signed run receipts, per-tool autonomy levels and undo of workspace file changes.
+Levels: 0 = ask before every call (GREEN included), 1 = normal behaviour (traffic lights, risk,
+approval mode), 2 = ask only for dangerous calls, 3 = run without asking, within budget. The effective
+level is the pinned level, or else the earned level, capped by `maxLevel`. See the
+[`autonomy`](help/autonomy.md) help topic for how levels combine with the traffic lights.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `autonomy.mode` | `track` | `off` (no track record; receipts and undo still work), `track` (record and show levels; approvals behave as level 1), `enforce` (the level drives the approval decision). |
+| `autonomy.defaultLevel` | `1` | Level a tool starts at before it has a track record (0-3). |
+| `autonomy.maxLevel` | `2` | Ceiling for earned and pinned levels (0-3). |
+| `autonomy.promoteAfter` | `10` | Consecutive clean calls needed to move up one level. |
+| `autonomy.pins` | `{}` | Admin pins: tool name -> fixed level (still capped by `maxLevel`). |
+| `autonomy.undoRetentionDays` | `14` | Days to keep undo pre-images under `<dataDir>/undo`; older ones are pruned at startup. |
+| `autonomy.evidenceChars` | `200` | Characters of each action's output kept in the receipt (0-2000); the full output is hashed. |
+
+`mercury autonomy mode` and `mercury autonomy pin` write `config.yaml`; a running server picks them up
+after a restart. **Settings -> Autonomy** and `PUT /api/autonomy/...` apply immediately.
+
 ### `plugins` and `hooks`
 
 | Key | Default | Notes |
@@ -2198,6 +2241,18 @@ Admin-only routes require the `admin` role.
 | `POST` | `/api/approvals/:id` | Approve / deny. |
 | `GET` | `/api/audit` | Hash-chained audit log; optional `actor`, `action` (exact or dotted prefix), `target`, `since`, `until`, `limit`, `offset` filters, returns `{ entries, total, integrity }`. |
 
+### Receipts, undo, autonomy (5.16.0)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/receipts` | List receipts (`limit` default 50, max 500; `offset`). Non-admins see only their own. |
+| `GET` | `/api/runs/:id/receipt` | One receipt by run id or receipt id; another user's receipt returns 404. |
+| `GET` | `/api/runs/:id/receipt/verify` | Recompute hash and HMAC, check the `receipt.issued` and anchor audit entries and the audit chain. |
+| `POST` | `/api/runs/:id/undo` | Revert the run's workspace file changes (scope `chat`; run owner or admin). Body `{ "force": true }` also restores files changed again since. |
+| `GET` | `/api/autonomy` | Mode, default/maximum level, promotion threshold, undo retention and every tool with its level. Any authenticated user. |
+| `PUT` | `/api/autonomy/mode` | Body `{ "mode": "off"\|"track"\|"enforce" }` (admin, scope `config.manage`). Audited as `autonomy.mode`. |
+| `PUT` | `/api/autonomy/tools/:tool` | Body `{ "level": 0..maxLevel }` pins a tool; `{ "reset": true }` or `{ "level": null }` removes the pin and the track record (admin, scope `config.manage`). Audited as `autonomy.pin` / `autonomy.reset`. |
+
 ### Users, tokens, budgets (admin)
 
 | Method | Path | Purpose |
@@ -2266,6 +2321,10 @@ variable or the `dataDir` config key). The layout:
 └── checkpoints/
     └── <sessionId>/<n>/      # session checkpoints for replay/rewind
 ```
+
+Since v5.16.0 `undo/<runId>/` holds the pre-images of workspace files a run changed (kept for
+`autonomy.undoRetentionDays`, default 14), and receipts and the autonomy track record live in
+`mercury.db` (tables `receipts` and `autonomy_track`).
 
 Backup = copy the whole directory (stop the server first, or use a SQLite-aware snapshot for
 `mercury.db`). The database requires **Node ≥ 22.5** for the built-in `node:sqlite` module.

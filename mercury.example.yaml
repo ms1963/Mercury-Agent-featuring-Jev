@@ -160,3 +160,22 @@ budgets:
 #     # 14 optional integrations available as presets (all off until enabled):
 #     #   google-calendar, caldav, slack, playwright, puppeteer, brave-search,
 #     #   tavily, redis, postgres, discord, teams, notion, confluence, obsidian
+
+# ---------------------------------------------------------------------------
+# Earned Autonomy (v5.16.0) - OPTIONAL. Receipts and undo always work; the
+# block below only changes how tool levels are used. Default mode is track:
+# levels are recorded and shown, approvals behave as before. In enforce mode,
+# level 0 asks before every call (GREEN included), level 2 skips the YELLOW
+# prompt for non-dangerous calls, level 3 for all. Policy deny/approve, budgets
+# and hard denials (RED, grants, code-exec deny) apply at every level.
+# See `mercury help autonomy`.
+# ---------------------------------------------------------------------------
+# autonomy:
+#   mode: track               # off | track | enforce
+#   defaultLevel: 1           # level a tool starts at
+#   maxLevel: 2               # ceiling for earned and pinned levels (0-3)
+#   promoteAfter: 10          # consecutive clean calls per promotion
+#   pins:                     # admin pins: tool -> fixed level
+#     execute_code: 1
+#   undoRetentionDays: 14     # days to keep undo pre-images
+#   evidenceChars: 200        # output characters kept as evidence per action

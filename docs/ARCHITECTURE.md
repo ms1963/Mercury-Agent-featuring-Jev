@@ -726,6 +726,44 @@ and speaker/listener wrappers) consumed by `chat.js`. That separation is what ma
 binds these helpers to the actual buttons is **not** covered by CI (the pure module is); see
 [GAPS.md](GAPS.md) §2c for that caveat and the browser-support matrix.
 
+
+### 5.27 Earned Autonomy (`core/src/autonomy`) - v5.16.0
+Three parts that share one module: signed run receipts, a per-tool autonomy track record, and undo of
+workspace file changes. Config block `autonomy` (mode `off|track|enforce`, default `track`).
+
+- `receipts.ts` (`ReceiptService`): the executor reports every tool call of a run (tool, risk, level,
+  approval decision, outcome, cost, an evidence excerpt of `evidenceChars` characters and the SHA-256 of
+  the full output). At the end of `agent.ts` the run calls `receipts.issue()`, which builds a canonical
+  JSON body, hashes it, signs it with HMAC-SHA256 using the audit key, writes a `receipt.issued` audit
+  entry and stores the audit-chain head (seq + hash) as anchor in table `receipts`. A failing issue never
+  breaks the run. `verify()` re-checks hash, HMAC, audit entry, anchor and the full audit chain. `undo()`
+  checks ownership (owner or admin, otherwise "not found"), restores the files and counts the revert as
+  an incident for the affected tools.
+- `track.ts` (`AutonomyTracker`): table `autonomy_track`, one row per tool. `promoteAfter` consecutive
+  clean calls raise the level by one up to `maxLevel`; a tool error lowers it by one; an incident
+  (approval rejected, policy deny hit, budget overrun in the run, run undone) drops it to 0. Effective
+  level = min(pin or earned level, `maxLevel`). Audit and bus events `autonomy.promote` / `autonomy.demote`.
+- `undo.ts` (`UndoStore`): before a file-writing call, `ToolExecutor.captureUndo()` resolves the targets
+  through the path jail and copies their pre-images to `<dataDir>/undo/<runId>/` (files up to 25 MB,
+  workspace roots only; anything else is marked not reversible). A restore is idempotent and detects
+  conflicts by comparing the current file with the recorded post-image hash; `force` overrides. Old runs
+  are pruned at startup after `undoRetentionDays`.
+- Executor hook: `ToolExecutor.approve()` computes the effective level and, only in `enforce`, asks at
+  level 0 (GREEN included) and skips the YELLOW prompt at levels 2/3 unless a keep condition applies
+  (non-admin host access, untrusted-derived call, `approvals.mode: deny`, admin deny/ask/gate rule). Policy
+  deny/approve, RED, grants, permission and code-exec denials and budgets are checked first at every
+  level. Bus events `autonomy.ask` / `autonomy.allow`. The full order is in HANDBOOK section 8.2.
+- Surfaces: routes in `server/src/routes/autonomy.ts` (`GET /api/receipts`, `GET /api/runs/:id/receipt`,
+  `.../receipt/verify`, `POST /api/runs/:id/undo`, `GET /api/autonomy`, admin `PUT /api/autonomy/mode` and
+  `PUT /api/autonomy/tools/:tool`); CLI `mercury receipt|undo|autonomy`; gateway `/receipt <id>` and
+  `/undo <id> [force]` for paired users (`gateway.ts`); the web receipt card under each reply (`chat.js`)
+  and the Settings -> Autonomy card (`panels-settings.js`), both formatted by the DOM-free
+  `receipt-format.js`.
+
+Tests: `receipts`, `autonomy-track`, `undo`, `autonomy-routes`, `gateway-receipts` and `receipt-format`
+(all offline). The receipt, the undo with conflict and force, and enforce mode at level 0 and level 2
+were also checked live on 2026-12-18 (see [STATUS.md](../STATUS.md)).
+
 ---
 
 ## 6. Extension points
@@ -771,6 +809,9 @@ to the same approval/policy/audit path (and its output is tainted) as any other 
 when enabled, a drafted tool still clears a deny-by-default capability-manifest check, an
 out-of-process compile+test gate and human approval before it can run, and once registered it executes
 under the same jailed/sandboxed ToolExecutor path as any other tool.
+**Earned autonomy** (§5.27) signs every run's receipt with the audit key and anchors it in the audit
+chain; autonomy levels change approvals only in `enforce` mode, never override policy deny/approve,
+budgets or hard denials, and level changes by admins are audited.
 Full threat model: [SECURITY.md](SECURITY.md).
 
 ---
@@ -787,6 +828,8 @@ Full threat model: [SECURITY.md](SECURITY.md).
 ├─ addins/ permissions/   declarative Add-Ins & permission profiles (§5.12)
 ├─ synth-tools/<name>/   persisted self-extending tools + `.synth.json` provenance (§5.25, when enabled)
 ├─ bundles/           exported/installed Mercury packs (§5.22)
+├─ undo/<runId>/      pre-images of workspace files for run undo (§5.27, pruned after 14 days)
+├─ audit.key          HMAC key for the audit chain and run receipts (generated, 0600)
 └─ secret.key         JWT signing key (generated, 0600)
 ```
 

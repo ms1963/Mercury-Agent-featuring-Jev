@@ -28,6 +28,10 @@ This edition of the handbook documents **Mercury Agent v5.16.0**, the current re
 - **Undo for workspace files.** File tools keep the previous content of the files they change; `mercury undo <runId>` (or the button) restores it. Files changed again after the run are reported as conflicts and skipped unless forced. Shell, web, messaging, memory, schedule, skill and MCP actions cannot be undone and are marked so in the receipt.
 - **Security fix (GAPS §2br):** a policy-as-code `approve` rule now asks for every risk class and traffic-light state; no other setting can pre-authorize a matching call.
 
+**Levels and the traffic lights.** Levels change the decision only in mode `enforce`, and they work together with the traffic light: a GREEN tool already runs without asking at level 1, so for GREEN only level 0 changes anything (it then asks); a YELLOW tool asks at levels 0 and 1, runs at level 2 unless the call is dangerous, and runs at level 3; RED stays blocked at every level. Out of the box every tool is GREEN except the `exec` toolset and `delete_file`, so mark a tool YELLOW if it should earn its way out of prompts. The full decision order is in §8.2.
+
+**Live-verified.** On 2026-12-18 the release was checked on a live deployment with a real model: a receipt was issued and verified, a run was undone (including a conflict that was skipped and then forced), and in mode `enforce` a tool pinned to level 0 asked while level 2 ran without asking. The run ids are in `STATUS.md`.
+
 See `/help autonomy` (English and German). Not yet included: per-task-type levels, undo for memory, schedule and skill writes, and Approve/Reject buttons in chat apps.
 
 **Previously, v5.15.1**: **v5.15.1** fixes Discord replies (GAPS §2bq): the answer to `/ask` now replaces the "... is thinking" message through the interaction webhook instead of arriving as a separate channel message, which also makes `/ask` work in DMs with the bot and for user-installed apps. Failed Discord sends are now reported instead of dropped, and replies cannot ping `@everyone`, `@here`, roles or users.
@@ -1651,14 +1655,21 @@ Set a light in the **Tools & MCP** panel (the three-segment control on each tool
 **The full decision order** for one tool call (from `packages/core/src/tools/executor.ts`):
 
 1. **Capability grants** — a tool that declares a capability needs a live, scoped grant when `security.grants.enabled`; otherwise → deny.
-2. **Policy-as-code** (`security.policies`) — `deny` blocks outright; `approve` adds an approval reason.
+2. **Policy-as-code `deny`** (`security.policies`) blocks outright.
 3. **RED light** → deny.
-4. **Permission mode** (`tools.approvals.permissionMode`: `plan` read-only | `default` | `auto-edit` | `yolo`) — `deny` blocks; `ask` adds a reason; `allow` approves unless the call is untrusted-derived, a non-admin host call, or hit by an admin `deny` rule. A small set of hard-deny shell patterns (e.g. `rm -rf /`, `git push --force`, disk formatting) is blocked in every mode.
-5. **Code-execution gate** (`tools.codeExecution.approval`: `ask` (default) | `allow` | `deny`) for the `code`, `exec` and `process` toolsets when the light is not GREEN — `deny` refuses, `allow` runs (except an untrusted-derived call), `ask` always asks a human.
-6. **Collect reasons** — non-admin host access, a `dangerous` tool, per-argument `needsApproval`, untrusted-derived, code-execution `ask`, policy `approve`, permission-mode `ask`.
-7. **GREEN** runs the call (after an admin `deny` rule check) and clears those reasons; only a matching policy `approve` rule still goes to a human (v5.13.1). **YELLOW** adds a reason so a human is always asked. No reasons left → the call runs.
-8. **Admin approval rules** (`tools.approvals.rules`, first match wins; fields `tool` glob, `toolset`, `risk`, `appliesTo` = `non-admin` (default) | `admin` | `all`, `decision` = `allow` | `deny` | `gate` | `ask`).
-9. **`tools.approvals.mode`** — `manual` / `smart` / `auto` / `deny` as in the table above.
+4. **Permission mode** (`tools.approvals.permissionMode`: `plan` read-only | `default` | `auto-edit` | `yolo`): `deny` blocks (`ask` and `allow` are applied in step 11). A small set of hard-deny shell patterns (e.g. `rm -rf /`, `git push --force`, disk formatting) is blocked in every mode.
+5. **Hard denials for host access and code execution**: `tools.hostAccess.nonAdmin: deny` refuses a non-admin host-access call, and `tools.codeExecution.approval: deny` refuses the `code`, `exec` and `process` toolsets, at every light, GREEN included.
+6. **Policy-as-code `approve`** always asks a human, at every light and risk class (v5.13.1 for GREEN, v5.16.0 for the rest, GAPS §2br); nothing below can pre-authorize such a call. An admin `deny` rule still blocks it.
+7. **Autonomy level 0** (v5.16.0, mode `enforce` only) asks a human before every call, GREEN included. An admin `deny` rule still blocks it.
+8. **GREEN** runs the call (after an admin `deny` rule check) and clears the discretionary reasons (risk `dangerous`, `needsApproval`, untrusted context, admin rules `ask`/`gate`, code-execution `ask`, non-admin host gate); overrides are audited as `tool.green.override`.
+9. **Code-execution gate** (`tools.codeExecution.approval`: `ask` (default) | `allow`) for the `code`, `exec` and `process` toolsets: `allow` runs (except an untrusted-derived call), `ask` marks the call for a human.
+10. **Autonomy levels 2 and 3** (v5.16.0, mode `enforce` only): level 3 runs the call, level 2 runs it unless the tool is `dangerous`. The prompt is kept (the call goes on to the steps below) for a non-admin host-access call, an untrusted-derived sensitive call, `tools.approvals.mode: deny` and an admin rule `deny`, `ask` or `gate`. A code-execution `ask` from step 9 does not keep it.
+11. **Collect reasons**: non-admin host access, a `dangerous` tool, per-argument `needsApproval`, untrusted-derived, code-execution `ask`, permission-mode `ask`. A permission-mode `allow` runs the call unless it is YELLOW, untrusted-derived, a non-admin host call or hit by an admin `deny` rule. **YELLOW** adds a reason so a human is always asked. No reasons left -> the call runs.
+12. **Code-execution `ask` and YELLOW** go to a human (an admin `deny` rule blocks; a non-admin host call needs an admin's answer).
+13. **Admin approval rules** (`tools.approvals.rules`, first match wins; fields `tool` glob, `toolset`, `risk`, `appliesTo` = `non-admin` (default) | `admin` | `all`, `decision` = `allow` | `deny` | `gate` | `ask`).
+14. **`tools.approvals.mode`**: `manual` / `smart` / `auto` / `deny` as in the table above.
+
+In the default autonomy mode `track` steps 7 and 10 never apply: levels are recorded and shown, and approvals behave as level 1. See the [`autonomy`](help/autonomy.md) help topic.
 
 **When nobody can answer** (no interactive handler and the platform is not listed in `tools.approvals.apiAnswerablePlatforms`, default `['web']`), `tools.approvals.unattended` decides: `gate` (default) denies host, dangerous and untrusted-derived calls and lets the fast judgment gate decide the rest; `deny` refuses every such call; `wait` waits `noHandlerTimeoutMs` for an API answer, then denies. An answerable approval times out after `tools.approvals.timeoutMs` (default 60 s). See [`PERMISSIONS.md`](PERMISSIONS.md) for the configuration reference.
 
@@ -2078,6 +2089,9 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `user` | User admin (admin only) | `list`, `add`, `passwd`, `role`, `delete` |
 | `token` | API tokens (shown once on create; §10.10) | `list`, `create <name> --scopes chat,mcp [--days N]`, `revoke <id>` |
 | `audit` | Hash-chained audit log (admin) | `list` (filters), `verify` |
+| `receipt` | Signed run receipts (v5.16.0) | `<runId\|receiptId>`, `list [--limit n] [--offset n] [--user name]`, `verify <runId\|receiptId>`; `--json` |
+| `undo <runId\|receiptId>` | Revert a run's workspace file changes (v5.16.0) | `--force` (also restore files changed again since), `--json` |
+| `autonomy` | Per-tool autonomy levels (v5.16.0; changes need admin) | `list [--all] [--json]`, `mode off\|track\|enforce`, `pin <tool> <level>`, `reset <tool>` (a running `serve` picks up `mode`/`pin` after a restart) |
 | `perms` | Permission profiles & effective policy | `list`, `show <personality>` |
 | `addin` | Declarative add-ins | `list`, `scaffold <name>` |
 | `plugins` | List loaded plugins | — |
@@ -2092,11 +2106,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build` — restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.11.2**) | — |
+| `version`, `-v` | Print the version (**mercury 5.16.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.11.2** release (every workspace
-> `package.json` is `5.11.2`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.11.2** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.16.0** release (every workspace
+> `package.json` is `5.16.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.16.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

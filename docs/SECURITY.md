@@ -269,6 +269,8 @@ live gateway. Treat it as a staging/CI tool.
 - Run under Docker or the provided systemd unit, not as root.
 - Keep Docker available so `terminal`/`execute_code` stay isolated; check with `mercury doctor`.
 - Leave tool approvals on `manual` unless the agent only sees trusted input.
+- Before switching `autonomy.mode` to `enforce`, keep `maxLevel` at 2 or lower, pin tools that must always ask
+  to level 1, and protect `<dataDir>/undo` like the workspace (see Earned autonomy below).
 
 ## Reporting vulnerabilities
 
@@ -290,3 +292,40 @@ bus event `policy.approval` with `state: green`); calls the rule does not match 
 prompt. A non-admin host-access call needs an admin's answer. With no approver available,
 `tools.approvals.unattended` applies: `deny` refuses; `gate` fails closed for host, dangerous and
 untrusted-derived calls and otherwise asks the smart gate.
+
+## Earned autonomy (v5.16.0)
+
+**Receipts.** At the end of a run Mercury writes a receipt: every tool call with its approval decision,
+cost and a short evidence excerpt (`autonomy.evidenceChars`, default 200 characters; the full output is
+hashed). The receipt body is hashed with SHA-256 and signed with HMAC-SHA256 using the audit key
+(`<dataDir>/audit.key` or `MERCURY_AUDIT_KEY`). A `receipt.issued` audit entry is written and the receipt
+is anchored to the audit-chain head (sequence number and hash) at the end of the run. `mercury receipt
+verify <id>` and the web card re-check the hash, the HMAC, the audit entry, the anchor and the whole audit
+chain, so an edited receipt or a rewritten audit log is detected. Without an audit key receipts are
+hashed but unsigned, and verification says so. Users see only their own receipts; another user's
+receipt id reads as "not found" (admins can read all).
+
+**Levels act only in `enforce`.** `autonomy.mode` defaults to `track`: the track record is kept and
+shown, but approvals behave exactly as before (level 1). Only in `enforce` does the effective level drive
+the decision. At every level a policy deny blocks, a policy approve asks, budgets apply and the hard
+denials stay: RED, grants, permission-mode deny, `tools.codeExecution.approval: deny` and non-admin host
+access. At level 0 every call asks, GREEN tools included. At levels 2 and 3 the YELLOW prompt is skipped
+(level 2 only for non-dangerous calls), but the prompt is kept for host-access calls by non-admins,
+calls derived from untrusted content, `tools.approvals.mode: deny` and admin deny/ask/gate rules.
+**Trade-off:** `tools.codeExecution.approval: ask` does not keep its prompt at levels 2 and 3; pin a tool
+to level 1 if it must always ask. A tool only earns a level after `promoteAfter` consecutive clean calls
+(default 10), never above `maxLevel` (default 2). A tool error lowers the level by one; an incident
+(approval rejected, policy deny hit, budget overrun in the run, run undone) drops it to 0 at once.
+Promotions and demotions are audited (`autonomy.promote`, `autonomy.demote`).
+
+**Admin-only changes.** Changing the mode, pinning a level and resetting a tool's track record need the
+`config.manage` scope and are audited (`autonomy.mode`, `autonomy.pin`, `autonomy.reset`). Undoing a run
+needs the `chat` scope; users can undo only their own runs (admins can undo any run).
+
+**Undo pre-images hold file contents.** Before a tool changes a workspace file, Mercury copies the old
+content to `<dataDir>/undo/<runId>/` (files up to 25 MB; larger files are marked not reversible, and
+files outside the workspace are not covered). These copies are plaintext and are kept for
+`autonomy.undoRetentionDays` (default 14) before they are pruned at startup. They are included in
+backups. Protect `<dataDir>/undo` and your backups like the workspace itself, and lower the retention
+if the workspace holds sensitive data. A restore refuses to overwrite a file that changed after the run
+unless you pass `force`.

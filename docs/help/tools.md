@@ -121,6 +121,11 @@ the rule matches (for example a payment above the cap, or mail to an external do
 sign-off; every other call of that tool still runs without a prompt. With nobody there to answer,
 `tools.approvals.unattended` decides (`deny` refuses, `gate` lets the smart gate decide).
 
+Since v5.16.0 each tool also has an autonomy level (0 to 3). In the default mode `track` the level
+is only recorded. In mode `enforce` level 0 asks before every call, GREEN included, and levels 2
+and 3 let a YELLOW tool run without asking (level 2 still asks for a dangerous call). RED stays
+blocked at every level. For a GREEN tool only level 0 changes anything. See `/help autonomy`.
+
 ## Editing and deleting (v5.12.0)
 
 - MCP servers: **Edit** (JSON config; masked credentials are kept) and **×** delete.

@@ -1,6 +1,7 @@
 # Slash commands
 
-Commands work in the CLI REPL, the web chat and every chat platform.
+Commands work in the CLI REPL, the web chat and every chat platform, with the exceptions noted
+below for chat apps (Telegram, Discord, Slack, ...).
 
 | Command | Effect |
 |---|---|
@@ -9,7 +10,7 @@ Commands work in the CLI REPL, the web chat and every chat platform.
 | /pattern [name] | Reasoning pattern (react, plan-execute, reflexion, …) |
 | /personality [name] | Switch persona |
 | /retry | Re-run the last user message |
-| /undo | Remove the last exchange |
+| /undo | Remove the last exchange (web chat and CLI) |
 | /stop | Abort the running agent |
 | /compress | Summarise the session to save context |
 | /usage | Token and cost usage |
@@ -19,3 +20,15 @@ Commands work in the CLI REPL, the web chat and every chat platform.
 | /approve, /deny [id] | Resolve pending tool approvals |
 | /memory, /feedback, /debug, /tools, /sessions | Inspect state |
 | /help [topic] | This help |
+
+## Receipts and undo in chat apps (v5.16.0)
+
+In a chat app, a reply whose run used tools ends with a receipt line. Two commands work on it:
+
+| Command | Effect |
+|---|---|
+| /receipt <id> | Show the receipt of a run (receipt id or run id) |
+| /undo <id> [force] | Revert the workspace file changes of that run; `force` also restores files that were changed again afterwards |
+
+In a chat app `/undo` always needs an id; a bare `/undo` only answers with its usage. You can only
+see and undo your own runs; admins can see and undo all. See `/help autonomy`.
