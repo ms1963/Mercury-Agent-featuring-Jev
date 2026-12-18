@@ -14,6 +14,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   file; the test now points `MERCURY_HOME` at a throw-away directory (restored afterwards) and checks that the
   write lands there. Test-only change, nothing in the shipped package differs.
 
+### Documentation
+
+- STATUS.md: Earned Autonomy is now live-verified on the deployment with real model runs (a receipt from a scheduled
+  run verified, undo restored files on disk including a conflict and a forced overwrite, enforce mode asked at level 0
+  and not at level 2, and level 1 versus level 2 checked on a yellow tool). Also restores the v5.15.1 heading line
+  that the v5.16.0 edit had cut. Docs only.
+
 ## [5.16.0] - 2026-12-18
 
 ### Added

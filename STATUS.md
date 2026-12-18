@@ -15,10 +15,27 @@ Offline-tested: 83 new tests (receipts 13, autonomy track 19, undo 14, gateway r
 `tests/policy-approve-any-state.test.ts` (10). Browser-checked on a separate throwaway instance with the mock model
 (Verify, Undo with conflict and "Overwrite anyway", history card, Settings -> Autonomy, dark theme). Live on this VM after
 the restart: `/health` reports 5.16.0 locally and on the public URL, `GET /api/autonomy` returns 200 with mode `track`,
-`GET /api/receipts` returns 200 (no receipts yet), unauthenticated requests get 401. **Not yet live:** a receipt from a
-real model run, a live undo, and `enforce` mode on the deployment.
+`GET /api/receipts` returns 200, unauthenticated requests get 401.
+**Receipts, undo and enforce are live-verified** (2026-12-18, real model runs on the deployment, model
+`openrouter/deepseek/deepseek-v4.1-flash-1017`, test files in a throwaway workspace folder, removed afterwards):
+- Receipt from a real scheduled run: `mercury receipt verify run_a0e84c97302a4f80a2f8` (receipt `r_0ff7a7`, 27 actions:
+  current_time, web_search, web_fetch, execute_code) reports VERIFIED: hash, HMAC signature, audit entry and anchor ok,
+  audit chain intact (3090 entries).
+- Live undo: run `run_543ccf434bb346959a76` changed one file and created another (receipt `r_6a75fe`, 4 actions,
+  2 reversible). `POST /api/runs/:id/undo` restored the original text and removed the new file on disk; the receipt
+  shows `undone` and still verifies; a second undo reports "2 already restored"; write_file was demoted to level 0
+  with reason "run undone (r_6a75fe)".
+- Undo conflict: after run `run_de38884e6d9049de9f15` (receipt `r_491107`) the file was edited by hand; undo skipped
+  it as a conflict and left the hand edit, `{"force":true}` then restored the pre-run text.
+- Enforce mode: with `autonomy.mode: enforce` and write_file at level 0, a write_file call (a green tool) raised an
+  approval (receipt `r_d63cb7`: asked, approved by user, level 0). With write_file pinned to level 2 the same kind
+  of call ran without a prompt (receipt `r_34c1ce`). On this instance every non-dangerous tool is green and green
+  tools never ask above level 0, so levels 1-3 differ only for yellow tools; with write_file set to yellow for the
+  test, level 1 asked (receipt `r_d723be`, approved) and level 2 did not (receipt `r_ddf165`, "asks only for
+  dangerous calls"). All receipts verified. Mode, pins, tool state, the test token and the test files were restored
+  or removed afterwards; the test sessions and receipts remain in the database.
 
- (GAPS §2bq).** The answer to `/ask` now replaces the deferred
+**v5.15.1 (2026-12-18): Discord replies fixed (GAPS §2bq).** The answer to `/ask` now replaces the deferred
 "... is thinking" response through the interaction webhook (edit `@original`, then follow-ups), with the channel
 message as fallback; failed Discord sends raise an error; replies disable mentions. Offline-tested in
 `tests/discord-adapter.test.ts` (7). Live on this VM with the real bot: Discord accepted
