@@ -140,6 +140,175 @@ export default {
 `registerPattern`, `registerWorkflowTemplate` and `registerAdapter`. `mercury plugins` lists loaded
 plugins and load errors. Use `mercury new plugin <name>` for an exact, up-to-date skeleton.
 
+## Writing a memory provider (v5.18.0)
+
+A memory provider mirrors Mercury's facts to an external memory service and adds its hits to
+recall. Mercury ships three as bundled plugins (Mem0, Hindsight, Supermemory; Holographic is not
+included). A new provider is a plugin that calls `api.registerMemoryProvider`. Only the provider
+named by `memory.external.provider` ever receives data (`mercury memory provider use <name>`), so
+installing a provider plugin sends nothing on its own.
+
+### The interface
+
+The types live in `packages/core/src/memory/providers.ts`. Everything except `name`, `remember`
+and `recall` is optional, and a provider written for an older Mercury keeps working.
+
+```ts
+interface MemoryProvider {
+  name: string; // the value of memory.external.provider
+  remember(userId, content, meta?): Promise<void | string | { id: string }>;
+  recall(userId, query, k, opts?): Promise<MemoryItem[]>; // { id, content, score?, kind?, ... }
+  forget?(userId, idOrText, opts?): Promise<void>;        // opts.match: 'id' | 'text'
+  health?(): Promise<{ ok: boolean; detail?: string }>;
+  syncTurn?(userId, sessionId, messages, opts?): Promise<void>; // only with memory.external.syncTurns
+}
+```
+
+- `remember` gets `meta` with `kind`, `namespace`, `scope`, `tags`, `source`, `factId` (the local
+  fact it mirrors) and `signal`. Return the provider's id for the stored item. Mercury keeps it in
+  `memory_provider_links` and later calls `forget(userId, thatId, { match: 'id' })` when the fact
+  is deleted (by id, by text or by retention pruning). A stable id derived from `meta.factId`
+  (the Hindsight and Supermemory plugins use `mercury-fact-<factId>`) makes writes idempotent and deletes exact.
+- `recall` returns at most `k` items. If an item's `id` is the id you returned from `remember`,
+  Mercury maps it back to the local fact and hides it when that fact is already in the result or
+  was deleted. Hits with the same text as a local fact are merged into it. Mercury normalises the
+  scores and keeps at most `memory.external.maxRecall` provider hits (default 3).
+- `forget` with `match: 'text'` means the user forgot by text: delete only items that contain the
+  text. A missing item counts as deleted (do not throw for a 404).
+- `health` should be cheap (one small GET). `mercury memory provider status` and the Memory
+  panel show its result and latency.
+- Pass `meta.signal` / `opts.signal` to every request. Mercury aborts a call after
+  `memory.external.timeoutMs` (default 5000 ms).
+- Just throw on failure. Mercury catches the error, emits `memory.provider.error`, counts it in
+  the provider status and retries a failed write once. A provider error never breaks a memory
+  operation.
+
+### What Mercury does for you
+
+- Redaction: `content`, tags, queries and synced turns are already scrubbed by `redactOutbound`
+  (secrets always, PII while `memory.external.redactPii` is on). A plugin tool that sends user
+  text to the service directly should call `api.redactOutbound(text)` itself.
+- Egress: `api.safeFetch` is fetch behind the SSRF guard, `memory.external.allowedHosts` and the
+  timeout. Self-hosted services on localhost or the LAN need
+  `memory.external.allowPrivateNetworks: true`. Do not use the global `fetch`.
+- Policy: policy-as-code sees the pseudo-tool `memory.external.<name>`. `deny` and `approve` both
+  block the provider.
+
+### The HTTP client
+
+`api.createHttpClient` wraps `api.safeFetch` for JSON APIs. Error messages never contain header
+values, so API keys do not leak into logs or events.
+
+```js
+const http = api.createHttpClient({
+  name: 'acme',                                    // used in error messages
+  baseUrl: process.env.ACME_BASE_URL || 'http://localhost:9000',
+  headers: { authorization: `Bearer ${process.env.ACME_API_KEY}` },
+});
+// Resolves the parsed JSON body (raw text if not JSON, undefined if empty).
+const r = await http.request('POST', '/search', {
+  body: { query, limit: k },                       // sent as JSON
+  query: { user: userId },                         // undefined values are skipped
+  signal: opts.signal,
+  allowStatus: [404],                              // resolve undefined instead of throwing
+  timeoutMs: 10000,                                // optional, per request
+});
+```
+
+A non-2xx answer throws `<name> <METHOD> <path> -> HTTP <status>: <short body excerpt>`. A network
+failure or timeout throws `<name> <METHOD> <path> failed: <reason>`.
+
+### A minimal provider
+
+```js
+// plugins/memory-acme/index.mjs
+const env = globalThis.process?.env ?? {};
+
+export default {
+  name: 'memory-acme',
+  version: '1.0.0',
+  setup(api) {
+    if (typeof api.createHttpClient !== 'function') throw new Error('memory-acme needs Mercury 5.18.0 or newer');
+    const key = (env.ACME_API_KEY ?? '').trim();
+    const http = api.createHttpClient({ name: 'acme', baseUrl: env.ACME_BASE_URL || 'http://localhost:9000',
+      headers: key ? { authorization: `Bearer ${key}` } : {} });
+    const docId = (meta) => (meta.factId ? `mercury-fact-${meta.factId}` : undefined);
+
+    api.registerMemoryProvider({
+      name: 'acme',
+      async remember(userId, content, meta = {}) {
+        const r = await http.request('POST', '/memories', { body: { user: userId, id: docId(meta), content }, signal: meta.signal });
+        return r?.id ?? docId(meta);
+      },
+      async recall(userId, query, k, opts = {}) {
+        const r = await http.request('POST', '/search', { body: { user: userId, query, limit: k }, signal: opts.signal, allowStatus: [404] });
+        return (r?.results ?? []).map((h) => ({ id: String(h.id), content: String(h.text), score: h.score }));
+      },
+      async forget(userId, idOrText, opts = {}) {
+        if (opts.match === 'text') return; // implement only if the service can delete by text
+        await http.request('DELETE', `/memories/${encodeURIComponent(idOrText)}`, { signal: opts.signal, allowStatus: [404] });
+      },
+      async health() {
+        await http.request('GET', '/health');
+        return { ok: true, detail: `acme at ${http.baseUrl}` };
+      },
+    });
+  },
+};
+```
+
+Rules the bundled plugins follow:
+
+- Keys and URLs come from environment variables only (`~/.mercury/.env`), never from
+  `config.yaml`. Document them in the plugin README and in `.env.example`.
+- Keep one store per Mercury user (a bank, namespace or user id derived from `userId`), so users
+  never see each other's memory.
+- No vendor SDKs and no dependencies: an installed plugin is a copied folder in
+  `<dataDir>/plugins/`, where nothing but Node built-ins and the `api` object resolve.
+- Extra tools go through `api.registerTool`. Set `defaultState: 'yellow'` on a tool that should
+  need approval by default (it is green otherwise; an admin can change it with
+  `mercury tools state`). Check that your provider is the active one before the tool calls out.
+
+### Bundled layout
+
+A provider that ships with Mercury lives in `plugins/memory-<name>/`:
+
+```
+plugins/memory-<name>/
+  package.json   name, version, description, "type": "module"
+  index.mjs      the plugin (default export with setup(api))
+  README.md      setup, env vars, limits
+```
+
+`mercury plugins bundled` lists it and `mercury plugins install memory-<name>` copies it into
+`<dataDir>/plugins/` (idempotent, `--force` to overwrite). Plugins load at startup, so restart
+Mercury after installing, then select the provider with `mercury memory provider use <name>`.
+
+### Conformance tests
+
+`tests/helpers/memory-provider-conformance.ts` runs the behaviours every provider must pass
+(health, remember/recall/forget by id and by text, link-based deletes, redaction, timeouts,
+errors without the API key, turn sync) against an in-process mock of the service:
+
+```ts
+import { join } from 'node:path';
+import { runMemoryProviderConformance, startMock, type ConformanceSpec } from './helpers/memory-provider-conformance.js';
+
+const KEY = 'acme_test_key_0123456789';
+const spec: ConformanceSpec = {
+  provider: 'acme',
+  pluginPath: join(process.cwd(), 'plugins', 'memory-acme', 'index.mjs'),
+  createMock: () => startMock((req) => { /* answer like the real API, keep an in-memory store */ }),
+  env: (mock) => ({ ACME_BASE_URL: mock.url, ACME_API_KEY: KEY }),
+  apiKey: KEY,      // must never appear in errors, events or request bodies
+  syncTurn: false,  // set when the provider has no syncTurn
+};
+runMemoryProviderConformance(spec);
+```
+
+`tests/memory-supermemory.test.ts`, `tests/memory-hindsight.test.ts` and `tests/memory-mem0.test.ts`
+are complete examples, including request-shape tests next to the shared suite.
+
 ## Gateway adapters
 
 An **adapter** connects one messaging platform (Telegram, Slack, email, …) to the Mercury

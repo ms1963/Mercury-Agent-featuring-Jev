@@ -303,7 +303,14 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
       usage: m.memory.curated.usage(p.userId),
       profile: m.memory.userModel.get(p.userId),
       providers: m.memory.providerNames(),
+      providerStatus: m.memory.providerStatus(),
     };
+  });
+  // External memory provider (v5.18.0): selection state, error counts, links + a live health check of
+  // the active provider (only the selected provider is ever contacted).
+  app.get('/api/memory/provider', async (req) => {
+    auth(req, 'memory.read');
+    return { ...m.memory.providerStatus(), health: (await m.memory.providerHealth()) ?? null };
   });
   app.post('/api/memory', async (req) => {
     const p = auth(req, 'memory.write');

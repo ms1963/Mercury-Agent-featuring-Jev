@@ -139,13 +139,14 @@ describe('installPlugin (local path)', () => {
     expect(mani.name).toBe(res.name);
   });
 
-  it('installs a single .js file into <name>.js', () => {
+  it('installs a single .js file as <name>/index.js (the entry discovery loads)', () => {
     const file = join(mktmp(), 'solo.js');
     writeFileSync(file, 'export function setup(){}\n');
     const plugins = mktmp();
     const res = installPlugin(plugins, file, { clock: CLOCK });
     expect(res.name).toBe('solo');
-    expect(existsSync(join(res.dir, 'solo.js'))).toBe(true);
+    expect(existsSync(join(res.dir, 'index.js'))).toBe(true);
+    expect(isPluginDir(res.dir)).toBe(true);
   });
 
   it('refuses a duplicate install without force and overwrites with force', () => {

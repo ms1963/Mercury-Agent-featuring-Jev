@@ -66,3 +66,30 @@ memory:
   - **Extraction cap:** text extraction is capped at 100 000 characters, so **large PDFs are truncated**;
     the whole-file size cap is `memory.knowledge.maxIngestBytes` (10 MB default).
 - Memory config is a **bundle section**, so it can be exported/installed with agent bundles.
+
+## External memory providers (v5.18.0)
+
+Mercury can mirror its facts to **one** external memory provider and merge that provider's results into
+recall. Providers ship as bundled plugins and receive nothing until you select one:
+
+```
+mercury plugins bundled                    # what ships with Mercury
+mercury plugins install memory-<name>      # copy it to ~/.mercury/plugins (selects nothing)
+# provider variables into ~/.mercury/.env, restart Mercury, then:
+mercury memory provider use <name>
+mercury memory provider status             # health, errors, links, pending deletes
+mercury memory provider off
+```
+
+Settings live under `memory.external`: `provider` (default `none`), `redactPii` (true), `maxRecall` (3),
+`timeoutMs` (5000), `prefetch` (true), `syncTurns` (false), `allowPrivateNetworks` (false, needed for a
+provider on localhost or the LAN) and `allowedHosts` (empty). Provider keys come from environment
+variables only. Secrets are always removed from everything sent out, deleting a local fact also deletes
+its provider copy (or keeps the delete pending until the provider is reachable), and a provider error
+never breaks a memory operation.
+
+| Provider | Storage | License | Self-hosted / cloud | Extra tools | Help |
+|---|---|---|---|---|---|
+| Mem0 (`memory-mem0`) | Vector store (pgvector by default on the self-hosted server); managed on the Platform | Apache-2.0 | Both: self-hosted server or Mem0 Platform | none | `memory-mem0` |
+| Hindsight (`memory-hindsight`) | One memory bank per user: LLM-extracted facts and entities in PostgreSQL (embedded in the Docker image) with a knowledge graph | MIT | Both: self-hosted (Docker, port 8888) or Hindsight Cloud | `hindsight_reflect` (yellow: asks for approval) | `memory-hindsight` |
+| Supermemory (`memory-supermemory`) | One namespace per user: documents, LLM-extracted memories and a user profile (API v5) | MIT | Both: Supermemory cloud or a local server (`npx supermemory local`, port 6767) | `supermemory_profile` (green: read-only) | `memory-supermemory` |

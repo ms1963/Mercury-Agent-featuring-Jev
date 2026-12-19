@@ -273,7 +273,26 @@
     "searchKnowledge": "Search knowledge",
     "provenance": "Provenance",
     "redacted": "PII redacted",
-    "blocked": "Blocked by policy"
+    "blocked": "Blocked by policy",
+    "provider": {
+      "title": "External memory provider",
+      "off": "Off (memory.external.provider = none). Memory stays on this host.",
+      "active": "\"{name}\" is active. Outbound memory is redacted (secrets always, PII unless memory.external.redactPii is false).",
+      "missing": "\"{name}\" is selected but not loaded. Install the plugin and restart. Nothing is sent.",
+      "blocked": "\"{name}\" is blocked by policy ({reason}). Nothing is sent.",
+      "capabilities": "Capabilities",
+      "errors": "Errors",
+      "dropped": "Dropped",
+      "links": "Linked facts",
+      "pendingDeletes": "Pending deletes",
+      "lastError": "Last error",
+      "noneRegistered": "No memory provider plugins are registered.",
+      "hint": "Select a provider with 'mercury memory provider use <name>', turn it off with 'mercury memory provider off'.",
+      "checkHealth": "Check health",
+      "healthOk": "Healthy ({ms} ms)",
+      "healthFailed": "Unhealthy: {detail}",
+      "healthUnchecked": "This provider has no health check."
+    }
   },
   "skills": {
     "title": "Skills",
@@ -838,6 +857,32 @@
       "refuseRemove": "refusing to remove shell hook \"{name}\" without --force (re-run with --force to confirm)",
       "removed": "✓ removed shell hook \"{name}\" → {file}",
       "invalid": "invalid hook: {errors}"
+    },
+    "plugins": {
+      "noBundled": "(no bundled plugins shipped with this Mercury)",
+      "unchanged": "• Bundled plugin \"{name}\" v{version} is already installed (unchanged).",
+      "installedBundled": "✓ Installed bundled plugin \"{name}\" v{version} at {dir}.\nRestart Mercury (or the server) to load it. A memory provider receives nothing until you select it with 'mercury memory provider use <name>'."
+    },
+    "memoryProvider": {
+      "none": "(no memory provider plugins registered; install one, e.g. 'mercury plugins install memory-<name>', and restart)",
+      "state": {
+        "off": "External memory provider: OFF (memory.external.provider = none). Memory stays on this host.",
+        "active": "External memory provider: \"{name}\" ACTIVE",
+        "missing": "External memory provider \"{name}\" is selected but not loaded (install the plugin and restart). Nothing is sent.",
+        "blocked": "External memory provider \"{name}\" is BLOCKED by policy ({reason}). Nothing is sent."
+      },
+      "healthOk": "Health: OK ({ms} ms)",
+      "healthFailed": "Health: FAILED ({detail})",
+      "healthUnchecked": "Health: not checked (the provider has no health check)",
+      "settings": "Settings: redactPii={pii} maxRecall={max} timeoutMs={ms} prefetch={prefetch} syncTurns={sync} retryQueue={queue}",
+      "row": "{mark} {name}  [{caps}]  errors={errors} dropped={dropped} links={links} pendingDeletes={pending}",
+      "lastError": "    last error ({op}, {at}): {error}",
+      "unknown": "no memory provider named \"{name}\" is registered (available: {available}); install + restart first, or pass --force",
+      "useOff": "use 'mercury memory provider off' to disable the external provider",
+      "selected": "✓ Memory provider \"{name}\" selected (saved to {file}).",
+      "pendingRemoved": "Removed {n} pending provider delete(s).",
+      "disabled": "✓ External memory provider disabled (saved to {file}).",
+      "restart": "Restart Mercury (or the server) to apply it to running services."
     },
     "selfextend": {
       "isEnabled": "Self-extending tools: ENABLED",

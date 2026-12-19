@@ -44,6 +44,8 @@ Usage: mercury <command> [options]
                             Export/install a signed, versioned agent bundle ("Mercury pack")
   memory [remember <text>|recall <query>|forget <id>|ns|knowledge add|knowledge search|audit]
                             Governed long-term memory & knowledge layer
+  memory provider [list|status|use <name>|off]   Select / check the one external memory provider
+                            (memory.external.provider, 'none' by default; --json everywhere)
   team [list|create <name>|show <id>|delete <id>|run <id> <task>|runs]
                             Multi-agent orchestration (teams)
   moa "<prompt>"            Mixture-of-Agents: fan a prompt out to several proposer model slots and
@@ -84,8 +86,9 @@ Usage: mercury <command> [options]
   sessions [list|rename|export|delete|prune]   Manage persisted chat sessions
                             list [--limit n] [--search t]; rename <id> <title>; export <id> [--format md] [--out f];
                             delete <id> --force; prune [--older-than 30d] [--keep n] [--empty] [--force]  (--json everywhere)
-  plugins [list|install|update|remove]   Manage plugins (list loaded; install/update/remove from path or git)
-                            install <path|git-url> [--name n] [--force] [--build]; update <name>|--all;
+  plugins [list|bundled|install|update|remove]   Manage plugins (list loaded; install/update/remove from path or git)
+                            bundled lists first-party plugins shipped in plugins/<name>/ (install them by name);
+                            install <name|path|git-url> [--name n] [--force] [--build]; update <name>|--all;
                             remove <name> --force   (--json everywhere)
   profile [list|create|use|show|current|remove]   Fully isolated instances (each its own MERCURY_HOME)
                             create <name> [--home p] [--desc t] [--use]; use <name> (prints export line);

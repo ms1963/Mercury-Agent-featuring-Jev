@@ -1,0 +1,6 @@
+{
+  "name": "memory-hindsight",
+  "version": "1.0.0",
+  "description": "Hindsight memory provider: one memory bank per user, recall and an approval-gated reflect tool",
+  "type": "module"
+}

@@ -36,7 +36,7 @@ the real installation present on this machine) and **Mercury Agent** (this repos
 | 11 | **Session management** | `sessions` (list/rename/export/prune/delete) | ✅ **Done** — `mercury sessions list\|rename\|export\|delete\|prune` over the existing persisted sessions (readable table + `--json`, `--limit`/`--search`; export to JSON or markdown with `--out`; destructive delete/prune gated behind `--force`/`--yes`; `prune` is a dry run by default with `--older-than`/`--keep`/`--empty`) | Closed |
 | 12 | **Plugin lifecycle** | `plugins` install/update/remove/list | ✅ **Done** — `mercury plugins install\|update\|remove` (install from a local path or git URL, with install-manifest tracking; `update <name>` / `--all` via git pull or re-copy; gated `remove --force`; `list`/`--json`) on top of the existing loader + `new plugin` scaffold | Closed |
 | 13 | **Skill curator** | `curator` (background skill maintenance: run/pause/pin) | Self-distill + `learn`, no curator loop | Missing maintenance loop |
-| 14 | **Memory graph & timeline** | `memory-graph`, `journey` timeline, external `memory` provider | ✅ **Done** — `mercury memory-graph` (read-only graph over the stored memory layers: nodes for facts / distilled skills / runs / sessions / knowledge sources; edges grounded in real columns only — `skill→run` from `distilled_skills.source_runs`, `run→session` from `runs.session_id`, `run→run` from `parent_run_id`, `fact→run\|session` from `facts.source` when it equals a known id; readable summary + `--json` nodes/edges + Graphviz `--dot` export; `--since`/`--until`/`--limit`/`--top`) and `mercury journey` (newest-first timeline over existing events: memory formation, skill distillation, knowledge ingestion, runs, learn/reflection outcomes, session starts; `--since`/`--until`/`--limit`/`--kind`, `--json`). Pure, offline-tested; the **external `memory` provider** is NOT implemented. | Partial — graph + timeline done; external memory provider pending |
+| 14 | **Memory graph & timeline** | `memory-graph`, `journey` timeline, external `memory` provider | ✅ **Done** — `mercury memory-graph` (read-only graph over the stored memory layers: nodes for facts / distilled skills / runs / sessions / knowledge sources; edges grounded in real columns only — `skill→run` from `distilled_skills.source_runs`, `run→session` from `runs.session_id`, `run→run` from `parent_run_id`, `fact→run\|session` from `facts.source` when it equals a known id; readable summary + `--json` nodes/edges + Graphviz `--dot` export; `--since`/`--until`/`--limit`/`--top`) and `mercury journey` (newest-first timeline over existing events: memory formation, skill distillation, knowledge ingestion, runs, learn/reflection outcomes, session starts; `--since`/`--until`/`--limit`/`--kind`, `--json`). Pure, offline-tested. The **external `memory` provider** layer is done in v5.18.0 (§2bu): bundled Mem0, Hindsight and Supermemory plugins, `mercury memory provider`, redaction, SSRF-guarded egress and delete propagation (Holographic is not included). | ✅ **Done** — graph + timeline + external memory providers (v5.18.0, §2bu) |
 | 15 | **Usage insights** | `insights` (analytics) | ✅ **Done** — `mercury insights` (read-only analytics over the recorded `usage` token/cost ledger joined to `runs`: totals + breakdowns `--by day\|model\|agent\|session`, `--since`/`--until` range, `--top <n>`, `--limit`; readable token/cost formatting; `--json`; clean "no usage recorded" on an empty ledger) | Closed |
 | 16 | **Agent Client Protocol** | `acp` (ACP server) | ✅ **Done** — `mercury acp serve` (ACP server over stdio, newline-delimited JSON-RPC 2.0) exposing the SAME agent + tool surface as the MCP server to external clients (editors/IDEs). Implements `initialize` (version/capability negotiation, no auth advertised), `session/new`, `session/list`, `session/prompt` (streams `session/update` agent-message + tool-call notifications, answers a `stopReason`), the `session/cancel` notification, and vendor extensions `_mercury/tools/list` / `_mercury/tools/call`; `session/load` + `auth/*` are deliberately unsupported (loadSession=false). **Editor integration enhancements (§2u):** real incremental streaming (`agent_message_chunk` from deltas + `tool_call`/`tool_call_update` from the bus), client capability negotiation, a bidirectional transport that lets the agent issue `session/request_permission` (routing Mercury's permission-engine ASK to the editor), client-mediated `fs/read_text_file` / `fs/write_text_file` (disk fallback), and a real `session/cancel` that aborts the in-flight turn. Pure dispatch/parse layer in `packages/core/src/acp/acp.ts` (unit-testable with injected agent stub + notification sink) + thin stdio transport; runtime adapter `m.acpAgent(principal)` binds a principal via closure; `mercury acp info\|methods` print the protocol surface (`--json`) | Closed |
 | 17 | **Language Server Protocol** | `lsp` (LSP server) | ✅ **Done** — `mercury lsp serve` (LSP server over stdio, JSON-RPC 2.0 with **Content-Length header framing**) exposing the SAME agent + tool surface as the MCP/ACP servers to LSP-capable editors/IDEs (VS Code, Neovim, Zed). Implements the lifecycle `initialize` (capability negotiation → `serverInfo` + `capabilities`), the `initialized` ack, `shutdown` + the `exit` notification; full document sync via `textDocument/didOpen`/`didChange`/`didClose`; `workspace/executeCommand` for `mercury.prompt` / `mercury.tools.list` / `mercury.tools.call`; and vendor extensions `_mercury/agent/prompt` / `_mercury/tools/list` / `_mercury/tools/call`. Agent output streams back as `$/progress` notifications. Pure framing (`encodeLspMessage`/`decodeLspFrames` — partial buffers + multiple messages per chunk) and dispatch/parse layer in `packages/core/src/lsp/lsp.ts` (unit-testable with injected agent stub + notification sink) + thin stdio transport; runtime adapter `m.lspAgent(principal)` binds a principal via closure; `mercury lsp info\|methods` print the protocol surface (`--json`). Pulled forward from the Tier-4 batch. | Closed |
@@ -3064,6 +3064,44 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2bu — Release v5.18.0: external memory providers (Mem0, Hindsight, Supermemory)
+
+- **Gap:** row 14's external `memory` provider. `MemoryProvider` plugins could be registered, but the layer
+  behind them was thin: a delete never reached the provider, provider errors were swallowed, recall merged an
+  unbounded number of provider hits, and outbound text was not redacted unless governance asked for it. No
+  provider shipped with Mercury. **Closed** in four steps on `feat/memory-providers`:
+  - **Provider layer** (2366df4, `packages/core/src/memory/external.ts`): `memory.external.provider` (default
+    `none`, so nothing leaves the machine until an admin picks one). Outbound text is redacted with
+    `redactOutbound` whatever the governance mode (`memory.external.redactPii`, default on). Writes run in the
+    background with a timeout (`timeoutMs` 5000), one retry and a bounded retry queue (`retryQueueMax` 100,
+    `retryDelayMs` 2000). Provider errors go to the bus as `memory.provider.error`. Recall hits are normalised,
+    deduplicated against local facts and capped (`memory.external.maxRecall`, default 3). Migration #18 adds
+    `memory_provider_links`, so `mercury memory forget <id>` (and pruning) deletes the provider copy too.
+    Optional prefetch into a fenced `<memory-context>` block (`memory.external.prefetch`, default on) and opt-in
+    turn sync (`memory.external.syncTurns`, default off).
+  - **Egress and approvals:** every provider request goes through `api.safeFetch` (SSRF guard;
+    `memory.external.allowedHosts`, `memory.external.allowPrivateNetworks`) and the policy pseudo-tool
+    `memory.external.<provider>`. Provider tools declare their default traffic-light approval state (`Tool.defaultState`), e.g. `hindsight_reflect` starts yellow.
+  - **Operator surface:** `mercury memory provider list|status|use <name> [--force]|off [--json]`,
+    `GET /api/memory/provider` and `providerStatus` in `GET /api/memory`, and a provider card with "Check
+    health" in the Web UI Memory panel. Bundled plugins in `plugins/memory-<name>/`, listed by
+    `mercury plugins bundled` and installed with `mercury plugins install <name>` (idempotent, `--force`);
+    shipped in the npm package and the Docker image. The single-file plugin install now saves `index.js` /
+    `index.mjs` (it used a name the loader did not find).
+  - **Plugin kit** (3de15c7): `api.createHttpClient` (base URL, headers, timeout, abort, JSON, status
+    handling), `api.redactOutbound`, and the conformance kit `tests/helpers/memory-provider-conformance.ts`.
+  - **Bundled providers:** `memory-mem0` (c0eaef3; `oss` or `platform` mode, no tools), `memory-hindsight`
+    (31fcb7d; tool `hindsight_reflect`, yellow by default) and `memory-supermemory` (8af8d9a; v5 API only,
+    because v3/v4 shut down on 2026-12-31; tool `supermemory_profile`, green). Keys come from environment
+    variables only (`MEM0_*`, `HINDSIGHT_*`, `SUPERMEMORY_*`, see `.env.example`).
+- **Not covered:** Holographic is not included (excluded by the maintainer). Hindsight has no single-memory
+  hard delete, so a forget deletes the Mercury document that holds the fact. Mem0 OSS has no health endpoint, so
+  its health check is a cheap list call. Live checks against real servers ran for Hindsight and Supermemory
+  (local servers, remember / recall / forget); Mem0 was tested offline against mocks only (see `STATUS.md`).
+- **Tests:** `tests/memory-external-providers.test.ts` (34), `tests/memory-provider-conformance.test.ts` (16),
+  `tests/memory-mem0.test.ts` (22), `tests/memory-hindsight.test.ts` (16), `tests/memory-supermemory.test.ts`
+  (14), `tests/plugins-bundled.test.ts` (10). The next free anchor is §2bv.
 
 ### §2bt — Release v5.17.0: edit and delete user-entered models and providers in the LLM panel
 

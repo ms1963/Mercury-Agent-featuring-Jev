@@ -280,7 +280,33 @@ export async function renderMemory(view) {
       h('div.grid2', {}, editor('memory', t('memory.agentNotes')), editor('user', t('memory.userNotes'))),
       knowledgeCard(),
       auditCard(),
-      h('div.card', {}, h('h3', {}, t('memory.profile')), json(r.profile), h('p.small.muted', {}, `Providers: ${r.providers.join(', ')}`)));
+      providerCard(r.providerStatus),
+      h('div.card', {}, h('h3', {}, t('memory.profile')), json(r.profile)));
+  };
+  // ---- external memory provider (v5.18.0): selection, errors, links, health ----
+  const fill = (s, vars) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), s);
+  const providerCard = (st) => {
+    const state = st ? st.state : 'off';
+    const out = h('div');
+    const caps = (p) => Object.entries(p.capabilities || {}).filter(([, v]) => v).map(([k]) => k).join(', ') || '-';
+    const checkHealth = safe(async () => {
+      const res = await api('/api/memory/provider');
+      const hl = res.health;
+      out.replaceChildren(h('p.small', {}, !hl ? fill(t(`memory.provider.${res.state}`), { name: res.configured, reason: res.blockedReason || '' })
+        : !hl.checked ? t('memory.provider.healthUnchecked')
+          : hl.ok ? fill(t('memory.provider.healthOk'), { ms: hl.latencyMs ?? 0 }) : fill(t('memory.provider.healthFailed'), { detail: hl.detail || '-' })));
+    });
+    return h('div.card', {}, h('h3', {}, t('memory.provider.title', 'External memory provider')),
+      h('p', {}, badge(state === 'active', state, state), ' ', fill(t(`memory.provider.${state}`), { name: st?.configured ?? '', reason: st?.blockedReason ?? '' })),
+      st && st.providers.length
+        ? table(st.providers, [[t('common.name'), (p) => h('span', {}, p.name, p.active ? ' *' : '')], [t('memory.provider.capabilities'), caps],
+          [t('memory.provider.errors'), (p) => String(p.errors)], [t('memory.provider.dropped'), (p) => String(p.dropped)],
+          [t('memory.provider.links'), (p) => String(p.links)], [t('memory.provider.pendingDeletes'), (p) => String(p.pendingDeletes)],
+          [t('memory.provider.lastError'), (p) => (p.lastError ? h('span.small', { title: p.lastErrorAt || '' }, `${p.lastOp}: ${p.lastError}`) : '')]])
+        : h('p.small.muted', {}, t('memory.provider.noneRegistered')),
+      h('p.small.muted', {}, t('memory.provider.hint')),
+      state === 'active' ? h('button', { onclick: checkHealth }, t('memory.provider.checkHealth')) : null,
+      out);
   };
   // ---- knowledge/RAG (v1.4.0) ----
   const knowledgeCard = () => {

@@ -9,7 +9,7 @@
  *     package.json            name "mercury-agent-jev", bin "mercury", third-party deps only
  *     bin/mercury.js          tiny wrapper that runs the bundled CLI
  *     node_modules/@mercury/* the seven workspace packages (package.json + dist [+ server public])
- *     locales/ docs/help/ skills/ personalities/ workflows/ tools/   bundled assets (found by assetsDir())
+ *     locales/ docs/help/ skills/ personalities/ workflows/ tools/ plugins/   bundled assets (found by assetsDir())
  *
  * The seven @mercury/* packages are listed in `bundleDependencies`, so they ship inside the tarball;
  * zod / yaml / fastify / the MCP SDK are ordinary dependencies of the top-level package that npm
@@ -30,7 +30,7 @@ export const NPM_NAME = 'mercury-agent-jev';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const STAGE = join(ROOT, '.npm-stage');
 const WORKSPACES = ['core', 'tools', 'mcp', 'gateway', 'runtime', 'server', 'cli'];
-const ASSETS = ['locales', 'docs/help', 'skills', 'personalities', 'workflows', 'tools'];
+const ASSETS = ['locales', 'docs/help', 'skills', 'personalities', 'workflows', 'tools', 'plugins'];
 const TOP_FILES = ['README.md', 'LICENSE', 'CHANGELOG.md', 'mercury.example.yaml', '.env.example'];
 
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));

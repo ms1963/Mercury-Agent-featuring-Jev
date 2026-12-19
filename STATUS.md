@@ -1,12 +1,38 @@
-# Mercury — Build Status (honest snapshot, 2026-12-19, through v5.17.0)
+# Mercury — Build Status (honest snapshot, 2026-12-19, through v5.18.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.17.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 123 files, 2213 tests, 2209 passed, 1 failed, 3 skipped.
+Gates for v5.18.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 129 files, 2325 tests, 2321 passed, 1 failed, 3 skipped.
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.18.0 (2026-12-19): external memory providers (GAPS §2bu). Not released: feature branch `feat/memory-providers`,
+pull request pending; not tagged, not published, not deployed (the live service still runs 5.17.0).** Optional
+external memory providers, off by default (`memory.external.provider: none`): bundled plugins `memory-mem0`,
+`memory-hindsight` and `memory-supermemory` (Holographic is not included), installed with
+`mercury plugins install <name>` and selected with `mercury memory provider use <name>`. Outbound text is redacted
+whatever the governance mode, egress goes through the SSRF guard and the policy pseudo-tool
+`memory.external.<provider>`, deleting a fact deletes the provider copy (migration #18 `memory_provider_links`), and
+recall merges at most `memory.external.maxRecall` (3) deduplicated provider hits. CLI `mercury memory provider`,
+`GET /api/memory/provider` and a provider card with "Check health" in the Web UI Memory panel.
+Offline-tested: 112 new tests (`memory-external-providers` 34, `memory-provider-conformance` 16, `memory-mem0` 22,
+`memory-hindsight` 16, `memory-supermemory` 14, `plugins-bundled` 10), all against mocked HTTP.
+Live (2026-12-19, local servers on this VM, a throw-away `MERCURY_HOME`, the live service untouched): **Hindsight**
+(Docker `images.hindsight.ai/hindsight:latest`, OpenRouter `openai/gpt-4o-mini`): `mercury memory provider status`
+reported `Health: OK (21 ms)`; `mercury memory remember` stored the fact and a link to Hindsight document
+`mercury-fact-<id>` (retain 3.65 s); `mercury memory recall` returned the local fact plus the Hindsight hit "User's
+favourite city for conferences is Lisbon."; `mercury memory forget <id>` returned `{"removed": 1}`, Hindsight logged
+`delete_document`, the document then answered 404 and recall on the bank was empty. **Supermemory** (local
+`supermemory-server` v0.0.9 from `npx supermemory local install`): `Health: OK (56 ms)`; remember stored the
+document (search similarity 0.84 with `metadata.mercury_doc`); recall showed only the local fact, because the
+provider hit maps to the same fact and is deduplicated as designed; forget returned `{"removed": 1}` and a search
+afterwards was empty. **Mem0** was not run live (the default configuration of its OSS server needs an OpenAI key for
+the LLM and embeddings, which this VM does not have, and no other setup fit the time box): mock tests only. Not live-tested: `hindsight_reflect`, `supermemory_profile`, forget by text,
+`syncTurns`, Supermemory cloud, Mem0 Platform. `mercury eval` (built-in suite, live model): 2/5 passed, mean 0.60,
+memory-write 0.50 (`memory_store` was called, the reply lacked the expected "Stored memory"); the eval run is not
+specific to providers and `measureMemoryLift` was not run.
 
 **v5.17.0 (2026-12-19): edit and delete user-entered models and providers in the LLM panel (GAPS §2bt).** Admins
 can edit the models and providers entered in the LLM panel or in `config.yaml` (`llm.models`, `llm.providers`):

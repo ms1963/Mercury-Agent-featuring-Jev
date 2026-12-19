@@ -1,0 +1,6 @@
+{
+  "name": "memory-supermemory",
+  "version": "1.0.0",
+  "description": "Supermemory memory provider (API v5): one namespace per user, search and a profile tool",
+  "type": "module"
+}

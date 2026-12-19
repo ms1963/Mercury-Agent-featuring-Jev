@@ -7,6 +7,79 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.18.0] - 2026-12-19
+
+### Added
+- **External memory providers** (GAPS §2bu). Mercury can mirror its facts to an external memory service and merge
+  that service's recall into its own. Mercury's memory stays the source of truth; every provider is a bundled plugin
+  that stays **off until an admin selects it** (`memory.external.provider`, default `none`). Holographic is not
+  included.
+  - **Mem0** (`memory-mem0`, Apache-2.0): the self-hosted Mem0 server (`MEM0_MODE=oss`) or the Mem0 Platform
+    (`MEM0_MODE=platform`, async writes resolved through its event API). Variables `MEM0_MODE`, `MEM0_BASE_URL`,
+    `MEM0_API_KEY`, `MEM0_AGENT_ID`, `MEM0_INFER`. No extra tools. `mercury help memory-mem0`.
+  - **Hindsight** (`memory-hindsight`, MIT): self-hosted Docker image or Hindsight Cloud, one memory bank per user.
+    Variables `HINDSIGHT_BASE_URL`, `HINDSIGHT_API_KEY`, `HINDSIGHT_BANK_TEMPLATE`, `HINDSIGHT_BUDGET`. Tool
+    `hindsight_reflect` (risk moderate, starts YELLOW: every call asks for approval). `mercury help memory-hindsight`.
+  - **Supermemory** (`memory-supermemory`, MIT): Supermemory API v5, cloud or local server (`npx supermemory local`),
+    one namespace per user. Variables `SUPERMEMORY_BASE_URL`, `SUPERMEMORY_API_KEY`, `SUPERMEMORY_NAMESPACE`,
+    `SUPERMEMORY_SEARCH_MODE`. Tool `supermemory_profile` (risk safe, read-only, starts GREEN).
+    `mercury help memory-supermemory`.
+  - Bundled plugins ship in the npm package and the Docker image: `mercury plugins bundled` lists them,
+    `mercury plugins install <name>` installs one (idempotent; `--force` reinstalls).
+  - `mercury memory provider list|status|use <name> [--force]|off [--json]`; `GET /api/memory/provider` and
+    `providerStatus` in `GET /api/memory`; a provider card with **Check health** in the web UI's Memory panel.
+  - Health checks per provider; prefetch of provider recall before a turn (`memory.external.prefetch`, default on),
+    fenced as `<memory-context>`; opt-in turn sync (`memory.external.syncTurns`, default off).
+  - For plugin authors: `api.createHttpClient` (shared, dependency-free HTTP helper on top of the SSRF guard),
+    `api.redactOutbound`, `Tool.defaultState` (green/yellow/red) and a conformance kit
+    (`tests/helpers/memory-provider-conformance.ts`). See "Writing a memory provider" in `docs/EXTENDING.md`.
+  - Help topics `memory-mem0`, `memory-hindsight` and `memory-supermemory` in English and German.
+
+### Changed
+- Provider recall is normalized, deduplicated against local facts (by link and by content) and capped
+  (`memory.external.maxRecall`, default 3).
+- Provider writes run in the background with a timeout (`memory.external.timeoutMs`, default 5000), one retry and a
+  bounded retry queue (`retryQueueMax` 100, `retryDelayMs` 2000); a slow provider no longer blocks a memory operation.
+- The `MemoryProvider` interface gained optional members only (`forget` options, `health`, `syncTurn`, `meta`,
+  external ids from `remember`); existing third-party providers keep working unchanged.
+
+### Fixed
+- Deleting a fact by id (including retention pruning) now deletes the provider copy through the new link table
+  (migration #18 `memory_provider_links`); an unreachable provider keeps the delete pending and retries it at startup
+  and on `mercury memory provider use`.
+- Provider errors are no longer swallowed: they are logged, emitted as `memory.provider.error` and shown in
+  `mercury memory provider status`.
+- External recall is no longer unbounded.
+- `mercury plugins install` of a single-file plugin saved it under the plugin's name (`<name>.js`), which the loader
+  did not pick up; it is now saved as `index.js` / `index.mjs`.
+
+### Security
+- Everything sent to an external provider is redacted first, regardless of the governance mode: secrets always,
+  PII while `memory.external.redactPii` is on (default true).
+- Provider traffic goes through the SSRF guard (`memory.external.allowedHosts`, `allowPrivateNetworks`, default off)
+  and the policy pseudo-tool `memory.external.<provider>`. Provider keys are read from environment variables only and
+  never logged or written to `config.yaml`.
+
+### Tests
+- 112 new offline tests: the provider layer (34), bundled-plugin install (10), and the conformance kit with
+  per-provider mock servers that assert paths, headers and bodies (68: Mem0, Hindsight, Supermemory). Live checks
+  are recorded in `STATUS.md`; the suite itself stays offline.
+
+### Upgrade notes
+- Migration #18 (`memory_provider_links`) runs automatically at startup.
+- Nothing changes until you select a provider: `memory.external.provider` defaults to `none`. To enable one:
+  `mercury plugins install memory-mem0|memory-hindsight|memory-supermemory`, put the provider's variables into
+  `~/.mercury/.env`, restart Mercury, then `mercury memory provider use <name>`.
+- Redaction is on by default; turn sync stays off until `memory.external.syncTurns: true`.
+- A provider on localhost or the LAN needs `memory.external.allowPrivateNetworks: true`.
+- Hindsight writes wait for an LLM extraction: raise `memory.external.timeoutMs` (for example 30000).
+- Mem0's self-hosted server and Hindsight both default to port 8888: move one (for example Hindsight with
+  `-p 8889:8888`).
+- Supermemory: only API v5 is supported (v3/v4 shut down on 2026-12-31); local servers need version 0.0.9 or newer.
+- `hindsight_reflect` asks for approval by default (`mercury tools state hindsight_reflect green` changes that).
+- Single-file plugins installed before 5.18.0 were saved as `<name>.js` and are not loaded: reinstall them with
+  `mercury plugins install <path> --force`.
+
 ## [5.17.0] - 2026-12-19
 
 ### Added

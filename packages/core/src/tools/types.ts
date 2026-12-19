@@ -6,6 +6,7 @@ import type { ZodType } from 'zod';
 import type { Principal } from '../types/common.js';
 import type { Attachment, JsonSchema } from '../types/messages.js';
 import type { ToolServices } from './services.js';
+import type { ToolTrafficState } from './tool-state.js';
 
 export type ToolRisk = 'safe' | 'moderate' | 'dangerous';
 
@@ -96,6 +97,12 @@ export interface Tool<A = Record<string, unknown>> {
   maxOutputChars?: number;
   /** Where the tool comes from (builtin, polyglot, mcp:<server>, plugin:<name>). */
   source?: string;
+  /**
+   * Traffic-light state when no admin override is set (v5.18.0), e.g. 'yellow' for a plugin tool that
+   * should ask for approval until an admin runs `mercury tools state <tool> green`. The built-in RED
+   * defaults (exec toolset, delete_file) still win. Unset = green.
+   */
+  defaultState?: ToolTrafficState;
   execute(args: A, ctx: ToolContext): Promise<ToolResult | string>;
 }
 

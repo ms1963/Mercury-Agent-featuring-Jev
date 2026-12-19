@@ -273,7 +273,26 @@
     "searchKnowledge": "Wissen durchsuchen",
     "provenance": "Herkunft",
     "redacted": "PII maskiert",
-    "blocked": "Durch Richtlinie blockiert"
+    "blocked": "Durch Richtlinie blockiert",
+    "provider": {
+      "title": "Externer Gedächtnis-Provider",
+      "off": "Aus (memory.external.provider = none). Das Gedächtnis bleibt auf diesem Host.",
+      "active": "„{name}“ ist aktiv. Ausgehendes Gedächtnis wird maskiert (Geheimnisse immer, PII außer bei memory.external.redactPii = false).",
+      "missing": "„{name}“ ist ausgewählt, aber nicht geladen. Plugin installieren und neu starten. Es wird nichts gesendet.",
+      "blocked": "„{name}“ ist durch eine Richtlinie blockiert ({reason}). Es wird nichts gesendet.",
+      "capabilities": "Fähigkeiten",
+      "errors": "Fehler",
+      "dropped": "Verworfen",
+      "links": "Verknüpfte Fakten",
+      "pendingDeletes": "Ausstehende Löschungen",
+      "lastError": "Letzter Fehler",
+      "noneRegistered": "Es sind keine Gedächtnis-Provider-Plugins registriert.",
+      "hint": "Provider mit 'mercury memory provider use <name>' auswählen, mit 'mercury memory provider off' abschalten.",
+      "checkHealth": "Zustand prüfen",
+      "healthOk": "In Ordnung ({ms} ms)",
+      "healthFailed": "Gestört: {detail}",
+      "healthUnchecked": "Dieser Provider hat keine Zustandsprüfung."
+    }
   },
   "skills": {
     "title": "Skills",
@@ -838,6 +857,32 @@
       "refuseRemove": "Entfernen des Shell-Hooks „{name}“ ohne --force abgelehnt (zur Bestätigung mit --force erneut ausführen)",
       "removed": "✓ Shell-Hook „{name}“ entfernt → {file}",
       "invalid": "ungültiger Hook: {errors}"
+    },
+    "plugins": {
+      "noBundled": "(diese Mercury-Version liefert keine mitgelieferten Plugins aus)",
+      "unchanged": "• Mitgeliefertes Plugin „{name}“ v{version} ist bereits installiert (unverändert).",
+      "installedBundled": "✓ Mitgeliefertes Plugin „{name}“ v{version} installiert in {dir}.\nMercury (oder den Server) neu starten, um es zu laden. Ein Gedächtnis-Provider erhält erst Daten, wenn du ihn mit 'mercury memory provider use <name>' auswählst."
+    },
+    "memoryProvider": {
+      "none": "(keine Gedächtnis-Provider-Plugins registriert; installiere eines, z. B. 'mercury plugins install memory-<name>', und starte neu)",
+      "state": {
+        "off": "Externer Gedächtnis-Provider: AUS (memory.external.provider = none). Das Gedächtnis bleibt auf diesem Host.",
+        "active": "Externer Gedächtnis-Provider: „{name}“ AKTIV",
+        "missing": "Externer Gedächtnis-Provider „{name}“ ist ausgewählt, aber nicht geladen (Plugin installieren und neu starten). Es wird nichts gesendet.",
+        "blocked": "Externer Gedächtnis-Provider „{name}“ ist durch eine Richtlinie BLOCKIERT ({reason}). Es wird nichts gesendet."
+      },
+      "healthOk": "Zustand: OK ({ms} ms)",
+      "healthFailed": "Zustand: FEHLER ({detail})",
+      "healthUnchecked": "Zustand: nicht geprüft (der Provider hat keine Zustandsprüfung)",
+      "settings": "Einstellungen: redactPii={pii} maxRecall={max} timeoutMs={ms} prefetch={prefetch} syncTurns={sync} Wiederholungswarteschlange={queue}",
+      "row": "{mark} {name}  [{caps}]  Fehler={errors} verworfen={dropped} Verknüpfungen={links} ausstehende Löschungen={pending}",
+      "lastError": "    letzter Fehler ({op}, {at}): {error}",
+      "unknown": "kein Gedächtnis-Provider namens „{name}“ registriert (verfügbar: {available}); zuerst installieren und neu starten oder --force angeben",
+      "useOff": "mit 'mercury memory provider off' schaltest du den externen Provider ab",
+      "selected": "✓ Gedächtnis-Provider „{name}“ ausgewählt (gespeichert in {file}).",
+      "pendingRemoved": "{n} ausstehende Provider-Löschung(en) ausgeführt.",
+      "disabled": "✓ Externer Gedächtnis-Provider deaktiviert (gespeichert in {file}).",
+      "restart": "Mercury (oder den Server) neu starten, damit laufende Dienste die Änderung übernehmen."
     },
     "selfextend": {
       "isEnabled": "Selbsterweiternde Tools: AKTIVIERT",

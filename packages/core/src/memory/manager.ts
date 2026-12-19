@@ -22,17 +22,19 @@ import type { PolicyEngine } from '../auth/policy.js';
 import type { MercuryConfig } from '../config/schema.js';
 import type { Db } from '../db/db.js';
 import type { EventBus } from '../events/bus.js';
+import type { Logger } from '../logging/logger.js';
 import type { HookManager } from '../plugins/hooks.js';
 import type { AuditLog } from '../security/audit.js';
 import { extractDocument, kindOf, sniffMime } from '../documents/extract.js';
-import { MercuryError, errorMessage, type Principal } from '../types/common.js';
+import { MercuryError, errorMessage, nowIso, type Principal } from '../types/common.js';
 import { Blackboard } from './blackboard.js';
 import { CuratedMemory, type CuratedFile } from './curated.js';
 import { EpisodicStore, type SessionHit } from './episodic.js';
+import { externalIdOf, fenceMemory, mergeRecall, ProviderLinkStore, redactOutbound, stripMemoryFences } from './external.js';
 import { FactStore, type Fact } from './facts.js';
 import { MemoryAuditStore, scanPii, type MemoryAuditEntry, type MemoryAuditQuery } from './governance.js';
 import { KnowledgeStore, type KnowledgeChunk, type KnowledgeDoc } from './knowledge.js';
-import type { ContextEngine, EmbeddingProvider, MemoryItem, MemoryProvider } from './providers.js';
+import type { ContextEngine, EmbeddingProvider, MemoryItem, MemoryProvider, MemoryTurnMessage } from './providers.js';
 import { UserModel } from './user-model.js';
 
 /** Summariser used for session search (wired to the LLM by the runtime). */
@@ -56,6 +58,62 @@ export interface RememberOptions {
 export interface RecallOptions {
   namespace?: string;
   principal?: Principal;
+  /** Ask the active external provider too (default true). buildContext passes `memory.external.prefetch`. */
+  external?: boolean;
+  /** Session the recall happens in (passed on to the provider). */
+  sessionId?: string;
+}
+
+/** Operations Mercury performs against an external memory provider. */
+export type ProviderOp = 'write' | 'recall' | 'forget' | 'sync' | 'health' | 'prefetch';
+
+/** Per-provider status as shown by `mercury memory provider status`, `/api/memory` and the Memory panel. */
+export interface MemoryProviderInfo {
+  name: string;
+  active: boolean;
+  capabilities: { forget: boolean; health: boolean; syncTurn: boolean };
+  errors: number;
+  /** Writes / turn syncs given up after the one retry (or because the retry queue was full). */
+  dropped: number;
+  lastError?: string;
+  lastOp?: ProviderOp;
+  lastErrorAt?: string;
+  /** Mercury facts mirrored to this provider with a known provider id. */
+  links: number;
+  /** Local facts already deleted whose provider copy still has to be removed. */
+  pendingDeletes: number;
+}
+
+export interface MemoryProviderStatus {
+  /** `memory.external.provider` as configured (`none` = off). */
+  configured: string;
+  /** Name of the provider that actually receives data, or null. */
+  active: string | null;
+  /** off | active | missing (configured but no such plugin loaded) | blocked (denied by policy-as-code). */
+  state: 'off' | 'active' | 'missing' | 'blocked';
+  blockedReason?: string;
+  /** Failed writes / turn syncs waiting for their retry. */
+  queue: number;
+  settings: { redactPii: boolean; maxRecall: number; timeoutMs: number; prefetch: boolean; syncTurns: boolean };
+  providers: MemoryProviderInfo[];
+}
+
+export interface MemoryProviderHealthResult {
+  provider: string;
+  ok: boolean;
+  /** False when the provider has no `health()` method. */
+  checked: boolean;
+  detail?: string;
+  latencyMs?: number;
+}
+
+type ProviderResult<T> = { ok: true; value: T } | { ok: false; error: string };
+interface RetryJob {
+  provider: string;
+  op: ProviderOp;
+  userId: string;
+  attempt: (signal: AbortSignal) => Promise<unknown>;
+  onOk?: (value: unknown) => void;
 }
 
 export class MemoryManager {
@@ -66,9 +124,22 @@ export class MemoryManager {
   readonly blackboard: Blackboard;
   readonly knowledge: KnowledgeStore;
   readonly memoryAudit: MemoryAuditStore;
+  /** Mercury fact id → provider id links (migration 18), used to propagate deletes. */
+  readonly links: ProviderLinkStore;
   private providers: MemoryProvider[] = [];
   private engines: ContextEngine[] = [];
   summarizer?: Summarizer;
+  /** Set by the runtime: provider errors are logged as warnings. */
+  logger?: Logger;
+  /**
+   * Set by the runtime: returns a reason when policy-as-code denies sending memory to `provider`
+   * (pseudo-tool `memory.external.<provider>`), undefined when allowed.
+   */
+  egressCheck?: (provider: string) => string | undefined;
+  private providerStats = new Map<string, { errors: number; dropped: number; lastError?: string; lastOp?: ProviderOp; lastErrorAt?: string }>();
+  private retryQueue: RetryJob[] = [];
+  private retryTimer?: ReturnType<typeof setTimeout>;
+  private inflight = new Set<Promise<unknown>>();
 
   constructor(
     private config: MercuryConfig,
@@ -86,8 +157,10 @@ export class MemoryManager {
     this.blackboard = new Blackboard(db);
     this.knowledge = new KnowledgeStore(db, embedder);
     this.memoryAudit = new MemoryAuditStore(db);
+    this.links = new ProviderLinkStore(db);
   }
 
+  /** Register a provider. It receives data only once selected with `memory.external.provider`. */
   addProvider(p: MemoryProvider): void {
     this.providers.push(p);
   }
@@ -96,6 +169,252 @@ export class MemoryManager {
   }
   providerNames(): string[] {
     return this.providers.map((p) => p.name);
+  }
+
+  /** The registered provider named by `memory.external.provider` (case-insensitive), ignoring policy. */
+  private selectedProvider(): MemoryProvider | undefined {
+    const sel = this.config.memory.external.provider.trim().toLowerCase();
+    if (!sel || sel === 'none') return undefined;
+    return this.providers.find((p) => p.name.toLowerCase() === sel);
+  }
+
+  /** The one provider that may receive data: selected, registered and not denied by policy-as-code. */
+  activeProvider(): MemoryProvider | undefined {
+    const p = this.selectedProvider();
+    return p && !this.egressCheck?.(p.name) ? p : undefined;
+  }
+
+  private stat(name: string) {
+    let s = this.providerStats.get(name);
+    if (!s) this.providerStats.set(name, (s = { errors: 0, dropped: 0 }));
+    return s;
+  }
+
+  /** A provider failure: never thrown, but emitted on the bus, logged and counted. */
+  private providerError(provider: string, op: ProviderOp, userId: string, err: unknown): string {
+    const message = redactOutbound(errorMessage(err), { pii: false }).text.slice(0, 300);
+    const s = this.stat(provider);
+    s.errors++;
+    s.lastError = message;
+    s.lastOp = op;
+    s.lastErrorAt = nowIso();
+    this.bus?.emit({ type: 'memory.provider.error', userId, data: { provider, op, message } });
+    this.logger?.warn('memory provider error', { provider, op, message });
+    return message;
+  }
+
+  /** Run one provider call with the per-provider timeout (`memory.external.timeoutMs`); never throws. */
+  private async callProvider<T>(p: MemoryProvider, op: ProviderOp, userId: string, fn: (signal: AbortSignal) => Promise<T>): Promise<ProviderResult<T>> {
+    const ms = this.config.memory.external.timeoutMs;
+    const ac = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const value = await Promise.race([
+        Promise.resolve().then(() => fn(ac.signal)),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            ac.abort();
+            reject(new Error(`timed out after ${ms} ms`));
+          }, ms);
+        }),
+      ]);
+      return { ok: true, value };
+    } catch (err) {
+      return { ok: false, error: this.providerError(p.name, op, userId, err) };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private track(p: Promise<unknown>): void {
+    const t = p.catch(() => undefined).finally(() => this.inflight.delete(t));
+    this.inflight.add(t);
+  }
+
+  /** Queue the single retry of a failed write / turn sync (bounded by `memory.external.retryQueueMax`). */
+  private enqueueRetry(job: RetryJob): void {
+    if (this.retryQueue.length >= this.config.memory.external.retryQueueMax) {
+      this.stat(job.provider).dropped++;
+      this.providerError(job.provider, job.op, job.userId, 'retry queue full, dropped');
+      return;
+    }
+    this.retryQueue.push(job);
+    if (!this.retryTimer) {
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = undefined;
+        this.track(this.runRetries());
+      }, this.config.memory.external.retryDelayMs);
+      this.retryTimer.unref?.();
+    }
+  }
+
+  /** Run every queued retry once. A retry whose provider is no longer active is dropped, never sent. */
+  private async runRetries(): Promise<void> {
+    const jobs = this.retryQueue.splice(0);
+    await Promise.all(
+      jobs.map(async (job) => {
+        const p = this.activeProvider();
+        if (!p || p.name !== job.provider) {
+          this.stat(job.provider).dropped++;
+          return;
+        }
+        const r = await this.callProvider(p, job.op, job.userId, job.attempt);
+        if (r.ok) job.onOk?.(r.value);
+        else this.stat(job.provider).dropped++;
+      }),
+    );
+  }
+
+  /**
+   * Wait for in-flight provider writes / syncs / delete propagations and run queued retries now.
+   * Used on shutdown and in tests; bounded by the per-call timeout.
+   */
+  async flush(): Promise<void> {
+    while (this.inflight.size || this.retryQueue.length) {
+      if (this.inflight.size) await Promise.allSettled([...this.inflight]);
+      if (this.retryTimer) {
+        clearTimeout(this.retryTimer);
+        this.retryTimer = undefined;
+      }
+      if (this.retryQueue.length) await this.runRetries();
+    }
+  }
+
+  /** Mirror a stored fact to the active provider: redacted, with context, fire-and-forget. */
+  private mirrorWrite(userId: string, fact: Fact, opts: RememberOptions, actor: string): void {
+    const p = this.activeProvider();
+    if (!p) return;
+    const pii = this.config.memory.external.redactPii;
+    const out = redactOutbound(fact.content, { pii });
+    const tags = opts.tags?.map((t) => redactOutbound(t, { pii }).text);
+    const source = opts.source === undefined ? undefined : redactOutbound(opts.source, { pii }).text;
+    const meta = { kind: fact.kind, namespace: fact.namespace, scope: fact.scope, tags, source, factId: fact.id };
+    const attempt = (signal: AbortSignal) => p.remember(userId, out.text, { ...meta, signal });
+    const onOk = (res: unknown) => {
+      const externalId = externalIdOf(res);
+      if (!externalId) return;
+      this.links.set(fact.id, p.name, externalId, userId);
+      // Deleted locally while the write was in flight → remove the fresh provider copy too.
+      if (!this.facts.get(fact.id)) this.track(this.propagateDelete(userId, fact.id));
+    };
+    if (this.governed) {
+      this.recordAudit({ userId, actor, action: 'provider.write', namespace: fact.namespace, decision: out.redactions ? 'redact' : 'allow', reason: out.redactions ? 'outbound redaction' : '', target: fact.id, redactions: out.redactions, details: { provider: p.name } });
+    }
+    this.track(
+      this.callProvider(p, 'write', userId, attempt).then((r) => {
+        if (r.ok) onOk(r.value);
+        else this.enqueueRetry({ provider: p.name, op: 'write', userId, attempt, onOk });
+      }),
+    );
+  }
+
+  /**
+   * Remove the provider copies of a deleted local fact. A link whose provider is not active (or has
+   * no `forget`) or whose delete failed stays behind as a pending delete (see retryPendingDeletes).
+   */
+  private async propagateDelete(userId: string, factId: string, actor = 'system'): Promise<void> {
+    const links = this.links.forFact(factId);
+    if (!links.length) return;
+    const p = this.activeProvider();
+    for (const l of links) {
+      if (!p?.forget || p.name !== l.provider) continue;
+      const r = await this.callProvider(p, 'forget', userId, (signal) => p.forget!(userId, l.externalId, { match: 'id', signal }));
+      if (r.ok) this.links.delete(factId, l.provider);
+      if (this.governed) {
+        this.recordAudit({ userId, actor, action: 'provider.forget', namespace: this.resolveNamespace(), decision: 'allow', reason: r.ok ? '' : r.error, target: factId, redactions: 0, details: { provider: l.provider, ok: r.ok } });
+      }
+    }
+  }
+
+  /** Retry provider deletes still pending for the active provider (run at startup and on `provider use`). */
+  async retryPendingDeletes(limit = 500): Promise<number> {
+    const p = this.activeProvider();
+    if (!p?.forget) return 0;
+    let done = 0;
+    for (const l of this.links.pending(p.name, limit)) {
+      const r = await this.callProvider(p, 'forget', l.userId, (signal) => p.forget!(l.userId, l.externalId, { match: 'id', signal }));
+      if (r.ok) {
+        this.links.delete(l.factId, l.provider);
+        done++;
+      }
+    }
+    return done;
+  }
+
+  /**
+   * Hand a completed turn to the active provider (`memory.external.syncTurns`, off by default; only
+   * providers implementing `syncTurn`). Recalled memory is fenced out and everything is redacted
+   * before it leaves the host. Fire-and-forget with the same single retry as writes.
+   */
+  syncTurn(userId: string, sessionId: string, messages: ReadonlyArray<{ role: string; content: unknown }>, actor = 'system'): void {
+    const ext = this.config.memory.external;
+    if (!ext.syncTurns) return;
+    const p = this.activeProvider();
+    if (!p?.syncTurn) return;
+    const turn: MemoryTurnMessage[] = [];
+    let redactions = 0;
+    for (const m of messages) {
+      if ((m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string') continue;
+      const r = redactOutbound(stripMemoryFences(m.content), { pii: ext.redactPii });
+      if (!r.text.trim()) continue;
+      redactions += r.redactions;
+      turn.push({ role: m.role, content: r.text });
+    }
+    if (!turn.length) return;
+    if (this.governed) {
+      this.recordAudit({ userId, actor, action: 'provider.sync', namespace: this.resolveNamespace(), decision: redactions ? 'redact' : 'allow', reason: redactions ? 'outbound redaction' : '', target: sessionId, redactions, details: { provider: p.name, messages: turn.length } });
+    }
+    const attempt = (signal: AbortSignal) => p.syncTurn!(userId, sessionId, turn, { signal });
+    this.track(
+      this.callProvider(p, 'sync', userId, attempt).then((r) => {
+        if (!r.ok) this.enqueueRetry({ provider: p.name, op: 'sync', userId, attempt });
+      }),
+    );
+  }
+
+  /** Selection, capabilities, error counts, links and pending deletes of the registered providers. */
+  providerStatus(): MemoryProviderStatus {
+    const ext = this.config.memory.external;
+    const selected = this.selectedProvider();
+    const blockedReason = selected ? this.egressCheck?.(selected.name) : undefined;
+    const active = selected && !blockedReason ? selected : undefined;
+    const state = ext.provider.trim().toLowerCase() === 'none' || !ext.provider.trim() ? 'off' : !selected ? 'missing' : blockedReason ? 'blocked' : 'active';
+    return {
+      configured: ext.provider,
+      active: active?.name ?? null,
+      state,
+      ...(blockedReason ? { blockedReason } : {}),
+      queue: this.retryQueue.length,
+      settings: { redactPii: ext.redactPii, maxRecall: ext.maxRecall, timeoutMs: ext.timeoutMs, prefetch: ext.prefetch, syncTurns: ext.syncTurns },
+      providers: this.providers.map((p) => {
+        const s = this.providerStats.get(p.name);
+        return {
+          name: p.name,
+          active: p === active,
+          capabilities: { forget: typeof p.forget === 'function', health: typeof p.health === 'function', syncTurn: typeof p.syncTurn === 'function' },
+          errors: s?.errors ?? 0,
+          dropped: s?.dropped ?? 0,
+          ...(s?.lastError ? { lastError: s.lastError, lastOp: s.lastOp, lastErrorAt: s.lastErrorAt } : {}),
+          links: this.links.count(p.name),
+          pendingDeletes: this.links.pendingCount(p.name),
+        };
+      }),
+    };
+  }
+
+  /** Health of the active provider (only the active one is ever contacted). Undefined when none is active. */
+  async providerHealth(): Promise<MemoryProviderHealthResult | undefined> {
+    const p = this.activeProvider();
+    if (!p) return undefined;
+    if (!p.health) return { provider: p.name, ok: true, checked: false };
+    const started = Date.now();
+    const r = await this.callProvider(p, 'health', 'system', () => p.health!());
+    const latencyMs = Date.now() - started;
+    if (!r.ok) return { provider: p.name, ok: false, checked: true, detail: r.error, latencyMs };
+    const ok = r.value?.ok === true;
+    const detail = typeof r.value?.detail === 'string' ? redactOutbound(r.value.detail, { pii: false }).text.slice(0, 300) : undefined;
+    if (!ok) this.providerError(p.name, 'health', 'system', detail ?? 'unhealthy');
+    return { provider: p.name, ok, checked: true, ...(detail ? { detail } : {}), latencyMs };
   }
 
   private get governed(): boolean {
@@ -161,12 +480,14 @@ export class MemoryManager {
 
     const fact = await this.facts.add(userId, stored, { kind: opts.kind, scope: opts.scope, namespace, tags: opts.tags, importance: opts.importance, source: opts.source });
     if (opts.curated) this.curated.add(userId, opts.curated, stored);
-    for (const p of this.providers) await p.remember(userId, stored, { kind: opts.kind }).catch(() => undefined);
+    this.mirrorWrite(userId, fact, opts, actor);
 
-    // Retention pruning (governed only).
+    // Retention pruning (governed only). Pruned facts are removed from the provider too.
     if (this.governed) {
       const { ttlDays, maxItemsPerNamespace } = this.config.memory.retention;
-      if (ttlDays > 0 || maxItemsPerNamespace > 0) this.facts.prune(userId, { namespace, ttlDays, maxItems: maxItemsPerNamespace });
+      if (ttlDays > 0 || maxItemsPerNamespace > 0) {
+        this.facts.prune(userId, { namespace, ttlDays, maxItems: maxItemsPerNamespace, onDelete: (id) => this.track(this.propagateDelete(userId, id, actor)) });
+      }
     }
 
     if (this.governed) this.recordAudit({ userId, actor, action: 'write', namespace, decision, reason: decision === 'redact' ? 'PII redacted' : '', target: fact.id, redactions, details: { kind: fact.kind } });
@@ -174,7 +495,11 @@ export class MemoryManager {
     return fact;
   }
 
-  /** Hybrid recall over semantic memory plus every external provider. */
+  /**
+   * Hybrid recall over semantic memory plus the active external provider (redacted query, with
+   * timeout). Results are normalised per source, deduplicated, provider hits limited to
+   * `memory.external.maxRecall`, and the total capped at k.
+   */
   async recall(userId: string, query: string, k = this.config.memory.recallK, scope?: string, opts: RecallOptions = {}): Promise<MemoryItem[]> {
     const g = this.config.memory.governance;
     const namespace = opts.namespace ? this.resolveNamespace(opts.namespace) : undefined;
@@ -187,15 +512,27 @@ export class MemoryManager {
       }
     }
     const own: MemoryItem[] = await this.facts.search(userId, query, k, scope, namespace);
-    const external = await Promise.all(
-      this.providers.map((p) =>
-        p.recall(userId, query, k).then((items) => items.map((i) => ({ ...i, source: i.source ?? p.name }))).catch(() => [] as MemoryItem[]),
-      ),
-    );
-    const merged = [...own, ...external.flat()];
+    const ext = this.config.memory.external;
+    const p = opts.external === false || ext.maxRecall <= 0 ? undefined : this.activeProvider();
+    let external: MemoryItem[] = [];
+    if (p) {
+      const q = redactOutbound(query, { pii: ext.redactPii });
+      const r = await this.callProvider(p, 'recall', userId, (signal) => p.recall(userId, q.text, k, { namespace, scope, sessionId: opts.sessionId, signal }));
+      if (r.ok && Array.isArray(r.value)) external = r.value.filter((i) => i && typeof i.content === 'string').map((i) => ({ ...i, source: i.source ?? p.name }));
+      if (this.governed) {
+        this.recordAudit({ userId, actor, action: 'provider.recall', namespace: namespace ?? 'default', decision: q.redactions ? 'redact' : 'allow', reason: r.ok ? '' : r.error, redactions: q.redactions, details: { provider: p.name, hits: external.length, ok: r.ok } });
+      }
+    }
+    // Hide provider copies of local facts that are already in the result or were deleted locally.
+    const ownIds = new Set(own.map((i) => i.id));
+    const hidden = (item: MemoryItem): boolean => {
+      const link = p && typeof item.id === 'string' ? this.links.byExternal(p.name, item.id, userId) : undefined;
+      return !!link && (ownIds.has(link.factId) || !this.facts.get(link.factId));
+    };
+    const merged = p ? mergeRecall(own, [external], k, ext.maxRecall, hidden) : own.slice(0, k);
     if (this.governed) this.recordAudit({ userId, actor, action: 'read', namespace: namespace ?? 'default', decision: 'allow', reason: '', redactions: 0, details: { query: query.slice(0, 120), hits: merged.length } });
     this.bus?.emit({ type: 'memory.recall', userId, data: { query: query.slice(0, 200), hits: merged.length } });
-    return merged.slice(0, k + external.flat().length);
+    return merged;
   }
 
   async forget(userId: string, idOrText: string, opts: RecallOptions = {}): Promise<number> {
@@ -204,12 +541,22 @@ export class MemoryManager {
     let removed = 0;
     if (this.facts.delete(userId, idOrText)) {
       removed = 1;
+      await this.propagateDelete(userId, idOrText, actor);
     } else {
       // Fall back to matching by content.
       const matches = this.facts.list(userId, { limit: 1000 }).filter((f) => f.content.toLowerCase().includes(idOrText.toLowerCase()));
       for (const f of matches) this.facts.delete(userId, f.id);
       const curated = this.curated.remove(userId, 'memory', idOrText) + this.curated.remove(userId, 'user', idOrText);
-      for (const p of this.providers) if (p.forget) await p.forget(userId, idOrText).catch(() => undefined);
+      await Promise.all(matches.map((f) => this.propagateDelete(userId, f.id, actor)));
+      // Provider-side copies Mercury has no id for (e.g. synced turns): ask the provider to forget by text.
+      const p = this.activeProvider();
+      if (p?.forget) {
+        const q = redactOutbound(idOrText, { pii: this.config.memory.external.redactPii });
+        const r = await this.callProvider(p, 'forget', userId, (signal) => p.forget!(userId, q.text, { match: 'text', signal }));
+        if (this.governed) {
+          this.recordAudit({ userId, actor, action: 'provider.forget', namespace, decision: q.redactions ? 'redact' : 'allow', reason: r.ok ? '' : r.error, target: q.text.slice(0, 80), redactions: q.redactions, details: { provider: p.name, match: 'text', ok: r.ok } });
+        }
+      }
       removed = matches.length + curated;
     }
     if (this.governed) this.recordAudit({ userId, actor, action: 'forget', namespace, decision: 'allow', reason: '', target: idOrText.slice(0, 80), redactions: 0, details: { removed } });
@@ -376,9 +723,13 @@ export class MemoryManager {
       const traits = this.userModel.summary(userId);
       if (traits) parts.push(`## User model (learned traits)\n${traits}`);
     }
+    // With an active provider, recalled memory is fenced so turn sync can strip it (context fencing).
+    const provider = this.activeProvider();
+    const prefetch = this.config.memory.external.prefetch;
+    const fence = (block: string) => (provider ? fenceMemory(block) : block);
     if (query.trim()) {
-      const recalled = await this.recall(userId, query).catch(() => []);
-      if (recalled.length) parts.push(`## Possibly relevant memories\n${recalled.map((r) => `- (${r.kind ?? 'memory'}) ${r.content}`).join('\n')}`);
+      const recalled = await this.recall(userId, query, undefined, undefined, { external: prefetch, sessionId }).catch(() => []);
+      if (recalled.length) parts.push(fence(`## Possibly relevant memories\n${recalled.map((r) => `- (${r.kind ?? 'memory'}) ${r.content}`).join('\n')}`));
       if (this.config.memory.knowledge.enabled) {
         const grounded = await this.searchKnowledge(userId, query).catch(() => []);
         if (grounded.length) {
@@ -391,6 +742,15 @@ export class MemoryManager {
       }
     }
     for (const e of this.engines) {
+      if (e.provider) {
+        // Provider prefetch: only for the active provider, with a redacted query and the timeout.
+        if (!provider || !prefetch || e.provider.toLowerCase() !== provider.name.toLowerCase()) continue;
+        const q = redactOutbound(query, { pii: this.config.memory.external.redactPii }).text;
+        const r = await this.callProvider(provider, 'prefetch', userId, () => e.contribute({ userId, sessionId, query: q }));
+        const extra = r.ok && typeof r.value === 'string' ? r.value.trim() : '';
+        if (extra) parts.push(fenceMemory(extra));
+        continue;
+      }
       const extra = await e.contribute({ userId, sessionId, query }).catch(() => '');
       if (extra.trim()) parts.push(extra.trim());
     }

@@ -19,6 +19,7 @@ COPY skills ./skills
 COPY workflows ./workflows
 COPY personalities ./personalities
 COPY tools ./tools
+COPY plugins ./plugins
 ENV NODE_ENV=production MERCURY_HOME=/data
 # v5.14.0 runs shell/execute_code in a Docker container by default and refuses without a daemon.
 # Inside this image Mercury is already containerised and has no Docker daemon, so the container
