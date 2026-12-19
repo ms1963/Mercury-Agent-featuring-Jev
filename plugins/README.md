@@ -25,6 +25,7 @@ registers follow the normal tool states (`mercury tools state <tool> yellow` to 
 |---|---|---|---|
 | `memory-mem0` | `mem0` | self-hosted Mem0 server or the Mem0 Platform (`MEM0_*` env vars) | `mercury help memory-mem0` |
 | `memory-hindsight` | `hindsight` | a Hindsight server or Hindsight Cloud (`HINDSIGHT_*` env vars); tool `hindsight_reflect` (yellow) | `mercury help memory-hindsight` |
+| `memory-supermemory` | `supermemory` | the Supermemory cloud or a local server (`SUPERMEMORY_*` env vars); tool `supermemory_profile` (green) | `mercury help memory-supermemory` |
 
 ## Layout
 

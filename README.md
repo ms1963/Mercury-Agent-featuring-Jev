@@ -430,6 +430,7 @@ mercury memory provider use <name>       # select it; `mercury memory provider o
 |---|---|---|---|---|
 | Mem0 | `memory-mem0` | self-hosted server (port 8888) or Mem0 Platform | `MEM0_MODE`, `MEM0_BASE_URL`, `MEM0_API_KEY`, `MEM0_AGENT_ID`, `MEM0_INFER` | `mercury help memory-mem0` |
 | Hindsight | `memory-hindsight` | Docker (port 8888) or Hindsight Cloud; adds the `hindsight_reflect` tool (asks for approval) | `HINDSIGHT_BASE_URL`, `HINDSIGHT_API_KEY`, `HINDSIGHT_BANK_TEMPLATE`, `HINDSIGHT_BUDGET` | `mercury help memory-hindsight` |
+| Supermemory | `memory-supermemory` | Supermemory cloud or a local server (`npx supermemory local`, port 6767); adds the read-only `supermemory_profile` tool | `SUPERMEMORY_BASE_URL`, `SUPERMEMORY_API_KEY`, `SUPERMEMORY_NAMESPACE`, `SUPERMEMORY_SEARCH_MODE` | `mercury help memory-supermemory` |
 
 A provider on localhost or the LAN needs `memory.external.allowPrivateNetworks: true`. Mem0's server and
 Hindsight both default to port 8888: to run both, move one (for example Hindsight with `-p 8889:8888`).
@@ -450,6 +451,7 @@ mercury memory provider use <name>       # auswählen; `mercury memory provider 
 |---|---|---|---|---|
 | Mem0 | `memory-mem0` | selbst gehosteter Server (Port 8888) oder Mem0 Platform | `MEM0_MODE`, `MEM0_BASE_URL`, `MEM0_API_KEY`, `MEM0_AGENT_ID`, `MEM0_INFER` | `mercury help memory-mem0` |
 | Hindsight | `memory-hindsight` | Docker (Port 8888) oder Hindsight Cloud; bringt das Werkzeug `hindsight_reflect` mit (fragt nach Freigabe) | `HINDSIGHT_BASE_URL`, `HINDSIGHT_API_KEY`, `HINDSIGHT_BANK_TEMPLATE`, `HINDSIGHT_BUDGET` | `mercury help memory-hindsight` |
+| Supermemory | `memory-supermemory` | Supermemory-Cloud oder lokaler Server (`npx supermemory local`, Port 6767); bringt das nur lesende Werkzeug `supermemory_profile` mit | `SUPERMEMORY_BASE_URL`, `SUPERMEMORY_API_KEY`, `SUPERMEMORY_NAMESPACE`, `SUPERMEMORY_SEARCH_MODE` | `mercury help memory-supermemory` |
 
 Ein Provider auf localhost oder im LAN braucht `memory.external.allowPrivateNetworks: true`. Der
 Mem0-Server und Hindsight nutzen beide standardmäßig Port 8888: um beide zu betreiben, verlegen Sie einen
