@@ -50,3 +50,29 @@ memory:
   FTS+Vektor-Suche ab. Bei `knowledge.enabled` fließt Wissen in `buildContext()` ein.
 - Die Gedächtnis-Konfiguration ist ein **Bundle-Abschnitt** und kann mit Agent-Bundles exportiert/
   installiert werden.
+
+## Externe Speicher-Provider (v5.18.0)
+
+Mercury kann seine Fakten an **einen** externen Speicher-Provider spiegeln und dessen Treffer in den
+Recall mischen. Provider werden als mitgelieferte Plugins ausgeliefert und erhalten nichts, bis Sie einen
+auswählen:
+
+```
+mercury plugins bundled                    # was mit Mercury ausgeliefert wird
+mercury plugins install memory-<name>      # nach ~/.mercury/plugins kopieren (wählt nichts aus)
+# Provider-Variablen in ~/.mercury/.env, Mercury neu starten, dann:
+mercury memory provider use <name>
+mercury memory provider status             # Zustand, Fehler, Verknüpfungen, offene Löschungen
+mercury memory provider off
+```
+
+Die Einstellungen stehen unter `memory.external`: `provider` (Standard `none`), `redactPii` (true),
+`maxRecall` (3), `timeoutMs` (5000), `prefetch` (true), `syncTurns` (false), `allowPrivateNetworks`
+(false, nötig für einen Provider auf localhost oder im LAN) und `allowedHosts` (leer). Provider-Schlüssel
+kommen nur aus Umgebungsvariablen. Geheimnisse werden aus allem Ausgehenden immer entfernt, das Löschen
+eines lokalen Fakts löscht auch seine Kopie beim Provider (oder hält die Löschung offen, bis der Provider
+erreichbar ist), und ein Provider-Fehler bricht nie eine Gedächtnis-Operation ab.
+
+| Provider | Speicher | Lizenz | Selbst gehostet / Cloud | Zusätzliche Tools | Hilfe |
+|---|---|---|---|---|---|
+| Mem0 (`memory-mem0`) | Vektorspeicher (standardmäßig pgvector beim selbst gehosteten Server); auf der Platform verwaltet | Apache-2.0 | Beides: selbst gehosteter Server oder Mem0 Platform | keine | `memory-mem0` |

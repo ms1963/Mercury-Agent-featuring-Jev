@@ -415,6 +415,41 @@ to Mercury's own terminal tool; image/audio prompt blocks degrade to text; and p
 "allow-always / reject-always" collapse to a per-turn allow/deny (no persisted grants). Long-lived
 streams reconnect rather than assume a fixed ceiling.
 
+## External memory providers
+
+Mercury can mirror its facts to one external memory service and merge its results into recall. Each
+provider is a bundled plugin that is **off until you select it**; secrets are always removed from what it
+receives, and deleting a local fact also deletes the provider copy.
+
+```
+mercury plugins install memory-<name>    # then set its variables in ~/.mercury/.env and restart
+mercury memory provider use <name>       # select it; `mercury memory provider off` stops all traffic
+```
+
+| Provider | Plugin | Runs | Variables | Help |
+|---|---|---|---|---|
+| Mem0 | `memory-mem0` | self-hosted server (port 8888) or Mem0 Platform | `MEM0_MODE`, `MEM0_BASE_URL`, `MEM0_API_KEY`, `MEM0_AGENT_ID`, `MEM0_INFER` | `mercury help memory-mem0` |
+
+A provider on localhost or the LAN needs `memory.external.allowPrivateNetworks: true`.
+
+### Externe Speicher-Provider (Deutsch)
+
+Mercury kann seine Fakten an einen externen Speicherdienst spiegeln und dessen Treffer in den Recall
+mischen. Jeder Provider ist ein mitgeliefertes Plugin, das **aus bleibt, bis Sie es auswählen**;
+Geheimnisse werden aus allem, was er erhält, immer entfernt, und das Löschen eines lokalen Fakts löscht
+auch die Kopie beim Provider.
+
+```
+mercury plugins install memory-<name>    # danach Variablen in ~/.mercury/.env setzen und neu starten
+mercury memory provider use <name>       # auswählen; `mercury memory provider off` stoppt jeden Verkehr
+```
+
+| Provider | Plugin | Betrieb | Variablen | Hilfe |
+|---|---|---|---|---|
+| Mem0 | `memory-mem0` | selbst gehosteter Server (Port 8888) oder Mem0 Platform | `MEM0_MODE`, `MEM0_BASE_URL`, `MEM0_API_KEY`, `MEM0_AGENT_ID`, `MEM0_INFER` | `mercury help memory-mem0` |
+
+Ein Provider auf localhost oder im LAN braucht `memory.external.allowPrivateNetworks: true`.
+
 ## Documentation
 
 > **Start here: [docs/README.md](docs/README.md) — the documentation index.** It groups every guide

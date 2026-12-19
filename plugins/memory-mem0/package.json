@@ -1,0 +1,6 @@
+{
+  "name": "memory-mem0",
+  "version": "1.0.0",
+  "description": "Mem0 memory provider: self-hosted Mem0 server or the Mem0 Platform, over plain HTTP",
+  "type": "module"
+}

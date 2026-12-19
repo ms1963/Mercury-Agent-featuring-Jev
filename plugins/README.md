@@ -19,6 +19,12 @@ a memory provider receives nothing until `memory.external.provider` names it, an
 registers follow the normal tool states (`mercury tools state <tool> yellow` to require approval).
 `--force` reinstalls from scratch.
 
+## What ships here
+
+| Plugin | Provider name | Talks to | Help |
+|---|---|---|---|
+| `memory-mem0` | `mem0` | self-hosted Mem0 server or the Mem0 Platform (`MEM0_*` env vars) | `mercury help memory-mem0` |
+
 ## Layout
 
 ```
