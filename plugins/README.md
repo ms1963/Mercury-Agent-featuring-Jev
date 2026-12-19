@@ -24,6 +24,7 @@ registers follow the normal tool states (`mercury tools state <tool> yellow` to 
 | Plugin | Provider name | Talks to | Help |
 |---|---|---|---|
 | `memory-mem0` | `mem0` | self-hosted Mem0 server or the Mem0 Platform (`MEM0_*` env vars) | `mercury help memory-mem0` |
+| `memory-hindsight` | `hindsight` | a Hindsight server or Hindsight Cloud (`HINDSIGHT_*` env vars); tool `hindsight_reflect` (yellow) | `mercury help memory-hindsight` |
 
 ## Layout
 

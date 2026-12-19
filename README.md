@@ -429,8 +429,10 @@ mercury memory provider use <name>       # select it; `mercury memory provider o
 | Provider | Plugin | Runs | Variables | Help |
 |---|---|---|---|---|
 | Mem0 | `memory-mem0` | self-hosted server (port 8888) or Mem0 Platform | `MEM0_MODE`, `MEM0_BASE_URL`, `MEM0_API_KEY`, `MEM0_AGENT_ID`, `MEM0_INFER` | `mercury help memory-mem0` |
+| Hindsight | `memory-hindsight` | Docker (port 8888) or Hindsight Cloud; adds the `hindsight_reflect` tool (asks for approval) | `HINDSIGHT_BASE_URL`, `HINDSIGHT_API_KEY`, `HINDSIGHT_BANK_TEMPLATE`, `HINDSIGHT_BUDGET` | `mercury help memory-hindsight` |
 
-A provider on localhost or the LAN needs `memory.external.allowPrivateNetworks: true`.
+A provider on localhost or the LAN needs `memory.external.allowPrivateNetworks: true`. Mem0's server and
+Hindsight both default to port 8888: to run both, move one (for example Hindsight with `-p 8889:8888`).
 
 ### Externe Speicher-Provider (Deutsch)
 
@@ -447,8 +449,11 @@ mercury memory provider use <name>       # auswählen; `mercury memory provider 
 | Provider | Plugin | Betrieb | Variablen | Hilfe |
 |---|---|---|---|---|
 | Mem0 | `memory-mem0` | selbst gehosteter Server (Port 8888) oder Mem0 Platform | `MEM0_MODE`, `MEM0_BASE_URL`, `MEM0_API_KEY`, `MEM0_AGENT_ID`, `MEM0_INFER` | `mercury help memory-mem0` |
+| Hindsight | `memory-hindsight` | Docker (Port 8888) oder Hindsight Cloud; bringt das Werkzeug `hindsight_reflect` mit (fragt nach Freigabe) | `HINDSIGHT_BASE_URL`, `HINDSIGHT_API_KEY`, `HINDSIGHT_BANK_TEMPLATE`, `HINDSIGHT_BUDGET` | `mercury help memory-hindsight` |
 
-Ein Provider auf localhost oder im LAN braucht `memory.external.allowPrivateNetworks: true`.
+Ein Provider auf localhost oder im LAN braucht `memory.external.allowPrivateNetworks: true`. Der
+Mem0-Server und Hindsight nutzen beide standardmäßig Port 8888: um beide zu betreiben, verlegen Sie einen
+(zum Beispiel Hindsight mit `-p 8889:8888`).
 
 ## Documentation
 

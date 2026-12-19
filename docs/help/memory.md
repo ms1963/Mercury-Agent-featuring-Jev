@@ -91,3 +91,4 @@ never breaks a memory operation.
 | Provider | Storage | License | Self-hosted / cloud | Extra tools | Help |
 |---|---|---|---|---|---|
 | Mem0 (`memory-mem0`) | Vector store (pgvector by default on the self-hosted server); managed on the Platform | Apache-2.0 | Both: self-hosted server or Mem0 Platform | none | `memory-mem0` |
+| Hindsight (`memory-hindsight`) | One memory bank per user: LLM-extracted facts and entities in PostgreSQL (embedded in the Docker image) with a knowledge graph | MIT | Both: self-hosted (Docker, port 8888) or Hindsight Cloud | `hindsight_reflect` (yellow: asks for approval) | `memory-hindsight` |

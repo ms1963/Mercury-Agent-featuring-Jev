@@ -132,6 +132,7 @@ import {
   removePlugin,
   createGuardedFetch,
   createProviderHttpClientFactory,
+  redactOutbound,
 } from '@mercury/core';
 import { registerBuiltinTools, registerPolyglotTools, makeSynthRunners } from '@mercury/tools';
 import { McpClientManager } from '@mercury/mcp';
@@ -1114,6 +1115,7 @@ export class Mercury {
       registerAdapter: (type: string, factory: (c: Record<string, unknown>) => unknown) => registerAdapterType(type, (_n, c) => factory(c) as Adapter),
       safeFetch,
       createHttpClient: createProviderHttpClientFactory(safeFetch),
+      redactOutbound: (text: string) => redactOutbound(text, { pii: this.config.memory.external.redactPii }).text,
     };
     for (const path of discoverPlugins([join(this.config.dataDir, 'plugins')], this.config.plugins)) {
       // Track which tools each plugin registers so it can be uninstalled live (removePluginLive).

@@ -76,3 +76,4 @@ erreichbar ist), und ein Provider-Fehler bricht nie eine Gedächtnis-Operation a
 | Provider | Speicher | Lizenz | Selbst gehostet / Cloud | Zusätzliche Tools | Hilfe |
 |---|---|---|---|---|---|
 | Mem0 (`memory-mem0`) | Vektorspeicher (standardmäßig pgvector beim selbst gehosteten Server); auf der Platform verwaltet | Apache-2.0 | Beides: selbst gehosteter Server oder Mem0 Platform | keine | `memory-mem0` |
+| Hindsight (`memory-hindsight`) | Eine Memory Bank pro Nutzer: per LLM extrahierte Fakten und Entitäten in PostgreSQL (im Docker-Image eingebettet) mit Wissensgraph | MIT | Beides: selbst gehostet (Docker, Port 8888) oder Hindsight Cloud | `hindsight_reflect` (gelb: fragt nach Freigabe) | `memory-hindsight` |

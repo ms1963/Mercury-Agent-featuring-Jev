@@ -44,6 +44,11 @@ export interface PluginAPI {
    * headers, timeout, errors with status and a short key-free body excerpt. See memory/http.ts.
    */
   createHttpClient?: (opts: ProviderHttpClientOptions) => ProviderHttpClient;
+  /**
+   * The outbound scrub the memory manager applies to provider traffic (v5.18.0): secrets always, PII
+   * when `memory.external.redactPii` is on. For plugin tools that send user text to a provider directly.
+   */
+  redactOutbound?: (text: string) => string;
 }
 
 export interface Plugin {

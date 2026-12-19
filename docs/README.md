@@ -43,7 +43,7 @@ Getting Mercury running, talking to it, and tuning its behaviour.
 
 ### Memory, learning & personalization
 - Help: [`memory`](help/memory.md) and [`memory-graph`](help/memory-graph.md), external memory
-  providers [`memory-mem0`](help/memory-mem0.md),
+  providers [`memory-mem0`](help/memory-mem0.md), [`memory-hindsight`](help/memory-hindsight.md),
   [`profile`](help/profile.md) (your user profile / `USER.md`), [`learning`](help/learning.md)
   (experience hints, "What Mercury has learned"), [`distilling`](help/distilling.md) and
   [skills](help/skills.md) (self-distilled skills), [`insights`](help/insights.md),
@@ -190,6 +190,6 @@ Run `mercury help <topic>` (or open the Help panel). Topics (English + German):
 `aborted` · `acp` · `auth` · `backup` · `bundles` · `commands` · `completion` · `console` ·
 `debugging` · `distilling` · `evals` · `extending` · `fallback` · `gateway` · `getting-started` ·
 `hooks` · `insights` · `integrations` · `journey` · `learning` · `logs` · `lsp` · `mcp` ·
-`memory` · `memory-graph` · `memory-mem0` · `migrate` · `moa` · `models` · `plugins` · `profile` · `project` ·
-`prompt-size` · `replay` · `route` · `scheduler` · `secrets` · `security` · `selfextend` ·
-`sessions` · `skills` · `teams` · `tools` · `updates` · `voice` · `workflows`
+`memory` · `memory-graph` · `memory-hindsight` · `memory-mem0` · `migrate` · `moa` · `models` · `plugins` ·
+`profile` · `project` · `prompt-size` · `replay` · `route` · `scheduler` · `secrets` · `security` ·
+`selfextend` · `sessions` · `skills` · `teams` · `tools` · `updates` · `voice` · `workflows`
