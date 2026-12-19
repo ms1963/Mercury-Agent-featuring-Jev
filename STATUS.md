@@ -8,8 +8,8 @@ Gates for v5.18.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 129 f
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
 
-**v5.18.0 (2026-12-19): external memory providers (GAPS §2bu). Not released: feature branch `feat/memory-providers`,
-pull request pending; not tagged, not published, not deployed (the live service still runs 5.17.0).** Optional
+**v5.18.0 (2026-12-19): external memory providers (GAPS §2bu). Released: merged via pull request #6 (merge commit
+`ce88208`), tag `v5.18.0`, GitHub release 489410693 with asset `mercury-agent-jev-5.18.0.tgz`, npm `latest` 5.18.0.** Optional
 external memory providers, off by default (`memory.external.provider: none`): bundled plugins `memory-mem0`,
 `memory-hindsight` and `memory-supermemory` (Holographic is not included), installed with
 `mercury plugins install <name>` and selected with `mercury memory provider use <name>`. Outbound text is redacted
@@ -33,6 +33,15 @@ the LLM and embeddings, which this VM does not have, and no other setup fit the 
 `syncTurns`, Supermemory cloud, Mem0 Platform. `mercury eval` (built-in suite, live model): 2/5 passed, mean 0.60,
 memory-write 0.50 (`memory_store` was called, the reply lacked the expected "Stored memory"); the eval run is not
 specific to providers and `measureMemoryLift` was not run.
+Live (2026-12-19, deployment after `systemctl restart mercury`, `/health` reports 5.18.0 locally and via the public
+URL): a database backup was taken before the restart; the service is active. Migration #18 is present
+(`memory_provider_links` exists, 0 rows); it had already been applied at 16:05 UTC by an earlier CLI run on the same
+data directory, so the restart did not apply it. `mercury memory provider status --json`: configured `none`, state
+`off`, no provider plugins installed, `config.yaml` has no `memory.external` block, so there is no external memory
+traffic. On `ce88208`: CI, CodeQL and the install smoke test (push) passed; Publish to npm (tag `v5.18.0`) passed
+including the registry check; the install smoke "upgrade from npm" run after the publish passed on Linux, macOS and
+Windows. Dependency Review on pull request #6 failed only because the dependency graph is not enabled in the
+repository settings (not a code failure).
 
 **v5.17.0 (2026-12-19): edit and delete user-entered models and providers in the LLM panel (GAPS §2bt).** Admins
 can edit the models and providers entered in the LLM panel or in `config.yaml` (`llm.models`, `llm.providers`):
