@@ -11,7 +11,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.17.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.18.0-6f42c1.svg)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
@@ -245,7 +245,7 @@ to `~/.mercury/config.yaml` for a documented starting point.
 
 `mercury setup` runs an interactive first-run wizard. `mercury doctor` checks the environment.
 `mercury help <topic>` and the web **Help** panel document everything — in **complete English and
-German** (42 help topics in each language, in sync, plus full EN/DE message-catalog parity for the UI
+German** (50 help topics in each language, in sync, plus full EN/DE message-catalog parity for the UI
 and CLI). German is served when the locale is `de` — set it with `MERCURY_LANG=de`, `MERCURY_LOCALE`,
 or `locale: de` in the config — and always falls back to English.
 
@@ -257,7 +257,7 @@ or `locale: de` in the config — and always falls back to English.
 | **LLM providers** | OpenRouter, Ollama, LM Studio, any OpenAI-compatible API, Anthropic (local **or** remote); a model router with tiers; per-user/model token and cost **budgets** |
 | **Economics & routing** | Cheapest-model-likely-to-succeed selection with **local vs frontier lanes** (routine tasks stay on the near-zero-cost local lane, harder tasks go to frontier/default); **hard per-task budgets** that halt or escalate on exceed; a running **cost-vs-value** estimate (cost so far, projected final cost, value/cost ratio, budget-used) via `GET /api/tasks` and the Models & budgets panel; configure under `router.economics` and `budgets.perTask`; an **automatic provider/model fallback chain** (`mercury fallback`, config `llm.fallback`) tried in order when a model is unavailable, and **criteria-based model selection** (`mercury route`, config `llm.routing`) that picks a model per request by tags (general/code/reasoning/fast/cheap/vision/local/private) |
 | **Decision engine (optional)** | `jev` (OpenRouter decisions API) or the configured `llm`; drives model routing, injection classification, tool-approval "smart" mode, gateway triage, retries and reflection. Falls back to a safe heuristic when unconfigured |
-| **Memory** | Working, episodic (sessions + search), semantic facts, procedural (skills), user model, shared blackboard; `MEMORY.md` / `USER.md` |
+| **Memory** | Working, episodic (sessions + search), semantic facts, procedural (skills), user model, shared blackboard; `MEMORY.md` / `USER.md`; optional **external memory providers** (v5.18.0, off by default): Mem0, Hindsight and Supermemory as bundled plugins, with outbound redaction, SSRF-guarded egress and delete propagation (`mercury memory provider ...`, `mercury help memory`) |
 | **Reflection** | Post-run lessons and user-model updates, viewable in the UI |
 | **Skills** | agentskills.io `SKILL.md` format, bundled examples, install from path/git; **self-distilling skills** — the agent distils reusable, parameterized skills from its own successful (or 👍-rated) runs, governs them (review → approve, versioned, auto-promote/retire by success-rate & cost) and reuses an approved match as a "proven skill" plan hint; `GET /api/distilled-skills`, **Distilled Skills** panel; **off by default** under `skills.distill` |
 | **Tools** | 123 built-ins in 25 toolsets (files, shell, web, code, memory, scheduling, data, media, utility…) — including on-the-fly document/spreadsheet generation (PDF, Word, Excel, PowerPoint), **document read/write** (`document_read`/`document_write` for .docx/.md/.txt/.pdf/.html), **local media** (`open_image`/`open_audio`/`open_video`), **execution tools** (`run_python`/`run_shell_script`/`run_application` — security-sensitive, approval-gated, **disabled by default**), text-to-speech, and `offer_download` (returns agent-produced files/folders as real, clickable download links — a directory is zipped automatically) — see [docs/TOOLS.md](docs/TOOLS.md); **per-category _and_ per-tool enable/disable** (config `tools.enabled`/`tools.disabled`, `mercury tools enable`/`disable <tool>`, or the Web UI Tools panel); **polyglot tools** in any language via `tool.json` |

@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.17.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.18.0
 
 ---
 
@@ -19,9 +19,15 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.17.0
+## What's new in v5.18.0
 
-This edition of the handbook documents **Mercury Agent v5.17.0**, the current release. **v5.17.0** lets admins **edit and delete the models and providers they entered in the LLM panel** (GAPS §2bt).
+This edition of the handbook documents **Mercury Agent v5.18.0**, the current release. **v5.18.0** adds **external memory providers** (GAPS §2bu): Mercury can mirror its facts to Mem0, Hindsight or Supermemory and merge their recall into its own. Mercury's memory stays the source of truth, and every provider is **off until an admin selects it**.
+
+- **Three bundled provider plugins.** `memory-mem0` (self-hosted Mem0 server or Mem0 Platform), `memory-hindsight` (self-hosted Docker or Hindsight Cloud; tool `hindsight_reflect`, asks for approval) and `memory-supermemory` (Supermemory API v5, cloud or local server; read-only tool `supermemory_profile`). Install with `mercury plugins install memory-<name>`, put the provider's variables into `~/.mercury/.env`, restart, then `mercury memory provider use <name>`. Holographic is not included.
+- **Safe by default.** Everything sent out is redacted first (secrets always, PII while `memory.external.redactPii` is on, the default); provider traffic goes through the SSRF guard (`memory.external.allowedHosts`, `allowPrivateNetworks`); deleting a local fact also deletes its provider copy or keeps the delete pending until the provider is reachable; a provider error never breaks a memory operation. Turn sync is opt-in (`memory.external.syncTurns`).
+- **Operate it.** `mercury memory provider list|status|use <name>|off`, a provider card with **Check health** in the web UI's **Memory** panel, `GET /api/memory/provider`. Help topics `memory-mem0`, `memory-hindsight` and `memory-supermemory` (EN/DE).
+
+**Previously, v5.17.0**: **v5.17.0** lets admins **edit and delete the models and providers they entered in the LLM panel** (GAPS §2bt).
 
 - **Edit.** Every user-entered model (the entries in `llm.models`, added in the panel or in `config.yaml`) has an **Edit** button: change the provider, the model id, the display name, the context window and the tools/vision flags, and the provider settings type, base URL, API key env var and raw API key. Provider settings are shared by all models of that provider; the dialog says so. A rename moves the active model, the default and the fallback entries to the new id. The new **Configured providers** table has its own Edit (including enabled). Changes apply at once and are saved to `config.yaml`; an invalid edit changes nothing.
 - **Delete.** User-entered models and providers can be deleted after a confirmation. **The active model cannot be deleted**, and neither can the configured default or a fallback/routing model: Delete is disabled with a tooltip and the API answers 409. A provider that is still used cannot be deleted either.
@@ -2113,11 +2119,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build` — restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.17.0**) | — |
+| `version`, `-v` | Print the version (**mercury 5.18.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.17.0** release (every workspace
-> `package.json` is `5.17.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.17.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.18.0** release (every workspace
+> `package.json` is `5.18.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.18.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout
