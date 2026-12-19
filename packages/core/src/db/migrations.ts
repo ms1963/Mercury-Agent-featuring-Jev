@@ -280,4 +280,11 @@ CREATE TABLE autonomy_track (
   last_incident_at TEXT, last_incident_reason TEXT, updated_at TEXT NOT NULL
 );
 `,
+  /* 18: external memory providers — Mercury fact id → provider id links, so deletes propagate (v5.18.0) */ `
+CREATE TABLE memory_provider_links (
+  fact_id TEXT NOT NULL, provider TEXT NOT NULL, external_id TEXT NOT NULL, user_id TEXT NOT NULL,
+  created_at TEXT NOT NULL, PRIMARY KEY (fact_id, provider)
+);
+CREATE INDEX idx_memory_provider_links_ext ON memory_provider_links(provider, external_id);
+`,
 ];

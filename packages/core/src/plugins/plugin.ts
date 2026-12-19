@@ -11,6 +11,7 @@ import type { Logger } from '../logging/logger.js';
 import type { HookHandler, HookName } from './hooks.js';
 import type { AnyTool } from '../tools/types.js';
 import type { MemoryProvider, ContextEngine } from '../memory/providers.js';
+import type { GuardedFetch } from '../memory/external.js';
 import type { LLMProvider } from '../llm/provider.js';
 import type { DecisionProvider } from '../decision/types.js';
 import type { Pattern } from '../agent/patterns/types.js';
@@ -31,6 +32,12 @@ export interface PluginAPI {
   registerWorkflowTemplate(template: WorkflowTemplate): void;
   /** Adapter factories are typed loosely here to keep core independent of the gateway package. */
   registerAdapter(type: string, factory: (config: Record<string, unknown>) => unknown): void;
+  /**
+   * Egress-guarded fetch (v5.18.0) for plugins that call remote services, e.g. memory providers:
+   * SSRF guard, optional `memory.external.allowedHosts`, timeout. Use it instead of global fetch.
+   * Optional in the type so existing test doubles of PluginAPI keep compiling.
+   */
+  safeFetch?: GuardedFetch;
 }
 
 export interface Plugin {

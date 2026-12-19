@@ -384,6 +384,40 @@ export const ConfigSchema = z.object({
           ingestDir: z.string().default(''),
         })
         .prefault({}),
+      /**
+       * External memory providers (v5.18.0). Plugins may register several `MemoryProvider`s, but
+       * only the one named here receives data (Hermes-style: one active provider). `none` = off.
+       */
+      external: z
+        .object({
+          /** Name of the active provider (`mercury memory provider use <name>`); `none` disables all. */
+          provider: z.string().default('none'),
+          /** Also scrub PII (scanPii) from outbound provider traffic; secrets are ALWAYS scrubbed. */
+          redactPii: z.boolean().default(true),
+          /** At most this many provider hits make it into a merged recall (still capped at k). */
+          maxRecall: z.number().int().min(0).default(3),
+          /** Per-call timeout for provider writes, recalls, deletes, turn syncs and health checks. */
+          timeoutMs: z.number().int().min(100).default(5000),
+          /** Merge provider hits into the per-turn memory section of the system prompt (prefetch). */
+          prefetch: z.boolean().default(true),
+          /** Hand each completed turn to the provider's optional syncTurn() (needs provider support). */
+          syncTurns: z.boolean().default(false),
+          /** Bounded in-memory retry queue for failed background writes/syncs (each retried once). */
+          retryQueueMax: z.number().int().min(0).default(100),
+          /** Delay before a queued retry runs. */
+          retryDelayMs: z.number().int().min(0).default(2000),
+          /**
+           * Let `api.safeFetch` reach private / loopback addresses (a self-hosted provider on
+           * localhost or the LAN). Off by default: provider egress goes through the SSRF guard.
+           */
+          allowPrivateNetworks: z.boolean().default(false),
+          /**
+           * Optional egress allow-list for `api.safeFetch` (`api.mem0.ai`, `*.example.com`). Empty =
+           * any public host (still SSRF-guarded). When set, redirects are not followed.
+           */
+          allowedHosts: z.array(z.string()).default([]),
+        })
+        .prefault({}),
     })
     .prefault({}),
 

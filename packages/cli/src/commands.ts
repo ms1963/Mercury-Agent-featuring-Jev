@@ -4,7 +4,7 @@ import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, unsetConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, ReceiptService, formatMoney, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
+import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, bundledPluginsDir, listBundled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, unsetConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, ReceiptService, formatMoney, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
 import { effectiveExecution, probeDocker, type EffectiveBackend, type Mercury } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { flag, type Args } from './args.js';
@@ -432,10 +432,12 @@ export async function updateCmd(m: Mercury, a?: Args): Promise<void> {
   );
 }
 
-const PLUGINS_HELP = `usage: mercury plugins [list|install|update|remove]
+const PLUGINS_HELP = `usage: mercury plugins [list|bundled|install|update|remove]
 
   list                         List loaded plugins (default; bare 'plugins')
-  install <path|git-url>       Install a plugin from a local path or git URL into ~/.mercury/plugins
+  bundled                      List the first-party plugins shipped with Mercury (plugins/<name>/)
+  install <name|path|git-url>  Install a bundled plugin by name, or a plugin from a local path or git URL
+                               into ~/.mercury/plugins (re-installing a bundled plugin is idempotent)
       [--name <name>]          Override the derived install name
       [--force]                Overwrite an existing install of the same name
       [--build]                Run 'npm install && npm run build' if the plugin declares a build script
@@ -465,14 +467,30 @@ export async function pluginsCmd(m: Mercury, a: Args): Promise<void> {
       return;
     }
 
+    case 'bundled': {
+      const bundled = listBundled();
+      if (json) out(bundled, true);
+      else
+        out(
+          bundled.length
+            ? bundled.map((b) => `${b.name.padEnd(24)} ${b.version ?? ''}  ${b.description ?? ''}`.trimEnd()).join('\n')
+            : m.i18n.t('cli.plugins.noBundled'),
+        );
+      return;
+    }
+
     case 'install': {
-      const source = need(a._[2], 'mercury plugins install <path|git-url> [--name n] [--force] [--build]');
+      const source = need(a._[2], 'mercury plugins install <name|path|git-url> [--name n] [--force] [--build]');
       const res = installPlugin(pluginsDir, source, {
         name: flag(a, 'name'),
         force: a.flags.force === true,
         build: a.flags.build === true,
+        bundledDir: bundledPluginsDir(),
       });
       if (json) out(res, true);
+      else if (res.unchanged) out(m.i18n.t('cli.plugins.unchanged', { name: res.name, version: res.version ?? '-' }));
+      else if (res.source.bundled)
+        out(m.i18n.t('cli.plugins.installedBundled', { name: res.name, version: res.version ?? '-', dir: res.dir }));
       else
         out(
           `Installed plugin "${res.name}" (${res.source.type}) at ${res.dir}` +
@@ -1711,7 +1729,8 @@ export async function bundleCmd(m: Mercury, a: Args): Promise<void> {
 
 export async function memoryCmd(m: Mercury, a: Args): Promise<void> {
   const sub = a._[1] ?? 'recall';
-  const json = !!flag(a, 'json');
+  // `--json` parses as boolean true (see args.ts BOOLEAN), which flag() ignores.
+  const json = a.flags.json === true || !!flag(a, 'json');
   const p = m.principalFor(flag(a, 'user'));
   const ns = flag(a, 'ns');
   switch (sub) {
@@ -1755,8 +1774,76 @@ export async function memoryCmd(m: Mercury, a: Args): Promise<void> {
       const res = m.memory.auditLog({ userId: p.userId, namespace: ns, action: flag(a, 'action') as never, decision: flag(a, 'decision') as never, limit: flag(a, 'limit') ? Number(flag(a, 'limit')) : 50 });
       return out(json ? res : res.entries.map((e) => `${e.createdAt}  ${e.action.padEnd(10)} ${e.decision.padEnd(7)} ns=${e.namespace} ${e.reason}`).join('\n') || '(no audit entries)', json);
     }
+    case 'provider':
+      return memoryProviderCmd(m, a, json);
     default:
-      throw new Error('usage: mercury memory <remember <text> | recall <query> | forget <id> | ns | knowledge add|search | audit> [--ns name] [--json]');
+      throw new Error('usage: mercury memory <remember <text> | recall <query> | forget <id> | ns | knowledge add|search | audit | provider list|status|use <name>|off> [--ns name] [--json]');
+  }
+}
+
+/** `mercury memory provider list|status|use <name>|off` — the one external memory provider (v5.18.0). */
+async function memoryProviderCmd(m: Mercury, a: Args, json: boolean): Promise<void> {
+  const t = (key: string, vars?: Record<string, string | number>) => m.i18n.t(`cli.memoryProvider.${key}`, vars);
+  const caps = (c: { forget: boolean; health: boolean; syncTurn: boolean }) =>
+    Object.entries(c).filter(([, v]) => v).map(([k]) => k).join(', ') || '-';
+  const op = a._[2] ?? 'status';
+  switch (op) {
+    case 'list': {
+      const st = m.memory.providerStatus();
+      if (json) return out(st.providers.map((p) => ({ name: p.name, active: p.active, capabilities: p.capabilities })), true);
+      if (!st.providers.length) return out(t('none'));
+      return out(st.providers.map((p) => `${p.active ? '*' : ' '} ${p.name.padEnd(22)} ${caps(p.capabilities)}`).join('\n'));
+    }
+    case 'status': {
+      const st = m.memory.providerStatus();
+      const health = await m.memory.providerHealth();
+      if (json) return out({ ...st, health: health ?? null }, true);
+      const lines = [t(`state.${st.state}`, { name: st.configured, reason: st.blockedReason ?? '' })];
+      if (health) {
+        lines.push(
+          !health.checked
+            ? t('healthUnchecked')
+            : health.ok
+              ? t('healthOk', { ms: health.latencyMs ?? 0 })
+              : t('healthFailed', { detail: health.detail ?? '-' }),
+        );
+      }
+      const s = st.settings;
+      lines.push(t('settings', { pii: String(s.redactPii), max: s.maxRecall, ms: s.timeoutMs, prefetch: String(s.prefetch), sync: String(s.syncTurns), queue: st.queue }));
+      for (const p of st.providers) {
+        lines.push(t('row', { mark: p.active ? '*' : ' ', name: p.name, caps: caps(p.capabilities), errors: p.errors, dropped: p.dropped, links: p.links, pending: p.pendingDeletes }));
+        if (p.lastError) lines.push(t('lastError', { op: p.lastOp ?? '-', error: p.lastError, at: p.lastErrorAt ?? '-' }));
+      }
+      if (!st.providers.length) lines.push(t('none'));
+      return out(lines.join('\n'));
+    }
+    case 'use': {
+      const want = need(a._[3], 'mercury memory provider use <name> [--force]');
+      const known = m.memory.providerNames().find((n) => n.toLowerCase() === want.toLowerCase());
+      if (!known && a.flags.force !== true) {
+        throw new Error(t('unknown', { name: want, available: m.memory.providerNames().join(', ') || '-' }));
+      }
+      const name = known ?? want;
+      if (name.toLowerCase() === 'none') throw new Error(t('useOff'));
+      const file = setConfigValue('memory.external.provider', name, m.configFile);
+      m.config.memory.external.provider = name;
+      const st = m.memory.providerStatus();
+      const retried = st.state === 'active' ? await m.memory.retryPendingDeletes() : 0;
+      if (json) return out({ provider: name, file, state: st.state, blockedReason: st.blockedReason, pendingDeletesRemoved: retried }, true);
+      const lines = [t('selected', { name, file })];
+      if (st.state === 'blocked') lines.push(t('state.blocked', { name, reason: st.blockedReason ?? '' }));
+      if (st.state === 'missing') lines.push(t('state.missing', { name, reason: '' }));
+      if (retried) lines.push(t('pendingRemoved', { n: retried }));
+      lines.push(t('restart'));
+      return out(lines.join('\n'));
+    }
+    case 'off': {
+      const file = setConfigValue('memory.external.provider', 'none', m.configFile);
+      m.config.memory.external.provider = 'none';
+      return out(json ? { provider: 'none', file } : `${t('disabled', { file })}\n${t('restart')}`, json);
+    }
+    default:
+      throw new Error('usage: mercury memory provider <list | status | use <name> [--force] | off> [--json]');
   }
 }
 

@@ -66,6 +66,7 @@ export * from './memory/blackboard.js';
 export * from './memory/curated.js';
 export * from './memory/embeddings.js';
 export * from './memory/episodic.js';
+export * from './memory/external.js';
 export * from './memory/facts.js';
 export * from './memory/governance.js';
 export * from './memory/knowledge.js';

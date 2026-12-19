@@ -264,6 +264,14 @@ export class Agent {
       d.memory.episodic.append(run.sessionId, run.principal.userId, { ...r.userMsg, attachments: r.userMsg.attachments }, run.runId);
       const msgs = r.newMessages?.length ? r.newMessages : [{ role: 'assistant' as const, content: r.output }];
       for (const m of msgs) d.memory.episodic.append(run.sessionId, run.principal.userId, m, run.runId);
+      // Turn sync to the active external memory provider (v5.18.0, opt-in; fire-and-forget, never throws).
+      if (run.depth === 0 && r.status === 'completed') {
+        try {
+          d.memory.syncTurn(run.principal.userId, run.sessionId, [r.userMsg, ...msgs], run.principal.username);
+        } catch {
+          /* turn sync must never break a run */
+        }
+      }
     }
     d.db.run('UPDATE runs SET status=?, output=?, model=?, pattern=?, ended_at=? WHERE id=?', r.status, r.output.slice(0, 20_000), run.lastModel ?? run.model, r.pattern, nowIso(), run.runId);
     d.bus.emit({ type: 'run.end', runId: run.runId, sessionId: run.sessionId, userId: run.principal.userId, data: { status: r.status, output: r.output.slice(0, 2000), usage: run.usage, toolCalls: run.toolCalls, pattern: r.pattern, error: r.error } });

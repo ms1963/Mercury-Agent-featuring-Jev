@@ -27,7 +27,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { basename, join, resolve } from 'node:path';
+import { basename, extname, join, resolve } from 'node:path';
+import { assetsDir } from '../config/load.js';
 import { errorMessage } from '../types/common.js';
 
 /** Filename of the per-plugin install manifest written into each managed plugin directory. */
@@ -43,6 +44,8 @@ export interface PluginSource {
   location: string;
   /** True when a `path` source points at a single `.js`/`.mjs` file rather than a directory. */
   singleFile?: boolean;
+  /** True when installed by bare name from Mercury's bundled plugins (`plugins/<name>/`, v5.18.0). */
+  bundled?: boolean;
 }
 
 /** The install manifest persisted as `.mercury-plugin.json` inside a managed plugin directory. */
@@ -205,6 +208,11 @@ export interface PluginInstallOptions {
   force?: boolean;
   /** Run `npm install && npm run build` in the plugin dir, only if it declares a `build` script. */
   build?: boolean;
+  /**
+   * Directory of bundled first-party plugins (normally {@link bundledPluginsDir}). When set, a bare
+   * name that is not an existing local path installs `<bundledDir>/<name>/`.
+   */
+  bundledDir?: string;
   runner?: CommandRunner;
   clock?: Clock;
 }
@@ -217,6 +225,46 @@ export interface PluginInstallResult {
   version?: string;
   built: boolean;
   reinstalled: boolean;
+  /** Bundled plugin already installed at the same version: nothing was copied (idempotent install). */
+  unchanged?: boolean;
+}
+
+/** Where Mercury's bundled first-party plugins live: `plugins/` in the repo / npm package. */
+export function bundledPluginsDir(): string {
+  return join(assetsDir(), 'plugins');
+}
+
+/** One bundled plugin as reported by {@link listBundled}. */
+export interface BundledPlugin {
+  name: string;
+  dir: string;
+  version?: string;
+  description?: string;
+}
+
+/** Bundled plugins: every `<bundledDir>/<name>/` that looks like a plugin. Reads, never executes. */
+export function listBundled(bundledDir: string = bundledPluginsDir()): BundledPlugin[] {
+  if (!existsSync(bundledDir)) return [];
+  return readdirSync(bundledDir)
+    .filter((e) => !e.startsWith('.') && isPluginDir(join(bundledDir, e)))
+    .sort()
+    .map((e) => {
+      const pkg = readPackageJson(join(bundledDir, e));
+      return {
+        name: e,
+        dir: join(bundledDir, e),
+        ...(typeof pkg?.version === 'string' ? { version: pkg.version } : {}),
+        ...(typeof pkg?.description === 'string' ? { description: pkg.description } : {}),
+      };
+    });
+}
+
+/** A bare plugin name that is not a local path and names a bundled plugin → its directory. */
+function resolveBundled(src: string, bundledDir?: string): string | undefined {
+  const s = src.trim();
+  if (!bundledDir || !/^[A-Za-z0-9._-]+$/.test(s) || s.startsWith('.') || existsSync(resolve(s))) return undefined;
+  const dir = join(bundledDir, s);
+  return isPluginDir(dir) ? dir : undefined;
 }
 
 /**
@@ -225,17 +273,31 @@ export interface PluginInstallResult {
  * - Resolves the source + name (pure), then validates a **local** source exists and (for a directory)
  *   actually looks like a plugin BEFORE touching the destination.
  * - If the destination exists: refuses unless `force`, in which case it removes and reinstalls.
- * - Local directory → `cpSync` recursive; local single file → copied to `<dir>/<name>.js`; git → the
- *   injected runner runs `git clone <url> <dest>`.
+ * - Local directory → `cpSync` recursive; local single file → copied to `<dir>/index.js|.mjs` (the
+ *   entry discovery loads); git → the injected runner runs `git clone <url> <dest>`.
+ * - Bundled (v5.18.0): with `bundledDir`, a bare name that is not a local path installs the bundled
+ *   `<bundledDir>/<name>/`. Re-installing the same bundled plugin is idempotent: unchanged when the
+ *   version matches, refreshed in place when Mercury ships a newer one.
  * - Optional `build`: only when the plugin's package.json declares a `build` script — runs `npm install`
  *   then `npm run build` in the plugin dir via the runner (never touches the Mercury repo).
  */
 export function installPlugin(pluginsDir: string, src: string, opts: PluginInstallOptions = {}): PluginInstallResult {
   const runner = opts.runner ?? defaultRunner;
   const clock = opts.clock ?? (() => new Date().toISOString());
-  const source = parseSource(src);
+  const bundled = resolveBundled(src, opts.bundledDir);
+  const source: PluginSource = bundled ? { type: 'path', location: bundled, bundled: true } : parseSource(src);
   const name = deriveName(source, opts.name);
   const dir = join(pluginsDir, name);
+
+  // Idempotent re-install of a bundled plugin (also after Mercury moved: matched by folder name).
+  const prev = source.bundled && existsSync(dir) && !opts.force ? readManifest(dir) : undefined;
+  if (prev?.source.bundled && basename(prev.source.location) === basename(source.location)) {
+    const version = dirVersion(source.location);
+    if (prev.version === version && isPluginDir(dir)) return { name, dir, source, version, built: false, reinstalled: false, unchanged: true };
+    cpSync(source.location, dir, { recursive: true });
+    writeManifest(dir, { ...prev, source, version, updatedAt: clock() });
+    return { name, dir, source, version, built: false, reinstalled: true };
+  }
 
   // Validate a local source up front (a git source is validated after clone).
   if (source.type === 'path') {
@@ -271,8 +333,9 @@ export function installPlugin(pluginsDir: string, src: string, opts: PluginInsta
       throw new Error(`cloned repository "${source.location}" does not look like a plugin`);
     }
   } else if (source.singleFile) {
+    // Saved as index.js / index.mjs: discoverPlugins only loads index.* inside a plugin folder.
     mkdirSync(dir, { recursive: true });
-    cpSync(source.location, join(dir, `${name}.js`));
+    cpSync(source.location, join(dir, `index${extname(source.location)}`));
   } else {
     mkdirSync(pluginsDir, { recursive: true });
     cpSync(source.location, dir, { recursive: true });
@@ -341,7 +404,9 @@ export function updatePlugin(pluginsDir: string, name: string, opts: PluginUpdat
       throw new Error(`cannot update "${safe}": original source path is gone (${from})`);
     }
     if (manifest.source.singleFile) {
-      cpSync(from, join(dir, `${safe}.js`));
+      cpSync(from, join(dir, `index${extname(from)}`));
+      // Installs made before v5.18.0 saved `<name>.js`, which discovery never loaded.
+      if (extname(from) !== '.js' || safe !== 'index') rmSync(join(dir, `${safe}.js`), { force: true });
     } else {
       // Refresh in place (overwrite files from the source dir; manifest is rewritten afterwards).
       cpSync(from, dir, { recursive: true });

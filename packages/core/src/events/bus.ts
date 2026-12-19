@@ -24,6 +24,7 @@ export type EventType =
   | 'memory.write'
   | 'memory.read'
   | 'memory.delete'
+  | 'memory.provider.error'
   | 'decision'
   | 'guardrail'
   | 'reflection'

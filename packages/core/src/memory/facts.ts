@@ -145,8 +145,9 @@ export class FactStore {
   /**
    * Prune a user's facts in a namespace by age (older than `ttlDays`) and by count (keeping only the
    * newest `maxItems`). Returns the number of facts removed. A bound of 0 disables that check.
+   * `onDelete` is told every removed id (used to propagate deletes to external providers).
    */
-  prune(userId: string, opts: { scope?: string; namespace?: string; ttlDays?: number; maxItems?: number } = {}): number {
+  prune(userId: string, opts: { scope?: string; namespace?: string; ttlDays?: number; maxItems?: number; onDelete?: (id: string) => void } = {}): number {
     const namespace = opts.namespace ?? 'default';
     const scope = opts.scope;
     const victims = new Set<string>();
@@ -164,7 +165,10 @@ export class FactStore {
       const rows = this.db.all<{ id: string }>(`SELECT id FROM facts WHERE ${where.join(' AND ')} ORDER BY updated_at DESC`, ...params);
       rows.slice(opts.maxItems).forEach((r) => victims.add(r.id));
     }
-    for (const id of victims) this.delete(userId, id);
+    for (const id of victims) {
+      this.delete(userId, id);
+      opts.onDelete?.(id);
+    }
     return victims.size;
   }
 

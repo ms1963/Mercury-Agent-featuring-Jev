@@ -130,6 +130,7 @@ import {
   persistToolFolder,
   removeToolFolder,
   removePlugin,
+  createGuardedFetch,
 } from '@mercury/core';
 import { registerBuiltinTools, registerPolyglotTools, makeSynthRunners } from '@mercury/tools';
 import { McpClientManager } from '@mercury/mcp';
@@ -430,6 +431,15 @@ export class Mercury {
       apiAnswerablePlatforms: config.tools.approvals.apiAnswerablePlatforms,
     });
     this.memory = new MemoryManager(config, this.db, new HashEmbedding(config.memory.embeddings.dims), this.bus, this.hooks, this.policy, this.audit);
+    this.memory.logger = this.logger;
+    // Policy-as-code can deny memory egress per provider (pseudo-tool `memory.external.<name>`, arg
+    // `provider`). There is no one to approve background traffic, so `approve` blocks like `deny`.
+    // Memory content has unknown provenance, so it is evaluated as tainted (`whenTainted` rules match).
+    this.memory.egressCheck = (provider) => {
+      if (!this.config.security.policies.enabled) return undefined;
+      const d = this.codePolicies.evaluate(`memory.external.${provider}`, { provider }, { tainted: true });
+      return d.decision === 'allow' ? undefined : `${d.rule?.id ?? 'policy'}: ${d.reason}`;
+    };
     this.memory.summarizer = async (userId, query, text) =>
       (await this.llm.complete(this.users.principalFor(this.users.get(userId)), [
         { role: 'system', content: 'Summarise the following past conversation excerpts relevant to the query in a few sentences.' },
@@ -886,7 +896,10 @@ export class Mercury {
         isWritable: (d) => this.jail.contains(d),
       }));
     await this.loadPlugins();
+    this.reportMemoryProvider();
     if (opts.services === false) return;
+    // Provider copies of facts deleted while the provider was unreachable or not selected.
+    void this.memory.retryPendingDeletes().catch(() => undefined);
     // Learning: subscribe to run.end so outcomes are recorded automatically (off by default).
     if (config.learning.enabled) {
       this.learning.start();
@@ -1075,6 +1088,15 @@ export class Mercury {
     return rel.split(sep)[0]!.replace(/\.(m?js)$/, '');
   }
 
+  /** Log the external memory provider selection after plugins are wired (no network traffic). */
+  private reportMemoryProvider(): void {
+    const s = this.memory.providerStatus();
+    const names = s.providers.map((p) => p.name);
+    if (s.state === 'missing') this.logger.warn('memory provider not loaded', { provider: s.configured, registered: names });
+    else if (s.state === 'blocked') this.logger.warn('memory provider denied by policy', { provider: s.configured, reason: s.blockedReason });
+    else if (s.state === 'off' && names.length) this.logger.info('memory providers registered but none selected (memory.external.provider)', { registered: names });
+  }
+
   private async loadPlugins(): Promise<void> {
     const api = {
       config: this.config,
@@ -1088,6 +1110,7 @@ export class Mercury {
       registerPattern: (p: Parameters<PatternRegistry['register']>[0]) => this.patterns.register(p),
       registerWorkflowTemplate: (t: Parameters<WorkflowEngine['registerTemplate']>[0]) => this.workflows.registerTemplate(t),
       registerAdapter: (type: string, factory: (c: Record<string, unknown>) => unknown) => registerAdapterType(type, (_n, c) => factory(c) as Adapter),
+      safeFetch: createGuardedFetch(this.config),
     };
     for (const path of discoverPlugins([join(this.config.dataDir, 'plugins')], this.config.plugins)) {
       // Track which tools each plugin registers so it can be uninstalled live (removePluginLive).
@@ -1251,6 +1274,8 @@ export class Mercury {
     await this.verificationIdle();
     await this.gateway.stop();
     await this.mcp.closeAll().catch(() => undefined);
+    // Let in-flight provider writes and their queued retries finish (bounded) before plugins tear down.
+    await Promise.race([this.memory.flush(), new Promise<void>((r) => setTimeout(r, 2 * this.config.memory.external.timeoutMs + 1000).unref())]);
     for (const p of this.loadedPlugins) await p.teardown?.();
     this.cleanups.forEach((c) => c());
     this.skills.close();
