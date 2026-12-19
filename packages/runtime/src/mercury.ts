@@ -131,6 +131,7 @@ import {
   removeToolFolder,
   removePlugin,
   createGuardedFetch,
+  createProviderHttpClientFactory,
 } from '@mercury/core';
 import { registerBuiltinTools, registerPolyglotTools, makeSynthRunners } from '@mercury/tools';
 import { McpClientManager } from '@mercury/mcp';
@@ -1098,6 +1099,7 @@ export class Mercury {
   }
 
   private async loadPlugins(): Promise<void> {
+    const safeFetch = createGuardedFetch(this.config);
     const api = {
       config: this.config,
       logger: this.logger,
@@ -1110,7 +1112,8 @@ export class Mercury {
       registerPattern: (p: Parameters<PatternRegistry['register']>[0]) => this.patterns.register(p),
       registerWorkflowTemplate: (t: Parameters<WorkflowEngine['registerTemplate']>[0]) => this.workflows.registerTemplate(t),
       registerAdapter: (type: string, factory: (c: Record<string, unknown>) => unknown) => registerAdapterType(type, (_n, c) => factory(c) as Adapter),
-      safeFetch: createGuardedFetch(this.config),
+      safeFetch,
+      createHttpClient: createProviderHttpClientFactory(safeFetch),
     };
     for (const path of discoverPlugins([join(this.config.dataDir, 'plugins')], this.config.plugins)) {
       // Track which tools each plugin registers so it can be uninstalled live (removePluginLive).

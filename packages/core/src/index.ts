@@ -69,6 +69,7 @@ export * from './memory/episodic.js';
 export * from './memory/external.js';
 export * from './memory/facts.js';
 export * from './memory/governance.js';
+export * from './memory/http.js';
 export * from './memory/knowledge.js';
 export * from './memory/lift.js';
 export * from './memory/manager.js';

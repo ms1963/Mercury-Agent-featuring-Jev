@@ -133,7 +133,7 @@ export async function toolsCmd(m: Mercury, a: Args): Promise<void> {
     lines.push(`\n${cat}  [category ${ts[0]!.toolsetEnabled ? 'on' : 'OFF'}]`);
     for (const s of ts.sort((x, y) => x.name.localeCompare(y.name))) {
       const mark = s.via === 'tool-off' ? ' [tool-off]' : s.via === 'tool-on' ? ' [tool-on]' : '';
-      const light = effectiveToolState(s, m.config);
+      const light = effectiveToolState(m.tools.get(s.name) ?? s, m.config);
       const lightTag = `(${light}${m.config.tools.approvals.toolStates[s.name] ? '*' : ''})`;
       lines.push(`  ${s.enabled ? '[x]' : '[ ]'} ${lightTag.padEnd(9)} ${s.name}${mark}`);
     }

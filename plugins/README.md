@@ -25,7 +25,7 @@ registers follow the normal tool states (`mercury tools state <tool> yellow` to 
 plugins/
   memory-<name>/
     package.json      name, version (used for idempotent installs), description, "type": "module"
-    index.mjs         default export: (api) => { ... }   (or index.js / dist/index.js)
+    index.mjs         default export: { name, version, setup(api) { ... } }   (or index.js / dist/index.js)
     README.md         what it sends where, the env vars it reads
 ```
 
@@ -49,3 +49,26 @@ failed write once and never lets a provider error break a memory operation.
 Use `api.safeFetch(url, init, { timeoutMs })` for all HTTP calls: it applies Mercury's SSRF guard,
 `memory.external.allowedHosts` and the timeout. Read configuration from `memory.external.*` and from
 environment variables in `~/.mercury/.env` (custom top-level config keys are dropped by the schema).
+
+For JSON APIs, `api.createHttpClient({ name, baseUrl, headers, timeoutMs })` wraps `api.safeFetch`:
+`client.request(method, path, { body, query, signal, allowStatus })` sends JSON, parses the answer
+(`undefined` when empty or when the status is listed in `allowStatus`, e.g. `[404]`) and throws short
+errors without the header values (keys): `<name> <METHOD> <path> -> HTTP <status>: <excerpt>` (code
+`provider_http`, `err.upstreamStatus`) or `<name> <METHOD> <path> failed: <reason>` (code
+`provider_unreachable`, also for timeouts). It lives in core (`packages/core/src/memory/http.ts`)
+because an installed plugin is a copied folder that cannot import repo files or `@mercury/core`.
+A self-hosted provider on localhost or the LAN needs `memory.external.allowPrivateNetworks: true`.
+
+## Plugin tools and approvals
+
+Tools registered with `api.registerTool` go through the normal executor: policy, permissions and the
+traffic-light state. A plugin tool may set `defaultState: 'yellow'` (approval required) or `'red'`
+(blocked) as its default; without it the default is green. An admin override always wins:
+`mercury tools state <tool> green|yellow|red` (setting the default again clears the override).
+
+## Testing
+
+`tests/helpers/memory-provider-conformance.ts` is the conformance kit every bundled provider passes:
+`runMemoryProviderConformance({ provider, pluginPath, createMock, env, apiKey })` runs remember, recall,
+forget by id and by text, user isolation, error surfacing, timeout, id mapping, outbound redaction and
+dedup with local facts against a `node:http` mock (`startMock`) that reproduces the provider's API.

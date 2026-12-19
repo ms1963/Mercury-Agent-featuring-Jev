@@ -11,8 +11,8 @@
  *
  * Resolution:
  *   1. An explicit admin override in `config.tools.approvals.toolStates[tool.name]` wins.
- *   2. Otherwise the DEFAULT applies: RED for the `exec` toolset and for `delete_file`; GREEN for
- *      every other tool.
+ *   2. Otherwise the DEFAULT applies: RED for the `exec` toolset and for `delete_file`; else the
+ *      tool's own `defaultState` (v5.18.0, e.g. a plugin tool that should start YELLOW); else GREEN.
  */
 import type { MercuryConfig } from '../config/schema.js';
 
@@ -25,13 +25,13 @@ export const DEFAULT_RED_TOOLSETS = new Set<string>(['exec']);
 export const DEFAULT_RED_TOOLS = new Set<string>(['delete_file']);
 
 /** The default traffic-light state for a tool when no admin override is set. */
-export function defaultToolState(tool: { name: string; toolset?: string }): ToolTrafficState {
+export function defaultToolState(tool: { name: string; toolset?: string; defaultState?: ToolTrafficState }): ToolTrafficState {
   if ((tool.toolset && DEFAULT_RED_TOOLSETS.has(tool.toolset)) || DEFAULT_RED_TOOLS.has(tool.name)) return 'red';
-  return 'green';
+  return tool.defaultState === 'yellow' || tool.defaultState === 'red' ? tool.defaultState : 'green';
 }
 
 /** The effective traffic-light state: an explicit admin override, else the computed default. */
-export function effectiveToolState(tool: { name: string; toolset?: string }, config: MercuryConfig): ToolTrafficState {
+export function effectiveToolState(tool: { name: string; toolset?: string; defaultState?: ToolTrafficState }, config: MercuryConfig): ToolTrafficState {
   const override = config.tools.approvals.toolStates[tool.name];
   return override ?? defaultToolState(tool);
 }

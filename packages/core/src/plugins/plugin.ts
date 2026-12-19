@@ -12,6 +12,7 @@ import type { HookHandler, HookName } from './hooks.js';
 import type { AnyTool } from '../tools/types.js';
 import type { MemoryProvider, ContextEngine } from '../memory/providers.js';
 import type { GuardedFetch } from '../memory/external.js';
+import type { ProviderHttpClient, ProviderHttpClientOptions } from '../memory/http.js';
 import type { LLMProvider } from '../llm/provider.js';
 import type { DecisionProvider } from '../decision/types.js';
 import type { Pattern } from '../agent/patterns/types.js';
@@ -38,6 +39,11 @@ export interface PluginAPI {
    * Optional in the type so existing test doubles of PluginAPI keep compiling.
    */
   safeFetch?: GuardedFetch;
+  /**
+   * Shared JSON HTTP client for remote providers (v5.18.0), built on `safeFetch`: base URL, auth
+   * headers, timeout, errors with status and a short key-free body excerpt. See memory/http.ts.
+   */
+  createHttpClient?: (opts: ProviderHttpClientOptions) => ProviderHttpClient;
 }
 
 export interface Plugin {
