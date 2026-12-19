@@ -27,6 +27,11 @@ registers follow the normal tool states (`mercury tools state <tool> yellow` to 
 | `memory-hindsight` | `hindsight` | a Hindsight server or Hindsight Cloud (`HINDSIGHT_*` env vars); tool `hindsight_reflect` (yellow) | `mercury help memory-hindsight` |
 | `memory-supermemory` | `supermemory` | the Supermemory cloud or a local server (`SUPERMEMORY_*` env vars); tool `supermemory_profile` (green) | `mercury help memory-supermemory` |
 
+How to use them, step by step (which provider to choose, the settings, how to check it works, how to turn it
+off): `mercury help memory`. Each provider's help topic has a tested self-hosted setup with OpenRouter; all
+three passed a live test on 2026-12-19 (details and the known Supermemory forget-by-text issue in
+`STATUS.md`). Each plugin folder's README has a quick start.
+
 ## Layout
 
 ```

@@ -426,7 +426,7 @@ The complete, every-key-with-default reference is **Appendix B**. The top-level 
 | `budgets` | per user × model × period token/cost limits, admin bypass |
 | `decision` | Jev engine: provider mode, Jev endpoint, thresholds, which decisions it drives |
 | `agent` | pattern, iteration/subagent/depth limits, personality, temperature, compression |
-| `memory` | char limits, recall-k, embeddings provider |
+| `memory` | char limits, recall-k, embeddings provider, external memory provider (`memory.external.*`) |
 | `skills` | skill dirs, auto-create, min tool-calls to form a skill |
 | `reflection` | post-run lessons, user-model updates |
 | `tools` | disabled tools/toolsets, per-platform toolsets, approvals, path jail, terminal/web/browser/image backends, execute_code limits |
@@ -810,6 +810,34 @@ Mercury keeps several kinds of memory, all scoped per user:
   `memory.embeddings.provider` (`hash` default, or `openai`/`ollama`).
 - **Episodic** sessions + search; **procedural** = skills; a **user model** (traits inferred with
   confidence); and a workflow **blackboard**.
+- **External memory providers (5.18.0)** — optional plugins that add an outside memory service next
+  to the built-in store: `memory-mem0`, `memory-hindsight` and `memory-supermemory` ship in
+  `plugins/`. Only one provider is active at a time and it is off by default
+  (`memory.external.provider: none`). The built-in store stays the source of truth; the provider
+  gets a copy of each remembered fact and adds its hits to recall.
+
+### Using an external memory provider
+
+1. Start the provider's server (or get a cloud key), then install the bundled plugin:
+   `mercury plugins install memory-mem0` (or `memory-hindsight`, `memory-supermemory`). This only
+   copies files to `~/.mercury/plugins`; `mercury plugins bundled` lists what ships.
+2. Put the provider's settings in `~/.mercury/.env` (for example `MEM0_MODE`, `MEM0_BASE_URL`,
+   `MEM0_API_KEY`). Keys go there only, never into `config.yaml`. Each help topic lists its variables.
+3. For a server on `localhost` or the LAN, set `memory.external.allowPrivateNetworks: true`. Raise
+   `memory.external.timeoutMs` (default 5000) for slow providers: 30000 worked for Mem0, 60000 for
+   Hindsight and Supermemory in the live test.
+4. Select it and restart: `mercury memory provider use mem0`, then restart Mercury (as a service:
+   `sudo systemctl restart mercury`).
+5. Check it: `mercury memory provider status` (CLI), the **Check health** button on the provider
+   card in the Web UI Memory panel, or `GET /api/memory/provider`.
+6. Use memory as usual (`remember`, `recall`, `forget`). Switch it off with
+   `mercury memory provider off`.
+
+Mem0 and Hindsight passed all live checks with OpenRouter on 2026-12-19. Supermemory worked for
+remember, recall and forget by id, but forget by text failed (HTTP 500), and new memories took about
+16 minutes to appear. The cloud variants were not live-tested. Full details: HANDBOOK
+[§5.10](HANDBOOK.md), `mercury help memory` (plus `memory-mem0`, `memory-hindsight`,
+`memory-supermemory`) and [STATUS.md](../STATUS.md).
 
 ## 5.6 Skills
 
@@ -1674,6 +1702,7 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `route` | Manage criteria-based model selection (`llm.routing`): pick a model by request criteria/tags. | `list`, `add <provider> <model> [criteria...]`, `remove <provider> <model> --force`, `clear --force` |
 | `tools` | Inspect and toggle tools; set a tool's approval traffic light. | `list`, `toolsets`, `enable <name>`, `disable <name>`, `state <tool> [green\|yellow\|red]` |
 | `skills` | Manage skills (progressive-disclosure procedural memory). | `list`, `view <name>`, `install <src>` |
+| `memory` | Governed long-term memory and knowledge layer; `memory provider` selects and checks the one external memory provider (5.18.0). | `remember <text>`, `recall <query>`, `forget <id>`, `ns`, `knowledge add\|search`, `audit`, `provider list\|status\|use <name>\|off` (`--json`) |
 | `schedule` | Manage scheduled tasks. | `list`, `add --when "<cron / natural>"`, `pause <id>`, `resume <id>`, `delete <id>`, `run <id>` |
 | `workflow` | Run and list multi-agent workflows (incl. `planner-executor`). | `list`, `run <name> <input>` |
 | `learn` | Inspect learning from runs (experience hints, auto-tuned routing, failure playbooks). | `stats [bucket]`, `hints <task...>`, `playbooks`; `--json`, `--limit <n>` |
@@ -1683,7 +1712,7 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `user` | User administration (admin only). | `list`, `add`, `passwd`, `role`, `delete` |
 | `token` | Manage API tokens. | `list`, `create <name> --scopes <...>`, `revoke <id>` |
 | `audit` | Read and verify the hash-chained audit log (admin). | `list` (filters: `--actor <id>`, `--action <name\|prefix>`, `--target <t>`, `--since <ISO>`, `--until <ISO>`, `--limit <n>`, `--offset <n>`, `--json`), `verify` |
-| `plugins` | List loaded plugins. | — |
+| `plugins` | List loaded plugins; install, update or remove plugins, including the bundled memory providers. | `list`, `bundled`, `install <name\|path\|git-url>` (`--name`, `--force`, `--build`), `update <name>\|--all`, `remove <name> --force` (`--json`) |
 | `wiki` | Manage the LLM Wiki — ingest immutable sources, query synthesised pages, lint. See [WIKI.md](WIKI.md). | `init`, `status`, `ingest <path\|->` (`--name`, `--instruction`), `query "<q>"` (`--k <n>`), `lint` (`--delta`, `--no-llm`) |
 | `addin` | Inspect or scaffold declarative add-ins (tools / personalities / permission profiles dropped into `<dataDir>/addins/`, no source edits). See [ADDINS.md](ADDINS.md). | `list`, `scaffold <name>` |
 | `perms` | Inspect per-agent/personality permission profiles and their effective (intersection) policy. See [PERMISSIONS.md](PERMISSIONS.md). | `list`, `show <personality>` |
@@ -1846,6 +1875,16 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `memory.embeddings.model` | `'text-embedding-3-small'` | Embedding model (non-hash providers). |
 | `memory.embeddings.dims` | `256` | Embedding dimensions. |
 | `memory.embeddings.baseUrl` | *(unset)* | Override endpoint. |
+| `memory.external.provider` | `'none'` | Active external memory provider (`mem0`, `hindsight`, `supermemory`); `none` = off. |
+| `memory.external.redactPii` | `true` | Also scrub PII from provider traffic; secrets are always scrubbed. |
+| `memory.external.maxRecall` | `3` | Max provider hits merged into one recall. |
+| `memory.external.timeoutMs` | `5000` | Per-call timeout (min 100). Raise for slow providers. |
+| `memory.external.prefetch` | `true` | Merge provider hits into the per-turn memory section. |
+| `memory.external.syncTurns` | `false` | Send each completed turn to the provider (if supported). |
+| `memory.external.retryQueueMax` | `100` | Size of the retry queue for failed background writes. |
+| `memory.external.retryDelayMs` | `2000` | Delay before a queued retry. |
+| `memory.external.allowPrivateNetworks` | `false` | Allow `localhost`/LAN providers (self-hosted). |
+| `memory.external.allowedHosts` | `[]` | Optional egress allow-list; when set, redirects are not followed. |
 
 ### `skills`
 
@@ -2183,6 +2222,7 @@ Admin-only routes require the `admin` role.
 | `GET`/`POST` | `/api/memory` | List / add memory items. |
 | `DELETE` | `/api/memory/:id` | Delete a memory item. |
 | `PUT` | `/api/memory/curated/:which` | Replace curated MEMORY.md / USER.md. |
+| `GET` | `/api/memory/provider` | External memory provider status plus a live health check (`memory.read`). |
 
 ### Skills, tools, models
 

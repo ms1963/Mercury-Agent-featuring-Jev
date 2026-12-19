@@ -63,6 +63,46 @@ SUPERMEMORY_API_KEY=<der Schlüssel, den der lokale Server erzeugt hat>
 `chunks` ersetzt. Die APIs v3 und v4 wurden zum 2026-12-31 abgeschaltet (Organisationen, die seit
 2026-12-12 angelegt wurden, erhalten dort bereits HTTP 410), daher nutzt das Plugin nur v5.
 
+### Getestetes Setup: lokales Supermemory mit OpenRouter
+
+Dieses Setup hat den Live-Test vom 2026-12-19 für Merken, Recall, Vergessen per ID,
+Rundensynchronisation, Prefetch und `supermemory_profile` bestanden. Das Vergessen per Text scheiterte auf
+der Serverseite (siehe Vergessen und seine Grenzen weiter unten).
+
+1. Lokalen Server installieren (im Test Version 0.0.9): `npx -y supermemory@latest local install`.
+2. `supermemory-server` mit einem OpenAI-kompatiblen LLM starten, das auf OpenRouter zeigt. Der Test
+   setzte diese Variablen in der Umgebung des Servers (in einer Datei mit `chmod 600` ablegen, nie in
+   Mercurys `config.yaml`):
+
+   ```
+   OPENAI_API_KEY=<Ihr OpenRouter-Schlüssel>
+   OPENAI_BASE_URL=https://openrouter.ai/api/v1
+   OPENAI_MODEL=openai/gpt-4o-mini
+   OPENAI_FAST_MODEL=openai/gpt-4o-mini
+   OPENAI_TEXT_MODEL=openai/gpt-4o-mini
+   SUPERMEMORY_DATA_DIR=<ein privater Ordner>     # Standard ~/.supermemory
+   PORT=6767
+   ```
+
+   Die Embeddings laufen lokal (`Xenova/bge-base-en-v1.5`), OpenRouter bedient also nur die LLM-Aufrufe.
+   Den erzeugten API-Schlüssel schreibt der Server in die Datei `api-key` in seinem Datenordner.
+3. Auf Mercury-Seite in `~/.mercury/.env`: `SUPERMEMORY_BASE_URL=http://localhost:6767` und
+   `SUPERMEMORY_API_KEY=<Inhalt der Datei api-key>`. In `config.yaml`:
+
+   ```yaml
+   memory:
+     external:
+       allowPrivateNetworks: true
+       timeoutMs: 60000
+   ```
+
+4. `mercury plugins install memory-supermemory`, `mercury memory provider use supermemory`, Mercury neu
+   starten, dann `mercury memory provider status` (erwartet: `"supermemory" ACTIVE` und `Health: OK`; im
+   Test etwa 50 ms).
+
+Eine direkte Suche im Namespace fand den gemerkten Fakt. `mercury memory recall` zeigte danach nur den
+lokalen Fakt, weil die Supermemory-Kopie die ID des Fakts trägt und mit ihm zusammengeführt wird.
+
 ## Was Mercury sendet
 
 - **Schreiben:** `POST /ns/{namespace}/document` mit dem Fakt als `content`, der Dokument-ID
@@ -77,6 +117,22 @@ SUPERMEMORY_API_KEY=<der Schlüssel, den der lokale Server erzeugt hat>
   nichts an ein Dokument anhängen, daher ist jede Runde ein eigenes Dokument
   (`mercury-turn-<Sitzungs-ID>-<Zeit>`) mit den Metadaten `{ source: "mercury", kind: "turn", session }`.
 - **Zustand:** `GET /namespaces?limit=1` (prüft den Schlüssel und ob die API antwortet).
+
+### Wann neue Erinnerungen auftauchen
+
+Supermemory extrahiert Erinnerungen im Hintergrund und sammelt Dokumente im Standardmodus **dynamic**
+zunächst in Stapeln. Ein Stapel wird verarbeitet, sobald er etwa 10.000 Tokens erreicht oder sein ältestes
+Dokument 15 Minuten alt ist. Im Live-Test war eine synchronisierte Gesprächsrunde nach 20 Sekunden als roher
+Dokumentabschnitt durchsuchbar, die daraus extrahierten Erinnerungen (und das daraus gebaute Profil)
+erschienen aber erst etwa 16 Minuten später. In der Zwischenzeit fand der Recall die Runde über ihren rohen
+Abschnitt, den der Suchmodus `hybrid` einschließt. Mit `SUPERMEMORY_SEARCH_MODE=memories` werden nur
+extrahierte Erinnerungen durchsucht; eine neue Runde taucht dann erst nach der Verarbeitung ihres Stapels
+auf.
+
+In diesem Stapelmodus kann eine Erinnerung die Metadaten eines anderen Dokuments desselben Stapels tragen.
+Im Test trugen zwei aus einem gemerkten Fakt extrahierte Erinnerungen die Metadaten einer synchronisierten
+Runde, sodass Mercury sie nicht dem Fakt zuordnen konnte. Sie erscheinen trotzdem im Recall, als eigene
+Supermemory-Treffer.
 
 ## Das Werkzeug supermemory_profile
 
@@ -110,6 +166,20 @@ mercury tools state supermemory_profile yellow    # vor jedem Aufruf fragen
   Supermemory daraus extrahiert hat, erreicht daher nur das Vergessen per Text.
 - Das Plugin löscht nie einen ganzen Namespace.
 
+**Bekanntes Problem: Vergessen per Text scheitert mit supermemory-server 0.0.9 und einem
+OpenAI-kompatiblen LLM.** Im Live-Test mit OpenRouter antwortete der Aufruf für semantisches Vergessen mit
+HTTP 500 `{"error":"Failed to forget memories"}`; die passenden Erinnerungen blieben in Suche und Profil.
+Mercury entfernte trotzdem den lokalen Fakt und löschte das Dokument des Fakts, protokollierte
+`warn memory provider error ... op forget` und zählte den Fehler **nicht** unter `errors` in
+`mercury memory provider status`. Die Ursache liegt im Server: er verlangt vom LLM ein JSON-Objekt, ohne im
+Prompt "json" zu erwähnen, was OpenAI-Modelle ablehnen, und auch sein Ausweichweg für diesen Fall scheitert.
+Ein Gemini-Modell half nicht (es antwortete im falschen Format). Bis der Server korrigiert ist:
+
+- Fakten per ID vergessen (`mercury memory forget <id>`); das löscht das Dokument des Fakts und
+  funktioniert;
+- übrig gebliebene Erinnerungen in der Supermemory-Konsole oder über die Supermemory-API entfernen;
+- im Mercury-Log auf Warnungen mit `op forget` achten, nicht nur auf die Zähler im Status.
+
 ## Fehlerbehebung
 
 - `supermemory: SUPERMEMORY_API_KEY is not set`: Schlüssel in `~/.mercury/.env` eintragen und Mercury neu
@@ -121,6 +191,10 @@ mercury tools state supermemory_profile yellow    # vor jedem Aufruf fragen
   automatisch wiederholt.
 - `failed: ... (ECONNREFUSED)`: unter `SUPERMEMORY_BASE_URL` lauscht nichts; `npx supermemory local`
   starten oder den Port prüfen (6767).
+- `forget "<Text>"` protokolliert `warn memory provider error ... op forget` mit `HTTP 500`: das bekannte
+  Serverproblem oben; stattdessen per ID vergessen.
+- Eine synchronisierte Runde oder ein neuer Fakt fehlt noch im Profil oder in der Suche `memories`: auf den
+  Stapel warten (bis etwa 15 Minuten, siehe Wann neue Erinnerungen auftauchen).
 
 API-Referenz: https://supermemory.ai/docs/migration/api-v5 und https://api.supermemory.ai/v5/openapi;
 Selbst-Hosting: https://supermemory.ai/docs/self-hosting/quickstart.

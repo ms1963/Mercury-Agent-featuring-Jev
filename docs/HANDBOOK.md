@@ -759,7 +759,7 @@ The web UI is a single no-build, **dependency-free** page served by `mercury ser
 | **Sessions** | browse/search past conversations | this part |
 | **Runs** | every run with its event timeline | this part + [Part 9](#part-9--x-ray-vision-observability-debugging--troubleshooting-the-ninth-movement-seeing-everything) |
 | **Workflows** | define and launch multi-agent workflows | [Part 6](#part-6--autonomy-scheduler--workflows-the-sixth-movement-work-that-runs-itself) |
-| **Memory** | view/edit curated memory, browse facts | [Part 5](#part-5--memory--learning-the-fifth-movement-an-agent-that-remembers-and-improves) |
+| **Memory** | view/edit curated memory, browse facts, external memory provider status (**Check health**) | [Part 5](#part-5--memory--learning-the-fifth-movement-an-agent-that-remembers-and-improves) |
 | **Skills** | list/view/install skills | [Part 5](#54-skills-reusable-know-how) |
 | **Tools** (& MCP) | toggle tools, add MCP servers; per-tool **GREEN / YELLOW / RED** approval light (admin-only control, §8.2) | [Part 4](#part-4--the-hands-tools-the-fourth-movement-doing-not-just-talking) + [Part 7](#part-7--connecting-to-the-world-integrations--mcp-the-seventh-movement-reaching-beyond-the-box) |
 | **Scheduler** | create/edit/run scheduled tasks | [Part 6](#61-the-scheduler-tasks-that-run-on-their-own) |
@@ -1183,6 +1183,90 @@ evals:
 
 Facade `mercury.evals`, REST `GET/POST /api/evals/*` (auth-gated), web **Evaluations & Auto-tune**
 panel. See [docs/help/evals.md](help/evals.md).
+
+## 5.10 External memory providers (5.18.0)
+
+Mercury can mirror its facts to **one** external memory service and merge that service's results into
+its own recall. Three providers ship as bundled plugins: **Mem0**, **Hindsight** and **Supermemory**.
+Mercury's own memory stays the source of truth, and nothing leaves the host until an admin selects a
+provider. Holographic is not included.
+
+What a provider gets: every remembered fact, after redaction (secrets always, PII while
+`memory.external.redactPii` is on, the default). With `memory.external.syncTurns: true` (off by default) it
+also gets each chat turn. What Mercury gets back: provider hits in `mercury memory recall` and, with
+`memory.external.prefetch` (on by default), a few relevant memories before each reply. Forgetting a local
+fact also deletes the provider copy; if the provider is down, the delete stays pending and is retried.
+
+### Which provider to choose
+
+| Provider | Runs | Extra tool | Good for |
+|---|---|---|---|
+| Mem0 | Docker server or Mem0 Platform | none | plain facts, word for word if wanted |
+| Hindsight | Docker image or Hindsight Cloud | `hindsight_reflect` (yellow) | questions answered over all memories |
+| Supermemory | local server or cloud | `supermemory_profile` (green) | a user profile built from memories |
+
+### Set one up, step by step
+
+1. **Run the provider.** Start its server (Docker for Mem0 and Hindsight, `npx supermemory local` for
+   Supermemory) or create a cloud key. Each help topic has a tested self-hosted setup with OpenRouter.
+2. **Install the plugin:** `mercury plugins install memory-mem0` (or `memory-hindsight`,
+   `memory-supermemory`). This only copies files into `~/.mercury/plugins`.
+3. **Set its variables** in `~/.mercury/.env` (`MEM0_*`, `HINDSIGHT_*` or `SUPERMEMORY_*`; tables in the
+   help topics). Keys stay in the environment and never go into `config.yaml` or logs.
+4. **Allow and wait** in `config.yaml`:
+
+   ```yaml
+   memory:
+     external:
+       allowPrivateNetworks: true   # only for a server on localhost or the LAN
+       timeoutMs: 30000             # Mem0; use 60000 for Hindsight and Supermemory
+       syncTurns: false             # true also sends each chat turn
+   ```
+
+   For a cloud service, leave `allowPrivateNetworks` off and consider `allowedHosts` with its API host.
+5. **Select it and restart:** `mercury memory provider use <name>`, then restart Mercury (as a service:
+   `sudo systemctl restart mercury`).
+6. **Check it:** `mercury memory provider status` should show `ACTIVE` and `Health: OK (... ms)`. The web
+   **Memory** panel shows the same in its *External memory provider* card (button **Check health**), and
+   `GET /api/memory/provider` returns it as JSON.
+7. **Try it:** `mercury memory remember "My favourite city for conferences is Lisbon"`, then
+   `mercury memory recall "Which city do I like for conferences?"` (local fact plus provider hits), then
+   `mercury memory forget <fact id>`.
+8. **Turn it off** with `mercury memory provider off` and a restart. Nothing is sent after that; data
+   already sent stays at the provider until you delete it there.
+
+Full details per provider: `mercury help memory`, `mercury help memory-mem0`,
+`mercury help memory-hindsight`, `mercury help memory-supermemory` (also in German).
+
+### Live test results (2026-12-19)
+
+All three passed a live test with self-hosted servers and OpenRouter (`openai/gpt-4o-mini`). The cloud
+variants (Mem0 Platform, Hindsight Cloud, Supermemory cloud) are not live-tested yet.
+
+| Feature | Mem0 | Hindsight | Supermemory |
+|---|---|---|---|
+| Remember, recall, forget by id | pass | pass | pass |
+| Turn sync | pass | pass | pass (delayed) |
+| Prefetch | pass | pass | pass |
+| Provider tool | none | pass (needs green) | pass |
+| Forget by text | pass | pass | **fail** |
+
+Things to know from the test:
+
+- **Supermemory forget by text fails** on server 0.0.9 with an OpenAI-compatible LLM: the server answers
+  HTTP 500, the matching memories stay, and Mercury logs only a warning (the `errors` counter stays 0).
+  Forget Supermemory facts by id, and remove leftovers in the Supermemory console.
+- **Supermemory is slow to extract:** new memories and the profile appeared about 16 minutes after a turn
+  (batched extraction). The raw turn was searchable within 20 seconds.
+- **`hindsight_reflect` starts yellow.** In `mercury chat` on the command line nobody can approve, so the
+  call is denied. Use the web UI, or `mercury tools state hindsight_reflect green`.
+- **`forget "<text>"` reports local facts only:** `{"removed": 0}` can still mean that provider copies
+  were deleted or invalidated.
+- **Side effects:** Mercury's automatic lesson facts are mirrored too, and with turn sync on, recall can
+  return provider hits from earlier turns.
+
+See [STATUS.md](../STATUS.md) for the full live-test record and
+[docs/help/memory.md](help/memory.md) for every `memory.external.*` setting.
 
 ---
 

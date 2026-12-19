@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Documentation
+- **How to use the memory provider plugins.** Step-by-step setup, a "which provider to choose" table and tested
+  self-hosted setups with OpenRouter for Mem0, Hindsight and Supermemory in `mercury help memory`,
+  `memory-mem0`, `memory-hindsight`, `memory-supermemory` (English and German), HANDBOOK §5.10, GUIDE §5.5 and
+  Appendices A-C, README, `plugins/` READMEs, WEB_UI.md and a commented `memory.external` block in
+  `mercury.example.yaml`. STATUS.md records the live results of 2026-12-19, including the known Supermemory issue
+  (forget by text fails with HTTP 500 on supermemory-server v0.0.9; forget by id works).
+
 ## [5.18.0] - 2026-12-19
 
 ### Added

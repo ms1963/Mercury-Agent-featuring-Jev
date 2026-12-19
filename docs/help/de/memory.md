@@ -78,3 +78,86 @@ erreichbar ist), und ein Provider-Fehler bricht nie eine Gedächtnis-Operation a
 | Mem0 (`memory-mem0`) | Vektorspeicher (standardmäßig pgvector beim selbst gehosteten Server); auf der Platform verwaltet | Apache-2.0 | Beides: selbst gehosteter Server oder Mem0 Platform | keine | `memory-mem0` |
 | Hindsight (`memory-hindsight`) | Eine Memory Bank pro Nutzer: per LLM extrahierte Fakten und Entitäten in PostgreSQL (im Docker-Image eingebettet) mit Wissensgraph | MIT | Beides: selbst gehostet (Docker, Port 8888) oder Hindsight Cloud | `hindsight_reflect` (gelb: fragt nach Freigabe) | `memory-hindsight` |
 | Supermemory (`memory-supermemory`) | Ein Namespace pro Nutzer: Dokumente, per LLM extrahierte Erinnerungen und ein Nutzerprofil (API v5) | MIT | Beides: Supermemory-Cloud oder lokaler Server (`npx supermemory local`, Port 6767) | `supermemory_profile` (grün: nur lesend) | `memory-supermemory` |
+
+### Einen Provider nutzen, Schritt für Schritt
+
+1. **Provider wählen** (siehe "Welcher Provider passt" unten) und seinen Server starten oder ein Konto
+   beim Cloud-Dienst anlegen. Jedes Provider-Thema enthält ein live getestetes Beispiel:
+   `mercury help memory-mem0`, `mercury help memory-hindsight`, `mercury help memory-supermemory`.
+2. **Plugin installieren:** `mercury plugins install memory-<name>`. Das kopiert es nach
+   `~/.mercury/plugins` und wählt noch nichts aus.
+3. **Provider-Variablen setzen** in `~/.mercury/.env` (Basis-URL, API-Schlüssel, Modus). Schlüssel gehören
+   nur dorthin, nie in `config.yaml`.
+4. **Lokalen Server erlauben und ihm Zeit geben.** Ein Server auf localhost oder im LAN wird vom
+   Egress-Schutz blockiert, bis Sie private Netze erlauben. Provider, die bei jedem Schreiben ein LLM
+   aufrufen, brauchen mehr als das Standard-Timeout von 5 s:
+
+   ```yaml
+   memory:
+     external:
+       allowPrivateNetworks: true   # nur für einen Server auf localhost oder im LAN
+       timeoutMs: 30000             # Live-Tests: 30000 für Mem0, 60000 für Hindsight und Supermemory
+   ```
+
+5. **Auswählen:** `mercury memory provider use <name>`, danach Mercury neu starten, damit der laufende
+   Server das Plugin und die Auswahl lädt (als Dienst: `sudo systemctl restart mercury`).
+6. **Prüfen:** `mercury memory provider status` sollte den Provider als `ACTIVE` und
+   `Health: OK (... ms)` zeigen. Das Gedächtnis-Panel der Web-Oberfläche zeigt dasselbe in seiner
+   Provider-Karte (Schaltfläche "Zustand prüfen"), und `GET /api/memory/provider` liefert es als JSON.
+7. **Ausprobieren:**
+
+   ```
+   mercury memory remember "Meine Lieblingsstadt für Konferenzen ist Lissabon"
+   mercury memory recall "Welche Stadt mag ich für Konferenzen?"
+   mercury memory forget <fakt-id>
+   ```
+
+   Recall listet lokale Fakten und Provider-Treffer (die Quelle ist der Provider-Name). Ein
+   Provider-Treffer, der zu einem lokalen Fakt gehört, erscheint nur einmal. Nach dem Löschen zeigt
+   `status` wieder weniger `links` und `pendingDeletes=0`.
+8. **Optional:** `memory.external.syncTurns: true` schickt jeden abgeschlossenen Chat-Turn an den
+   Provider, sodass er ohne ausdrückliches remember aus Gesprächen lernt. `prefetch` (standardmäßig an)
+   fügt vor jeder Antwort Provider-Treffer in den Kontext ein, sodass der Agent auch eine Erinnerung
+   nutzen kann, die nur beim Provider existiert.
+9. **Beenden:** `mercury memory provider off`, dann neu starten. Danach wird nichts mehr gesendet; was der
+   Provider schon gespeichert hat, bleibt dort, bis Sie es beim Provider löschen.
+
+Im Chat und in der Web-Oberfläche ändert sich sonst nichts: die Tools `memory_remember` und
+`memory_recall`, `/memory` und das Gedächtnis-Panel funktionieren weiter, und die Kopie beim Provider folgt
+jedem remember und forget.
+
+### Welcher Provider passt
+
+| Sie möchten | Wählen Sie |
+|---|---|
+| Fakten wörtlich speichern | Mem0 mit `MEM0_INFER=false` |
+| Ein LLM, das Fakten extrahiert und zusammenführt | Mem0 (`MEM0_INFER=true`), Hindsight oder Supermemory |
+| Fragen über alle Erinnerungen beantworten | Hindsight (`hindsight_reflect`) |
+| Eine Profil-Zusammenfassung des Nutzers | Supermemory (`supermemory_profile`) |
+| Ein Docker-Container, sonst nichts | Hindsight |
+| Eine lokale Installation ohne Docker | Supermemory (`npx supermemory local`) |
+| Zuverlässiges Löschen per Text | Mem0 oder Hindsight |
+
+### Stand der Live-Tests (2026-12-19)
+
+| Provider | Selbst gehosteter Server | Cloud-Dienst |
+|---|---|---|
+| Mem0 | bestanden | nicht getestet |
+| Hindsight | bestanden | nicht getestet |
+| Supermemory | bestanden, außer Löschen per Text | nicht getestet |
+
+Die selbst gehosteten Tests liefen mit OpenRouter als LLM-Backend. Sie umfassten remember, recall,
+Löschen per ID und per Text, Turn-Sync, Prefetch und die Provider-Tools. Details und Belege stehen in
+`STATUS.md`.
+
+### Gut zu wissen
+
+- `forget` meldet `removed` **nur für lokale Fakten**. Auch `{"removed": 0}` kann Erinnerungen beim
+  Provider löschen, zum Beispiel solche aus einem synchronisierten Turn.
+- Mercurys automatische "Lesson"-Fakten werden wie jeder andere Fakt an den Provider gespiegelt.
+- Mit `syncTurns` können spätere Recalls fremde Treffer aus älteren Turns enthalten.
+- Eine fehlgeschlagene Löschung beim Provider wird als Warnung protokolliert
+  (`memory provider error ... op forget`), aber der `errors`-Zähler in `status` zählt sie nicht. Prüfen
+  Sie das Log, wenn ein forget scheinbar nichts bewirkt.
+- Provider mit LLM brauchen Sekunden pro Schreibvorgang (in den Live-Tests etwa 2 bis 5 s). Mercury
+  schreibt im Hintergrund, der Chat wird also nicht langsamer, aber `timeoutMs` muss hoch genug sein.

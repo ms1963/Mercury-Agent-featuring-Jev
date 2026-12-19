@@ -60,6 +60,44 @@ port, for example `-p 8889:8888`, and set `HINDSIGHT_BASE_URL=http://localhost:8
 **Hindsight Cloud** runs the same API: set `HINDSIGHT_BASE_URL` to your Cloud API URL and
 `HINDSIGHT_API_KEY` to a Cloud key, and consider `memory.external.allowedHosts` with that host.
 
+### Tested setup: Hindsight with OpenRouter
+
+This setup passed the live test on 2026-12-19 (remember, recall, forget by id and by text, turn sync,
+prefetch and `hindsight_reflect`). It needs Docker and an OpenRouter key.
+
+1. Put the server settings into a private file, for example `hindsight.env` (`chmod 600`):
+
+   ```
+   HINDSIGHT_API_LLM_PROVIDER=openrouter
+   HINDSIGHT_API_LLM_MODEL=openai/gpt-4o-mini
+   HINDSIGHT_API_LLM_API_KEY=<your OpenRouter key>
+   ```
+
+2. Start the container, reachable from this machine only (host port 8889 avoids the clash with Mem0):
+
+   ```
+   docker run -d --name hindsight --shm-size=1g -p 127.0.0.1:8889:8888 \
+     --env-file hindsight.env -v $HOME/.hindsight-docker:/home/hindsight/.pg0 \
+     images.hindsight.ai/hindsight:latest
+   curl http://127.0.0.1:8889/health     # {"status":"healthy","database":"connected",...}
+   ```
+
+3. Mercury side: `HINDSIGHT_BASE_URL=http://127.0.0.1:8889` in `~/.mercury/.env`, and in `config.yaml`:
+
+   ```yaml
+   memory:
+     external:
+       allowPrivateNetworks: true
+       timeoutMs: 60000
+   ```
+
+4. `mercury plugins install memory-hindsight`, `mercury memory provider use hindsight`, restart Mercury,
+   then `mercury memory provider status` (expect `"hindsight" ACTIVE` and `Health: OK`).
+
+In the test a remember took about 5 s (Hindsight's extraction about 3.7 s). Recall returned Hindsight's
+reworded version ("User's favourite city for conferences is Lisbon.") next to the local fact, and a forget
+removed the document (it then answered 404).
+
 ## What Mercury sends
 
 - **Write:** `POST /v1/default/banks/{bank}/memories` with one item: the fact as `content`, `context`
@@ -94,6 +132,11 @@ mercury tools state hindsight_reflect            # yellow (default)
 mercury tools state hindsight_reflect green      # run without asking
 ```
 
+Where nobody can approve, a YELLOW call is denied: in `mercury chat` on the command line the live test
+logged `tool.denied` "no approver; gate rejected" and no request reached Hindsight. Use the Web UI (which
+shows the approval prompt), or set the tool to green if you trust it. With green, the live test answered
+"what do you know about my family" correctly from the bank in about 6 s.
+
 ## Forget and its limits
 
 Hindsight has no call that deletes a single memory unit. It deletes **documents** (with every memory
@@ -121,5 +164,9 @@ of recall. The plugin uses both:
 - `failed: ... (ECONNREFUSED)`: nothing listens on `HINDSIGHT_BASE_URL`; check the port (8888, or 8889
   if you moved it because of Mem0).
 - Health `ok: false` with `HTTP 503`: Hindsight runs but cannot reach its database.
+- `hindsight_reflect` is denied with "no approver": the tool is YELLOW and nobody could approve it (see
+  above).
+- `forget "<text>"` prints `{"removed": 0}`: the count covers local facts only; matching Hindsight units
+  are still invalidated or deleted (check the Hindsight log).
 
 API reference: https://hindsight.ai/oss/openapi.json and https://hindsight.ai/oss/llms.txt.

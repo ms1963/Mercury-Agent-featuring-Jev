@@ -28,9 +28,55 @@ favourite city for conferences is Lisbon."; `mercury memory forget <id>` returne
 `supermemory-server` v0.0.9 from `npx supermemory local install`): `Health: OK (56 ms)`; remember stored the
 document (search similarity 0.84 with `metadata.mercury_doc`); recall showed only the local fact, because the
 provider hit maps to the same fact and is deduplicated as designed; forget returned `{"removed": 1}` and a search
-afterwards was empty. **Mem0** was not run live (the default configuration of its OSS server needs an OpenAI key for
-the LLM and embeddings, which this VM does not have, and no other setup fit the time box): mock tests only. Not live-tested: `hindsight_reflect`, `supermemory_profile`, forget by text,
-`syncTurns`, Supermemory cloud, Mem0 Platform. `mercury eval` (built-in suite, live model): 2/5 passed, mean 0.60,
+afterwards was empty. **Mem0** (run after the release with the released 5.18.0 build; OSS server built from
+`mem0ai/mem0` `server/` with mem0ai 2.2.1 plus `pgvector/pgvector:pg17`, LLM `openai/gpt-4o-mini` and embedder
+`openai/text-embedding-3-small` both through OpenRouter via `OPENAI_BASE_URL`): `Health: OK (61 ms)`. With
+`MEM0_INFER=false`, remember stored the fact verbatim (Mem0 `POST /memories` 200, 1536-dim vector, link row), recall
+returned the local fact (the Mem0 hit was deduplicated), and forget returned `{"removed": 1}` with Mem0
+`DELETE /memories/<id>` 200 and 0 pgvector rows left. With `MEM0_INFER=true`, Mem0 extracted 2 memories from one fact
+("User always books an aisle seat when flying", "User is a vegetarian"), recall "Do I eat meat?" returned the hit
+`mem0 | User is a vegetarian`, and forget deleted both ids.
+
+Second round for all three providers (2026-12-19, Mercury's own model `openrouter/openai/gpt-4o-mini`,
+`memory.external.syncTurns: true`, a throw-away `MERCURY_HOME` per provider, test user `tester`):
+
+| Feature | Mem0 | Hindsight | Supermemory |
+|---|---|---|---|
+| Turn sync | pass | pass | pass (after ~16 min) |
+| Recall | pass | pass | pass |
+| Prefetch | pass | pass | pass |
+| Provider tool | none | `hindsight_reflect` pass | `supermemory_profile` pass |
+| Forget by text | pass | pass | FAIL (server 500) |
+
+Turn sync: the chat "Do not use any tools for this. FYI, my sister Clara is a marine biologist in Kiel. Reply with
+just OK." created no local fact, but each provider stored it (Mem0 memory "User has a sister named Clara who is a
+marine biologist in Kiel.", Hindsight document `mercury-session-<id>`, Supermemory turn document). Prefetch: a new chat
+without tools answered "Your sister Clara is a marine biologist in Kiel." (Mem0: "... based in Kiel.") from the
+provider context alone.
+`hindsight_reflect` at its default state yellow was denied in CLI chat ("no approver; gate rejected"), which is the
+approval gate working as designed; after `mercury tools state hindsight_reflect green` it returned the correct answer
+in 5970 ms. `supermemory_profile` returned a dynamic list of 6 memories. Supermemory extracted memories from a turn
+only about 16 minutes later (turn 21:49, memories about 22:05), because the server's default "dynamic" dreaming mode
+seals a batch at 10k tokens or when the oldest document is 15 minutes old.
+**Known issue, Supermemory forget by text:** the local fact and the fact document are deleted (`DELETE /document`
+200), but the plugin's `DELETE /memories/semantic` call gets HTTP 500 `{"error":"Failed to forget memories"}` from
+supermemory-server v0.0.9 when it runs against an OpenAI-compatible base URL, so the extracted memories stay. Root
+cause (confirmed with a logging proxy): the server's semantic forget sends `response_format: {"type":"json_object"}`
+without the word "json" in the prompt, which OpenAI models reject (OpenRouter 400); with
+`google/gemini-2.5-flash-lite` the call succeeded but returned the wrong shape, giving the same 500. This does not
+depend on Mercury. Mercury logs `warn memory provider error ... op forget`, and the status `errors` count stays 0.
+In batched mode, some extracted memories also carry the metadata of another document (a turn document), so Mercury
+cannot map them back to the fact. Workaround: forget facts by id, and remove leftovers in Supermemory itself.
+Side effects seen with all providers: `forget` reports `removed` for local facts only, while the provider deletes still
+happen (`forget "marine biologist"` returned `{"removed": 0}` and Mem0 got `DELETE /memories/<id>` 200); Mercury's
+automatic "lesson" facts are mirrored to the provider; synced turns add unrelated hits to later recalls; the Mem0 plugin
+always sends `infer: true` for synced turns. Not live-tested: Mem0 Platform, Hindsight Cloud, Supermemory cloud (they
+need vendor accounts). Candidate plugin changes, not implemented: send `dreaming: "instant"` to Supermemory, forget by
+text through search plus delete by id, and count provider forget failures in `errors`. All keys were kept in chmod-600
+env files and shredded afterwards; the live service was not touched. Usage is documented in `mercury help memory`,
+`mercury help memory-mem0`, `memory-hindsight` and `memory-supermemory` (English and German), HANDBOOK §5.10 and
+GUIDE §5.5.
+`mercury eval` (built-in suite, live model): 2/5 passed, mean 0.60,
 memory-write 0.50 (`memory_store` was called, the reply lacked the expected "Stored memory"); the eval run is not
 specific to providers and `measureMemoryLift` was not run.
 Live (2026-12-19, deployment after `systemctl restart mercury`, `/health` reports 5.18.0 locally and via the public
@@ -457,7 +503,7 @@ Tested here means covered by the vitest suite (`tests/`) and/or run by hand in t
 |---|---|
 | Agent loop (mock LLM) | tests: plain answer + session persistence, tool call fed back, streaming deltas + run events, slash commands (/new /usage /undo /help), multi-turn continuity |
 | Tools | tests: built-in catalogue registered, safe tool runs, polyglot **Python** and **JavaScript** tools run, disabling a tool |
-| Memory | tests: facts remember/recall/forget per user, curated MEMORY.md / USER.md |
+| Memory | tests: facts remember/recall/forget per user, curated MEMORY.md / USER.md. External memory providers (v5.18.0): 112 tests against mocked HTTP, plus live runs against self-hosted Mem0, Hindsight and Supermemory servers (see §0, v5.18.0) |
 | Router & budgets | tests: routes to configured model, explicit model honoured, token budget blocks a user, router tag inference (code/reasoning/writing/fast) |
 | Resilience (retries) | tests: jittered exponential-backoff math with injectable RNG; a **retryable** provider error is retried on the same model and recovers (emitting `llm.retry`); a **non-retryable** error fails fast without retrying. Fault injected via the mock provider's scripted-response queue |
 | Reliability & efficiency patterns | tests (`tests/reliability.test.ts`, 36, offline + deterministic via injectable clocks/RNG): **CircuitBreaker** state machine (opens at threshold, fast-rejects with `CircuitOpenError` while open, OPEN→HALF_OPEN after cooldown, HALF_OPEN→CLOSED after successes, re-opens on a half-open failure, rolling-window pruning, non-failure predicate ignored, `onStateChange` events, `reset()`, `resetTimeoutMs` alias, `CircuitOpenError` name/`retryAfterMs`/code/503 metadata, `halfOpenMaxConcurrent` trial saturation); **Saga** success + reverse-order compensation, per-step result passed to compensate, compensation errors collected without masking the original, `onEvent` lifecycle phases, named-saga error message; **TtlCache** TTL expiry, per-entry override, LRU eviction, `wrap` memoizer, `delete`/`clear`, lazy expiry purge via `size`; **SingleFlight** concurrent-call dedup + key release **and shared-rejection error propagation**; **retry** wrapper (reuses `backoffDelay`, aborts on an aborted signal). Wired into `LLMService` as one breaker per model (only `ProviderError.retryable` trips it); declarative `llm.circuitBreaker.*` config keys (default on). See [docs/RELIABILITY.md](docs/RELIABILITY.md) |
@@ -496,6 +542,7 @@ These areas have code that compiles. In most cases it also has mock-based tests.
   - `Dockerfile` / `docker-compose.yml`: *(updated in v5.14.0)* the image is built and smoke-tested (`--version`) by the CI job *docker image builds*; `docker compose up` itself has not been run.
   - `deploy/mercury.service`, `install.sh` and `.github/workflows/ci.yml` have not been run.
 - **`mercury update`**, `skills install <git-url>` and `import-agent` from a real Hermes install.
+- **External memory providers, cloud variants:** Mem0 Platform, Hindsight Cloud and Supermemory cloud. The self-hosted servers of all three were exercised live (see §0, v5.18.0).
 
 ## 3. Limitations
 
@@ -505,6 +552,7 @@ These areas have code that compiles. In most cases it also has mock-based tests.
   token issuance/revocation and gateway pairing approvals/rejections are now audited. Mercury has no
   token-*edit* operation, so "token changes" covers issue and revoke only (not an in-place mutation).
 - **Server scale:** single process; no cross-host horizontal scaling (that would need an external shared store such as Postgres/Redis). Persistence uses `node:sqlite`, which Node 22 still marks experimental. The rate limiter is now backed by that SQLite database (`rate_limits` table), so its counters survive restarts and are shared across all requests in the process — but, like the rest of the store, it is single-process-shared, not cross-host.
+- **External memory providers:** with supermemory-server v0.0.9 and an OpenAI-compatible base URL, forget by text fails on the server (HTTP 500), so extracted Supermemory memories stay; forget by id works. Provider forget failures are logged as warnings but not counted in the status `errors`, and `forget` reports `removed` for local facts only. See §0, v5.18.0.
 - **Feature parity:** Hermes parity covers features, not behaviour. Many features have only smoke-level test depth.
 - **Locales:** the UI ships English and German, and the help docs now ship English and German too — the German help docs are served when the effective locale is `de` (via `config.locale`), with the English docs as fallback for any topic without a translation.
 - **Lint:** `npx eslint .` exits 0 with the rules hardened — `@typescript-eslint/no-explicit-any` is `error` and `no-unused-expressions` allows no short-circuit or ternary statements. The only `any` left is a single, commented `eslint-disable` on the existential `AnyTool` container type (heterogeneous tool registry), which TypeScript cannot express without `any`.

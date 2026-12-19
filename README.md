@@ -422,8 +422,13 @@ provider is a bundled plugin that is **off until you select it**; secrets are al
 receives, and deleting a local fact also deletes the provider copy.
 
 ```
-mercury plugins install memory-<name>    # then set its variables in ~/.mercury/.env and restart
-mercury memory provider use <name>       # select it; `mercury memory provider off` stops all traffic
+mercury plugins install memory-<name>    # 1. install the bundled plugin (mem0, hindsight or supermemory)
+# 2. put its variables into ~/.mercury/.env (table below)
+mercury memory provider use <name>       # 3. select it, then restart Mercury
+mercury memory provider status           # 4. expect ACTIVE and "Health: OK"
+mercury memory remember "My favourite city is Lisbon"
+mercury memory recall "Which city do I like?"   # 5. local fact plus provider hits
+mercury memory provider off              # stop all traffic (restart afterwards)
 ```
 
 | Provider | Plugin | Runs | Variables | Help |
@@ -434,6 +439,14 @@ mercury memory provider use <name>       # select it; `mercury memory provider o
 
 A provider on localhost or the LAN needs `memory.external.allowPrivateNetworks: true`. Mem0's server and
 Hindsight both default to port 8888: to run both, move one (for example Hindsight with `-p 8889:8888`).
+Writes wait for the provider's LLM, so raise `memory.external.timeoutMs` (30000 for Mem0, 60000 for
+Hindsight and Supermemory). Turn sync (`memory.external.syncTurns`) is off by default. The Web UI shows the
+active provider in the Memory panel (card "External memory provider"), with a **Check health** button.
+
+All three passed a live test with self-hosted servers and OpenRouter on 2026-12-19; the cloud variants are
+not live-tested yet. Known issue: forget by text fails on a local Supermemory server 0.0.9 (HTTP 500), so
+forget Supermemory facts by id. Step-by-step setups: `mercury help memory` and the provider help topics,
+[docs/HANDBOOK.md](docs/HANDBOOK.md) §5.10 and [STATUS.md](STATUS.md).
 
 ### Externe Speicher-Provider (Deutsch)
 
@@ -443,8 +456,13 @@ Geheimnisse werden aus allem, was er erhält, immer entfernt, und das Löschen e
 auch die Kopie beim Provider.
 
 ```
-mercury plugins install memory-<name>    # danach Variablen in ~/.mercury/.env setzen und neu starten
-mercury memory provider use <name>       # auswählen; `mercury memory provider off` stoppt jeden Verkehr
+mercury plugins install memory-<name>    # 1. mitgeliefertes Plugin installieren (mem0, hindsight oder supermemory)
+# 2. seine Variablen in ~/.mercury/.env eintragen (Tabelle unten)
+mercury memory provider use <name>       # 3. auswählen, dann Mercury neu starten
+mercury memory provider status           # 4. erwartet: ACTIVE und "Health: OK"
+mercury memory remember "Meine Lieblingsstadt ist Lissabon"
+mercury memory recall "Welche Stadt mag ich?"   # 5. lokaler Fakt plus Treffer des Providers
+mercury memory provider off              # jeden Verkehr stoppen (danach neu starten)
 ```
 
 | Provider | Plugin | Betrieb | Variablen | Hilfe |
@@ -456,6 +474,16 @@ mercury memory provider use <name>       # auswählen; `mercury memory provider 
 Ein Provider auf localhost oder im LAN braucht `memory.external.allowPrivateNetworks: true`. Der
 Mem0-Server und Hindsight nutzen beide standardmäßig Port 8888: um beide zu betreiben, verlegen Sie einen
 (zum Beispiel Hindsight mit `-p 8889:8888`).
+Schreibvorgänge warten auf das LLM des Providers, daher `memory.external.timeoutMs` erhöhen (30000 für
+Mem0, 60000 für Hindsight und Supermemory). Die Rundensynchronisation (`memory.external.syncTurns`) ist
+standardmäßig aus. Die Web-Oberfläche zeigt den aktiven Provider im Bereich Gedächtnis (Karte „Externer
+Gedächtnis-Provider“), mit der Schaltfläche **Zustand prüfen**.
+
+Alle drei haben am 2026-12-19 einen Live-Test mit selbst gehosteten Servern und OpenRouter bestanden; die
+Cloud-Varianten sind noch nicht live getestet. Bekanntes Problem: Vergessen per Text scheitert mit einem
+lokalen Supermemory-Server 0.0.9 (HTTP 500), daher Supermemory-Fakten per ID vergessen. Setups Schritt für
+Schritt: `mercury help memory` und die Hilfethemen der Provider, [docs/HANDBOOK.md](docs/HANDBOOK.md) §5.10
+und [STATUS.md](STATUS.md).
 
 ## Documentation
 

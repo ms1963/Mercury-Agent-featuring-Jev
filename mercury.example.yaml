@@ -137,6 +137,24 @@ budgets:
   #   onExceed: escalate      # escalate (emit + mark) | halt (just stop)
 
 # ---------------------------------------------------------------------------
+# External memory provider (v5.18.0) - OPTIONAL, off by default. One bundled
+# plugin (memory-mem0, memory-hindsight, memory-supermemory) can mirror facts
+# and add its hits to recall. Install it with `mercury plugins install
+# memory-<name>`, put its variables into ~/.mercury/.env (see .env.example),
+# then `mercury memory provider use <name>` and restart. Check it with
+# `mercury memory provider status`. See `mercury help memory`.
+# ---------------------------------------------------------------------------
+# memory:
+#   external:
+#     provider: none            # none | mem0 | hindsight | supermemory (set by `provider use`)
+#     allowPrivateNetworks: true  # only for a provider on localhost or the LAN
+#     timeoutMs: 30000          # default 5000; live tests: 30000 Mem0, 60000 Hindsight/Supermemory
+#     syncTurns: false          # true also sends each completed chat turn
+#     maxRecall: 3              # provider hits merged into one recall
+#     redactPii: true           # secrets are always scrubbed; this also scrubs PII
+#     allowedHosts: []          # e.g. ['api.mem0.ai'] for a cloud provider
+
+# ---------------------------------------------------------------------------
 # MCP (Model Context Protocol) servers — OPTIONAL.
 # Mercury ships curated presets: the core 5 (filesystem, fetch, github, git,
 # sqlite) plus 14 optional integrations added in v1.8.0. Every preset is
