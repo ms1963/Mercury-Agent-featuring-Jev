@@ -24,6 +24,15 @@ type-to-confirm dialog. The provider was then edited (base URL, disabled, raw ke
 never returned by the API, and `config.yaml` stayed mode 600) and deleted. Audit entries `llm.model.add|update|delete`
 and `llm.provider.update|delete` were recorded. Two layout bugs found in the check were fixed before the release:
 "null" text in the provider section of the edit modal, and a horizontal scroll on the providers table.
+Live (2026-12-19, deployment after `systemctl restart mercury`, `/health` reports 5.17.0; temporary admin token, via
+the public URL): added `lt517prov/lt-model-1` (200), then edited it to `lt517prov/lt-model-2` with a new display name
+and base URL (200, `renamed: true`, provider updated; the old id was gone). Next came a provider base URL change (200).
+`DELETE` of the live active model `openrouter/deepseek/deepseek-v4.1-flash-1017` was refused with 409 ("is the active
+model and cannot be deleted"), and so was deleting `lt517prov` while still in use. Deleting the model, then the provider,
+returned 200 each. The active model stayed unchanged, no raw `apiKey` field appeared in any GET, and the five audit
+entries were recorded. Afterwards `config.yaml` differed from the backup only by an empty `llm.models: []` and was
+restored byte for byte; the token was revoked (then 401). Not live-tested: the panel UI on the deployment (the live
+config has no user-entered models; the UI was checked on the throw-away instance above).
 
 **v5.16.0 (2026-12-18): Earned Autonomy (GAPS §2bs) and the policy-approve fix (GAPS §2br).** Signed run receipts,
 per-tool autonomy levels 0-3 (mode `track` by default, `enforce` opt-in) and undo of workspace file changes, in the web UI
