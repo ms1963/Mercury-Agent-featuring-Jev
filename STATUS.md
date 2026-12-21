@@ -29,6 +29,13 @@ Offline: `tests/self-update-npm.test.ts` (19) plus one packing test in `tests/np
 and re-executed itself (`/health` reported 5.19.0 from the new PID); the live service was not restarted by the fixed
 script. Not run on a real Mac; the LaunchAgent restart is covered by stubs. `tsc -p tsconfig.tests.json` still reports
 the 51 known type errors in test files (unchanged). npm installs of 5.19.0 and older update once with `mercury update`.
+Released: commit `1c1baaa` on `main`, tag `v5.19.1`, GitHub release 491320832 with asset
+`mercury-agent-jev-5.19.1.tgz`, npm `latest` 5.19.1 (published by the tag workflow; the published tarball contains
+`scripts/self-update.sh`, mode 755). On `1c1baaa`: CI, CodeQL and the install smoke test (push) passed; Publish to npm
+(tag `v5.19.1`) passed. Live (2026-12-21): the `mercury` service was found stopped at 15:02:37 CET after the scratch
+test cleanup (clean exit, status 0); a database backup was taken (`~/.mercury/backups/pre-5.19.1-20261221T141205Z`,
+integrity check ok) and the service was started on the 5.19.1 build at 15:12:12 CET; `/health` reports 5.19.1 locally
+and via the public URL, and the service is active.
 
 **v5.19.0 (2026-12-21): DRY proactive delivery, no repeated companion messages (GAPS §2bv).** A user reported
 that the companion sent the same "Interest news" (for the learned interest "environment-variable-based
