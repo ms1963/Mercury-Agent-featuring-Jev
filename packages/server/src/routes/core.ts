@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { SCOPES, ensureUserWorkspace, listUserWorkspace, newId, type Attachment } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { checkForUpdate } from '../update-check.js';
-import { defaultRepoDir, getVersionStatus, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, startUpdate } from '../self-update.js';
+import { defaultRepoDir, detectServerInstall, getVersionStatus, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, startUpdate } from '../self-update.js';
 import { AgentOrchestrator, OrchestratorBusyError } from '../agents/orchestrator.js';
 
 type Body = Record<string, unknown>;
@@ -25,6 +25,8 @@ const VERSION = (() => {
 
 /** The checkout the self-update works on: MERCURY_REPO_DIR, else the repo this server was built from. */
 const updateRepoDir = (): string => process.env.MERCURY_REPO_DIR ?? defaultRepoDir();
+/** How this server was installed (§2bw); an explicit MERCURY_REPO_DIR always means a git checkout. */
+const updateInstall = () => (process.env.MERCURY_REPO_DIR ? undefined : detectServerInstall());
 
 /** Attachment MIME types that are safe to render inline in the browser (no active content). */
 const INLINE_MIME = /^(image\/(png|jpe?g|gif|webp|bmp)|audio\/[\w.+-]+|video\/(mp4|webm|ogg)|application\/pdf)$/i;
@@ -97,8 +99,9 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const status = await getVersionStatus(VERSION, { token: readGithubToken() });
     if (!status.latest) throw new HttpError(503, status.error ? `cannot determine the latest version: ${status.error}` : 'cannot determine the latest version');
     if (!status.updateAvailable) throw new HttpError(409, `already on the latest version (${VERSION})`);
-    const progress = startUpdate({ dataDir: m.config.dataDir, repoDir: updateRepoDir(), tag: status.latest, currentVersion: VERSION });
-    if (progress.phase === 'error') throw new HttpError(500, progress.message ?? 'failed to start the update');
+    const progress = startUpdate({ dataDir: m.config.dataDir, repoDir: updateRepoDir(), install: updateInstall(), tag: status.latest, currentVersion: VERSION });
+    // 409, not 500: the message is ours and says what to do (a 5xx would be masked, §2bw).
+    if (progress.phase === 'error') throw new HttpError(409, progress.message ?? 'failed to start the update');
     return { started: true, tag: status.latest, mode: process.env.MERCURY_SELF_UPDATE_MODE === 'pathunit' ? 'pathunit' : 'spawn', progress };
   });
 

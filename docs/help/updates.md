@@ -18,13 +18,28 @@ five minutes, so repeated opens do not hammer the GitHub API.
 
 ## Running an update
 
-Press **Update to vA.B.C** and confirm. Mercury then, in the background:
+Press **Update to vA.B.C** and confirm. What Mercury does in the background depends on how it was
+installed.
+
+**Git checkout** (installed with `install.sh` or `git clone`):
 
 1. Fetches the latest release tag from GitHub.
 2. Checks out that tag.
 3. Installs dependencies (`npm install`).
 4. Builds (`npm run build`).
 5. Restarts so the new version is the one running.
+
+**Installed with npm** (`npm install -g mercury-agent-jev`, or as a dependency of a project; since
+v5.19.1):
+
+1. Copies the update script from the package to `~/.mercury/self-update.sh` and runs that copy, because
+   npm replaces the package directory during the update.
+2. Installs the release into the same place the running copy lives in:
+   `npm install -g --prefix <prefix> mercury-agent-jev@A.B.C` for a global install (on a Mac the prefix
+   is usually `/opt/homebrew` or `/usr/local`), or `npm install mercury-agent-jev@A.B.C` in the project
+   for a local install. No git and no build step are needed.
+3. Checks that the installed package reports version A.B.C.
+4. Restarts so the new version is the one running.
 
 The panel polls progress and shows each phase (*Fetching… → Switching… → Installing… → Building… →
 Restarting… → Update complete*). **The service restarts during the update**, so the Web UI will
@@ -92,9 +107,20 @@ next start.* `--check` fetches and tells you how many commits your branch is beh
 its branch, so `mercury update <version>` is refused there; use the Settings panel (or
 `git checkout v<version>`) to move between tagged releases.
 
-The Settings panel self-update (above) is for git checkouts. On an npm install it stops with *self-update
-script not found ... Installed from npm? Update from a terminal with: mercury update.* and changes
-nothing; use `mercury update` there.
+The Settings panel self-update (above) works for git checkouts and, from v5.19.1 on, for npm installs.
+Versions up to 5.19.0 installed with npm cannot update themselves from the panel (the button fails with
+*Could not start the update. internal error; see server logs*). Update such an install once from a
+terminal, then restart Mercury:
+
+```bash
+mercury update                                  # or: npm install -g mercury-agent-jev@latest
+# EACCES? run it once with sudo:  sudo npm install -g mercury-agent-jev@latest
+launchctl kickstart -k gui/$(id -u)/com.mercury.agent   # LaunchAgent; or Ctrl+C and start 'mercury serve' again
+```
+
+From then on the panel button works. Running from `npx`, the panel says that the npx cache cannot be
+updated in place (start `npx mercury-agent-jev@latest serve` instead). On Windows the panel update needs
+bash, so it says to use `mercury update` and restart Mercury.
 
 ## How the restart works
 
@@ -103,6 +129,10 @@ nothing; use `mercury update` there.
   `mercury-update` service watches; that service does the git/npm/build work and runs
   `systemctl restart mercury`. Because it runs outside Mercury's own process group it survives the
   restart, so Mercury comes back automatically on the new version.
+- **Not systemd unless systemd runs this server.** On Linux the script restarts the `mercury` systemd unit
+  only when that unit is the one running the server being updated (the server's PID is in the unit's
+  cgroup, or is its main PID). Any other Mercury, for example an npm install started in a terminal, is
+  re-executed directly (v5.19.1).
 - **On a Mac installed with `scripts/mercury-setup.sh` (LaunchAgent `com.mercury.agent`)** — Mercury
   spawns the update script itself. After building, the script checks that the launchd job is the
   process that asked for the update and runs `launchctl kickstart -k gui/<uid>/com.mercury.agent`;
@@ -126,7 +156,8 @@ nothing; use `mercury update` there.
   run (offline / rate-limited). Try **Check for updates** again later.
 - *Update failed* — the progress line shows the error. The most common causes are a dirty working
   tree, no network, or missing build tooling. Fix the cause and retry; your data in
-  `~/.mercury` is untouched by an update. The full command output is in `~/.mercury/logs/self-update.log`.
+  `~/.mercury` is untouched by an update. The full command output is in `~/.mercury/logs/self-update.log`,
+  the last progress record in `~/.mercury/update-status.json`.
 - *"npm not found on PATH" / "node not found on PATH"* — Mercury was started by launchd without a
   usable PATH. Re-run `scripts/mercury-setup.sh` (it writes PATH into the LaunchAgent), or update once
   by hand (below). Nothing was changed.
@@ -135,8 +166,18 @@ nothing; use `mercury update` there.
   `git -C <checkout> remote set-url origin https://github.com/ms1963/Mercury-Agent-featuring-Jev.git`.
   The panel also warns when `origin` is not the release repository. Mercury never falls back to an
   older tag.
+- *"Could not start the update. internal error; see server logs"* — an npm install older than 5.19.1
+  (no update script in the package). Update once from a terminal with `mercury update` and restart
+  Mercury (see above). From 5.19.1 on, a start failure shows its real reason instead.
 - *"self-update script not found"* — the server could not locate its checkout. Set `MERCURY_REPO_DIR`
-  to the checkout and restart Mercury.
+  to the checkout and restart Mercury. On an npm install the message reads *this npm install has no
+  update script*: update once with `mercury update`.
+- *"npm install failed: no write permission for the npm install location (EACCES)"* — the global npm
+  prefix belongs to root (common when Node came from the official installer). Run the `sudo npm install
+  -g ...` command from the message once in a Terminal and restart Mercury, or move npm to a user-owned
+  prefix with `npm config set prefix ~/.npm-global` (and put `~/.npm-global/bin` on your `PATH`).
+- *"npm finished, but ... reports version X, not A.B.C"* — npm installed somewhere else than the running
+  copy. Run the command from the message by hand and restart Mercury.
 - *Updating by hand* (always works):
   `cd <checkout> && git fetch --tags --force origin && git checkout -f vA.B.C && npm install && npm run build`,
   then restart Mercury.

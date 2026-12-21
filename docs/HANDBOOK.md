@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.19.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.19.1
 
 ---
 
@@ -19,9 +19,15 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.19.0
+## What's new in v5.19.1
 
-This edition of the handbook documents **Mercury Agent v5.19.0**, the current release. **v5.19.0** makes the companion **DRY** (GAPS §2bv): it no longer sends the same message with the same information day after day. Before, the daemon ran one plan per interest (or team, product, trip ...) on every cycle and did not remember what it had delivered, so a learned interest such as "environment-variable-based configuration" brought the same "Interest news" every day.
+This edition of the handbook documents **Mercury Agent v5.19.1**, the current release. **v5.19.1** is a patch (GAPS §2bw): **Settings → Updates → "Update to vX.Y.Z" works for npm installs.** On a Mac (or anywhere) where Mercury was installed with `npm install -g mercury-agent-jev`, the button failed with "Could not start the update. internal error; see server logs", because the npm package had no update script and no git checkout, and the server masked the reason as an internal error.
+
+- **npm installs update themselves.** The server detects the install kind; for npm it runs `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` into the same prefix (for example `/opt/homebrew`), checks the installed version and restarts Mercury (LaunchAgent or the same command line). A permission error ends with the exact `sudo npm install -g ...` command.
+- **Clear reasons instead of "internal error".** When the update cannot start (npx cache, Windows, missing script) the panel shows why and what to do.
+- **One-time step for older npm installs.** 5.19.0 and earlier cannot update themselves from the UI: run `mercury update` once in a terminal and restart Mercury. See §1.9.
+
+**Previously, v5.19.0**: **v5.19.0** makes the companion **DRY** (GAPS §2bv): it no longer sends the same message with the same information day after day. Before, the daemon ran one plan per interest (or team, product, trip ...) on every cycle and did not remember what it had delivered, so a learned interest such as "environment-variable-based configuration" brought the same "Interest news" every day.
 
 - **One delivery per piece of information.** Every companion message remembers what it contained (headlines, sources, a text hash). The next run for the same subject is told what was already delivered and answers `NO_NEW_ITEMS` when nothing is new; items whose sources were already delivered are removed, and a message with nothing new is not sent at all. Messages delivered before the upgrade count too.
 - **Rerun gap.** On the schedule a skill runs at most once per `proactive.dedup.rerunHours` (20) for the same subject, least recently run first; a skill can set `metadata.rerunHours` (urgent mail: 0, every cycle). **Run companion now** and `mercury proactive daemon` ignore the gap but still never repeat a message, and report how many were "already delivered, not repeated".
@@ -481,7 +487,7 @@ Everything Mercury knows is under `~/.mercury` (override with `MERCURY_HOME`). K
 
 ## 1.9 Updating Mercury
 
-There are three ways to update a Mercury that runs from a git checkout. Your data in `~/.mercury` is never touched by an update; config migrations run automatically on the next start. The full help topic is [`docs/help/updates.md`](./help/updates.md).
+There are three ways to update Mercury, whether it runs from a git checkout or was installed with npm. Your data in `~/.mercury` is never touched by an update; config migrations run automatically on the next start. The full help topic is [`docs/help/updates.md`](./help/updates.md).
 
 **1. From the Web UI — Settings → Updates (admins).** *Check for updates* (any signed-in user) asks GitHub for the latest release. Admins additionally see `Current: X.Y.Z · Latest: A.B.C` and an **Update to vA.B.C** button, enabled only when the running version is behind the latest GitHub release (the status is cached for about five minutes). Pressing it and confirming runs, in the background:
 
@@ -490,6 +496,8 @@ There are three ways to update a Mercury that runs from a git checkout. Your dat
 3. `npm install`;
 4. `npm run build`;
 5. restart Mercury on the new version.
+
+**Installed with npm (v5.19.1 and later).** For `npm install -g mercury-agent-jev` (for example with Homebrew's Node on a Mac) the button runs `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` into the prefix the running copy lives in (for example `/opt/homebrew` or `/usr/local`), or `npm install mercury-agent-jev@<tag>` in the project for a project-local install, then checks that the installed version is the release and restarts Mercury the same way (table below). No git is needed. Because npm replaces the package directory, the server runs a copy of the update script from `~/.mercury/self-update.sh`. If npm cannot write to the prefix (`EACCES`), the red result shows the exact `sudo npm install -g ...` command to run once. **npm installs up to 5.19.0 cannot update themselves from the UI** (the button fails with *internal error*): run `mercury update` once in a terminal (option 2) and restart Mercury; from 5.19.1 on the button works. An npx run cannot be updated in place: start `npx mercury-agent-jev@latest serve` instead.
 
 The panel polls the progress (*Fetching… → Switching… → Installing… → Building… → Restarting… → Update complete*); the UI briefly disconnects during the restart, waits for `/health` to report the new version and then reloads itself. The result is colour-coded: **green** = restarted on the new version; **amber** = installed and built but not restarted, with the exact command to run; **red** = failed, with the reason (failures before the code is switched end with *Nothing was changed.*). Progress is written to `~/.mercury/update-status.json` (`<dataDir>/update-status.json`), the full command output to `~/.mercury/logs/self-update.log`. The API behind the panel: `GET /api/update/status` (any signed-in user), `POST /api/update` (admin, `config.manage`; `409` when already current, `503` when the latest version cannot be determined) and `GET /api/update/progress` (admin) — see `GUIDE.md` Appendix C.
 
@@ -531,13 +539,17 @@ cd <checkout> && git fetch --tags --force origin && git checkout -f vA.B.C && np
 
   Admins also see a warning in the panel when `origin` is not the release repository.
 - *"npm not found on PATH" / "node not found on PATH"* (macOS) — launchd started Mercury without a usable `PATH`; re-run `scripts/mercury-setup.sh` or update by hand once. Nothing was changed.
-- *"self-update script not found"* — the server could not locate its checkout; set `MERCURY_REPO_DIR` to the checkout and restart Mercury.
+- *"internal error; see server logs"* when pressing **Update to vX.Y.Z** — an npm install older than 5.19.1. Update once with `mercury update` and restart Mercury (§2bw).
+- *"self-update script not found"* — the server could not locate its checkout; set `MERCURY_REPO_DIR` to the checkout and restart Mercury. For an npm install the message says *this npm install has no update script*: update once with `mercury update`.
+- *"npm install failed: no write permission for the npm install location (EACCES)"* — the global npm prefix belongs to root. Run the `sudo npm install -g ...` command from the message once, or move npm to a user prefix (`npm config set prefix ~/.npm-global`) and reinstall.
 - *Update failed* — usually a dirty working tree, no network or missing build tooling; the reason is in the progress line and in `~/.mercury/logs/self-update.log`.
 
 > **Status.** `tests/self-update.test.ts` covers the server logic (version status, progress file,
 > kickoff) and runs `scripts/self-update.sh` for real against a throwaway git origin with stubbed
-> `npm`/`launchctl` (launchd kickstart, re-exec, preflight, missing tag, downgrade guard); `systemctl`
-> is never invoked by the tests, and a LaunchAgent restart on a real Mac is not exercised by the suite.
+> `npm`/`launchctl` (launchd kickstart, re-exec, preflight, missing tag, downgrade guard);
+> `tests/self-update-npm.test.ts` covers the npm install path (install detection, script copy, the
+> script's npm mode with a stub `npm`, EACCES hint, stub `systemctl`). A real `systemctl` is never
+> invoked by the tests, and a LaunchAgent restart on a real Mac is not exercised by the suite.
 
 ---
 
@@ -2211,11 +2223,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build` — restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.19.0**) | — |
+| `version`, `-v` | Print the version (**mercury 5.19.1**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.19.0** release (every workspace
-> `package.json` is `5.19.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.19.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.19.1** release (every workspace
+> `package.json` is `5.19.1`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.19.1** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

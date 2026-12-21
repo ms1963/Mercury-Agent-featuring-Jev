@@ -20,10 +20,15 @@
  *     when the LaunchAgent runs this server, otherwise by re-executing the recorded command line
  *     (PID/cwd/argv passed below). When no restart could be issued the progress record says so
  *     (`restarted: false`) and the UI shows the exact manual step.
+ *   - npm installs (`npm install -g mercury-agent-jev`, e.g. Homebrew's prefix on a Mac; §2bw) have
+ *     no git checkout: the package ships scripts/self-update.sh, which the server copies into the data
+ *     dir and runs with MERCURY_UPDATE_KIND=npm, so it runs `npm install -g --prefix <prefix>
+ *     mercury-agent-jev@<tag>` into the same place and restarts the same way. The npx cache cannot be
+ *     updated in place; that case gets a clear 409 message instead of a masked 500.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareSemver } from './update-check.js';
 
@@ -41,6 +46,12 @@ export const UPDATE_TRIGGER_FILE = '.update-trigger';
 
 /** The file (under the data dir) holding the server's command line, one argv entry per line (§2bj). */
 export const UPDATE_ARGV_FILE = '.update-server-argv';
+
+/** The copy of the update script (under the data dir) that npm-mode updates run (§2bw). */
+export const UPDATE_SCRIPT_COPY = 'self-update.sh';
+
+/** The name Mercury is published under on npm (must match NPM_NAME in scripts/npm-stage.mjs). */
+export const NPM_PACKAGE = 'mercury-agent-jev';
 
 /** The launchd label scripts/mercury-setup.sh installs (~/Library/LaunchAgents/com.mercury.agent.plist). */
 export const DEFAULT_LAUNCHD_LABEL = 'com.mercury.agent';
@@ -277,6 +288,55 @@ export function defaultRepoDir(
   return cwd;
 }
 
+/** How the running server was installed (mirrors detectInstall in packages/cli/src/npm-update.ts). */
+export type InstallKind = 'git' | 'npm-global' | 'npm-local' | 'npx' | 'unknown';
+
+/** Where the running server lives and how `startUpdate` has to update it (§2bw). */
+export interface SelfUpdateInstall {
+  kind: InstallKind;
+  /** The install root: the git checkout, or the `mercury-agent-jev` package directory. */
+  root: string;
+  /** npm-global only: the npm prefix the package lives under (`<prefix>/lib/node_modules/...`). */
+  prefix?: string;
+  /** npm-local only: the project whose node_modules holds the package. */
+  projectDir?: string;
+}
+
+/**
+ * Work out how the running server was installed. In a git checkout this module is
+ * packages/server/dist/self-update.js (the repo root is three levels up); in the npm package it is
+ * <pkg>/node_modules/@mercury/server/dist/self-update.js (the package root is four levels up).
+ * Never throws; `unknown` (root = cwd) when neither layout matches.
+ */
+export function detectServerInstall(
+  moduleUrl: string = import.meta.url,
+  fs: { exists(p: string): boolean; read(p: string): string } = { exists: existsSync, read: (p) => readFileSync(p, 'utf8') },
+  cwd: string = process.cwd(),
+): SelfUpdateInstall {
+  let dir: string;
+  try {
+    dir = dirname(fileURLToPath(moduleUrl));
+  } catch {
+    return { kind: 'unknown', root: cwd };
+  }
+  const repo = resolve(dir, '..', '..', '..');
+  if (fs.exists(join(repo, '.git')) || fs.exists(join(repo, 'scripts', 'self-update.sh'))) return { kind: 'git', root: repo };
+  const root = resolve(dir, '..', '..', '..', '..');
+  let name: unknown;
+  try {
+    name = (JSON.parse(fs.read(join(root, 'package.json'))) as { name?: unknown }).name;
+  } catch {
+    name = undefined;
+  }
+  if (name !== NPM_PACKAGE) return { kind: 'unknown', root: cwd };
+  if (/[\\/]_npx[\\/]/.test(root)) return { kind: 'npx', root };
+  const nodeModules = dirname(root);
+  if (basename(nodeModules) !== 'node_modules') return { kind: 'unknown', root: cwd };
+  const above = dirname(nodeModules);
+  if (fs.exists(join(above, 'package.json'))) return { kind: 'npm-local', root, projectDir: above };
+  return { kind: 'npm-global', root, prefix: basename(above) === 'lib' ? dirname(above) : above };
+}
+
 /**
  * Is `origin` the release repository? Accepts the canonical repo and its GitHub redirect alias
  * (ms1963/mercury_agent). Returns a warning string otherwise, undefined when fine or unknown.
@@ -338,6 +398,12 @@ export interface StartUpdateOpts {
   writeFileFn?: (p: string, data: string) => void;
   /** Injectable process spawner (defaults to child_process.spawn), used in `spawn` mode. */
   spawnFn?: typeof spawn;
+  /** How the server was installed (`detectServerInstall()`); omitted = the git checkout at repoDir. */
+  install?: SelfUpdateInstall;
+  /** Injectable file copier (defaults to copyFileSync), used for the npm-mode script copy. */
+  copyFileFn?: (from: string, to: string) => void;
+  /** Platform (defaults to process.platform); the update script needs bash, so not on Windows. */
+  platform?: NodeJS.Platform;
 }
 
 /**
@@ -360,12 +426,31 @@ export function startUpdate(opts: StartUpdateOpts): UpdateProgress {
     } else {
       const spawnFn = opts.spawnFn ?? spawn;
       const existsFn = opts.existsFn ?? existsSync;
-      const script = join(opts.repoDir, 'scripts', 'self-update.sh');
+      const install = opts.install;
+      const npmMode = install?.kind === 'npm-global' || install?.kind === 'npm-local';
+      if (install?.kind === 'npx') {
+        throw new Error('Mercury runs from the npx cache, which cannot be updated in place. Stop it and start the new version with: npx mercury-agent-jev@latest serve');
+      }
+      if ((opts.platform ?? process.platform) === 'win32') {
+        throw new Error('the Web UI update needs bash, which Windows does not have. Update from a terminal with: mercury update, then restart Mercury.');
+      }
+      const repoDir = npmMode ? install.root : opts.repoDir;
+      const script = join(repoDir, 'scripts', 'self-update.sh');
       if (!existsFn(script)) {
         throw new Error(
-          `self-update script not found at ${script}. Installed from npm? Update from a terminal with: mercury update. ` +
-            'Running a git checkout elsewhere? Set MERCURY_REPO_DIR to it and restart Mercury.',
+          npmMode
+            ? `this npm install has no update script (${script}). Update once from a terminal with: mercury update, then restart Mercury.`
+            : `self-update script not found at ${script}. Installed from npm? Update from a terminal with: mercury update. ` +
+                'Running a git checkout elsewhere? Set MERCURY_REPO_DIR to it and restart Mercury.',
         );
+      }
+      // npm replaces the package directory while the update runs, so npm mode runs a copy of the
+      // script from the data dir, with the data dir as cwd (never inside the package being replaced).
+      let runScript = script;
+      if (npmMode) {
+        mkdirSync(opts.dataDir, { recursive: true });
+        runScript = join(opts.dataDir, UPDATE_SCRIPT_COPY);
+        (opts.copyFileFn ?? copyFileSync)(script, runScript);
       }
       const baseEnv = opts.env ?? process.env;
       const proc: ServerProcessInfo = opts.processInfo ?? {
@@ -391,7 +476,7 @@ export function startUpdate(opts: StartUpdateOpts): UpdateProgress {
         ...baseEnv,
         MERCURY_UPDATE_TAG: opts.tag,
         MERCURY_DATA_DIR: opts.dataDir,
-        MERCURY_REPO_DIR: opts.repoDir,
+        MERCURY_REPO_DIR: repoDir,
         // launchd starts jobs with a bare PATH; tell the script where this node (and its npm) live.
         MERCURY_NODE_BIN_DIR: dirname(proc.execPath),
         MERCURY_SERVER_PID: String(proc.pid),
@@ -399,8 +484,16 @@ export function startUpdate(opts: StartUpdateOpts): UpdateProgress {
         MERCURY_LAUNCHD_LABEL: resolveLaunchdLabel(baseEnv),
         ...(argvOk ? { MERCURY_SERVER_ARGV_FILE: argvFile } : {}),
         ...(opts.currentVersion ? { MERCURY_CURRENT_VERSION: opts.currentVersion } : {}),
+        MERCURY_UPDATE_KIND: npmMode ? 'npm' : 'git',
+        ...(npmMode
+          ? {
+              MERCURY_NPM_PACKAGE: NPM_PACKAGE,
+              ...(install.prefix ? { MERCURY_NPM_PREFIX: install.prefix } : {}),
+              ...(install.projectDir ? { MERCURY_NPM_PROJECT: install.projectDir } : {}),
+            }
+          : {}),
       };
-      const child = spawnFn('bash', [script], { cwd: opts.repoDir, detached: true, stdio: 'ignore', env });
+      const child = spawnFn('bash', [runScript], { cwd: npmMode ? opts.dataDir : repoDir, detached: true, stdio: 'ignore', env });
       // If the script dies before reporting anything (e.g. bash missing), don't leave the UI on "queued".
       const markFailed = (message: string): void => {
         const cur = readUpdateProgress(opts.dataDir);

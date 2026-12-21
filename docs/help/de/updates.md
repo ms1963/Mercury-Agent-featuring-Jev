@@ -19,13 +19,29 @@ Minuten zwischengespeichert, sodass wiederholtes Öffnen die GitHub-API nicht ü
 
 ## Ein Update ausführen
 
-Klicken Sie auf **Auf vA.B.C aktualisieren** und bestätigen Sie. Mercury führt dann im Hintergrund aus:
+Klicken Sie auf **Auf vA.B.C aktualisieren** und bestätigen Sie. Was Mercury dann im Hintergrund
+ausführt, hängt davon ab, wie es installiert wurde.
+
+**Git-Checkout** (installiert mit `install.sh` oder `git clone`):
 
 1. Abrufen des neuesten Release-Tags von GitHub.
 2. Auschecken dieses Tags.
 3. Installieren der Abhängigkeiten (`npm install`).
 4. Bauen (`npm run build`).
 5. Neustart, damit die neue Version läuft.
+
+**Mit npm installiert** (`npm install -g mercury-agent-jev` oder als Abhängigkeit eines Projekts; ab
+v5.19.1):
+
+1. Das Update-Skript wird aus dem Paket nach `~/.mercury/self-update.sh` kopiert und diese Kopie
+   ausgeführt, weil npm das Paketverzeichnis während des Updates ersetzt.
+2. Das Release wird an dieselbe Stelle installiert, an der die laufende Kopie liegt:
+   `npm install -g --prefix <prefix> mercury-agent-jev@A.B.C` bei einer globalen Installation (auf
+   einem Mac ist der Prefix meist `/opt/homebrew` oder `/usr/local`), oder `npm install
+   mercury-agent-jev@A.B.C` im Projekt bei einer lokalen Installation. Git und ein Build-Schritt
+   sind nicht nötig.
+3. Prüfung, dass das installierte Paket die Version A.B.C meldet.
+4. Neustart, damit die neue Version läuft.
 
 Der Bereich fragt den Fortschritt ab und zeigt jede Phase (*Abrufen… → Wechsel… → Installieren… →
 Bauen… → Neustart… → Update abgeschlossen*). **Der Dienst wird während des Updates neu gestartet**,
@@ -102,9 +118,22 @@ Branch zurückliegt. Ein Checkout folgt seinem Branch, daher wird `mercury updat
 abgelehnt; nutze das Einstellungs-Panel (oder `git checkout v<version>`), um zwischen getaggten
 Releases zu wechseln.
 
-Das Selbst-Update im Einstellungs-Panel (oben) ist für Git-Checkouts gedacht. Bei einer
-npm-Installation bricht es mit *self-update script not found ... Installed from npm? Update from a
-terminal with: mercury update.* ab und ändert nichts; nutze dort `mercury update`.
+Das Selbst-Update im Einstellungs-Panel (oben) funktioniert für Git-Checkouts und ab v5.19.1 auch
+für npm-Installationen. Versionen bis 5.19.0, die mit npm installiert wurden, können sich nicht aus
+dem Panel aktualisieren (die Schaltfläche meldet *Could not start the update. internal error; see
+server logs*). Aktualisieren Sie eine solche Installation einmal im Terminal und starten Sie Mercury
+danach neu:
+
+```bash
+mercury update                                  # oder: npm install -g mercury-agent-jev@latest
+# EACCES? einmal mit sudo:  sudo npm install -g mercury-agent-jev@latest
+launchctl kickstart -k gui/$(id -u)/com.mercury.agent   # LaunchAgent; sonst Strg+C und 'mercury serve' neu starten
+```
+
+Danach funktioniert die Schaltfläche im Panel. Läuft Mercury über `npx`, meldet das Panel, dass der
+npx-Cache nicht an Ort und Stelle aktualisiert werden kann (starten Sie stattdessen
+`npx mercury-agent-jev@latest serve`). Unter Windows braucht das Panel-Update bash; es verweist dort
+auf `mercury update` und einen Neustart von Mercury.
 
 ## Wie der Neustart funktioniert
 
@@ -114,6 +143,10 @@ terminal with: mercury update.* ab und ändert nichts; nutze dort `mercury updat
   git-/npm-/build-Arbeit und führt `systemctl restart mercury` aus. Da er außerhalb der Prozessgruppe
   von Mercury läuft, übersteht er den Neustart, sodass Mercury automatisch mit der neuen Version
   zurückkehrt.
+- **systemd nur, wenn systemd diesen Server betreibt.** Unter Linux startet das Skript die
+  systemd-Unit `mercury` nur dann neu, wenn diese Unit den zu aktualisierenden Server betreibt (die PID
+  des Servers liegt in der cgroup der Unit oder ist ihre Haupt-PID). Jedes andere Mercury, etwa eine im
+  Terminal gestartete npm-Installation, wird direkt neu gestartet (v5.19.1).
 - **Auf einem Mac, eingerichtet mit `scripts/mercury-setup.sh` (LaunchAgent `com.mercury.agent`)** —
   Mercury startet das Update-Skript selbst. Nach dem Bauen prüft das Skript, dass der launchd-Job der
   Prozess ist, der das Update angefordert hat, und führt
@@ -140,7 +173,8 @@ terminal with: mercury update.* ab und ändert nichts; nutze dort `mercury updat
 - *Update fehlgeschlagen* — die Fortschrittszeile zeigt den Fehler. Häufige Ursachen sind ein
   geänderter Arbeitsbaum, fehlendes Netzwerk oder fehlende Build-Werkzeuge. Beheben Sie die Ursache
   und versuchen Sie es erneut; Ihre Daten in `~/.mercury` bleiben von einem Update unberührt. Die
-  vollständige Befehlsausgabe steht in `~/.mercury/logs/self-update.log`.
+  vollständige Befehlsausgabe steht in `~/.mercury/logs/self-update.log`, der letzte
+  Fortschrittsstand in `~/.mercury/update-status.json`.
 - *„npm not found on PATH" / „node not found on PATH"* — Mercury wurde von launchd ohne brauchbaren
   PATH gestartet. Führen Sie `scripts/mercury-setup.sh` erneut aus (es schreibt PATH in den
   LaunchAgent) oder aktualisieren Sie einmal von Hand (siehe unten). Es wurde nichts verändert.
@@ -149,8 +183,20 @@ terminal with: mercury update.* ab und ändert nichts; nutze dort `mercury updat
   erneut: `git -C <checkout> remote set-url origin https://github.com/ms1963/Mercury-Agent-featuring-Jev.git`.
   Das Panel warnt außerdem, wenn `origin` nicht das Release-Repository ist. Mercury weicht nie auf
   einen älteren Tag aus.
+- *„Could not start the update. internal error; see server logs"* — eine npm-Installation älter als
+  5.19.1 (das Paket enthielt kein Update-Skript). Aktualisieren Sie einmal im Terminal mit
+  `mercury update` und starten Sie Mercury neu (siehe oben). Ab 5.19.1 zeigt das Panel bei einem
+  Startfehler den tatsächlichen Grund.
 - *„self-update script not found"* — der Server konnte seinen Checkout nicht finden. Setzen Sie
-  `MERCURY_REPO_DIR` auf den Checkout und starten Sie Mercury neu.
+  `MERCURY_REPO_DIR` auf den Checkout und starten Sie Mercury neu. Bei einer npm-Installation lautet
+  die Meldung *this npm install has no update script*: einmal mit `mercury update` aktualisieren.
+- *„npm install failed: no write permission for the npm install location (EACCES)"* — der globale
+  npm-Prefix gehört root (häufig, wenn Node mit dem offiziellen Installer installiert wurde). Führen
+  Sie den `sudo npm install -g ...`-Befehl aus der Meldung einmal im Terminal aus und starten Sie
+  Mercury neu, oder legen Sie npm einen eigenen Prefix an: `npm config set prefix ~/.npm-global`
+  (und `~/.npm-global/bin` in den `PATH` aufnehmen).
+- *„npm finished, but ... reports version X, not A.B.C"* — npm hat an einer anderen Stelle installiert
+  als die laufende Kopie. Führen Sie den Befehl aus der Meldung von Hand aus und starten Sie Mercury neu.
 - *Update von Hand* (funktioniert immer):
   `cd <checkout> && git fetch --tags --force origin && git checkout -f vA.B.C && npm install && npm run build`,
   danach Mercury neu starten.

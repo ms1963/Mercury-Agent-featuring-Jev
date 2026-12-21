@@ -38,6 +38,11 @@ describe('npm staging (mercury-agent-jev)', () => {
     }
   });
 
+  it('ships scripts/self-update.sh for the Web UI self-update of an npm install (§2bw)', () => {
+    expect(existsSync(join(stageDir, 'scripts', 'self-update.sh'))).toBe(true);
+    expect((manifest as unknown as { files: string[] }).files).toContain('scripts/self-update.sh');
+  });
+
   it('ships the runtime assets that assetsDir() and the web UI look for', () => {
     for (const p of ['locales/en.json', 'locales/de.json', 'docs/help', 'skills', 'node_modules/@mercury/server/public/index.html']) {
       expect(existsSync(join(stageDir, p)), p).toBe(true);

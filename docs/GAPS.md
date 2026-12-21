@@ -3065,6 +3065,50 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bw — Release v5.19.1: Settings self-update for npm installs (Mac)
+
+- **Gap:** a user on a Mac who installed Mercury with `npm install -g mercury-agent-jev` got "Could not start
+  the update. internal error; see server logs" every time they pressed **Update to vX.Y.Z** in Settings →
+  Updates. Two causes, reproduced on the VM with a scratch npm install of 5.18.0: the npm package shipped no
+  `scripts/self-update.sh` and has no `.git`, so `defaultRepoDir()` fell back to the current directory and
+  `startUpdate` returned an `error` record; and `POST /api/update` turned that into `HttpError(500)`, which
+  `http.ts` masks for every status >= 500, so the reason only reached the server log. The script itself only
+  knew git checkouts. **Closed:**
+  - **Install detection** (`detectServerInstall()` in `packages/server/src/self-update.ts`, mirrors
+    `detectInstall` in `packages/cli/src/npm-update.ts`): `git` (repo root three levels above the module, with
+    `.git` or the script), `npm-global` (package root four levels up, named `mercury-agent-jev`, under
+    `<prefix>/lib/node_modules`, prefix derived), `npm-local` (a `package.json` above `node_modules`), `npx`
+    (`_npx` in the path) or `unknown` (cwd, the old behaviour). Never throws.
+  - **Shipped script:** `scripts/npm-stage.mjs` packs `scripts/self-update.sh` (mode 755). For an npm install
+    `startUpdate` copies it to `<dataDir>/self-update.sh` and runs the copy with the data dir as cwd, because
+    npm replaces the package directory while the update runs. It passes `MERCURY_UPDATE_KIND=npm`,
+    `MERCURY_NPM_PACKAGE`, and `MERCURY_NPM_PREFIX` or `MERCURY_NPM_PROJECT`.
+  - **npm mode in the script** (`npm_update`): refuses a downgrade, runs
+    `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` (or `npm install mercury-agent-jev@<tag>` in the
+    project), checks that the installed `package.json` reports the tag, then uses the existing restart logic
+    (launchd kickstart for the LaunchAgent, re-exec of the same command line otherwise). No git, no build.
+    `npm_fail` turns an `EACCES`/`EPERM` log into "no write permission ... Run it once in a Terminal: sudo
+    npm install -g ..."; other failures name the log and the command to run by hand.
+  - **Clear errors:** the npx cache ("start the new version with npx mercury-agent-jev@latest serve"),
+    Windows (no bash; use `mercury update`) and a missing script are reported as `error` records, and the
+    route maps a start error to `HttpError(409)`, so the panel shows the reason instead of "internal error".
+  - **systemd guard** (found in the scratch end-to-end test): on Linux `restart_service` ran
+    `sudo -n systemctl restart mercury` whenever such a unit existed, so updating an unrelated npm install on
+    the VM restarted the live `mercury` service (it came back healthy). New `systemd_runs_server()`: the unit is
+    restarted only when the server PID is in `/proc/<pid>/cgroup` under `/<unit>.service`, or equals the
+    system or user unit's `MainPID`; otherwise the server is re-executed. The VM's pathunit mode is unchanged.
+- **Upgrade note:** 5.19.0 and older npm installs still have no script, so they update once from a terminal
+  (`mercury update`, or `npm install -g mercury-agent-jev@latest`, with `sudo` on `EACCES`) and restart Mercury.
+- **Not covered:** a real Mac. The npm path ran end to end on Linux only: a scratch global install of the packed
+  5.19.1 tarball (version set to 5.18.9) answered `POST /api/update` with HTTP 200, installed 5.19.0 from the
+  registry and re-executed itself (`/health` reported 5.19.0 from the new PID). The LaunchAgent restart is
+  covered by stubs. Windows has no panel update for npm installs (`mercury update` instead).
+- **Tests:** `tests/self-update-npm.test.ts` (19): install detection (git, Homebrew prefix, Windows layout,
+  project-local, npx, unknown), npm-mode start (script copy, environment, npx and Windows errors, missing
+  script), the 409 route mapping, and the script's npm mode with a stub `npm` (install and re-exec, EACCES
+  hint, unchanged version, downgrade refusal) and a stub `systemctl` (unit restarted only when it runs the
+  server). `tests/npm-stage.test.ts` checks that the script is staged. The next free anchor is §2bx.
+
 ### §2bv — Release v5.19.0: DRY proactive delivery (no repeated companion messages)
 
 - **Gap:** the companion daemon (v5.0.0, every `proactive.daemon.intervalMinutes`) builds one plan per profile

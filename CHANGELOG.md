@@ -7,6 +7,42 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.19.1] - 2026-12-21
+
+### Fixed
+- **Settings self-update ("Update to vX.Y.Z") works for npm installs** (GAPS §2bw). A user on a Mac who installed Mercury with
+  `npm install -g mercury-agent-jev` got "Could not start the update. internal error; see server logs" every time.
+  Two causes: the npm package did not contain `scripts/self-update.sh` and has no git checkout, so the server
+  looked for the script in the current directory and failed; and `POST /api/update` reported that failure as a 500,
+  which the server masks as "internal error", so the real reason only appeared in the server log. Now:
+  - The server detects how it was installed (git checkout, global npm install, project-local npm install, npx).
+  - The npm package ships `scripts/self-update.sh`. For an npm install the server copies it to the data dir
+    (`~/.mercury/self-update.sh`) and runs the copy, because npm replaces the package directory during the update.
+  - The script has an npm mode: `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` into the same prefix the
+    running copy lives in (for example `/opt/homebrew` or `/usr/local` on a Mac), or a plain `npm install` in the
+    project for a local install. It then checks that the installed version is the release, and restarts Mercury
+    (launchd job, or the same command line again for an instance started by hand). No git is needed.
+  - A permission error (`EACCES`, typical for a global prefix owned by root) ends with the exact
+    `sudo npm install -g ...` command to run once.
+  - When the update cannot start, the Web UI shows the real reason (409) instead of "internal error": npx cache
+    ("start the new version with npx mercury-agent-jev@latest serve"), Windows (no bash; use `mercury update`), or a
+    missing script.
+- **The update no longer restarts an unrelated systemd service.** On Linux the restart step ran
+  `systemctl restart mercury` whenever such a unit existed. It now does so only when that unit runs the server being
+  updated (server PID in the unit's cgroup, or its main PID); otherwise the server is re-executed directly. The VM's
+  pathunit mode is unchanged.
+
+### Upgrade note
+- Versions up to 5.19.0 installed with npm cannot update themselves from the Web UI. Update once from a terminal
+  with `mercury update` (or `npm install -g mercury-agent-jev@latest`; prefix it with `sudo` if npm reports
+  `EACCES`) and restart Mercury. From 5.19.1 on, the Settings button "Update to vX.Y.Z" works.
+
+### Tests
+- New `tests/self-update-npm.test.ts` (19): install detection (git, Homebrew prefix, Windows layout, project-local,
+  npx), npm-mode start (script copy, environment, clear errors), the 409 route mapping, and the script's npm mode
+  with a stub npm (install, re-exec restart, EACCES hint, unchanged version, downgrade refusal, systemd unit only
+  when it runs the server). `tests/npm-stage.test.ts` checks that the script is packed.
+
 ## [5.19.0] - 2026-12-21
 
 ### Fixed

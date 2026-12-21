@@ -10,6 +10,7 @@
  *     bin/mercury.js          tiny wrapper that runs the bundled CLI
  *     node_modules/@mercury/* the seven workspace packages (package.json + dist [+ server public])
  *     locales/ docs/help/ skills/ personalities/ workflows/ tools/ plugins/   bundled assets (found by assetsDir())
+ *     scripts/self-update.sh  run by the Web UI self-update of an npm install (MERCURY_UPDATE_KIND=npm)
  *
  * The seven @mercury/* packages are listed in `bundleDependencies`, so they ship inside the tarball;
  * zod / yaml / fastify / the MCP SDK are ordinary dependencies of the top-level package that npm
@@ -32,6 +33,7 @@ const STAGE = join(ROOT, '.npm-stage');
 const WORKSPACES = ['core', 'tools', 'mcp', 'gateway', 'runtime', 'server', 'cli'];
 const ASSETS = ['locales', 'docs/help', 'skills', 'personalities', 'workflows', 'tools', 'plugins'];
 const TOP_FILES = ['README.md', 'LICENSE', 'CHANGELOG.md', 'mercury.example.yaml', '.env.example'];
+export const SCRIPT_FILES = ['scripts/self-update.sh'];
 
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 
@@ -79,6 +81,12 @@ export function stage() {
   // 2. Bundled assets + top-level docs.
   for (const a of ASSETS) cpSync(join(ROOT, a), join(STAGE, a), { recursive: true, filter: (s) => !/__pycache__|\.DS_Store$/.test(s) });
   for (const f of TOP_FILES) if (existsSync(join(ROOT, f))) cpSync(join(ROOT, f), join(STAGE, f));
+  // The Web UI self-update of an npm install runs this script with MERCURY_UPDATE_KIND=npm (§2bw).
+  for (const f of SCRIPT_FILES) {
+    mkdirSync(dirname(join(STAGE, f)), { recursive: true });
+    cpSync(join(ROOT, f), join(STAGE, f));
+    chmodSync(join(STAGE, f), 0o755);
+  }
 
   // 3. The bin wrapper (bin.js runs main() on import).
   mkdirSync(join(STAGE, 'bin'), { recursive: true });
@@ -100,7 +108,7 @@ export function stage() {
     type: 'module',
     engines: rootPkg.engines,
     bin: { mercury: 'bin/mercury.js' },
-    files: ['bin/', ...ASSETS.map((a) => `${a}/`), ...TOP_FILES],
+    files: ['bin/', ...ASSETS.map((a) => `${a}/`), ...TOP_FILES, ...SCRIPT_FILES],
     dependencies: Object.fromEntries([...bundled.map((b) => [b, version]), ...Object.entries(external).sort()]),
     bundleDependencies: bundled,
     publishConfig: { access: 'public' },

@@ -13,9 +13,17 @@
 #     plus the restart hints $MERCURY_NODE_BIN_DIR, $MERCURY_SERVER_PID, $MERCURY_SERVER_CWD,
 #     $MERCURY_SERVER_ARGV_FILE (one argv entry per line) and $MERCURY_LAUNCHD_LABEL.
 #
+# Two kinds of install (§2bw):
+#   - git (default): git fetch, checkout of the release tag, npm install, npm run build.
+#   - npm ($MERCURY_UPDATE_KIND=npm, e.g. `npm install -g mercury-agent-jev` via Homebrew on a Mac):
+#     `npm install -g --prefix $MERCURY_NPM_PREFIX mercury-agent-jev@<tag>` (or a plain `npm install`
+#     in $MERCURY_NPM_PROJECT for a project-local install). The server runs a COPY of this script from
+#     the data dir, because npm replaces the package directory (and $MERCURY_REPO_DIR) while it runs.
+#
 # Restart strategy, first match wins (a restart is only reported when one was actually issued):
 #   1. $MERCURY_RESTART_CMD, if set.
-#   2. Linux + systemctl: `sudo -n systemctl restart <service>`, then `systemctl --user restart`.
+#   2. Linux + systemctl: `sudo -n systemctl restart <service>`, then `systemctl --user restart`,
+#      only when that unit runs this server (or the server PID is unknown, as in pathunit mode).
 #   3. macOS + launchd: `launchctl kickstart -k gui/<uid>/<label>` when that job runs this server.
 #   4. Direct re-exec (an instance started by hand): SIGTERM the old PID, wait (bounded, then
 #      SIGKILL), start the same command line again detached with nohup, output to $DATA_DIR/logs/.
@@ -48,9 +56,15 @@ RESTART_SETTLE="${MERCURY_RESTART_SETTLE:-3}"
 EXPECTED_REPO="${MERCURY_UPDATE_REPO:-ms1963/Mercury-Agent-featuring-Jev}"
 # Extra PATH dirs (Homebrew on Apple Silicon / Intel). An explicitly empty value disables them.
 EXTRA_PATH_DIRS="${MERCURY_UPDATE_EXTRA_PATH-/usr/local/bin:/opt/homebrew/bin}"
+UPDATE_KIND="${MERCURY_UPDATE_KIND:-git}"
+NPM_PACKAGE="${MERCURY_NPM_PACKAGE:-mercury-agent-jev}"
+NPM_PREFIX="${MERCURY_NPM_PREFIX:-}"
+NPM_PROJECT="${MERCURY_NPM_PROJECT:-}"
 
 STARTED_AT="$(date +%s)000"
 TAG=""
+TARGET=""
+DONE_WORD="built"
 RESTART_DETAIL=""
 RESTART_HINT=""
 
@@ -137,6 +151,100 @@ preflight() {
     || fail "$REPO_DIR is not a git checkout, so it cannot be self-updated. Installed from npm? Run: mercury update. Otherwise reinstall from git (install.sh) or update manually. Nothing was changed."
 }
 
+# Print the "version" field of a package.json (empty when absent/unreadable).
+pkg_version() {
+  [ -f "$1" ] || return 0
+  sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -n1
+}
+
+# Report a failed npm install with the exact command to run by hand ($1).
+npm_fail() {
+  if grep -Eq 'EACCES|EPERM|permission denied' "$UPDATE_LOG" 2>/dev/null; then
+    fail "npm install failed: no write permission for the npm install location (EACCES). Run it once in a Terminal: sudo $1 , then restart Mercury. Or give npm a global prefix you own: https://docs.npmjs.com/resolving-eacces-permissions-errors-when-installing-packages-globally"
+  fi
+  fail "npm install failed (see $UPDATE_LOG; offline, or the registry is unreachable). Run it by hand in a Terminal: $1 , then restart Mercury."
+}
+
+# npm install: replace the installed package with the release version, in the same place (§2bw).
+npm_update() {
+  local current installed spec manual
+  command -v node >/dev/null 2>&1 || fail "node not found on PATH ($PATH). Nothing was changed."
+  command -v npm >/dev/null 2>&1 || fail "npm not found on PATH ($PATH). Mercury was probably started by launchd without PATH; add PATH to the LaunchAgent plist, or update from a Terminal with: mercury update. Nothing was changed."
+  case "$NPM_PACKAGE" in ''|*[!0-9A-Za-z@/._-]*) fail "invalid npm package name: $NPM_PACKAGE. Nothing was changed." ;; esac
+  [ -n "$TAG" ] || fail "no release version was given for the npm update. Nothing was changed."
+  current="${MERCURY_CURRENT_VERSION:-}"
+  [ -n "$current" ] || current="$(pkg_version "$REPO_DIR/package.json")"
+  TARGET="v$TAG"
+  if [ -n "$current" ] && ver_lt "$TAG" "$current"; then
+    fail "refusing to downgrade: $TARGET is older than the installed $current. Nothing was changed."
+  fi
+  spec="$NPM_PACKAGE@$TAG"
+  if [ -n "$NPM_PREFIX" ]; then
+    [ -d "$NPM_PREFIX" ] || fail "npm prefix not found: $NPM_PREFIX. Nothing was changed."
+    manual="npm install -g --prefix $NPM_PREFIX $spec"
+    progress "installing" "true" "false" "installing $spec with npm into $NPM_PREFIX"
+    npm install -g --prefix "$NPM_PREFIX" "$spec" --no-audit --no-fund >> "$UPDATE_LOG" 2>&1 || npm_fail "$manual"
+  elif [ -n "$NPM_PROJECT" ]; then
+    [ -d "$NPM_PROJECT" ] || fail "npm project not found: $NPM_PROJECT. Nothing was changed."
+    manual="cd $NPM_PROJECT && npm install $spec"
+    progress "installing" "true" "false" "installing $spec with npm in $NPM_PROJECT"
+    ( cd "$NPM_PROJECT" && npm install "$spec" --no-audit --no-fund ) >> "$UPDATE_LOG" 2>&1 || npm_fail "$manual"
+  else
+    fail "npm update without MERCURY_NPM_PREFIX or MERCURY_NPM_PROJECT. Update from a Terminal with: mercury update. Nothing was changed."
+  fi
+  DONE_WORD="installed"
+  installed="$(pkg_version "$REPO_DIR/package.json")"
+  [ "$installed" = "$TAG" ] \
+    || fail "npm finished, but $REPO_DIR/package.json reports version ${installed:-unknown}, not $TAG (see $UPDATE_LOG). Run by hand: $manual , then restart Mercury."
+}
+
+# git checkout: fetch the release tag, check it out, install and build (§2bg).
+git_update() {
+  local origin current shallow
+  preflight
+  cd "$REPO_DIR" || fail "cannot enter $REPO_DIR. Nothing was changed."
+
+  current="${MERCURY_CURRENT_VERSION:-}"
+  [ -n "$current" ] || current="$(pkg_version package.json)"
+  origin="$(git remote get-url origin 2>/dev/null || echo 'no origin remote')"
+
+  progress "fetching" "true" "false" "fetching release tags from $origin"
+  git fetch --tags --force origin >> "$UPDATE_LOG" 2>&1 \
+    || fail "git fetch from $origin failed (offline, or no access to the repository). Nothing was changed."
+
+  TARGET=""
+  if [ -n "$TAG" ]; then
+    TARGET="$(find_tag "$TAG")" || TARGET=""
+    shallow="$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)"
+    if [ -z "$TARGET" ] && [ "$shallow" = "true" ]; then
+      # A shallow clone can lack a tag's commit; fetch exactly that tag.
+      git fetch --depth=1 origin "+refs/tags/v$TAG:refs/tags/v$TAG" >> "$UPDATE_LOG" 2>&1 \
+        || git fetch --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG" >> "$UPDATE_LOG" 2>&1 || true
+      TARGET="$(find_tag "$TAG")" || TARGET=""
+    fi
+    [ -n "$TARGET" ] || fail "release tag v$TAG was not found in this checkout's origin ($origin); the releases are published at https://github.com/$EXPECTED_REPO. Point origin there: git -C $REPO_DIR remote set-url origin https://github.com/$EXPECTED_REPO.git and retry. Nothing was changed."
+  else
+    TARGET="$(git tag -l 'v*' --sort=-v:refname | head -n1)"
+    [ -n "$TARGET" ] || fail "no release tag found in origin ($origin). Nothing was changed."
+  fi
+
+  if [ -n "$current" ] && ver_lt "$TARGET" "$current"; then
+    fail "refusing to downgrade: $TARGET is older than the installed $current. Nothing was changed."
+  fi
+
+  progress "checkout" "true" "false" "checking out $TARGET"
+  git checkout -f "$TARGET" >> "$UPDATE_LOG" 2>&1 \
+    || fail "git checkout $TARGET failed (see $UPDATE_LOG). Nothing was changed."
+
+  progress "installing" "true" "false" "installing dependencies (npm install)"
+  npm install --no-audit --no-fund >> "$UPDATE_LOG" 2>&1 \
+    || fail "npm install failed (see $UPDATE_LOG). The code is at $TARGET but not built; fix the cause, then run: cd $REPO_DIR && npm install && npm run build, and restart Mercury."
+
+  progress "building" "true" "false" "building (npm run build)"
+  npm run build >> "$UPDATE_LOG" 2>&1 \
+    || fail "npm run build failed (see $UPDATE_LOG). The code is at $TARGET but not built; fix the cause, then run: cd $REPO_DIR && npm run build, and restart Mercury."
+}
+
 # Print the tag ref name for a version ("5.11.1" -> "v5.11.1" or "5.11.1") if it exists locally.
 find_tag() {
   if git rev-parse -q --verify "refs/tags/v$1^{commit}" >/dev/null 2>&1; then printf 'v%s' "$1"; return 0; fi
@@ -181,7 +289,10 @@ reexec_server() {
   (
     cd "$cwd" || exit 1
     unset MERCURY_UPDATE_TAG MERCURY_SERVER_PID MERCURY_SERVER_CWD MERCURY_SERVER_ARGV_FILE \
-      MERCURY_UPDATE_DRYRUN MERCURY_CURRENT_VERSION MERCURY_UPDATE_PLATFORM
+      MERCURY_UPDATE_DRYRUN MERCURY_CURRENT_VERSION MERCURY_UPDATE_PLATFORM \
+      MERCURY_UPDATE_KIND MERCURY_NPM_PACKAGE MERCURY_NPM_PREFIX MERCURY_NPM_PROJECT
+    # An npm install was started without MERCURY_REPO_DIR (that variable means "git checkout").
+    if [ "$UPDATE_KIND" = "npm" ]; then unset MERCURY_REPO_DIR; fi
     exec nohup "${args[@]}" >> "$RESTART_LOG" 2>&1 < /dev/null
   ) &
   newpid=$!
@@ -194,6 +305,19 @@ reexec_server() {
   return 0
 }
 
+# Does the systemd unit $SERVICE_NAME run this server? Unknown server PID (pathunit mode) = yes.
+# Otherwise only when the server is in the unit's cgroup or is its main PID, so an update of a
+# hand-started (e.g. npm) install never restarts an unrelated service of the same name (§2bw).
+systemd_runs_server() {
+  local mainpid
+  [ -n "$SERVER_PID" ] || return 0
+  if [ -r "/proc/$SERVER_PID/cgroup" ] && grep -qF "/$SERVICE_NAME.service" "/proc/$SERVER_PID/cgroup" 2>/dev/null; then return 0; fi
+  mainpid="$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)"
+  if [ -n "$mainpid" ] && [ "$mainpid" = "$SERVER_PID" ]; then return 0; fi
+  mainpid="$(systemctl --user show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)"
+  [ -n "$mainpid" ] && [ "$mainpid" = "$SERVER_PID" ]
+}
+
 # Layered restart. Returns 0 only if a restart was actually issued.
 restart_service() {
   local domain info jobpid rc
@@ -202,7 +326,7 @@ restart_service() {
     RESTART_HINT="MERCURY_RESTART_CMD failed"
     return 1
   fi
-  if [ "$PLATFORM" = "Linux" ] && command -v systemctl >/dev/null 2>&1; then
+  if [ "$PLATFORM" = "Linux" ] && command -v systemctl >/dev/null 2>&1 && systemd_runs_server; then
     # Preferred on the VM: a transient job in systemd's own cgroup (survives this process exiting).
     if sudo -n systemctl restart "$SERVICE_NAME" >/dev/null 2>&1; then RESTART_DETAIL="via systemd"; return 0; fi
     if systemctl --user restart "$SERVICE_NAME" >/dev/null 2>&1; then RESTART_DETAIL="via systemd (user)"; return 0; fi
@@ -239,7 +363,7 @@ manual_restart_hint() {
 }
 
 main() {
-  local origin target current shallow rc
+  local rc
 
   mkdir -p "$DATA_DIR" "$LOG_DIR" 2>/dev/null || true
   : > "$UPDATE_LOG" 2>/dev/null || true
@@ -264,62 +388,23 @@ main() {
   fi
 
   fix_path
-  preflight
-  cd "$REPO_DIR" || fail "cannot enter $REPO_DIR. Nothing was changed."
-
-  current="${MERCURY_CURRENT_VERSION:-}"
-  if [ -z "$current" ] && [ -f package.json ]; then
-    current="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' package.json | head -n1)"
-  fi
-  origin="$(git remote get-url origin 2>/dev/null || echo 'no origin remote')"
-
-  progress "fetching" "true" "false" "fetching release tags from $origin"
-  git fetch --tags --force origin >> "$UPDATE_LOG" 2>&1 \
-    || fail "git fetch from $origin failed (offline, or no access to the repository). Nothing was changed."
-
-  target=""
-  if [ -n "$TAG" ]; then
-    target="$(find_tag "$TAG")" || target=""
-    shallow="$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)"
-    if [ -z "$target" ] && [ "$shallow" = "true" ]; then
-      # A shallow clone can lack a tag's commit; fetch exactly that tag.
-      git fetch --depth=1 origin "+refs/tags/v$TAG:refs/tags/v$TAG" >> "$UPDATE_LOG" 2>&1 \
-        || git fetch --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG" >> "$UPDATE_LOG" 2>&1 || true
-      target="$(find_tag "$TAG")" || target=""
-    fi
-    [ -n "$target" ] || fail "release tag v$TAG was not found in this checkout's origin ($origin); the releases are published at https://github.com/$EXPECTED_REPO. Point origin there: git -C $REPO_DIR remote set-url origin https://github.com/$EXPECTED_REPO.git and retry. Nothing was changed."
+  if [ "$UPDATE_KIND" = "npm" ]; then
+    npm_update
   else
-    target="$(git tag -l 'v*' --sort=-v:refname | head -n1)"
-    [ -n "$target" ] || fail "no release tag found in origin ($origin). Nothing was changed."
+    git_update
   fi
 
-  if [ -n "$current" ] && ver_lt "$target" "$current"; then
-    fail "refusing to downgrade: $target is older than the installed $current. Nothing was changed."
-  fi
-
-  progress "checkout" "true" "false" "checking out $target"
-  git checkout -f "$target" >> "$UPDATE_LOG" 2>&1 \
-    || fail "git checkout $target failed (see $UPDATE_LOG). Nothing was changed."
-
-  progress "installing" "true" "false" "installing dependencies (npm install)"
-  npm install --no-audit --no-fund >> "$UPDATE_LOG" 2>&1 \
-    || fail "npm install failed (see $UPDATE_LOG). The code is at $target but not built; fix the cause, then run: cd $REPO_DIR && npm install && npm run build, and restart Mercury."
-
-  progress "building" "true" "false" "building (npm run build)"
-  npm run build >> "$UPDATE_LOG" 2>&1 \
-    || fail "npm run build failed (see $UPDATE_LOG). The code is at $target but not built; fix the cause, then run: cd $REPO_DIR && npm run build, and restart Mercury."
-
-  progress "restarting" "true" "false" "restarting Mercury to run $target"
+  progress "restarting" "true" "false" "restarting Mercury to run $TARGET"
   restart_service
   rc=$?
   if [ "$rc" -eq 0 ]; then
-    progress "done" "true" "true" "updated to $target and restarted $RESTART_DETAIL" "true"
+    progress "done" "true" "true" "updated to $TARGET and restarted $RESTART_DETAIL" "true"
   elif [ "$rc" -eq 2 ]; then
-    progress "done" "false" "true" "updated to $target, but $RESTART_HINT. $(manual_restart_hint)" "false"
+    progress "done" "false" "true" "updated to $TARGET, but $RESTART_HINT. $(manual_restart_hint)" "false"
   elif [ -n "$RESTART_HINT" ]; then
-    progress "done" "true" "true" "updated to $target and built, but not restarted: $RESTART_HINT. $(manual_restart_hint)" "false"
+    progress "done" "true" "true" "updated to $TARGET and $DONE_WORD, but not restarted: $RESTART_HINT. $(manual_restart_hint)" "false"
   else
-    progress "done" "true" "true" "updated to $target and built, but Mercury could not be restarted automatically. $(manual_restart_hint)" "false"
+    progress "done" "true" "true" "updated to $TARGET and $DONE_WORD, but Mercury could not be restarted automatically. $(manual_restart_hint)" "false"
   fi
   exit 0
 }

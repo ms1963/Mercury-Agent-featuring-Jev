@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.19.0"
+node packages/cli/dist/bin.js version      # → "mercury 5.19.1"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -687,6 +687,11 @@ filter matches either an exact value or a dotted prefix, so `?action=token` retu
   and `npm run build`, and restarts Mercury (systemd path unit on Linux, `launchctl kickstart` for the
   macOS LaunchAgent `com.mercury.agent`, or a re-exec of a Terminal-started `mercury serve`). Progress
   is written to `<dataDir>/update-status.json`, the command output to `<dataDir>/logs/self-update.log`.
+  Since 5.19.1 the button also works for npm installs: the server copies the packaged update script to
+  `<dataDir>/self-update.sh` and runs `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` (or
+  `npm install mercury-agent-jev@<tag>` in the project) into the place the running copy lives in, then
+  restarts Mercury the same way. npm installs of 5.19.0 and older update once with `mercury update`.
+  If the update cannot start, the panel shows the reason (HTTP 409) instead of "internal error".
 - **CLI:** `mercury update [latest|next|<x.y.z>] [--check] [--dry-run]` detects the install type. npm
   installs (global or local) are upgraded with `npm install [-g --prefix <prefix>] mercury-agent-jev@<version>`
   after a registry lookup; a git checkout runs `git pull --ff-only`, `npm install` and `npm run build`;
@@ -699,7 +704,8 @@ If an update reports that the release tag was not found, the checkout points at 
 including troubleshooting, are in [help/updates.md](help/updates.md) and [HANDBOOK.md §1.9](HANDBOOK.md#19-updating-mercury).
 
 > **Status:** `scripts/self-update.sh` is exercised by `tests/self-update.test.ts` against a throwaway
-> git origin with stubbed `npm`/`launchctl`; `systemctl` and a LaunchAgent restart on a real Mac are not
+> git origin with stubbed `npm`/`launchctl`, and its npm mode by `tests/self-update-npm.test.ts` with a
+> stub `npm` and stub `systemctl`; a real `systemctl` and a LaunchAgent restart on a real Mac are not
 > exercised by the suite.
 
 
@@ -1736,11 +1742,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.19.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.19.1`). | — |
 
-> **Version note.** This guide documents the **5.19.0** release (every workspace `package.json` is `5.19.0`).
+> **Version note.** This guide documents the **5.19.1** release (every workspace `package.json` is `5.19.1`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.19.0` and tracks the release automatically.
+> package.json, so it reports `mercury 5.19.1` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a
@@ -2344,7 +2350,7 @@ validated first, written to `config.yaml` in one validated write and then applie
 | --- | --- | --- |
 | `GET` | `/api/version/latest` | Latest released version from GitHub (releases, falling back to tags); cached ~5 min. Any authenticated user. |
 | `GET` | `/api/update/status` | `{ current, latest, updateAvailable }` — compares the running version with the latest release. Any authenticated user; never throws. Admins also get `originWarning` when the checkout's `origin` is not the release repository. |
-| `POST` | `/api/update` | Trigger a self-update to the latest release (admin, scope `config.manage`). `409` if already current, `503` if the latest version is unknown. |
+| `POST` | `/api/update` | Trigger a self-update to the latest release (admin, scope `config.manage`); git checkouts and, since 5.19.1, npm installs. `409` if already current or if the update cannot start (the body says why, e.g. npx cache, Windows, missing script), `503` if the latest version is unknown. |
 | `GET` | `/api/update/progress` | Current update phase (admin) — fetching / switching / installing / building / restarting / complete — plus `restarted: true\|false` once done. |
 
 The restart behaviour depends on `MERCURY_SELF_UPDATE_MODE` and the environment: under systemd the

@@ -1,12 +1,34 @@
-# Mercury — Build Status (honest snapshot, 2026-12-21, through v5.19.0)
+# Mercury — Build Status (honest snapshot, 2026-12-21, through v5.19.1)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.19.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 130 files, 2343 tests, 2339 passed, 1 failed, 3 skipped.
+Gates for v5.19.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 131 files, 2363 tests, 2359 passed, 1 failed, 3 skipped
+(full run: 2357 passed, 3 failed; the two extra failures were the cache-bust pins in `tests/webui-styles.test.ts`,
+which were bumped to 5.19.1 and then pass, 25/25).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.19.1 (2026-12-21): Settings self-update works for npm installs (GAPS §2bw).** A user on a Mac reported that
+**Update to vX.Y.Z** in Settings → Updates always failed with "Could not start the update. internal error; see server
+logs". Reproduced on the VM with a scratch global npm install of 5.18.0: `POST /api/update` returned HTTP 500
+"internal error". Cause: the npm package shipped no `scripts/self-update.sh` and has no `.git`, so the server looked
+for the script in the current directory and failed, and the route reported that as a 500, which `http.ts` masks.
+The user's Mac was not inspected, so this is the most likely cause, not a confirmed one. Fix: `detectServerInstall()`
+tells git, global npm, local npm and npx apart; the package ships the script; for npm installs the server copies it
+to `~/.mercury/self-update.sh` and runs it, and the script installs `mercury-agent-jev@<tag>` with npm into the prefix
+the running copy lives in, checks the installed version and restarts Mercury (LaunchAgent kickstart or re-exec).
+`EACCES` ends with the `sudo npm install -g ...` command; npx, Windows and a missing script give a 409 with the reason.
+A bug found during the end-to-end test is fixed too: on Linux the restart step ran `systemctl restart mercury`
+whenever such a unit existed, so the scratch update restarted the live `mercury` service once (14:58:45 CET; it came
+back healthy). The unit is now restarted only when it runs the server being updated (cgroup or `MainPID` match).
+Offline: `tests/self-update-npm.test.ts` (19) plus one packing test in `tests/npm-stage.test.ts`. Live on the VM
+(Linux, not a Mac): a scratch global install of the packed 5.19.1 tarball, version set to 5.18.9, answered
+`POST /api/update` with HTTP 200 `{"started":true,"tag":"5.19.0","mode":"spawn"}`, installed 5.19.0 from the registry
+and re-executed itself (`/health` reported 5.19.0 from the new PID); the live service was not restarted by the fixed
+script. Not run on a real Mac; the LaunchAgent restart is covered by stubs. `tsc -p tsconfig.tests.json` still reports
+the 51 known type errors in test files (unchanged). npm installs of 5.19.0 and older update once with `mercury update`.
 
 **v5.19.0 (2026-12-21): DRY proactive delivery, no repeated companion messages (GAPS §2bv).** A user reported
 that the companion sent the same "Interest news" (for the learned interest "environment-variable-based
