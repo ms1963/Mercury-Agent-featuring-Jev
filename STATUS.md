@@ -20,6 +20,13 @@ ignore the gap, not the content check. Events from before the upgrade are finger
 `proactive.dedup` (`enabled`, `rerunHours`, `windowDays` 30). Offline-tested: `tests/proactive-dedup.test.ts`
 (18 tests, stub subagent and injected clock). Not exercised against a live LLM. The `npm run lint` type check of
 the test files reports the same 51 `tsconfig.tests.json` errors as before this release (none in the new test).
+Released: commit `df407a6` on `main`, tag `v5.19.0`, GitHub release 491106330 with asset
+`mercury-agent-jev-5.19.0.tgz`, npm `latest` 5.19.0 (published by the tag workflow). On `df407a6`: CI, CodeQL and the
+install smoke test (push) passed; Publish to npm (tag `v5.19.0`) passed; the install smoke "upgrade from npm" run
+after the publish passed. Live (2026-12-21, deployment after
+`systemctl restart mercury`, `/health` reports 5.19.0 locally and via the public URL): a database backup was taken
+before the restart (`~/.mercury/backups/pre-5.19.0-20261221T112932Z`, integrity check ok); the service is active.
+The live database had no companion events before the upgrade, so there was no backlog to fingerprint.
 
 **v5.18.0 (2026-12-19): external memory providers (GAPS §2bu). Released: merged via pull request #6 (merge commit
 `ce88208`), tag `v5.18.0`, GitHub release 489410693 with asset `mercury-agent-jev-5.18.0.tgz`, npm `latest` 5.18.0.** Optional
