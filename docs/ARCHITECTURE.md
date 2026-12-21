@@ -482,6 +482,11 @@ event 0..1 (urgent/security/CI-fail signals raise it, newsletters/FYIs lower it)
 digest, delivered on a cron (`proactive.digestCron`) by **reusing the Scheduler** (a sentinel job).
 Wired as `m.proactive`; API `GET /api/proactive`, `POST /api/proactive/events|digest/flush|poll`;
 CLI `mercury proactive`; **Proactive** panel. **Disabled by default.** Config `proactive`.
+The companion daemon (`daemon.ts`) delivers DRY (v5.19.0, GAPS §2bv): `dedup.ts` holds pure helpers
+that fingerprint each delivered companion event (`data.dedup`: subject key, text hash, source URLs,
+headlines), list earlier deliveries to the subagent, strip already-delivered items and suppress
+repeats; a per-subject rerun gap (`proactive.dedup.rerunHours`, kv `proactive.attempt:<subject>`)
+keeps the schedule from re-running a subject. Config `proactive.dedup`.
 
 ### 5.17 Learning from runs (`core/src/learning`)
 The agent learns from its own completed runs, driven entirely by the real `runs` table and the

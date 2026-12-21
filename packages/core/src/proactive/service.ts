@@ -16,6 +16,7 @@ import { newId, nowIso } from '../types/common.js';
 import { scorePriority } from './priority.js';
 import { spotlight } from '../security/injection.js';
 import type { EventSource } from './sources.js';
+import { asFingerprint, fingerprint, type DeliveryFingerprint } from './dedup.js';
 
 export interface ProactiveEventInput {
   source: string;
@@ -206,7 +207,16 @@ export class ProactiveService {
     const lines = [`Digest — ${pending.length} update(s) you deferred:`];
     for (const [src, evs] of bySource) {
       lines.push(`\n${src} (${evs.length}):`);
-      for (const e of evs) lines.push(`  • ${e.title ?? e.kind} [p=${e.priority.toFixed(2)}]`);
+      // DRY (v5.19.0): one line per distinct title + lead headline; repeats are counted, not re-listed.
+      const groups = new Map<string, { label: string; n: number; p: number }>();
+      for (const e of evs) {
+        const fp = asFingerprint(e.data?.dedup) ?? (e.body ? fingerprint('', e.body) : undefined);
+        const lead = fp?.display[0];
+        const label = `${e.title ?? e.kind}${lead && lead !== e.title ? ` — ${lead}` : ''}`;
+        const g = groups.get(label);
+        if (g) { g.n++; g.p = Math.max(g.p, e.priority); } else groups.set(label, { label, n: 1, p: e.priority });
+      }
+      for (const g of groups.values()) lines.push(`  • ${g.label}${g.n > 1 ? ` (x${g.n})` : ''} [p=${g.p.toFixed(2)}]`);
     }
     const summary = lines.join('\n');
     await this.deps.deliver?.(summary).catch(() => undefined);
@@ -215,6 +225,62 @@ export class ProactiveService {
     this.db?.run(`UPDATE proactive_events SET status = 'digested', handled_at = ? WHERE id IN (${ids.map(() => '?').join(',')})`, now, ...ids);
     this.bus?.emit({ type: 'proactive.digest', data: { count: pending.length, sources: [...bySource.keys()] } });
     return { count: pending.length, events: pending, summary };
+  }
+
+  /**
+   * DRY delivery (v5.19.0): fingerprints of what the companion already delivered for one subject
+   * since `sinceIso`, newest first. Matches events stamped with `data.dedup.subject`, and — so the
+   * first cycle after an upgrade already knows the backlog — older companion events with the same
+   * kind + title (their fingerprint is computed from the stored body).
+   */
+  deliveryHistory(q: { subject: string; kind: string; title: string; sinceIso: string; limit?: number; skill?: string }): DeliveryFingerprint[] {
+    if (!this.db) return [];
+    const rows = this.db.all<Record<string, unknown>>(
+      "SELECT body, data FROM proactive_events WHERE source = 'companion' AND created_at >= ? AND (json_extract(data, '$.dedup.subject') = ? OR (kind = ? AND title = ?)) ORDER BY created_at DESC LIMIT ?",
+      q.sinceIso, q.subject, q.kind, q.title, q.limit ?? 50,
+    );
+    const out: DeliveryFingerprint[] = [];
+    for (const r of rows) {
+      const data = r.data ? fromJson<Record<string, unknown>>(r.data, {}) : {};
+      const fp = asFingerprint(data.dedup) ?? (typeof r.body === 'string' && r.body ? fingerprint(q.subject, r.body) : undefined);
+      if (fp) out.push(fp);
+    }
+    // The same article must not come back under a sibling subject either (e.g. two interests that
+    // overlap, or a learned interest whose wording changed): add the sources and headlines the same
+    // skill delivered for OTHER subjects. Those entries carry no hash/tokens/display, so they only
+    // ever count as "item already delivered", never as "same message".
+    if (q.skill) {
+      const sib = this.db.all<Record<string, unknown>>(
+        "SELECT data FROM proactive_events WHERE source = 'companion' AND created_at >= ? AND json_extract(data, '$.dedup.subject') LIKE ? ESCAPE '\\' AND json_extract(data, '$.dedup.subject') <> ? ORDER BY created_at DESC LIMIT ?",
+        q.sinceIso, `${q.skill.replace(/[\\%_]/g, '\\$&')}::%`, q.subject, q.limit ?? 50,
+      );
+      for (const r of sib) {
+        const fp = asFingerprint(r.data ? fromJson<Record<string, unknown>>(r.data, {}).dedup : undefined);
+        if (fp && (fp.urls.length || fp.headlines.length)) out.push({ ...fp, hash: '', display: [], tokens: [] });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * When the companion last ran a skill for this subject (ISO), from the recorded attempt or, for
+   * events delivered before v5.19.0, the newest matching companion event. Undefined → never.
+   */
+  lastAttempt(q: { subject: string; kind: string; title: string }): string | undefined {
+    if (!this.db) return undefined;
+    const kv = this.db.get<{ value: string }>('SELECT value FROM kv WHERE key = ?', `proactive.attempt:${q.subject}`)?.value;
+    const ev = this.db.get<{ at: string | null }>(
+      "SELECT MAX(created_at) AS at FROM proactive_events WHERE source = 'companion' AND (json_extract(data, '$.dedup.subject') = ? OR (kind = ? AND title = ?))",
+      q.subject, q.kind, q.title,
+    )?.at ?? undefined;
+    if (!kv) return ev;
+    if (!ev) return kv;
+    return Date.parse(kv) >= Date.parse(ev) ? kv : ev;
+  }
+
+  /** Record that the companion ran a skill for this subject (whether or not anything was delivered). */
+  markAttempt(subject: string, at: string = nowIso()): void {
+    this.db?.run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', `proactive.attempt:${subject}`, at);
   }
 
   /** Actively poll any source that supports polling; returns how many events were produced. */

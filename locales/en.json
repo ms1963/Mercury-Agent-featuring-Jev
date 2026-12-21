@@ -670,6 +670,7 @@
     "runNow": "Run companion now",
     "ranNow": "Companion ran",
     "nothingNew": "Ran, but nothing new to surface right now.",
+    "repeatsSkipped": "already delivered, not repeated",
     "enableFirst": "Enable Proactive first to run the companion.",
     "derived": "Companion-derived",
     "derivedHint": "Derived by the companion from your preferences",

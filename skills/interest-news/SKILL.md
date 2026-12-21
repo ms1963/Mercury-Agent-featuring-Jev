@@ -43,3 +43,4 @@ Sources:
 - Never invent headlines, dates, quotes or sources. If you cannot verify an item, drop it or say so.
 - Every item must trace to a source you actually opened; the final Sources list contains only real URLs you used.
 - Keep the AT LEAST 10 lines per item requirement — thin items should be cut, not padded with filler.
+- Do not repeat yourself: never report an item, headline or source the user already received on this topic (the task lists them when there are any). If nothing is genuinely new, reply with exactly NO_NEW_ITEMS and nothing else.

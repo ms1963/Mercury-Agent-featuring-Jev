@@ -35,6 +35,8 @@ export interface SkillPlan {
   requiresPlatform?: string;
   /** When true, the daemon fulfils this plan itself (no subagent) — keyed by kind. */
   deterministic?: boolean;
+  /** The profile value this plan is about (topic/team/product/trip label); '' for always-on skills. Used for DRY delivery. */
+  subject: string;
 }
 
 export interface SkillBuildResult {
@@ -83,8 +85,8 @@ function substituteTrip(body: string, trip: { destination: string; start?: strin
   return { task, label: `${trip.destination}${dates}` };
 }
 
-function planFor(def: ProactiveSkillDef, task: string, title: string): SkillPlan {
-  return { skill: def.id, kind: def.kind, title, task, requiresPlatform: def.requiresPlatform, deterministic: def.deterministic };
+function planFor(def: ProactiveSkillDef, task: string, title: string, subject = ''): SkillPlan {
+  return { skill: def.id, kind: def.kind, title, task, requiresPlatform: def.requiresPlatform, deterministic: def.deterministic, subject };
 }
 
 /**
@@ -108,7 +110,7 @@ export function buildPlans(view: SkillProfileView, config: MercuryConfig, defs: 
       }
       for (const trip of trips) {
         const { task, label } = substituteTrip(def.taskBody, trip);
-        plans.push(planFor(def, task, `${def.title}: ${label}`));
+        plans.push(planFor(def, task, `${def.title}: ${label}`, label));
       }
     } else if (field) {
       const values = listField(view, field) ?? [];
@@ -117,7 +119,7 @@ export function buildPlans(view: SkillProfileView, config: MercuryConfig, defs: 
         continue;
       }
       for (const value of values) {
-        plans.push(planFor(def, substituteValue(def.taskBody, value), `${def.title}: ${value}`));
+        plans.push(planFor(def, substituteValue(def.taskBody, value), `${def.title}: ${value}`, value));
       }
     } else {
       // Always-on skill: a single plan. Deterministic skills (calendar/briefing) carry no task;

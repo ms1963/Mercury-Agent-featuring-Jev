@@ -10,6 +10,7 @@ metadata:
   proactive: true
   kind: mail.urgent
   requiresPlatform: email
+  rerunHours: 0
 ---
 
 # Urgent mail

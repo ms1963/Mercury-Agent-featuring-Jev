@@ -919,6 +919,22 @@ export const ConfigSchema = z.object({
         })
         .prefault({}),
       /**
+       * DRY delivery (v5.19.0). The daemon remembers what it already delivered per skill + subject
+       * (interest, team, product, trip ...) and never sends the same message or the same items
+       * again: already-delivered items are listed to the subagent as "do not repeat", items whose
+       * sources were delivered before are removed, and a message with nothing new is not sent.
+       * `rerunHours` is the minimum gap between two runs of the same skill for the same subject on
+       * the schedule (a skill can override it with `metadata.rerunHours` in its SKILL.md; manual
+       * runs ignore it). `windowDays` is how far back deliveries are remembered.
+       */
+      dedup: z
+        .object({
+          enabled: z.boolean().default(true),
+          rerunHours: z.number().min(0).max(24 * 30).default(20),
+          windowDays: z.number().int().min(1).max(365).default(30),
+        })
+        .prefault({}),
+      /**
        * Per-skill toggles for the proactive skills (v5.3.1). Skills are now dynamic text-based
        * AgentSkills.io SKILL.md files (keyed by their slug name, e.g. `team-news`), so this is an open
        * record rather than a fixed key set. An ABSENT key means the skill is ENABLED; only an explicit

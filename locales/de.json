@@ -575,6 +575,7 @@
     "runNow": "Begleiter jetzt ausfuehren",
     "ranNow": "Begleiter ausgefuehrt",
     "nothingNew": "Ausgefuehrt, aber im Moment gibt es nichts Neues zu zeigen.",
+    "repeatsSkipped": "bereits gemeldet, nicht wiederholt",
     "enableFirst": "Aktivieren Sie zuerst Proaktiv, um den Begleiter auszufuehren.",
     "derived": "Vom Begleiter abgeleitet",
     "derivedHint": "Vom Begleiter aus deinen Präferenzen abgeleitet",

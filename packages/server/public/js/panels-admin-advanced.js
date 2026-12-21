@@ -386,9 +386,12 @@ export const renderProactive = (view) => panel(view, t('proactive.title', 'Proac
         h('button.primary', { disabled: !data.enabled, title: data.enabled ? '' : t('proactive.enableFirst', 'Enable Proactive first'), onclick: safe(async () => {
           if (!data.enabled) return toast(t('proactive.enableFirst', 'Enable Proactive first'), true);
           const r = await api('/api/proactive/daemon/run', { body: {} });
-          toast(r.ran > 0
-            ? `${t('proactive.ranNow', 'Companion ran')}: ${r.ran}`
-            : t('proactive.nothingNew', 'Companion checked — nothing new right now.'));
+          // v5.19.0 DRY delivery: count what was actually delivered; repeats are reported, not resent.
+          const delivered = (r.events || []).length;
+          const repeats = r.repeats ? ` (${r.repeats} ${t('proactive.repeatsSkipped', 'already delivered, not repeated')})` : '';
+          toast(delivered > 0
+            ? `${t('proactive.ranNow', 'Companion ran')}: ${delivered}${repeats}`
+            : `${t('proactive.nothingNew', 'Companion checked — nothing new right now.')}${repeats}`);
           await reload();
         }) }, t('proactive.runNow', 'Run companion now')),
         h('button', { onclick: safe(async () => {

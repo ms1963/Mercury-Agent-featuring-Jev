@@ -7,6 +7,44 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.19.0] - 2026-12-21
+
+### Fixed
+- **The companion no longer sends the same message day after day** (GAPS §2bv). The proactive daemon runs every
+  few minutes and builds one plan per profile value (interest, team, product, trip ...), but it never remembered
+  what it had already delivered, so an interest such as "environment-variable-based configuration" produced the
+  same "Interest news" message, with the same headline and the same sources, every day. Delivery is now DRY:
+  - **Delivery memory per subject.** Every delivered companion message stores a fingerprint in its event
+    (`data.dedup`: subject key, hash of the normalised text, source URLs, item headlines, content words). No new
+    table and no migration; events delivered before 5.19.0 are fingerprinted from their stored body, so the first
+    cycle after the upgrade already knows the backlog.
+  - **The subagent is told what was already delivered.** The task of a proactive skill now ends with a "Do not
+    repeat yourself" block listing the headlines and sources delivered on that subject in the last
+    `proactive.dedup.windowDays` (30) days, and the rule to answer exactly `NO_NEW_ITEMS` when there is nothing new.
+  - **Seen items are removed, repeats are not sent.** Before a result is delivered, the sentinel `NO_NEW_ITEMS` is
+    dropped, a message identical to an earlier one is dropped, items whose sources (or, without sources, whose
+    headline) were delivered before are removed, and what is left is checked again (all sources seen, all
+    headlines seen, or near-identical wording). Sources delivered for a sibling subject of the same skill count as
+    seen too. URLs are compared without `www.`, fragments, tracking parameters (`utm_*`, `ref`, `fbclid`, `gclid`
+    ...) and trailing slashes.
+  - **Rerun gap.** On the schedule a skill runs at most once per `proactive.dedup.rerunHours` (20) for the same
+    subject, and the least recently run subjects go first, so the `daemon.maxPerRun` cap rotates through all
+    subjects. A skill can override the gap with `metadata.rerunHours` in its SKILL.md (`urgent-mail` uses 0: every
+    cycle). "Run companion now" and `mercury proactive daemon` ignore the gap, but still never repeat a message.
+  - **Digest grouping.** A digest lists identical items once with a count (`(x3)`) instead of repeating them.
+  - Visible counts: `mercury proactive daemon` prints how many messages were not sent because nothing was new, the
+    web UI toast after "Run companion now" says "N already delivered, not repeated", and the scheduled-task message
+    includes the count.
+
+### Added
+- Config `proactive.dedup` (`enabled` true, `rerunHours` 20, `windowDays` 30) and skill metadata `rerunHours`.
+- Core module `proactive/dedup.ts` (pure helpers: `subjectKey`, `fingerprint`, `dropSeenItems`,
+  `compareWithHistory`, `dedupNote`, `NO_NEW_ITEMS`), `ProactiveService.deliveryHistory()`, `lastAttempt()` and
+  `markAttempt()`, `ProactiveDaemon.runOnce({ force })` and `DaemonRunResult.repeats`.
+- Tests: `tests/proactive-dedup.test.ts` (18 tests: helpers, a daemon that gets the same news on two days, partly
+  new news, `NO_NEW_ITEMS`, the rerun gap, forced runs, the backlog from before the upgrade, sibling subjects and
+  digest grouping).
+
 ### Documentation
 - **How to use the memory provider plugins.** Step-by-step setup, a "which provider to choose" table and tested
   self-hosted setups with OpenRouter for Mem0, Hindsight and Supermemory in `mercury help memory`,

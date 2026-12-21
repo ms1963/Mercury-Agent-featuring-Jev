@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.18.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.19.0
 
 ---
 
@@ -19,9 +19,15 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.18.0
+## What's new in v5.19.0
 
-This edition of the handbook documents **Mercury Agent v5.18.0**, the current release. **v5.18.0** adds **external memory providers** (GAPS §2bu): Mercury can mirror its facts to Mem0, Hindsight or Supermemory and merge their recall into its own. Mercury's memory stays the source of truth, and every provider is **off until an admin selects it**.
+This edition of the handbook documents **Mercury Agent v5.19.0**, the current release. **v5.19.0** makes the companion **DRY** (GAPS §2bv): it no longer sends the same message with the same information day after day. Before, the daemon ran one plan per interest (or team, product, trip ...) on every cycle and did not remember what it had delivered, so a learned interest such as "environment-variable-based configuration" brought the same "Interest news" every day.
+
+- **One delivery per piece of information.** Every companion message remembers what it contained (headlines, sources, a text hash). The next run for the same subject is told what was already delivered and answers `NO_NEW_ITEMS` when nothing is new; items whose sources were already delivered are removed, and a message with nothing new is not sent at all. Messages delivered before the upgrade count too.
+- **Rerun gap.** On the schedule a skill runs at most once per `proactive.dedup.rerunHours` (20) for the same subject, least recently run first; a skill can set `metadata.rerunHours` (urgent mail: 0, every cycle). **Run companion now** and `mercury proactive daemon` ignore the gap but still never repeat a message, and report how many were "already delivered, not repeated".
+- **Configure** under `proactive.dedup` (`enabled` true, `rerunHours` 20, `windowDays` 30). A digest lists identical items once with a count. Details: §11.5 and `EXTENDING.md`.
+
+**Previously, v5.18.0**: **v5.18.0** adds **external memory providers** (GAPS §2bu): Mercury can mirror its facts to Mem0, Hindsight or Supermemory and merge their recall into its own. Mercury's memory stays the source of truth, and every provider is **off until an admin selects it**.
 
 - **Three bundled provider plugins.** `memory-mem0` (self-hosted Mem0 server or Mem0 Platform), `memory-hindsight` (self-hosted Docker or Hindsight Cloud; tool `hindsight_reflect`, asks for approval) and `memory-supermemory` (Supermemory API v5, cloud or local server; read-only tool `supermemory_profile`). Install with `mercury plugins install memory-<name>`, put the provider's variables into `~/.mercury/.env`, restart, then `mercury memory provider use <name>`. Holographic is not included.
 - **Safe by default.** Everything sent out is redacted first (secrets always, PII while `memory.external.redactPii` is on, the default); provider traffic goes through the SSRF guard (`memory.external.allowedHosts`, `allowPrivateNetworks`); deleting a local fact also deletes its provider copy or keeps the delete pending until the provider is reachable; a provider error never breaks a memory operation. Turn sync is opt-in (`memory.external.syncTurns`).
@@ -2153,6 +2159,8 @@ Mercury can react to the outside world without becoming a nuisance. **Event sour
 
 **The proactive companion (v5.0.0+).** On top of the event pipeline sits the **companion daemon**: when both `proactive.enabled` and `proactive.daemon.enabled` are on (the Proactive panel's master switch and daemon switch, `POST /api/proactive/toggle`, admin `config.manage`), it runs every `proactive.daemon.intervalMinutes` (default 15; a non-default `proactive.daemon.cron` overrides it), reads your user profile (`~/.mercury/user-profile.json`, see *What's new in v5.0.0*) and the connected adapters, and spawns up to `proactive.daemon.maxPerRun` (default 4) subagents to run the proactive skills. The skills are ordinary AgentSkills.io `SKILL.md` files with a **Proactive** badge in the Skills panel (team news, calendar day-ahead, movie recommendations, product offers, urgent mail, interest news, stocks watch, travel prep, morning briefing); each one is on unless `proactive.skills.<slug>` is `false`, and operators can add their own from the Proactive panel. Results surface in the **Companion** side panel of the chat (keep / dismiss / send to chat) and in the digest. The calendar skill and the briefing's meeting prep read `proactive.calendar.file` (a JSON array of events or `{ "events": [...] }`; empty → `<dataDir>/calendar.json`). Run one cycle by hand with `mercury proactive daemon` (or `POST /api/proactive/daemon/run`), and generate the morning briefing with `mercury proactive briefing` or `/briefing`. Learning what you like (`mercury user-profile show|reflect`, `/profile`, `/reflect`) runs whether or not the companion is switched on — only *acting* on it is gated.
 
+**No repeats (v5.19.0).** The companion delivers each piece of information once. It remembers what every message contained (per skill and subject, for `proactive.dedup.windowDays`, default 30), tells the next run what was already delivered, removes items whose sources were delivered before and does not send a message that has nothing new. On the schedule a skill runs at most once per `proactive.dedup.rerunHours` (default 20) for the same subject, least recently run first; a skill can override that with `metadata.rerunHours` (`urgent-mail` uses 0). Manual runs ignore the gap, not the content check, and report "N already delivered, not repeated". `proactive.dedup.enabled: false` switches this off.
+
 > **The red thread, extended.** Capability without trust is a liability. Part 11 is what lets you hand Mercury real work and real credentials: it spends carefully, acts under least privilege with a full audit trail, checks its own work, is hardened against regressions and faults, and speaks up only when it should.
 
 ---
@@ -2203,11 +2211,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build` — restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.18.0**) | — |
+| `version`, `-v` | Print the version (**mercury 5.19.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.18.0** release (every workspace
-> `package.json` is `5.18.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.18.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.19.0** release (every workspace
+> `package.json` is `5.19.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.19.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

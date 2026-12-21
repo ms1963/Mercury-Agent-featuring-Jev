@@ -399,8 +399,9 @@ async function main(argv: string[]): Promise<void> {
         if (sub === 'flush') return console.log((await m.proactive.flushDigest()).summary);
         if (sub === 'poll') return console.log(`polled ${(await m.proactive.poll()).polled} event(s)`);
         if (sub === 'daemon') {
-          const r = await m.daemon.runOnce();
-          console.log(`companion daemon: ran ${r.ran}, skipped ${r.skipped.length}, errors ${r.errors.length}`);
+          // A manual run ignores the per-subject rerun gap; content dedup still applies (v5.19.0).
+          const r = await m.daemon.runOnce({ force: true });
+          console.log(`companion daemon: ran ${r.ran}, delivered ${r.events.length}, repeats not sent ${r.repeats}, skipped ${r.skipped.length}, errors ${r.errors.length}`);
           for (const s of r.skipped) console.log(`  skip ${s.skill}: ${s.reason}`);
           for (const e of r.errors) console.log(`  error ${e.skill}: ${e.error}`);
           return;

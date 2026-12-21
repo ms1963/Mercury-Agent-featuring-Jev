@@ -11,3 +11,4 @@ export * from './derive.js';
 export * from './calendar.js';
 export * from './briefing.js';
 export * from './daemon.js';
+export * from './dedup.js';

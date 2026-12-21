@@ -782,6 +782,9 @@ Proactive metadata fields (in the SKILL.md YAML `metadata` block):
 - `requiresPlatform` - an adapter the skill needs (e.g. `calendar`, `email`); when it is missing the
   skill skips gracefully.
 - `deterministic: true` - the plan is produced without an LLM call.
+- `rerunHours` - minimum hours between two scheduled runs of this skill for the same subject
+  (v5.19.0). Without it the skill uses `proactive.dedup.rerunHours` (20). Use `0` for a skill that
+  must check on every daemon cycle, as `urgent-mail` does.
 
 The body may contain `{{value}}` (the current trigger value, e.g. one team or one interest) and, for
 travel, `{{destination}}` / `{{dates}}` / `{{notes}}`. `buildPlans(view, config, defs)` loads the
@@ -811,6 +814,68 @@ To add a proactive skill:
    `proactive.skill.*`.
 5. Add offline tests in `tests/proactive-daemon.test.ts` (loadProactiveSkills + buildPlans +
    derivation).
+
+### Not repeating yourself: DRY delivery (v5.19.0)
+
+The daemon runs every few minutes and builds one plan per trigger value, so the same skill sees the
+same subject (one interest, one team, one product) many times. Before v5.19.0 nothing remembered
+what had been delivered, and an interest such as "environment-variable-based configuration" could
+produce the same message with the same sources every day. Since v5.19.0 the companion delivers each
+piece of information once. The helpers are pure functions in
+`packages/core/src/proactive/dedup.ts`; the daemon uses them in four places.
+
+1. Subject key. Every plan has a key `skill::subject`, where the subject is the trigger value,
+   lowercased and with punctuation collapsed (`subjectKey`). Everything below is per key.
+2. Prompt. Before the subagent runs, the daemon reads what was delivered for the key in the last
+   `proactive.dedup.windowDays` days (`ProactiveService.deliveryHistory`) and appends a block
+   "## Do not repeat yourself" to the task (`dedupNote`). It lists the headlines and sources already
+   delivered and tells the subagent to reply with exactly `NO_NEW_ITEMS` when it found nothing new.
+   A skill body does not need to repeat this rule, but it may (see `skills/interest-news`).
+3. Delivery check. Before a result becomes a companion event (`ProactiveDaemon.deliver`):
+   - a `NO_NEW_ITEMS` reply is not delivered;
+   - a message whose normalised text equals an earlier delivery is not delivered;
+   - item blocks are removed when all their source URLs were delivered before, or, for an item
+     without URLs, when its headline was (`dropSeenItems`); their lines in a trailing "Sources:"
+     list go too;
+   - the rest is checked again (`compareWithHistory`): it is a repeat when all its URLs, or all its
+     headlines, were delivered before, or, with neither, when its wording is nearly the same
+     (token Jaccard 0.85 or more).
+   A suppressed message counts in `DaemonRunResult.repeats`. URLs are compared without `www.`, the
+   fragment, tracking parameters such as `utm_*`, `ref`, `fbclid` and `gclid`, and a trailing slash.
+   Sources delivered by the same skill for another subject also count as seen, so two overlapping
+   interests do not both deliver one article.
+4. Rerun gap. On the schedule a key is not run again until its rerun gap has passed
+   (`metadata.rerunHours` or `proactive.dedup.rerunHours`). The time of the last attempt is kept in
+   the kv table (`proactive.attempt:<key>`), also when nothing was delivered. The plans that are due
+   run least-recently-run first, so `proactive.daemon.maxPerRun` rotates through all subjects.
+   Manual runs ("Run companion now", `POST /api/proactive/daemon/run`, `mercury proactive daemon`)
+   call `runOnce({ force: true })`: they skip the gap but not the delivery check.
+
+What gets stored. Each delivered event carries `data.dedup`: the key, a sha256 of the normalised
+text, the normalised URLs, the item headlines (bold lead-ins such as `**Headline**` and Markdown
+headings; labels such as "Why it matters:" are not headlines) and a capped list of content words.
+There is no extra table. Events from before v5.19.0 have no `data.dedup`; they are matched by kind
+and title and fingerprinted from their body.
+
+Writing a skill that works well with this. Start each item with a bold headline on its own line and
+give its source URL in the item, for example:
+
+    **dotenv 17 ships encrypted .env files** (2026-12-19)
+    One or two sentences on what changed.
+    Source(s): https://example.org/dotenv-17
+
+Items without a URL can only be matched by headline, and a message without headlines or URLs only
+by its wording.
+
+Configuration (`proactive.dedup` in `config.yaml`):
+
+- `enabled` (default `true`) - `false` restores the behaviour before v5.19.0.
+- `rerunHours` (default `20`, 0 to 720) - minimum gap between two scheduled runs of one skill for
+  one subject; 0 means every daemon cycle.
+- `windowDays` (default `30`, 1 to 365) - how far back deliveries are remembered.
+
+The digest of deferred low-priority events (`proactive.digestCron`) lists the same title and lead
+headline once with a count, for example `(x3)`. Offline tests: `tests/proactive-dedup.test.ts`.
 
 ### Calendar adapter (v5.1.0)
 

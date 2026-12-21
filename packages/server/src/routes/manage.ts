@@ -930,7 +930,8 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
   // Manually run one companion-daemon cycle now (admin). Returns what ran/skipped.
   app.post('/api/proactive/daemon/run', async (req) => {
     auth(req, 'config.manage');
-    return m.daemon.runOnce();
+    // Manual run: ignore the per-subject rerun gap; content dedup still applies (v5.19.0).
+    return m.daemon.runOnce({ force: true });
   });
   // Add a proactive skill from the Proactive panel. It is written as an ordinary AgentSkills.io
   // SKILL.md (so it also appears in the Skills panel) with metadata.proactive=true. An optional

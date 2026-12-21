@@ -3065,6 +3065,50 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bv — Release v5.19.0: DRY proactive delivery (no repeated companion messages)
+
+- **Gap:** the companion daemon (v5.0.0, every `proactive.daemon.intervalMinutes`) builds one plan per profile
+  value (interest, team, product, trip ...) and ran each plan as a subagent on every cycle that had room. Nothing
+  remembered what had been delivered, so a learned interest such as "environment-variable-based configuration"
+  produced the same "Interest news" message, with the same headline and the same sources, day after day. A user
+  reported exactly that. **Closed:**
+  - **Delivery memory** (`packages/core/src/proactive/dedup.ts`, pure helpers): every delivered companion event
+    stores a fingerprint in `data.dedup` (subject key `skill::normalised subject`, sha256 of the normalised text,
+    normalised source URLs, item headlines, content words). No new table, no migration.
+    `ProactiveService.deliveryHistory()` reads the fingerprints of one subject within
+    `proactive.dedup.windowDays` (default 30); events written before 5.19.0 (no `data.dedup`) are matched by kind
+    and title and fingerprinted from their body, so the backlog counts from the first cycle after the upgrade.
+    Sources and headlines that the same skill delivered for a sibling subject count as seen as well.
+  - **Prompt side:** the subagent task ends with a "Do not repeat yourself" block (`dedupNote`) that lists the
+    headlines and sources already delivered for the subject (as data) and asks for the sentinel `NO_NEW_ITEMS`
+    when nothing is new. The `interest-news` skill has the same rule as a gotcha.
+  - **Delivery side** (`ProactiveDaemon.deliver`): a `NO_NEW_ITEMS` reply is not delivered; a message identical
+    to an earlier one is not delivered; item blocks whose sources (or, without sources, whose headline) were
+    delivered before are removed together with their entries in a trailing "Sources:" list (`dropSeenItems`);
+    what is left is checked again (`compareWithHistory`: same text, all sources seen, all headlines seen, or
+    token Jaccard >= 0.85 when there are neither). URLs are compared without `www.`, fragment, tracking
+    parameters and trailing slash. A suppressed message counts in `DaemonRunResult.repeats`.
+  - **Schedule side:** a subject that ran less than `proactive.dedup.rerunHours` (default 20) ago is not run
+    again on the schedule (`lastAttempt` / `markAttempt`, kv key `proactive.attempt:<subject>`, recorded even
+    when nothing was delivered); the other plans run least-recently-run first, so the `daemon.maxPerRun` cap
+    rotates through all subjects. Per-skill override `metadata.rerunHours` (`urgent-mail`: 0). Manual runs
+    ("Run companion now", `POST /api/proactive/daemon/run`, `mercury proactive daemon`) call
+    `runOnce({ force: true })`: they ignore the gap, never the content check.
+  - **Digest:** identical title + lead headline is listed once with a count (`(x3)`).
+  - **Operator surface:** the CLI and the scheduled-task message print "repeats not sent N"; the web UI toast says
+    "N already delivered, not repeated" (`proactive.repeatsSkipped`, EN/DE). `proactive.dedup.enabled: false`
+    restores the old behaviour.
+- **Not covered:** the same story from a different outlet (a different URL and different wording) counts as new.
+  The `NO_NEW_ITEMS` rule depends on the model following the prompt; the delivery-side check catches repeated
+  sources and headlines either way, but not a reworded summary without sources. The morning briefing has no
+  sources or headlines, so it is only suppressed when its wording is the same or near-identical to an earlier
+  briefing. Not exercised against a live LLM (offline tests with a stub subagent only).
+- **Tests:** `tests/proactive-dedup.test.ts` (18): URL normalisation, subject keys, fingerprints, repeat
+  detection, item stripping, the sentinel and the prompt note; a daemon that gets the same interest news on two
+  days, mixed old and new items, a `NO_NEW_ITEMS` reply, the rerun gap and forced runs, overlapping interests,
+  rotation under `maxPerRun`, events from before the upgrade, `metadata.rerunHours`, `enabled: false`, and
+  digest grouping. The next free anchor is §2bw.
+
 ### §2bu — Release v5.18.0: external memory providers (Mem0, Hindsight, Supermemory)
 
 - **Gap:** row 14's external `memory` provider. `MemoryProvider` plugins could be registered, but the layer

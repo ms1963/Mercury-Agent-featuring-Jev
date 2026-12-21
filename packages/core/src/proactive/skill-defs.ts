@@ -32,6 +32,11 @@ export interface ProactiveSkillDef {
   trigger?: ProactiveTrigger;
   /** True when the companion derived this skill from the user's preferences. */
   derived?: boolean;
+  /**
+   * Minimum hours between two scheduled runs for the same subject (v5.19.0, `metadata.rerunHours`).
+   * Undefined → `proactive.dedup.rerunHours`. 0 → every daemon cycle (e.g. urgent mail).
+   */
+  rerunHours?: number;
   /** Where the skill file lives (bundled library, user-created, or an external pack). */
   source: 'bundled' | 'user' | 'external';
 }
@@ -58,6 +63,7 @@ export function loadProactiveSkills(registry: Pick<SkillRegistry, 'list'>): Proa
       deterministic: s.meta.deterministic === true ? true : undefined,
       trigger: s.meta.trigger,
       derived: s.meta.derived === true ? true : undefined,
+      rerunHours: typeof s.meta.rerunHours === 'number' && Number.isFinite(s.meta.rerunHours) && s.meta.rerunHours >= 0 ? s.meta.rerunHours : undefined,
       source: s.source,
     }));
 }

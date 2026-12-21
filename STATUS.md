@@ -1,12 +1,25 @@
-# Mercury — Build Status (honest snapshot, 2026-12-19, through v5.18.0)
+# Mercury — Build Status (honest snapshot, 2026-12-21, through v5.19.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.18.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 129 files, 2325 tests, 2321 passed, 1 failed, 3 skipped.
+Gates for v5.19.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 130 files, 2343 tests, 2339 passed, 1 failed, 3 skipped.
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.19.0 (2026-12-21): DRY proactive delivery, no repeated companion messages (GAPS §2bv).** A user reported
+that the companion sent the same "Interest news" (for the learned interest "environment-variable-based
+configuration") every day. Cause: the daemon builds one plan per profile value and ran each plan on every cycle
+that had room, with no memory of what it had delivered. Fix: every delivered companion event stores a fingerprint
+(`data.dedup`: subject key, text hash, source URLs, headlines, content words; no migration), the subagent task
+lists what was already delivered and asks for `NO_NEW_ITEMS` when nothing is new, already-delivered items are
+stripped and a message with nothing new is not delivered (counted as `repeats`), and on the schedule a subject
+runs at most once per `proactive.dedup.rerunHours` (20; `urgent-mail` 0), least recently run first. Manual runs
+ignore the gap, not the content check. Events from before the upgrade are fingerprinted from their body. Config
+`proactive.dedup` (`enabled`, `rerunHours`, `windowDays` 30). Offline-tested: `tests/proactive-dedup.test.ts`
+(18 tests, stub subagent and injected clock). Not exercised against a live LLM. The `npm run lint` type check of
+the test files reports the same 51 `tsconfig.tests.json` errors as before this release (none in the new test).
 
 **v5.18.0 (2026-12-19): external memory providers (GAPS §2bu). Released: merged via pull request #6 (merge commit
 `ce88208`), tag `v5.18.0`, GitHub release 489410693 with asset `mercury-agent-jev-5.18.0.tgz`, npm `latest` 5.18.0.** Optional

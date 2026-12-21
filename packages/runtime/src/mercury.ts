@@ -873,7 +873,7 @@ export class Mercury {
       // Only the runtime-created (admin-owned) job may trigger the companion daemon cycle.
       if (owner.role !== 'admin') throw new Error('reserved task name');
       const r = await this.daemon.runOnce();
-      return `proactive daemon: ran ${r.ran}, skipped ${r.skipped.length}, errors ${r.errors.length}`;
+      return `proactive daemon: ran ${r.ran}, delivered ${r.events.length}, repeats not sent ${r.repeats}, skipped ${r.skipped.length}, errors ${r.errors.length}`;
     }
     const principal = this.users.principalFor(owner);
     const r = await this.agent.run({ principal, input: task, platform: 'scheduler', signal, kind: 'schedule', taskType: name || 'schedule', ephemeral: true, reflect: false });
