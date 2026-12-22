@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.20.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.20.1
 
 ---
 
@@ -19,9 +19,11 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.20.0
+## What's new in v5.20.1
 
-This edition of the handbook documents **Mercury Agent v5.20.0**, the current release (GAPS §2bx): **the LLM panel manages any number of models, every model has a connection test, and Mercury has natural, selectable voices.**
+This edition of the handbook documents **Mercury Agent v5.20.1**, the current release (GAPS §2by): **the active model is always in the LLM panel's list.** A model that was only set as active, default, fallback or route had no row there. It now has one, with its **Test connection** button, and **Add to list** turns it into an entry you can edit.
+
+**Previously, v5.20.0** (GAPS §2bx): **the LLM panel manages any number of models, every model has a connection test, and Mercury has natural, selectable voices.**
 
 - **LLM panel.** Add, edit, activate, disable and delete models without a limit. The grey **Test connection** button makes a short real call and turns green (works), yellow (works with problems) or red (fails), with the reason in plain words. It can be pressed as often as you like.
 - **Router (auto).** Models without ratings are estimated by family, an unknown price no longer counts as free, German prompts are recognised, providers without a key are skipped, and a missing key or an empty balance falls back to the next model.
@@ -2230,11 +2232,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build` — restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.20.0**) | — |
+| `version`, `-v` | Print the version (**mercury 5.20.1**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.20.0** release (every workspace
-> `package.json` is `5.20.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.20.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.20.1** release (every workspace
+> `package.json` is `5.20.1`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.20.1** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

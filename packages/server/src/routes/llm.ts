@@ -294,11 +294,18 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
       .list()
       .filter((p) => !llm.providers[p.id])
       .map((p) => ({ id: p.id, type: p.type, baseUrl: null, apiKeyEnv: null, hasApiKey: false, enabled: true, live: true, userDefined: false, source: p.type === 'mock' ? 'built-in' : 'environment', models: [], inUseBy: [], deletable: false }));
+    // v5.20.1: a model that is only set as active, default, fallback or route has no entry of its own.
+    // List it too (marked `listed: false`), so it can be seen, tested and added to the list.
+    const profiles = m.providers.profilesList();
+    const known = new Set(profiles.map((p) => p.id));
+    const unlisted = [...refs]
+      .filter((id) => !known.has(id) && id !== 'auto' && !!splitId(id).model)
+      .map((id) => (m.providers.get(providerOf(id)) ? m.providers.profile(id) : normalizeProfile({ id })));
     return {
       active: llm.defaultModel,
       default: llm.default ?? null,
       providers: [...userProviders, ...builtinProviders],
-      models: m.providers.profilesList().map((p) => {
+      models: [...unlisted, ...profiles].map((p) => {
         const userDefined = userModels.has(p.id);
         const inUse = refs.has(p.id) ? modelRefs(raw, p.id) : [];
         return {
@@ -318,6 +325,7 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
           costPer1MOutput: p.costPer1MOutput,
           ready: m.router.isReady(p.id),
           enabled: p.enabled,
+          listed: known.has(p.id),
           userDefined,
           editable: userDefined,
           active: p.id === llm.defaultModel,

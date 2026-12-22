@@ -7,6 +7,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.20.1] - 2026-12-23
+
+### Fixed
+- **The active model is always in the list of the LLM panel** (GAPS §2by). A model that was only set as active, default,
+  fallback or route, without an entry of its own, had no row and so no **Test connection** button. It is listed first
+  now, and **Add to list** turns it into an entry that can be edited. `GET /api/llm/models` marks such models with
+  `listed: false`.
+
 ## [5.20.0] - 2026-12-23
 
 ### Added

@@ -3065,6 +3065,14 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2by — Release v5.20.1: the active model is always listed in the LLM panel
+
+- **Gap:** found on the live instance after v5.20.0. `GET /api/llm/models` listed only model profiles, so a model that
+  is only referenced (`llm.defaultModel`, default, fallback, route) had no row in the panel and could not be tested
+  there. **Closed:** referenced models without a profile come first in the list with `listed: false`; the panel offers
+  **Test connection** and **Add to list** for them.
+- **Tests:** one more in `tests/llm-panel-router.test.ts` (29). The next free anchor is §2bz.
+
 ### §2bx — Release v5.20.0: LLM panel with connection test, router fixes, natural voices, Jev key
 
 - **Gap:** four user reports. (1) The LLM panel had no connection test, and its add/edit/activate flow was
@@ -3087,7 +3095,7 @@ cache token → `v5.11.1`.
   word for word. The browsers' own speech recognition and a real Mac were not tested. Telegram still has no setup
   form in the Integrations panel; it is configured with `mercury config set` (help topic `gateway`).
 - **Tests:** `tests/llm-panel-router.test.ts` (28), `tests/jev-openrouter-key.test.ts` (7),
-  `tests/voice-natural.test.ts`. The next free anchor is §2by.
+  `tests/voice-natural.test.ts`. The next free anchor was §2by.
 
 ### §2bw — Release v5.19.1: Settings self-update for npm installs (Mac)
 

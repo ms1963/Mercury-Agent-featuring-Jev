@@ -1163,7 +1163,9 @@
     "routerOff": "auto is not active",
     "routerFixed": "Every request goes to {model}.",
     "routerHint": "With auto, Mercury estimates how hard each request is and takes the cheapest enabled model that is good enough. Easy requests can go to a local model. If the chosen model fails, the next one takes over.",
-    "routerUse": "Use auto"
+    "routerUse": "Use auto",
+    "addToList": "Add to list",
+    "addToListHint": "This model is in use but has no entry of its own. Add it to edit its name, quality and prices."
   },
   "workspace": {
     "title": "Workspace",

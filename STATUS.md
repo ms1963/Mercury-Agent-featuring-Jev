@@ -1,4 +1,4 @@
-# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.20.0)
+# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.20.1)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
@@ -9,6 +9,10 @@ Gates for v5.20.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 134 f
 `voice.js`, which were updated and then pass).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.20.1 (2026-12-23): the active model is always listed in the LLM panel (GAPS §2by).** Patch found by checking the
+live page of v5.20.0: the active model, set only as `llm.defaultModel`, had no row and no test button. Checked with one
+new test and the affected test files; the full suite was run for v5.20.0 and not repeated for this patch.
 
 **v5.20.0 (2026-12-23): LLM panel with connection test, router fixes, natural voices, Jev key (GAPS §2bx).** Checked
 in a scratch instance with a real OpenRouter key, in headless Chromium: add, test, edit, activate, deactivate via

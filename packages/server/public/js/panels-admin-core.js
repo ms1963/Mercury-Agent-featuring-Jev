@@ -442,11 +442,21 @@ export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & mo
   // do not receive hover events in every browser).
   const deleteButton = (onclick, block) => h('span.llm-delete', { title: block || null },
     h('button.danger', { onclick, disabled: Boolean(block), title: block || null, 'aria-label': block || t('common.delete') }, t('common.delete')));
+  // A model that is only set as active/default/fallback/route has no entry yet; one click adds it, and
+  // then it can be edited like any other (v5.20.1).
+  const addToListButton = (r) => h('button', {
+    title: t('llm.addToListHint', 'This model is in use but has no entry of its own. Add it to edit its name, quality and prices.'),
+    onclick: safe(async () => {
+      await api('/api/llm/models', { body: { provider: r.provider, model: r.model } });
+      toast(`${t('llm.added', 'Model added')}: ${r.id}`, { variant: 'success' });
+      await reload();
+    }),
+  }, t('llm.addToList', 'Add to list'));
   const modelActions = (r) => h('span.llm-actions', {}, activateButton(r),
     ...(r.editable
       ? [h('button', { onclick: safe(() => openModelForm(r, cfg.providers, reload)) }, t('common.edit', 'Edit')),
           deleteButton(deleteModel(r), modelDeleteBlock(r))]
-      : [builtinTag()]));
+      : r.listed === false ? [addToListButton(r)] : [builtinTag()]));
   const providerActions = (p) => (p.userDefined
     ? h('span.llm-actions', {},
         h('button', { onclick: safe(() => openProviderForm(p, reload)) }, t('common.edit', 'Edit')),

@@ -127,6 +127,17 @@ describe('LLM panel: any number of models', () => {
     expect((await call('POST', '/api/llm/active', { model: 'auto', persist: true })).json().active).toBe('auto');
   });
 
+  it('lists a model that is only set as active, so it can be tested and added', async () => {
+    expect((await call('POST', '/api/llm/active', { model: 'stub/loose' })).statusCode).toBe(200);
+    expect(await find('stub/loose')).toMatchObject({ listed: false, active: true, userDefined: false, ready: true, inUse: ['active'] });
+    expect((await call('POST', '/api/llm/test', { model: 'stub/loose' })).json().status).toBe('ok');
+    expect((await call('POST', '/api/llm/models', { provider: 'stub', model: 'loose' })).statusCode).toBe(200);
+    expect((await list()).filter((x) => x.id === 'stub/loose')).toHaveLength(1);
+    expect(await find('stub/loose')).toMatchObject({ listed: true, active: true, userDefined: true, editable: true });
+    expect((await call('POST', '/api/llm/active', { model: 'auto' })).statusCode).toBe(200);
+    expect((await call('DELETE', model('stub/loose'))).statusCode).toBe(200);
+  });
+
   it('does not activate a disabled model', async () => {
     expect((await call('PUT', model('stub/gone'), { provider: 'stub', model: 'gone', modelEnabled: false })).statusCode).toBe(200);
     expect((await call('POST', '/api/llm/active', { model: 'stub/gone' })).statusCode).toBe(409);

@@ -1163,7 +1163,9 @@
     "routerOff": "auto ist nicht aktiv",
     "routerFixed": "Jede Anfrage geht an {model}.",
     "routerHint": "Mit auto schätzt Mercury, wie schwierig jede Anfrage ist, und nimmt das günstigste aktivierte Modell, das gut genug ist. Einfache Anfragen können an ein lokales Modell gehen. Fällt das gewählte Modell aus, übernimmt das nächste.",
-    "routerUse": "auto verwenden"
+    "routerUse": "auto verwenden",
+    "addToList": "Zur Liste hinzufügen",
+    "addToListHint": "Dieses Modell wird benutzt, hat aber keinen eigenen Eintrag. Füge es hinzu, um Name, Qualität und Preise zu bearbeiten."
   },
   "workspace": {
     "title": "Arbeitsbereich",
