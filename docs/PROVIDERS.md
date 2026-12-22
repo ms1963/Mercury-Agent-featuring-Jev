@@ -44,7 +44,8 @@ echo 'OPENROUTER_API_KEY=sk-or-...' >> ~/.mercury/.env
 mercury model openrouter/openai/gpt-4o-mini      # or openrouter/anthropic/claude-3.5-sonnet, etc.
 ```
 
-Setting `OPENROUTER_API_KEY` also enables the **optional** Jev decision model. OpenRouter is
+Setting `OPENROUTER_API_KEY` also enables the **optional** Jev decision model; since v5.20.0 a key
+stored with an OpenRouter provider in the LLM panel does the same. OpenRouter is
 auto-enabled whenever the key is present — no config entry required.
 
 ## Ollama (local, no API key)
@@ -102,7 +103,8 @@ Jev is a typed decision/judgment model, used by Mercury for model routing,
 injection classification, smart tool-approval, gateway triage, retry and reflection decisions.
 It is **entirely optional**:
 
-- `decision.provider: auto` (default) — use Jev **only** when `OPENROUTER_API_KEY` is set;
+- `decision.provider: auto` (default) — use Jev **only** when an OpenRouter key is available
+  (`OPENROUTER_API_KEY`, or the key of an OpenRouter provider entered in the LLM panel);
   otherwise use your configured LLM; otherwise fall back to a safe built-in heuristic.
 - `decision.provider: jev` — force Jev (requires the OpenRouter key).
 - `decision.provider: llm` — use your normal LLM for decisions, never Jev.

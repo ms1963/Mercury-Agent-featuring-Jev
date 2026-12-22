@@ -91,38 +91,56 @@ export class LLMService {
     return breaker;
   }
 
+  /**
+   * Which model a request goes to: `llm.routing` criteria first, then the router. chat() and the
+   * preview in the LLM panel (v5.20.0) both use it, so the preview can not drift from the real choice.
+   */
+  async chooseModel(
+    q: { task: string; model?: string; tags?: string[]; needs?: { tools?: boolean; vision?: boolean }; principal: Principal; runId?: string; asAuto?: boolean },
+    onCriteria?: (model: string, criteria: string[]) => void,
+  ): Promise<RouteDecision> {
+    // Feature 2 — criteria-based selection. When the caller did not pin a model (no explicit
+    // model / "auto") and a routing chain is configured, pick the most appropriate (provider,
+    // model) by matching the request's tags (explicit + inferred) against each entry's criteria.
+    // The chosen model is handed to the router as the explicit model, so it still gets the
+    // fallback chain, and callModel() enforces the model policy.
+    let explicitModel = q.model;
+    let byCriteria = false;
+    if ((!explicitModel || explicitModel === 'auto') && this.config.llm.routing.length) {
+      const requestTags = [...new Set([...(q.tags ?? []), ...inferTags(q.task)])];
+      const picked = selectModelByCriteria(this.config, { tags: requestTags, needsVision: q.needs?.vision });
+      if (picked) {
+        explicitModel = picked;
+        byCriteria = true;
+        onCriteria?.(picked, requestTags);
+      }
+    }
+    const route = await this.router.route({
+      task: q.task,
+      explicitModel,
+      tags: q.tags,
+      needs: { tools: q.needs?.tools, vision: q.needs?.vision },
+      allowed: (m) => this.policy.can(q.principal, 'model.use', { model: m }),
+      runId: q.runId,
+      asAuto: q.asAuto,
+    });
+    return byCriteria ? { ...route, reason: 'criteria', step: 'criteria' } : route;
+  }
+
   async chat(call: ChatCall): Promise<ChatResult> {
     const task = call.task ?? [...call.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
     const needs = {
       tools: !!call.tools?.length,
       vision: call.messages.some((m) => m.attachments?.some((a) => a.kind === 'image' || (a.kind === 'video' && a.frames?.length))),
     };
-    // Feature 2 — criteria-based selection. When the caller did not pin a model (no explicit
-    // model / "auto") and a routing chain is configured, pick the most appropriate (provider,
-    // model) by matching the request's tags (explicit + inferred) against each entry's criteria.
-    // The chosen model is handed to the router as the explicit model, so it still gets RBAC
-    // filtering and the fallback chain below.
-    let explicitModel = call.model;
-    if ((!explicitModel || explicitModel === 'auto') && this.config.llm.routing.length) {
-      const requestTags = [...new Set([...(call.tags ?? []), ...inferTags(task)])];
-      const picked = selectModelByCriteria(this.config, { tags: requestTags, needsVision: needs.vision });
-      if (picked) {
-        explicitModel = picked;
-        this.bus.emit({ type: 'llm.route', runId: call.runId, data: { model: picked, reason: 'criteria', criteria: requestTags } });
-      }
-    }
-    const route = await this.router.route({
-      task,
-      explicitModel,
-      tags: call.tags,
-      needs: { tools: needs.tools, vision: needs.vision },
-      allowed: (m) => this.policy.can(call.principal, 'model.use', { model: m }),
-      runId: call.runId,
-    });
+    const route = await this.chooseModel({ task, model: call.model, tags: call.tags, needs, principal: call.principal, runId: call.runId }, (model, criteria) =>
+      this.bus.emit({ type: 'llm.route', runId: call.runId, data: { model, reason: 'criteria', criteria } }),
+    );
     // Feature 1 — automatic fallback chain. Append the user-configured `llm.fallback` entries
     // after the router's own candidates/fallbacks, deduped and in order.
     const attempts = [...new Set([route.model, ...route.fallbacks, ...getFallbackChain(this.config)])];
     const errors: string[] = [];
+    let last: unknown;
     for (let i = 0; i < attempts.length; i++) {
       const modelId = attempts[i]!;
       try {
@@ -131,6 +149,7 @@ export class LLMService {
       } catch (err) {
         if (err instanceof BudgetExceededError || err instanceof PermissionDeniedError || call.signal?.aborted) throw err;
         errors.push(`${modelId}: ${errorMessage(err)}`);
+        last = err;
         // Centralized decision: only advance to the next (provider, model) when the error means
         // THIS one is unavailable. Request-intrinsic errors (context-overflow, bad-request,
         // content-policy) would recur on every model, so they propagate immediately.
@@ -140,6 +159,8 @@ export class LLMService {
         if (!fallbackable) throw err;
       }
     }
+    // One model, no key: the provider's own message says what to set, so it is passed on unchanged.
+    if (attempts.length === 1 && last instanceof MercuryError && /^(missing|malformed)_api_key$/.test(last.code)) throw last;
     throw new MercuryError(`All models failed. ${errors.join(' | ')}`, 'llm_failed', 'models', 502);
   }
 

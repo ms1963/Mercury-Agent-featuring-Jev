@@ -7,6 +7,7 @@ import { applyTheme, settings } from './settings.js';
 import { isAdmin } from './panels-common.js';
 import { confirmDialog } from './modal.js';
 import { autonomyIncidentText, autonomyProgressText, pinChoices, trackedTools } from './receipt-format.js';
+import { createServerVoice, createSpeaker, createVoicePrefs, loadVoices, rankVoices, resolveSpeechLang, supportsSpeechRecognition, supportsSpeechSynthesis } from './voice.js?v=5.20.0';
 import { fetchUpdateStatus, formatUpdateMessage } from './update-check.js';
 // Versioned (§2bj): static imports don't inherit app.js's ?v, and the CDN caches JS for hours — a stale
 // self-update.js lacking the new exports would break this whole panel after an update.
@@ -14,6 +15,86 @@ import { fetchVersionStatus, fetchUpdateProgress, triggerUpdate, isUpdateAvailab
 
 const card = (title, ...children) => h('div.card', {}, title ? h('h3', {}, title) : null, ...children);
 const fieldRow = (label, control) => h('label.settings-row', {}, h('span', {}, label), control);
+
+const fill = (key, values) => t(key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
+
+/** Voice (v5.20.0): who speaks, with which voice and how fast, how the microphone listens, and a preview. */
+async function voiceControls() {
+  const choice = createVoicePrefs();
+  const [server, deviceVoices] = await Promise.all([
+    api('/api/voice/options').catch(() => null),
+    supportsSpeechSynthesis(window) ? loadVoices(window) : [],
+  ]);
+  const natural = !!server?.tts?.ready;
+  const canRecord = !!server?.stt?.ready;
+  const service = (o) => [o?.provider, o?.model].filter(Boolean).join(' · ');
+  const select = (value, options, set) => {
+    const el = h('select', {}, options.map(([v, label, disabled]) => h('option', { value: v, disabled: !!disabled }, label)));
+    el.value = value;
+    el.onchange = () => { set(el.value); refresh(); toast(t('settings.saved')); };
+    return el;
+  };
+  const engine = select(choice.engine, [
+    ['auto', t('voice.engineAuto')],
+    ['server', t('voice.engineServer'), !natural],
+    ['browser', t('voice.engineBrowser')],
+  ], (v) => { choice.engine = v === 'auto' ? '' : v; });
+  const serverVoice = select(choice.serverVoice, [
+    ['', fill('voice.standard', { voice: server?.tts?.voice ?? '' })],
+    ...(server?.tts?.voices ?? []).map((v) => [v.id, v.style ? `${v.id} (${v.style})` : v.id]),
+  ], (v) => { choice.serverVoice = v; });
+  const langs = [...new Set([resolveSpeechLang(state.locale), 'en-US', 'de-DE'])];
+  const browserVoice = select(choice.browserVoice, [
+    ['', t('voice.best')],
+    ...langs.flatMap((lang) => rankVoices(deviceVoices, lang)).map((v) => [v.name, `${v.name} · ${v.lang}`]),
+  ], (v) => { choice.browserVoice = v; });
+  const rate = select(String(choice.rate), ['0.8', '0.9', '1', '1.1', '1.25', '1.5'].map((r) => [r, `${r}×`]), (v) => { choice.rate = v; });
+  const listen = select(choice.listen, [
+    ['auto', t('voice.listenAuto')],
+    ['browser', t('voice.listenBrowser'), !supportsSpeechRecognition(window)],
+    ['server', t('voice.listenServer'), !canRecord],
+  ], (v) => { choice.listen = v === 'auto' ? '' : v; });
+
+  const player = createServerVoice({
+    prefs: choice,
+    fetchSpeech: async (text) => (await api('/api/voice/speak', { body: { text, voice: choice.serverVoice || undefined }, raw: true })).blob(),
+  });
+  const note = h('p.small.muted.voice-note');
+  const speaker = createSpeaker({
+    serverSpeak: (text) => player.speak(text),
+    serverReady: () => natural,
+    localeOf: () => state.locale,
+    prefs: choice,
+    onServerError: (err) => toast(`${t('voice.serverFailed')} ${err?.message ?? ''}`.trim(), { variant: 'error' }),
+  });
+  let playing = false;
+  const preview = h('button.voice-preview', { type: 'button' }, t('voice.preview'));
+  const idle = () => { playing = false; preview.textContent = t('voice.preview'); };
+  preview.onclick = safe(async () => {
+    player.unlock();
+    if (playing) { speaker.cancel(); return idle(); }
+    playing = true;
+    preview.textContent = t('voice.stop');
+    await speaker.speak(t('voice.sample'), { lang: resolveSpeechLang(state.locale), onEnd: idle });
+  });
+
+  const serverRow = fieldRow(t('voice.voice'), serverVoice);
+  const browserRow = fieldRow(t('voice.voice'), browserVoice);
+  function refresh() {
+    const byServer = natural && choice.engine !== 'browser';
+    serverRow.hidden = !byServer;
+    browserRow.hidden = byServer;
+    note.textContent = byServer ? fill('voice.noteServer', { service: service(server.tts) }) : natural ? t('voice.noteBrowser') : t('voice.noteNoServer');
+  }
+  refresh();
+  return [
+    fieldRow(t('voice.engine'), engine), serverRow, browserRow,
+    fieldRow(t('voice.rate'), rate),
+    h('div.toolbar', {}, preview), note,
+    fieldRow(t('voice.listen'), listen),
+    h('p.small.muted', {}, canRecord ? fill('voice.listenNote', { service: service(server.stt) }) : t('voice.listenNoServer')),
+  ];
+}
 
 // Build a typed input for one adapter/integration config value. Returns the element plus a getter
 // and a `redacted` flag. Secret values come back masked ('[REDACTED]' / '…[REDACTED:name]…') — those
@@ -300,7 +381,7 @@ export async function renderSettings(view) {
       const warning = !ds.jevInChain
         ? (ds.jev.keyPresent
           ? t('decisions.warnNotInChain', 'Jev is not in the decision chain (decision.provider = {provider}). Decisions are made by: {chain}.')
-          : t('decisions.warnNoKey', 'Jev is not in the decision chain: {env} is not set. Decisions are made by: {chain}.'))
+          : t('decisions.warnNoKey', 'Jev is not in the decision chain because no OpenRouter key was found. Add an OpenRouter model with its key in the LLM panel, or set {env}. Decisions are made by: {chain}.'))
         : failures ? t('decisions.warnFallbacks', 'Jev failed {n} time(s) in the last 24 h — another provider answered or the decision failed.') : '';
       const fill = (s) => s.replace('{provider}', ds.provider).replace('{env}', ds.jev.keyEnv).replace('{chain}', ds.chain.join(' → ') || t('decisions.none', 'none')).replace('{n}', String(failures));
       const checkOut = h('div', { 'aria-live': 'polite' });
@@ -319,7 +400,7 @@ export async function renderSettings(view) {
       decisionsCard = card(t('decisions.title', 'Decision layer (Jev)'),
         warning ? h('p.small.warn', { role: 'alert' }, `⚠ ${fill(warning)}`) : h('p.small.ok', {}, `✔ ${t('decisions.jevActive', 'Jev is in the decision chain.')}`),
         info(t('decisions.chain', 'Chain'), h('code', {}, ds.chain.join(' → ') || t('decisions.none', 'none'))),
-        info(t('decisions.jevKey', 'Jev key'), `${ds.jev.keyEnv} · ${ds.jev.keyPresent ? t('decisions.keyPresent', 'present') : t('decisions.keyMissing', 'missing')} · ${ds.jev.model}`),
+        info(t('decisions.jevKey', 'Jev key'), `${ds.jev.keySource === 'provider' ? t('decisions.keyFromProvider', 'from LLM provider "{id}"').replace('{id}', ds.jev.keyFrom) : `${ds.jev.keyEnv} · ${ds.jev.keyPresent ? t('decisions.keyPresent', 'present') : t('decisions.keyMissing', 'missing')}`} · ${ds.jev.model}`),
         info(t('decisions.lastJev', 'Last real Jev call'), ds.lastJev ? `${new Date(ds.lastJev.at).toLocaleString()} · ${ds.lastJev.model ?? '?'} · ${ds.lastJev.purpose}` : t('decisions.never', 'never')),
         info(t('decisions.last24h', 'Last 24 h'), `${ds.last24h.total} · ${counts(ds.last24h.byPurpose)}`),
         info(t('decisions.byProvider', 'By provider'), counts(ds.last24h.byProvider)),
@@ -340,6 +421,7 @@ export async function renderSettings(view) {
     updateLink,
     selfUpdateBlock);
 
+  const voiceRows = await voiceControls();
   view.append(
     h('h2', {}, t('settings.title')),
     h('div.grid2', {},
@@ -348,7 +430,8 @@ export async function renderSettings(view) {
         fieldRow(t('settings.language'), locale)),
       card(t('settings.voice'),
         fieldRow(t('settings.readAloud'), autospeak),
-        fieldRow(t('settings.autoSend'), autosend))),
+        fieldRow(t('settings.autoSend'), autosend),
+        ...voiceRows)),
     h('div.grid2', {},
       card(t('settings.defaults'),
         fieldRow(t('settings.model'), model),

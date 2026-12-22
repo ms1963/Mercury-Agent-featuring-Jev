@@ -3065,6 +3065,30 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bx — Release v5.20.0: LLM panel with connection test, router fixes, natural voices, Jev key
+
+- **Gap:** four user reports. (1) The LLM panel had no connection test, and its add/edit/activate flow was
+  incomplete. (2) Read-aloud used the first browser voice in the list, on a Mac possibly a novelty voice, and never
+  the server voices. (3) Dictation ended silently when the browser's recognition did not work. (4) Jev was reported
+  as "not in the decision chain" because it read only `process.env.OPENROUTER_API_KEY`, while chat used the key
+  stored in the LLM panel. **Closed:**
+  - **Connection test** (`packages/core/src/llm/connection-test.ts`, `POST /api/llm/test`): `ok`, `warning` or
+    `error` with issue codes; the panel shows it as a grey, green, yellow or red button that can be pressed again.
+  - **Model profiles:** quality, cost, lane and enabled state per model (blank resets). 409 for a duplicate, for
+    activating a disabled model, and for disabling or deleting a model in use.
+  - **Router:** quality estimate by family (`model-hints.ts`), unknown cloud price is not free, German word lists,
+    providers without a key skipped, 402 and missing key fall back, invalid rule regex ignored. With
+    `router.enabled: false`, a default model of `auto` still routes.
+  - **Voice:** provider `openrouter` for `voice.stt` / `voice.tts`; the `openai` default uses OpenRouter when only
+    that key exists; `GET /api/voice/options`; `/api/voice/speak` accepts a known `voice`; engine, voice, speed and
+    microphone mode in Settings → Voice (stored in the browser).
+  - **Jev:** falls back to the OpenRouter key of the LLM panel.
+- **Not covered:** nobody has judged the sound of the voices by ear; the check was a live synthesis transcribed back
+  word for word. The browsers' own speech recognition and a real Mac were not tested. Telegram still has no setup
+  form in the Integrations panel; it is configured with `mercury config set` (help topic `gateway`).
+- **Tests:** `tests/llm-panel-router.test.ts` (28), `tests/jev-openrouter-key.test.ts` (7),
+  `tests/voice-natural.test.ts`. The next free anchor is §2by.
+
 ### §2bw — Release v5.19.1: Settings self-update for npm installs (Mac)
 
 - **Gap:** a user on a Mac who installed Mercury with `npm install -g mercury-agent-jev` got "Could not start
@@ -3107,7 +3131,7 @@ cache token → `v5.11.1`.
   project-local, npx, unknown), npm-mode start (script copy, environment, npx and Windows errors, missing
   script), the 409 route mapping, and the script's npm mode with a stub `npm` (install and re-exec, EACCES
   hint, unchanged version, downgrade refusal) and a stub `systemctl` (unit restarted only when it runs the
-  server). `tests/npm-stage.test.ts` checks that the script is staged. The next free anchor is §2bx.
+  server). `tests/npm-stage.test.ts` checks that the script is staged. 
 
 ### §2bv — Release v5.19.0: DRY proactive delivery (no repeated companion messages)
 

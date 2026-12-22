@@ -192,6 +192,57 @@ export function resolveProviderApiKey(pc: ProviderConfig, env: NodeJS.ProcessEnv
   );
 }
 
+/** Where the Jev key comes from: the env var `decision.jev.apiKeyEnv`, or an OpenRouter chat provider. */
+export interface JevKey {
+  key: string;
+  source: 'env' | 'provider';
+  /** The env var name or the provider id (never the key). */
+  from: string;
+}
+
+const isOpenRouterUrl = (url: string | undefined): boolean => {
+  try {
+    const host = new URL(url ?? '').hostname.toLowerCase();
+    return host === 'openrouter.ai' || host.endsWith('.openrouter.ai');
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The key Jev uses (v5.20.0). Jev runs on OpenRouter, so an OpenRouter key that is already configured
+ * for chat (LLM panel, `llm.providers.*`) is enough: first the env var `decision.jev.apiKeyEnv`, then
+ * any enabled provider that talks to openrouter.ai. A Jev endpoint on another host only ever gets the
+ * env var, so a chat key is never sent to a different service.
+ */
+export function resolveJevKey(config: MercuryConfig, env: NodeJS.ProcessEnv = process.env): JevKey | undefined {
+  const jev = config.decision.jev;
+  const own = env[jev.apiKeyEnv]?.trim();
+  if (own) return { key: own, source: 'env', from: jev.apiKeyEnv };
+  if (!isOpenRouterUrl(jev.baseUrl)) return undefined;
+  const stored = providerKeyFor(config, isOpenRouterUrl, 'openrouter', env);
+  return stored && { key: stored.key, source: 'provider', from: stored.from };
+}
+
+/**
+ * The key of an enabled chat provider whose address passes `matches` (v5.20.0); the provider called
+ * `preferred` first, then the others in config order. Speech uses it to share the key of the chat.
+ */
+export function providerKeyFor(config: MercuryConfig, matches: (url: string | undefined) => boolean, preferred: string, env: NodeJS.ProcessEnv = process.env): { key: string; from: string } | undefined {
+  const entries = Object.entries(config.llm.providers).filter(([, pc]) => pc.enabled && matches(pc.baseUrl ?? DEFAULT_BASE_URLS[pc.type]));
+  entries.sort(([a], [b]) => Number(b === preferred) - Number(a === preferred));
+  for (const [id, pc] of entries) {
+    const key = resolveProviderApiKey(pc, env)?.trim();
+    if (key) return { key, from: id };
+  }
+  return undefined;
+}
+
+/** The OpenRouter key for speech: the environment, then an OpenRouter provider of the LLM panel. */
+export function openRouterKey(config: MercuryConfig, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.OPENROUTER_API_KEY?.trim() || providerKeyFor(config, isOpenRouterUrl, 'openrouter', env)?.key;
+}
+
 export function createProvider(
   id: string,
   pc: ProviderConfig,

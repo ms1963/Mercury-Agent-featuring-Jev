@@ -13,6 +13,11 @@ export interface LLMProvider {
   listModels(): Promise<ModelInfo[]>;
   /** Perform a chat completion. When `onDelta` is given the provider should stream. */
   chat(req: LLMRequest, onDelta?: DeltaHandler): Promise<LLMResponse>;
+  /**
+   * False when the provider can not work as configured (a cloud provider without a usable API key), so
+   * `auto` skips its models (v5.20.0). Says nothing about reachability. Absent means "assume ready".
+   */
+  ready?(): boolean;
 }
 
 export const DEFAULT_CAPS: ModelCapabilities = {

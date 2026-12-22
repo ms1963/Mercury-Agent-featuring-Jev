@@ -48,7 +48,7 @@ export function getFallbackChain(config: MercuryConfig): string[] {
  * error is intrinsic to the request and would recur on any model (so it must propagate).
  *
  * Falls back on: model-not-found / unknown provider / misconfiguration, bad or missing API key
- * (401/403), connection refused / network errors, rate-limit / overload (429/503/529/5xx), and an
+ * (401/403), an account without credit (402), connection refused / network errors, rate-limit / overload (429/503/529/5xx), and an
  * open circuit breaker (model temporarily unavailable).
  *
  * Does NOT fall back on: context-overflow, content-policy / moderation, and bad-request / format
@@ -64,7 +64,8 @@ export function isFallbackError(err: unknown): boolean {
   // 2. Mercury's own errors: an unresolvable/misconfigured model or provider is "unavailable";
   //    an open circuit breaker (code 'circuit_open', a MercuryError subclass) is too.
   if (err instanceof MercuryError) {
-    return ['invalid_model', 'unknown_provider', 'no_model_configured', 'config_invalid', 'circuit_open'].includes(err.code);
+    // A provider without a usable key is unavailable too (v5.20.0), like a 401 from the service.
+    return ['invalid_model', 'unknown_provider', 'no_model_configured', 'config_invalid', 'circuit_open', 'missing_api_key', 'malformed_api_key'].includes(err.code);
   }
 
   // 3. Provider/transport errors: decide primarily on the HTTP status.
@@ -72,7 +73,8 @@ export function isFallbackError(err: unknown): boolean {
     const status = err.status;
     if (status === 400 || status === 422) return false; // bad request / unprocessable — caller's fault
     // Bad or missing API key (401/403) and model-not-found (404) → the pair is unusable; try the next.
-    if (status === 401 || status === 403 || status === 404) return true;
+    // 402 is an account without credit: another provider, or a free or local model, can still answer.
+    if (status === 401 || status === 402 || status === 403 || status === 404) return true;
     // Rate-limit / overload / upstream failures → temporarily unavailable; try the next.
     if (status === 429 || status === 503 || status === 529 || (status !== undefined && status >= 500)) return true;
     // Network-class errors carry no status but set retryable (connection refused, DNS, timeout).

@@ -45,6 +45,10 @@ export class AnthropicProvider implements LLMProvider {
     return (json.data ?? []).map((m) => ({ id: `${this.id}/${m.id}`, provider: this.id, model: m.id, capabilities: this.capabilities(m.id) }));
   }
 
+  ready(): boolean {
+    return !!this.opts.apiKey;
+  }
+
   private headers(): Record<string, string> {
     return { 'x-api-key': this.opts.apiKey ?? '', 'anthropic-version': '2023-06-01' };
   }

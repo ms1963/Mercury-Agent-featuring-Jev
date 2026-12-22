@@ -595,7 +595,30 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     auth(req);
     return { defaultModel: m.config.llm.defaultModel, providers: m.providers.list().map((p) => p.id), profiles: m.providers.profilesList(), router: m.config.router, patterns: m.patterns.list().map((p) => ({ name: p.name, description: p.description })), personalities: m.personalities.list().map((p) => ({ name: p.name, title: p.title })) };
   });
-  app.post('/api/models/route', async (req) => (auth(req), m.router.route({ task: String((req.body as Body).task ?? '') })));
+  // Preview: which model `auto` picks for a task, for THIS user (criteria, rules, permissions), and what the
+  // router knows about every candidate. Uses the same code path as a real request and calls no chat model.
+  app.post('/api/models/route', async (req) => {
+    const principal = auth(req);
+    const b = (req.body as Body) ?? {};
+    const task = String(b.task ?? '').trim();
+    const needs = { tools: b.tools !== false };
+    const route = await m.llm.chooseModel({ task, needs, principal, asAuto: true });
+    const active = m.config.llm.defaultModel;
+    const eligible = new Set(m.router.candidates({ task, needs, allowed: (id) => m.policy.can(principal, 'model.use', { model: id }) }).map((p) => p.id));
+    return {
+      ...route,
+      active,
+      autoActive: active === 'auto',
+      candidates: m.providers.profilesList().map((p) => ({
+        model: p.id,
+        displayName: p.displayName,
+        ...m.router.facts(p),
+        tools: p.tools,
+        eligible: eligible.has(p.id),
+        why: eligible.has(p.id) ? undefined : !p.enabled ? 'disabled' : !m.providers.get(p.id.split('/')[0]!) ? 'no-provider' : !m.router.isReady(p.id) ? 'no-key' : 'not-allowed',
+      })),
+    };
+  });
   // ---- LLM: inspect and switch the active provider/model on the fly (v5.3.0) --------------------
   // GET  → the currently-active default model, the configured convenience default, the ordered
   //        fallback chain, the configured providers and the known model profiles (for a picker).
@@ -624,6 +647,8 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
       } catch {
         throw new HttpError(400, `model "${model}" does not resolve to a configured provider`);
       }
+      // v5.20.0: a model that was switched off in the LLM panel has to be switched on first.
+      if (m.config.llm.models.some((x) => x.id === model && !x.enabled)) throw new HttpError(409, `model "${model}" is disabled; enable it first`);
     }
     m.config.llm.defaultModel = model;
     // Optionally persist the choice to config.yaml so it survives a restart (v5.5.0).

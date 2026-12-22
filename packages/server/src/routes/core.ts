@@ -2,7 +2,7 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { SCOPES, ensureUserWorkspace, listUserWorkspace, newId, type Attachment } from '@mercury/core';
+import { SCOPES, audioFormat, ensureUserWorkspace, listUserWorkspace, newId, type Attachment } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { checkForUpdate } from '../update-check.js';
 import { defaultRepoDir, detectServerInstall, getVersionStatus, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, startUpdate } from '../self-update.js';
@@ -430,15 +430,26 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
       .header('Content-Security-Policy', "default-src 'none'; sandbox")
       .send(readFileSync(att.path));
   });
+  // v5.20.0: what the server can do for voice (provider, model, voices); never a key.
+  app.get('/api/voice/options', async (req) => {
+    auth(req, 'chat');
+    return m.voice.describe();
+  });
   app.post('/api/voice/speak', async (req, reply) => {
     auth(req, 'chat');
-    const r = await m.voice.speak(str((req.body as Body).text, 'text'));
+    const body = req.body as Body;
+    // Only a voice this server offers is passed on; anything else speaks with the configured voice.
+    const known = m.voice.describe().tts.voices.map((v) => v.id);
+    const r = await m.voice.speak(str(body.text, 'text'), known.find((id) => id === body.voice));
     return reply.type(r.mime).send(readFileSync(r.path));
   });
   app.post('/api/voice/transcribe', async (req) => {
     const p = auth(req, 'chat');
     const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    const att = await m.attachments.save(p.userId, 'recording.webm', data, req.headers['content-type']);
+    if (!data.length) throw new HttpError(400, 'The recording is empty. Check the microphone and speak again.');
+    // Safari records mp4, Chrome and Firefox webm or ogg; some services go by the file name.
+    const mime = String(req.headers['content-type'] ?? 'audio/webm');
+    const att = await m.attachments.save(p.userId, `recording.${audioFormat(mime, 'x.webm')}`, data, mime);
     return { text: await m.voice.transcribe(att.path!, att.mime), attachment: att };
   });
 

@@ -44,6 +44,8 @@ export interface OpenAISttOptions {
   provider: string;
   baseUrl: string;
   apiKeyEnv: string;
+  /** The key itself, when it does not come from the environment (v5.20.0: the key of the LLM panel). */
+  apiKey?: string;
   model: string;
   format?: string;
 }
@@ -55,7 +57,7 @@ export class OpenAICompatibleSttPort implements SttPort {
   }
 
   async transcribe(path: string, mime: string): Promise<string> {
-    const key = process.env[this.opts.apiKeyEnv];
+    const key = process.env[this.opts.apiKeyEnv] || this.opts.apiKey;
     if (!key && isOpenAIHost(this.opts.baseUrl)) {
       throw new MercuryError(`${this.opts.apiKeyEnv} is not set for STT`, 'stt_unconfigured', 'voice');
     }
@@ -77,6 +79,8 @@ export interface OpenAITtsOptions {
   provider: string;
   baseUrl: string;
   apiKeyEnv: string;
+  /** The key itself, when it does not come from the environment (v5.20.0: the key of the LLM panel). */
+  apiKey?: string;
   model: string;
   voice: string;
   format?: string;
@@ -90,7 +94,7 @@ export class OpenAICompatibleTtsPort implements TtsPort {
   }
 
   async speak(text: string, voice?: string): Promise<SpeechResult> {
-    const key = process.env[this.opts.apiKeyEnv];
+    const key = process.env[this.opts.apiKeyEnv] || this.opts.apiKey;
     if (!key && isOpenAIHost(this.opts.baseUrl)) {
       throw new MercuryError(`${this.opts.apiKeyEnv} is not set for TTS`, 'tts_unconfigured', 'voice');
     }

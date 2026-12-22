@@ -21,10 +21,14 @@ function describe(id: string, q: Question): Record<string, unknown> {
 
 export class LlmDecisionProvider implements DecisionProvider {
   readonly name = 'llm';
-  constructor(private complete: JsonCompleter) {}
+  /** `ready` (v5.20.0): is a real chat model configured right now? Checked on every decision. */
+  constructor(
+    private complete: JsonCompleter,
+    private ready: () => boolean = () => true,
+  ) {}
 
   available(): boolean {
-    return true;
+    return this.ready();
   }
 
   async decide(req: DecisionRequest): Promise<DecisionResult> {

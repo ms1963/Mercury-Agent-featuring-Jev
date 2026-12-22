@@ -331,6 +331,8 @@ nav a.active {
   padding: var(--space-2) 0; border-bottom: 1px solid var(--border);
 }
 .settings-row:last-child { border-bottom: 0; }
+.settings-row[hidden] { display: none; }
+.settings-row > select { max-width: min(340px, 60%); }
 .settings-row > span { color: var(--muted); }
 
 /* ---- Phase D: chat surface ------------------------------------------------ */
@@ -919,10 +921,44 @@ details.receipt-card[open] > summary { border-bottom: 1px solid var(--border); }
 .autonomy-actions select, .autonomy-actions button { padding: 3px 8px; font-size: var(--fs-1); width: auto; }
 
 /* LLM panel: Edit/Delete on user-entered models and providers (v5.17.0). */
-.llm-actions { display: inline-flex; flex-wrap: nowrap; gap: var(--space-1); align-items: center; }
+.llm-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
 .llm-actions button { padding: 3px 10px; font-size: var(--fs-1); width: auto; }
 .llm-delete { display: inline-flex; }
 .llm-table td .badge, .llm-table .llm-actions { white-space: nowrap; }
 .llm-table .llm-url { word-break: break-all; }
 .llm-provider-section { border-top: 1px solid var(--border); margin-top: var(--space-2); padding-top: var(--space-2); }
 .llm-provider-section h4 { margin: 0 0 var(--space-2); font-size: var(--fs-2); }
+
+/* LLM panel: connection test per model and router preview (v5.20.0). Grey until the first test, then
+   green, yellow or red; the text beside the button says the same, so colour is never the only signal.
+   The fills are fixed colours that keep a contrast of at least 4.5:1 with the label in both themes. */
+.llm-toolbar { margin: var(--space-2) 0; }
+.llm-id { overflow-wrap: anywhere; }
+.llm-models td { vertical-align: top; }
+.llm-models tr[hidden] { display: none; }
+@media (min-width: 1200px) { .llm-models .llm-actions { flex-wrap: nowrap; } }
+/* On a phone four columns leave a few letters per line, so each model becomes a block of its own. */
+@media (max-width: 720px) {
+  .llm-models thead { display: none; }
+  .llm-models table, .llm-models tbody, .llm-models tr:not([hidden]) { display: block; width: 100%; }
+  .llm-models td { display: block; padding: var(--space-1) 0; border: 0; }
+  .llm-models td:empty { display: none; }
+  .llm-models tr:not([hidden]) { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+  .llm-models .llm-test-cell { max-width: none; }
+}
+.llm-test-cell { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 130px; max-width: 240px; }
+.llm-test { padding: 3px 10px; font-size: var(--fs-1); width: auto; border: 1px solid transparent; color: #ffffff; }
+.llm-test.test-none { background: #6b7280; border-color: #6b7280; }
+.llm-test.test-ok { background: #177a4b; border-color: #177a4b; }
+.llm-test.test-warn { background: #facc15; border-color: #ca8a04; color: #1b1f2e; }
+.llm-test.test-fail { background: #c42b43; border-color: #c42b43; }
+.llm-test.test-busy { background: #6b7280; border-color: #6b7280; opacity: 0.75; cursor: progress; }
+.llm-test:hover:not(:disabled) { filter: brightness(1.08); }
+.llm-test-result { overflow-wrap: anywhere; }
+.llm-test-result:empty { display: none; }
+.llm-test-detail { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); max-height: 9em; overflow: auto; }
+.llm-more { margin-bottom: var(--space-3); }
+.llm-more > summary { cursor: pointer; margin-bottom: var(--space-2); font-weight: 600; font-size: var(--fs-2); }
+.route-result { margin-top: var(--space-3); }
+.route-result p { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.route-table code { overflow-wrap: anywhere; }

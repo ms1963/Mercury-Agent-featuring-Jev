@@ -10,6 +10,30 @@ IRC, Home Assistant, RSS feeds, generic webhooks, web chat and the CLI.
    or the Integrations panel; the chat identity is then mapped to your Mercury user and
    conversations continue across platforms.
 
+## Telegram, step by step
+
+The Integrations panel shows Telegram, and can switch it on and off, only after it has been configured. The
+setup itself is done in a terminal on the computer that runs Mercury. Telegram needs no public address.
+
+1. In Telegram, open a chat with **@BotFather**, send `/newbot`, choose a name, and copy the token.
+2. Add this line to `~/.mercury/.env`: `TELEGRAM_BOT_TOKEN=<your token>`
+3. Run these three commands:
+
+```sh
+mercury config set gateway.enabled true
+mercury config set gateway.adapters.telegram.type telegram
+mercury config set gateway.adapters.telegram.enabled true
+```
+
+4. Restart Mercury (`mercury serve`). `mercury gateway status` must list `telegram`.
+5. Send your bot a message. It answers with a **pairing code**. Approve it in the Integrations panel, or with
+   `mercury gateway pair CODE`.
+
+In group chats the bot answers only when it is mentioned. Use one bot token for one Mercury only: two
+installations with the same token take messages away from each other.
+
+## Voice memos and triage
+
 Voice memos are transcribed automatically. Messages the Jev triage is unsure about land in
 the human review queue.
 

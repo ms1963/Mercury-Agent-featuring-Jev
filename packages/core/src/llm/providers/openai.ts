@@ -5,7 +5,7 @@
 import type { DeltaHandler, LLMRequest, LLMResponse, ModelCapabilities, ModelInfo, ToolCall } from '../../types/messages.js';
 import { MercuryError, safeJsonParse } from '../../types/common.js';
 import { nativeImages, textWithAttachments } from '../content.js';
-import { guessCapabilities, postJson, sseData, type LLMProvider } from '../provider.js';
+import { guessCapabilities, postJson, ProviderError, sseData, type LLMProvider } from '../provider.js';
 
 export interface OpenAICompatibleOptions {
   id: string;
@@ -109,6 +109,12 @@ export class OpenAICompatibleProvider implements LLMProvider {
     }
   }
 
+  /** See {@link LLMProvider.ready}: the same two conditions as ensureAuth(), without the error. */
+  ready(): boolean {
+    const key = this.opts.apiKey;
+    return key ? !isKeyMalformed(this.type, key) : !KEY_REQUIRED_ENV[this.type];
+  }
+
   private headers(): Record<string, string> {
     const h: Record<string, string> = { ...this.opts.headers };
     if (this.opts.apiKey) h.authorization = `Bearer ${this.opts.apiKey}`;
@@ -173,7 +179,13 @@ export class OpenAICompatibleProvider implements LLMProvider {
       model?: string;
       choices?: Array<{ message?: { content?: string | null; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }; finish_reason?: string }>;
       usage?: { prompt_tokens?: number; completion_tokens?: number };
+      error?: { message?: string; code?: number | string };
     };
+    // OpenRouter reports some upstream failures as HTTP 200 with an `error` object and no choices.
+    if (json.error && !json.choices?.length) {
+      const status = typeof json.error.code === 'number' ? json.error.code : undefined;
+      throw new ProviderError(`${status ?? 'error'} from ${new URL(this.opts.baseUrl).host}: ${json.error.message ?? 'no details'}`, status, status === undefined || status === 429 || status >= 500);
+    }
     const choice = json.choices?.[0];
     const toolCalls: ToolCall[] = (choice?.message?.tool_calls ?? []).map((c) => ({
       id: c.id,

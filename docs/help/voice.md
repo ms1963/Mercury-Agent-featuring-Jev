@@ -5,6 +5,28 @@ speak replies. Speech-to-text (STT) and text-to-speech (TTS) are **independently
 between a commercial cloud API and an open-source / self-hosted server — a single config change,
 no code edits.
 
+## Voice in the Web UI (since v5.20.0)
+
+**Settings → Voice** has everything a user needs:
+
+- **Read aloud with.** *Automatic* uses the natural voices of the online service when Mercury has a key for it,
+  and the voices of your device otherwise. You can also choose either one yourself.
+- **Voice and speed.** Pick a voice from the list and press **Listen to this voice** to hear a sample.
+- **Microphone.** *Automatic* uses the browser's speech recognition. If the browser has none, or it cannot
+  reach its speech service, Mercury records and transcribes on the server. *Record, then write down online* always does the latter.
+
+To dictate a prompt, press the microphone in the chat, speak, and press it again to stop. The browser asks for
+microphone permission once. Browsers allow the microphone only on `https://` addresses and on `localhost`.
+
+**Keys.** The server voices need an OpenAI or an OpenRouter key. The key entered in the LLM panel is enough;
+the environment variables `OPENAI_API_KEY` and `OPENROUTER_API_KEY` work as well. With an OpenRouter key only,
+the default configuration uses OpenRouter automatically; `voice.tts.provider: openrouter` and
+`voice.stt.provider: openrouter` select it explicitly.
+
+**Privacy and cost.** Server voices send the text of the answer (and recordings, for dictation) to that
+provider, which bills for it. Choose *Voices of this device* if you do not want that. Many browsers send dictation to their
+own vendor's speech service.
+
 ## Named presets — one command (recommended)
 
 The fastest way to exchange the STT/TTS solution (offline or online) is a named preset. Each

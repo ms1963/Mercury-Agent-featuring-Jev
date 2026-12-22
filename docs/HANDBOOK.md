@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.19.1
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.20.0
 
 ---
 
@@ -19,9 +19,16 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.19.1
+## What's new in v5.20.0
 
-This edition of the handbook documents **Mercury Agent v5.19.1**, the current release. **v5.19.1** is a patch (GAPS §2bw): **Settings → Updates → "Update to vX.Y.Z" works for npm installs.** On a Mac (or anywhere) where Mercury was installed with `npm install -g mercury-agent-jev`, the button failed with "Could not start the update. internal error; see server logs", because the npm package had no update script and no git checkout, and the server masked the reason as an internal error.
+This edition of the handbook documents **Mercury Agent v5.20.0**, the current release (GAPS §2bx): **the LLM panel manages any number of models, every model has a connection test, and Mercury has natural, selectable voices.**
+
+- **LLM panel.** Add, edit, activate, disable and delete models without a limit. The grey **Test connection** button makes a short real call and turns green (works), yellow (works with problems) or red (fails), with the reason in plain words. It can be pressed as often as you like.
+- **Router (auto).** Models without ratings are estimated by family, an unknown price no longer counts as free, German prompts are recognised, providers without a key are skipped, and a missing key or an empty balance falls back to the next model.
+- **Voice.** Settings → Voice offers natural server voices with an OpenRouter or OpenAI key, a voice list, a speed and a sample. Dictation falls back to recording when the browser's recognition does not work.
+- **Jev finds its key.** Jev uses the OpenRouter key stored in the LLM panel, not only `OPENROUTER_API_KEY`.
+
+**Previously, v5.19.1**: **v5.19.1** is a patch (GAPS §2bw): **Settings → Updates → "Update to vX.Y.Z" works for npm installs.** On a Mac (or anywhere) where Mercury was installed with `npm install -g mercury-agent-jev`, the button failed with "Could not start the update. internal error; see server logs", because the npm package had no update script and no git checkout, and the server masked the reason as an internal error.
 
 - **npm installs update themselves.** The server detects the install kind; for npm it runs `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` into the same prefix (for example `/opt/homebrew`), checks the installed version and restarts Mercury (LaunchAgent or the same command line). A permission error ends with the exact `sudo npm install -g ...` command.
 - **Clear reasons instead of "internal error".** When the update cannot start (npx cache, Windows, missing script) the panel shows why and what to do.
@@ -738,11 +745,11 @@ Jev (`typesafe/jev-1.13`, via the OpenRouter Decisions API) is a **typed decisio
 
 | `decision.provider` | Behaviour |
 |---|---|
-| `auto` (default) | Use Jev **only** when `OPENROUTER_API_KEY` is set; else your configured LLM; else a safe built-in heuristic |
+| `auto` (default) | Use Jev **only** when an OpenRouter key is available (`OPENROUTER_API_KEY`, or the key of an OpenRouter provider entered in the LLM panel); else your configured LLM; else a safe built-in heuristic |
 | `jev` | Force Jev (requires the OpenRouter key) |
 | `llm` | Use your normal LLM for decisions, never Jev |
 
-So the simplest way to "turn on" Jev is just to set `OPENROUTER_API_KEY`. The confidence thresholds that gate each decision (injection 0.7, tool-approval 0.8, triage 0.8, retry 0.6, answer-quality 0.5) and per-decision on/off switches live under `decision.*` (Appendix B). Part 8 and Part 9 show where Jev actually shows up.
+So the simplest way to "turn on" Jev is to set `OPENROUTER_API_KEY`, or to add an OpenRouter model with its key in the LLM panel (since v5.20.0 the same key serves chat and Jev). The confidence thresholds that gate each decision (injection 0.7, tool-approval 0.8, triage 0.8, retry 0.6, answer-quality 0.5) and per-decision on/off switches live under `decision.*` (Appendix B). Part 8 and Part 9 show where Jev actually shows up.
 
 > **Status.** The Jev provider was tested only with **mocked HTTP** (parsing, retry, fail-fast,
 > fallback). It has **not** been run against the real OpenRouter Decisions API.
@@ -868,13 +875,13 @@ Mercury's web **Chat** panel can **talk and listen**. Voice mode is a ChatLLM-st
 
 A manual, per-message **🔊 button stays on every assistant message** regardless of the toggles, so you can replay a single answer aloud without turning on blanket read-aloud.
 
-### How it picks an engine (browser-native first, server fallback)
+### How it picks an engine
 
-Voice mode prefers your **browser's own speech engines** and falls back to Mercury's server only when the browser can't help:
+Settings → Voice decides; the default for both directions is *Automatic*:
 
-- **Speech-to-text.** If the browser exposes `SpeechRecognition` / `webkitSpeechRecognition` (Chrome, Edge, and Chromium derivatives), dictation runs **entirely in the browser** — low latency, nothing uploaded. If it doesn't (Firefox, older Safari), Mercury records with `MediaRecorder` and `POST`s the audio to **`/api/voice/transcribe`**, which transcribes it server-side with **Whisper**.
-- **Text-to-speech.** Read-aloud uses the browser's `speechSynthesis` voices when available; where they aren't, it falls back to **`POST /api/voice/speak`**, served by **Piper**.
-- **Language follows the UI.** The speech language is derived from the active interface locale — **German UI → `de-DE`, everything else → `en-US`** — so a German user dictates and is read to in German without any extra setting.
+- **Speech-to-text.** *Automatic* uses the browser's own recognition (`SpeechRecognition` / `webkitSpeechRecognition`). If the browser has none, cannot reach its speech service, or never answers, Mercury records with `MediaRecorder` and `POST`s the audio to **`/api/voice/transcribe`**. *Record, then write down online* always uses the server. Note that browsers may send the audio to their vendor's speech service.
+- **Text-to-speech.** *Automatic* uses the server's natural voices (**`POST /api/voice/speak`**, OpenRouter or OpenAI, or a local engine) when a provider is configured, and otherwise the best-rated browser voice; novelty voices are skipped. The voice and the speed are selectable, and **Listen to this voice** plays a sample.
+- **Language.** Dictation follows the interface language (German UI → `de-DE`, otherwise `en-US`). For read-aloud the language of the answer itself is detected, so an English answer in a German UI is not read with a German voice.
 
 Before the assistant's markdown is spoken it is run through a **"speakable text" filter** that strips code fences, URLs, markdown punctuation and other things that sound like noise when read aloud, so the voice reads the prose, not the syntax.
 
@@ -2223,11 +2230,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build` — restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.19.1**) | — |
+| `version`, `-v` | Print the version (**mercury 5.20.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.19.1** release (every workspace
-> `package.json` is `5.19.1`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.19.1** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.20.0** release (every workspace
+> `package.json` is `5.20.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.20.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

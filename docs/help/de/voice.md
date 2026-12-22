@@ -5,6 +5,28 @@ und kann Antworten vorlesen. Sprache-zu-Text (STT) und Text-zu-Sprache (TTS) sin
 voneinander austauschbar** zwischen einer kommerziellen Cloud-API und einer quelloffenen /
 selbst gehosteten Lösung — eine einzige Konfigurationsänderung, keine Codeänderung.
 
+## Sprache in der Weboberfläche (seit v5.20.0)
+
+Unter **Einstellungen → Sprache (Stimme)** steht alles, was Benutzer brauchen:
+
+- **Vorlesen mit.** *Automatisch* nutzt die natürlichen Stimmen des Online-Dienstes, wenn Mercury einen Schlüssel
+  dafür hat, sonst die Stimmen deines Geräts. Beides lässt sich auch fest wählen.
+- **Stimme und Tempo.** Stimme aus der Liste wählen und mit **Stimme anhören** ausprobieren.
+- **Mikrofon.** *Automatisch* nutzt die Spracherkennung des Browsers. Hat der Browser keine oder erreicht sie
+  ihren Dienst nicht, nimmt Mercury auf und transkribiert auf dem Server.
+
+Zum Diktieren im Chat auf das Mikrofon drücken, sprechen und zum Beenden noch einmal drücken. Der Browser fragt
+einmal nach der Mikrofonfreigabe. Browser erlauben das Mikrofon nur über `https://` und auf `localhost`.
+
+**Schlüssel.** Die Serverstimmen brauchen einen OpenAI- oder OpenRouter-Schlüssel. Der im LLM-Panel eingetragene
+Schlüssel genügt; `OPENAI_API_KEY` und `OPENROUTER_API_KEY` funktionieren ebenso. Ist nur ein
+OpenRouter-Schlüssel da, nutzt die Standardkonfiguration automatisch OpenRouter; fest wählbar ist es mit
+`voice.tts.provider: openrouter` und `voice.stt.provider: openrouter`.
+
+**Datenschutz und Kosten.** Serverstimmen senden den Antworttext (und beim Diktieren die Aufnahme) an diesen
+Anbieter, der dafür Kosten berechnet. Wer das nicht möchte, wählt *Stimmen dieses Geräts*. Viele Browser senden Diktate an den
+Sprachdienst ihres eigenen Herstellers.
+
 ## Benannte Presets — ein Befehl (empfohlen)
 
 Der schnellste Weg, die STT/TTS-Lösung (offline oder online) auszutauschen, ist ein benanntes

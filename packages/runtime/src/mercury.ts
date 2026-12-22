@@ -44,6 +44,8 @@ import {
   type WikiContradiction,
   type WikiSynthesizedPage,
   LlmDecisionProvider,
+  resolveJevKey,
+  type JsonCompleter,
   MemoryManager,
   Metrics,
   MockDecisionProvider,
@@ -161,7 +163,8 @@ export interface DecisionsCheck {
 /** `mercury decisions status` / GET /api/decisions/status (admin). Never contains a secret value. */
 export type DecisionsStatus = DecisionEngineStatus & {
   provider: string;
-  jev: { keyEnv: string; keyPresent: boolean; model: string; baseUrl: string };
+  /** `keySource`/`keyFrom` (v5.20.0): the env var or the chat provider the key comes from; null when missing. */
+  jev: { keyEnv: string; keyPresent: boolean; keySource: 'env' | 'provider' | null; keyFrom: string | null; model: string; baseUrl: string };
   llmModel: string;
   defaultModel: string;
   use: Record<string, boolean>;
@@ -209,29 +212,26 @@ function runtimeVersion(): string {
   }
 }
 
-/** Build the decision provider chain for `decision.provider`. */
-function decisionProviders(config: MercuryConfig, llm: LLMService, hasRealLlm: boolean): DecisionProvider[] {
+/** Build the decision provider chain for `decision.provider`. Availability is checked on every decision. */
+function decisionProviders(config: MercuryConfig, llm: LLMService, hasRealLlm: () => boolean): DecisionProvider[] {
   const d = config.decision;
-  const jev = new JevDecisionProvider({ apiKey: process.env[d.jev.apiKeyEnv], model: d.jev.model, baseUrl: d.jev.baseUrl, timeoutMs: d.jev.timeoutMs });
-  const llmProv = new LlmDecisionProvider(async (messages) => {
+  const jev = new JevDecisionProvider({ apiKey: () => resolveJevKey(config)?.key, model: d.jev.model, baseUrl: d.jev.baseUrl, timeoutMs: d.jev.timeoutMs });
+  const completer: JsonCompleter = async (messages) => {
     const r = await llm.complete(SYSTEM_PRINCIPAL, messages, { model: d.llmModel, responseFormat: 'json', budgetOverride: true, kind: 'decision' });
     return { content: r.content, model: r.modelId };
-  });
+  };
   // The mock decision provider is a test-only fallback (enabled via MERCURY_ENABLE_MOCK,
   // see vitest.config.ts); it is never part of a production decision chain.
   const mockTail: DecisionProvider[] = process.env.MERCURY_ENABLE_MOCK === '1' ? [new MockDecisionProvider()] : [];
-  const nonMockLlm = hasRealLlm && !config.llm.defaultModel.startsWith('mock/');
   switch (d.provider) {
     case 'jev':
       return [jev, ...mockTail];
     case 'llm':
-      return [llmProv, ...mockTail];
+      return [new LlmDecisionProvider(completer), ...mockTail];
     default:
-      // 'auto': prefer a configured real provider; in production with neither Jev nor a
-      // real LLM available, fall back to Jev so decisions fail explicitly when used.
-      if (jev.available()) return [jev, ...(nonMockLlm ? [llmProv] : []), ...mockTail];
-      if (nonMockLlm) return [llmProv, ...mockTail];
-      return mockTail.length ? mockTail : [jev];
+      // 'auto': Jev first, then the chat LLM. Each is skipped while it is not configured, and joins as
+      // soon as it is (v5.20.0: a key or model added in the LLM panel counts without a restart).
+      return [jev, new LlmDecisionProvider(completer, () => hasRealLlm() && !config.llm.defaultModel.startsWith('mock/')), ...mockTail];
   }
 }
 
@@ -407,7 +407,7 @@ export class Mercury {
     this.learning = new LearningService(config, this.db, this.bus);
     this.router = new ModelRouter(config, this.providers, this.judgment, this.learning);
     this.llm = new LLMService(config, this.providers, this.router, this.budgets, this.policy, this.bus, this.hooks, this.taskBudgets);
-    this.decisionChain = decisionProviders(config, this.llm, this.providers.list().some((p) => p.id !== 'mock'));
+    this.decisionChain = decisionProviders(config, this.llm, () => this.providers.list().some((p) => p.id !== 'mock'));
     this.decisions.setProviders(this.decisionChain);
 
     this.tools = new ToolRegistry(config);
@@ -1149,24 +1149,25 @@ export class Mercury {
 
   /**
    * Admin status of the decision layer (v5.12.0): the configured provider and the effective chain,
-   * whether the Jev key env var is set (never its value), the last real Jev call, 24 h decision counts
+   * whether Jev has a key and where it comes from (never its value), the last real Jev call, 24 h decision counts
    * per purpose/provider and provider fallbacks since start. `warning` is set when Jev is not in the chain.
    */
   decisionsStatus(): DecisionsStatus {
     const d = this.config.decision;
     const s = this.decisions.status();
-    const keyPresent = !!process.env[d.jev.apiKeyEnv];
+    const jevKey = resolveJevKey(this.config);
+    const keyPresent = !!jevKey;
     let warning: string | null = null;
     if (!s.jevInChain) {
       warning = keyPresent
         ? `Jev is not in the decision chain (decision.provider=${d.provider}); decisions are made by ${s.chain.join(' → ') || 'no provider'}.`
-        : `Jev is not in the decision chain: ${d.jev.apiKeyEnv} is not set. Decisions are made by ${s.chain.join(' → ') || 'no provider (decisions fail)'}.`;
+        : `Jev is not in the decision chain: no OpenRouter key found (neither ${d.jev.apiKeyEnv} nor an OpenRouter provider in the LLM panel). Decisions are made by ${s.chain.join(' → ') || 'no provider (decisions fail)'}.`;
     } else if (s.fallbacks.last24h + s.fallbacks.failures24h > 0) {
       warning = `Jev failed ${s.fallbacks.last24h + s.fallbacks.failures24h} time(s) in the last 24 h; see the last fallback below.`;
     }
     return {
       provider: d.provider,
-      jev: { keyEnv: d.jev.apiKeyEnv, keyPresent, model: d.jev.model, baseUrl: d.jev.baseUrl },
+      jev: { keyEnv: d.jev.apiKeyEnv, keyPresent, keySource: jevKey?.source ?? null, keyFrom: jevKey?.from ?? null, model: d.jev.model, baseUrl: d.jev.baseUrl },
       llmModel: d.llmModel,
       defaultModel: this.config.llm.defaultModel,
       use: { ...d.use },
@@ -1185,9 +1186,9 @@ export class Mercury {
     const d = this.config.decision;
     const at = new Date().toISOString();
     const jevResult: DecisionsCheckPart = { ok: false, provider: 'jev', model: d.jev.model, latencyMs: null };
-    const apiKey = process.env[d.jev.apiKeyEnv];
+    const apiKey = resolveJevKey(this.config)?.key;
     if (!apiKey) {
-      jevResult.error = `${d.jev.apiKeyEnv} is not set`;
+      jevResult.error = `no OpenRouter key: set ${d.jev.apiKeyEnv} or add an OpenRouter provider with a key in the LLM panel`;
     } else {
       const req = {
         state: 'Please summarise the attached quarterly report in three bullet points.',

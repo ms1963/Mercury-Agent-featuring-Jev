@@ -13,6 +13,12 @@ export interface SpeechResult {
   mime: string;
 }
 
+/** One selectable voice. `style` is a word on its character, when the maker publishes one. */
+export interface VoiceInfo {
+  id: string;
+  style?: string;
+}
+
 /** Speech-to-text port. Transcribes an audio file to text. */
 export interface SttPort {
   /** Provider id this port was built for (e.g. 'openai', 'whisper', 'mock'). */

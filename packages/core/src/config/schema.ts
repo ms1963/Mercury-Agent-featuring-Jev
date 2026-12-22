@@ -256,7 +256,10 @@ export const ConfigSchema = z.object({
 
   decision: z
     .object({
-      /** auto = jev when OPENROUTER_API_KEY is set, otherwise the LLM-based decision provider. */
+      /**
+       * auto = Jev when an OpenRouter key is available, otherwise the LLM-based decision provider. The
+       * key comes from `jev.apiKeyEnv` or, since v5.20.0, from an enabled OpenRouter chat provider.
+       */
       provider: z.enum(['auto', 'jev', 'llm']).default('auto'),
       jev: z
         .object({

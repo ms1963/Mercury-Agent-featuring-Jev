@@ -2,7 +2,8 @@
  *  trace, run-settings popover, attachments, mic, audio playback, feedback. Dependency-free. */
 import { api, esc, h, markdown, safe, state, stream, t, toast, when , apiCached} from './core.js';
 import { confirmDialog, promptDialog } from './modal.js';
-import { createRecognitionListener, createSpeaker, replyPlaybackEligible, supportsSpeechRecognition } from './voice.js';
+// Versioned: static imports don't inherit app.js's ?v (see panels-settings.js), and this file needs the new exports.
+import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, listenErrorKey, recognitionNeedsServer, replyPlaybackEligible, supportsSpeechRecognition } from './voice.js?v=5.20.0';
 import { settings } from './settings.js';
 import { buildCompanionAside, isCompanionCollapsed, setCompanionCollapsed } from './companion.js';
 import {
@@ -41,16 +42,27 @@ const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, 
 // chat voice toggles read/write the SAME localStorage keys (no duplicated state).
 const voicePrefs = settings;
 
-/** Server-TTS fallback: POST /api/voice/speak and play the returned audio, returning the Audio element. */
-async function serverSpeak(text) {
-  const res = await api('/api/voice/speak', { body: { text: text.slice(0, 4000) }, raw: true });
-  const audio = new Audio(URL.createObjectURL(await res.blob()));
-  audio.play();
-  return audio;
-}
+// Which voice speaks and how speech is understood: chosen in Settings → Voice.
+const voiceChoice = createVoicePrefs();
+const serverVoice = createServerVoice({
+  prefs: voiceChoice,
+  fetchSpeech: async (text) => (await api('/api/voice/speak', { body: { text, voice: voiceChoice.serverVoice || undefined }, raw: true })).blob(),
+});
+/** What the server can do for voice, or null; cached, so asking on every click is fine. */
+const voiceServer = () => apiCached('/api/voice/options').catch(() => null);
 
-// Shared speaker: browser speechSynthesis primary, server /api/voice/speak fallback.
-const speaker = createSpeaker({ serverSpeak, localeOf: () => state.locale });
+let voiceNoticeShown = false;
+const speaker = createSpeaker({
+  serverSpeak: (text) => serverVoice.speak(text),
+  serverReady: async () => !!(await voiceServer())?.tts?.ready,
+  localeOf: () => state.locale,
+  prefs: voiceChoice,
+  onServerError: (err) => {
+    if (voiceNoticeShown) return;
+    voiceNoticeShown = true;
+    toast(`${t('voice.serverFailed')} ${err?.message ?? ''}`.trim(), true);
+  },
+});
 
 function setSession(id) {
   chat.sessionId = id || undefined;
@@ -188,6 +200,7 @@ function playButton(text, fromVoice = false) {
   btn.dataset.fromVoice = fromVoice ? '1' : '0';
   btn.hidden = !replyPlaybackEligible(voicePrefs.autospeak, fromVoice);
   btn.onclick = safe(() => {
+    serverVoice.unlock();
     if (chat.speakingBtn === btn) { stopReplyPlayback(); return; }
     stopReplyPlayback();
     chat.speakingBtn = btn;
@@ -748,34 +761,60 @@ function setMicState(ui, listening) {
   ui.mic.classList.toggle('listening', !!listening);
 }
 
-/** Primary path: browser-native speech-to-text via the Web Speech recognition API. */
-function toggleRecognition(ui) {
-  if (chat.listener?.active) return chat.listener.stop();
+/** Browser speech recognition; shows what it understands while the user speaks. */
+function startRecognition(ui, canRecord) {
+  let record = false;
+  let silent = true; // neither text nor an error so far
+  const started = Date.now();
   chat.listener = createRecognitionListener({
     localeOf: () => state.locale,
-    onState: (s) => setMicState(ui, s === 'listening'),
-    onFinal: (text) => onTranscript(ui, text),
-    onError: (msg) => { setMicState(ui, false); if (msg !== 'no-speech' && msg !== 'aborted') toast(msg, true); },
+    onState: (st) => {
+      setMicState(ui, st === 'listening');
+      ui.input.placeholder = st === 'listening' ? t('chat.listening') : t('chat.placeholder');
+      // The recognition service is out of reach: from now on record here and let the server listen.
+      if (st === 'idle' && record) { toast(t('voice.switched')); safe(() => startRecording(ui))(); }
+      // Some browsers offer speech recognition that never answers: say so, and record the next time.
+      else if (st === 'idle' && silent && Date.now() - started > 2000) {
+        chat.recognitionBroken = true;
+        toast(t(listenErrorKey('no-speech')), true);
+      }
+    },
+    onInterim: (text) => { silent = false; ui.input.placeholder = text; },
+    onFinal: (text) => { silent = false; onTranscript(ui, text); },
+    onError: (code) => {
+      silent = false;
+      if (code === 'aborted') return;
+      if (canRecord && recognitionNeedsServer(code)) { chat.recognitionBroken = true; record = true; return; }
+      toast(t(listenErrorKey(code)), true);
+    },
   });
   chat.listener.start();
 }
 
-/** Fallback path: record audio and POST to the server whisper endpoint. */
-async function toggleRecording(ui) {
-  if (chat.recorder) return chat.recorder.stop();
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone not available in this browser (HTTPS required).');
-  const media = await navigator.mediaDevices.getUserMedia({ audio: true });
+/** Record until the next click and let the server write down what was said. */
+async function startRecording(ui) {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast(t(listenErrorKey('insecure')), true);
+  let media;
+  try {
+    media = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    return toast(t(listenErrorKey(err?.name)), true);
+  }
   const rec = new MediaRecorder(media);
   const chunks = [];
-  rec.ondataavailable = (e) => chunks.push(e.data);
+  const limit = setTimeout(() => rec.state !== 'inactive' && rec.stop(), 5 * 60_000);
+  rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
   rec.onstop = safe(async () => {
+    clearTimeout(limit);
     media.getTracks().forEach((tr) => tr.stop());
     chat.recorder = null;
     setMicState(ui, false);
     ui.input.placeholder = t('chat.transcribing');
     try {
-      const r = await api('/api/voice/transcribe', { body: new Blob(chunks, { type: rec.mimeType || 'audio/webm' }) });
-      onTranscript(ui, r.text);
+      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      const text = blob.size ? (await api('/api/voice/transcribe', { body: blob })).text : '';
+      if (text?.trim()) onTranscript(ui, text);
+      else toast(t(listenErrorKey('empty')), true);
     } finally {
       ui.input.placeholder = t('chat.placeholder');
     }
@@ -783,12 +822,29 @@ async function toggleRecording(ui) {
   rec.start();
   chat.recorder = rec;
   setMicState(ui, true);
+  ui.input.placeholder = t('voice.recording');
 }
 
-/** Mic entry point: prefer browser-native recognition, fall back to MediaRecorder + server whisper. */
-function micClick(ui) {
-  if (supportsSpeechRecognition()) return toggleRecognition(ui);
-  return toggleRecording(ui);
+/** Microphone button: start, or stop what is running. Settings → Voice can fix the way it listens. */
+async function micClick(ui) {
+  serverVoice.unlock();
+  if (chat.listener?.active) return chat.listener.stop();
+  if (chat.recorder) return chat.recorder.stop();
+  if (chat.micStarting) return;
+  chat.micStarting = true;
+  try {
+    stopReplyPlayback(); // otherwise the microphone hears the answer
+    speaker.cancel();
+    const canRecord = !!(await voiceServer())?.stt?.ready;
+    const canRecognise = supportsSpeechRecognition();
+    const wish = voiceChoice.listen;
+    if (canRecognise && wish !== 'server' && (wish === 'browser' || !canRecord || !chat.recognitionBroken)) startRecognition(ui, canRecord && wish !== 'browser');
+    else if (canRecord) await startRecording(ui);
+    else if (canRecognise) startRecognition(ui, false);
+    else toast(t('voice.errNoService'), true);
+  } finally {
+    chat.micStarting = false;
+  }
 }
 
 /** Auto-grow the composer textarea up to a cap. */
@@ -983,6 +1039,7 @@ export async function renderChat(view) {
   };
   ui.readAloud.onclick = () => {
     voicePrefs.autospeak = !voicePrefs.autospeak;
+    if (voicePrefs.autospeak) serverVoice.unlock();
     if (!voicePrefs.autospeak) speaker.cancel();
     ui.renderReadAloud();
     // Flipping the global voice setting shows/hides every rendered per-answer loudspeaker.
@@ -1017,6 +1074,7 @@ export async function renderChat(view) {
 
   // ---- Composer wiring -----------------------------------------------------
   ui.mic.onclick = safe(() => micClick(ui));
+  voiceServer(); // asked now, so that the first click on the microphone starts at once
   ui.input.oninput = () => { chat.voiceComposed = false; autoGrow(ui.input); updateCharHint(ui); };
   ui.sendBtn.onclick = () => {
     const text = ui.input.value;

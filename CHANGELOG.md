@@ -7,6 +7,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.20.0] - 2026-12-23
+
+### Added
+- **Connection test per model in the LLM panel** (GAPS §2bx). Every model has a grey **Test connection** button.
+  It makes a short real call and turns green (works), yellow (works, with problems such as no tool support or an
+  empty answer) or red (fails), with a readable reason. API: `POST /api/llm/test`.
+- **Any number of models**, each with add, edit, activate, enable/disable, delete, and a search field. Quality,
+  prices and lane can be set per model. A model that is in use cannot be disabled or deleted by mistake.
+- **Natural, selectable voices.** Settings → Voice: engine, voice, speed, a sample button and the microphone mode.
+  New voice provider `openrouter`; the key from the LLM panel is used for speech too. API: `GET /api/voice/options`.
+- **Test router** in the LLM panel shows in readable form which model "auto" would choose for a task, and why.
+- Telegram setup, step by step, in the `gateway` help topic (EN/DE).
+
+### Fixed
+- **Jev reported "OPENROUTER_API_KEY is not set" although chat ran on OpenRouter.** Jev only read the environment
+  variable; it now also uses the OpenRouter key stored in the LLM panel.
+- **Robotic read-aloud.** The first voice of the browser's list was used, whatever it was. Voices are now ranked by
+  quality and language, and novelty voices are skipped.
+- **Dictation that failed silently.** When the browser's speech recognition cannot reach its service or never
+  answers, Mercury says so and records for server transcription instead. Empty recordings are rejected.
+- **Router (auto).** Unrated models get a quality estimate from their family, an unknown cloud price no longer counts
+  as free, German prompts are classified, providers without a key are skipped, HTTP 402 and a missing key fall back to
+  the next model, and an invalid rule pattern is ignored instead of breaking the choice.
+
 ## [5.19.1] - 2026-12-21
 
 ### Fixed

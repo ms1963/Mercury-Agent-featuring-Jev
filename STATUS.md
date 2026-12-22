@@ -1,14 +1,24 @@
-# Mercury — Build Status (honest snapshot, 2026-12-21, through v5.19.1)
+# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.20.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.19.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 131 files, 2363 tests, 2359 passed, 1 failed, 3 skipped
-(full run: 2357 passed, 3 failed; the two extra failures were the cache-bust pins in `tests/webui-styles.test.ts`,
-which were bumped to 5.19.1 and then pass, 25/25).
+Gates for v5.20.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 134 files, 2413 tests, 2409 passed, 1 failed, 3 skipped
+(full run: 2406 passed, 4 failed; the three extra failures were test pins for the version and for the import line of
+`voice.js`, which were updated and then pass).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.20.0 (2026-12-23): LLM panel with connection test, router fixes, natural voices, Jev key (GAPS §2bx).** Checked
+in a scratch instance with a real OpenRouter key, in headless Chromium: add, test, edit, activate, deactivate via
+"auto" and delete a model; 14 models tested, with real green results for gpt-4o-mini and claude-sonnet-4.5, red for a
+bad key, an unknown model and an offline server, and yellow for stub servers that answer with problems. Router with
+real chats: small talk went to the cheapest sufficient model, a proof and a coding task to claude-sonnet-4.5, and
+after a failing model (bad key, no credit) the next one answered. Voice: `/audio/speech` and transcription ran live through OpenRouter; a spoken
+sentence from a fake microphone was transcribed word for word, sent, and the answer was spoken. Jev: the reported state
+(key only in the LLM panel) is covered by `tests/jev-openrouter-key.test.ts`. **Not checked:** the sound of the voices by
+ear, the browsers' own speech recognition, a real Mac, the OpenAI audio endpoints. No Telegram setup form was added.
 
 **v5.19.1 (2026-12-21): Settings self-update works for npm installs (GAPS §2bw).** A user on a Mac reported that
 **Update to vX.Y.Z** in Settings → Updates always failed with "Could not start the update. internal error; see server

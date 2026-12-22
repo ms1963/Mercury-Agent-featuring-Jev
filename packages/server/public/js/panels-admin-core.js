@@ -3,6 +3,7 @@
 import { api, badge, h, json, markdown, safe, setToken, state, t, table, toast, when , apiCached} from './core.js';
 import { confirmDialog, dangerConfirm, modal } from './modal.js';
 import { card, field, isAdmin, panel } from './panels-common.js';
+import { fill, forgetTests, priceText, qualityText, routePreview, testButton } from './llm-tools.js';
 
 export const renderScheduler = (view) => panel(view, t('scheduler.title'), async (reload) => {
   const r = await api('/api/schedules');
@@ -109,8 +110,6 @@ const laneBadge = (lane) => h(`span.badge.${lane === 'local' ? 'on' : lane === '
 
 export const renderModels = (view) => panel(view, t('models.title'), async (reload) => {
   const [m, b, d, tasks] = await Promise.all([apiCached('/api/models'), api('/api/budgets'), api('/api/decisions'), api('/api/tasks').catch(() => null)]);
-  const task = field(t('models.route'), { className: 'grow' });
-  const routeOut = h('div');
   const budget = { user: field('user id or *', { value: '*' }), model: field('model or *', { value: '*' }), period: h('select', {}, h('option', {}, 'daily'), h('option', {}, 'monthly')), maxCost: field('max cost $', { type: 'number', step: '0.01' }), maxTokens: field('max tokens', { type: 'number' }) };
   const state = field('state (text)', { className: 'grow' });
   const tryOut = h('div');
@@ -135,9 +134,9 @@ export const renderModels = (view) => panel(view, t('models.title'), async (relo
   };
   return [
     card(t('models.default'), h('p', {}, h('code', {}, m.defaultModel), ` · ${t('models.providers')}: ${m.providers.join(', ')}`),
-      table(m.profiles, [['Model', (p) => h('code', {}, p.id)], ['Quality', (p) => p.quality], [t('models.lane', 'Lane'), (p) => laneBadge(p.lane)], ['Tags', (p) => p.tags.join(', ')], ['Context', (p) => p.contextWindow], ['$ in/out per 1M', (p) => `${p.costPer1MInput} / ${p.costPer1MOutput}`], [t('common.status'), (p) => badge(p.enabled)]])),
+      table(m.profiles, [['Model', (p) => h('code', {}, p.id)], [t('llm.quality', 'Quality'), (p) => p.quality], [t('models.lane', 'Lane'), (p) => laneBadge(p.lane)], ['Tags', (p) => p.tags.join(', ')], ['Context', (p) => p.contextWindow], ['$ in/out per 1M', (p) => `${p.costPer1MInput} / ${p.costPer1MOutput}`], [t('common.status'), (p) => badge(p.enabled)]])),
     econCard(),
-    card(t('models.route'), h('div.row', {}, task, h('button.primary', { onclick: safe(async () => routeOut.replaceChildren(json(await api('/api/models/route', { body: { task: task.value } })))) }, t('common.run'))), routeOut),
+    card(t('models.route'), h('p.small.muted', {}, t('llm.routeHint', 'Type a request to see which model auto would choose and why. No chat model is called.')), routePreview()),
     card(t('models.budgets'), table(b.rules, [['User', (r) => r.user], ['Model', (r) => r.model], ['Period', (r) => r.period], ['Max $', (r) => r.maxCost ?? ''], ['Max tokens', (r) => r.maxTokens ?? ''],
       ['', (r) => (String(r.id).startsWith('config_') ? h('span.small.muted', {}, 'config') : h('button.danger', { onclick: safe(async () => (await api(`/api/budgets/${r.id}`, { method: 'DELETE' }), reload())) }, '×'))]]),
       isAdmin() ? h('div.row', {}, ...Object.values(budget), h('button.primary', { onclick: safe(async () => (await api('/api/budgets', { body: { user: budget.user.value, model: budget.model.value, period: budget.period.value, maxCost: budget.maxCost.value ? Number(budget.maxCost.value) : undefined, maxTokens: budget.maxTokens.value ? Number(budget.maxTokens.value) : undefined } }), reload())) }, t('common.create'))) : null),
@@ -151,8 +150,19 @@ export const renderModels = (view) => panel(view, t('models.title'), async (relo
 // ---- LLM panel helpers (v5.17.0, GAPS §2bt: edit/delete user-entered models and providers) ------
 /** Provider types offered by the add and edit forms. */
 const LLM_TYPES = ['openai-compatible', 'openai', 'openrouter', 'anthropic', 'ollama', 'lmstudio', 'chatllm'];
-/** Fill `{name}` placeholders of a translated string. */
-const fill = (s, vars) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), s);
+/** Well-known providers with the settings they need, so only the model name and the key are left to type. */
+const KNOWN_PROVIDERS = [
+  { id: 'openrouter', label: 'OpenRouter', type: 'openrouter', apiKeyEnv: 'OPENROUTER_API_KEY', example: 'openai/gpt-4o-mini' },
+  { id: 'openai', label: 'OpenAI', type: 'openai', apiKeyEnv: 'OPENAI_API_KEY', example: 'gpt-4o-mini' },
+  { id: 'anthropic', label: 'Anthropic', type: 'anthropic', apiKeyEnv: 'ANTHROPIC_API_KEY', example: 'claude-sonnet-4-5' },
+  { id: 'chatllm', label: 'Abacus.AI (RouteLLM)', type: 'chatllm', apiKeyEnv: 'CHATLLM_API_KEY', example: 'route-llm' },
+  { id: 'gemini', label: 'Google Gemini', type: 'openai-compatible', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', apiKeyEnv: 'GEMINI_API_KEY', example: 'gemini-2.0-flash' },
+  { id: 'mistral', label: 'Mistral', type: 'openai-compatible', baseUrl: 'https://api.mistral.ai/v1', apiKeyEnv: 'MISTRAL_API_KEY', example: 'mistral-large-latest' },
+  { id: 'groq', label: 'Groq', type: 'openai-compatible', baseUrl: 'https://api.groq.com/openai/v1', apiKeyEnv: 'GROQ_API_KEY', example: 'llama-3.3-70b-versatile' },
+  { id: 'deepseek', label: 'DeepSeek', type: 'openai-compatible', baseUrl: 'https://api.deepseek.com/v1', apiKeyEnv: 'DEEPSEEK_API_KEY', example: 'deepseek-chat' },
+  { id: 'ollama', label: 'Ollama', type: 'ollama', baseUrl: 'http://localhost:11434/v1', example: 'llama3.2' },
+  { id: 'lmstudio', label: 'LM Studio', type: 'lmstudio', baseUrl: 'http://localhost:1234/v1', example: 'qwen2.5-7b-instruct' },
+];
 const modalField = (label, hint, input) => h('label.modal-field', {}, h('span.modal-label', {}, label), hint ? h('span.modal-hint.small', {}, hint) : null, input);
 const checkField = (box, label) => h('label.small', { style: 'display:flex;gap:.4rem;align-items:center;margin-bottom:.6rem' }, box, label);
 const modalInput = (value, attrs = {}) => {
@@ -186,10 +196,11 @@ const providerDeleteBlock = (p) => {
  * for a new provider), so an unchanged provider is not re-created. The raw API key is write-only:
  * the field starts empty, blank keeps the stored key, the checkbox removes it.
  */
-function providerFields(p, { withEnabled = false } = {}) {
-  const type = typeSelect(p?.type || 'openai-compatible');
-  const baseUrl = modalInput(p?.baseUrl, { placeholder: 'https://api.example.com/v1' });
-  const keyEnv = modalInput(p?.apiKeyEnv, { placeholder: 'OPENAI_API_KEY' });
+function providerFields(p, { withEnabled = false, preset } = {}) {
+  const from = p ?? preset;
+  const type = typeSelect(from?.type || 'openai-compatible');
+  const baseUrl = modalInput(from?.baseUrl, { placeholder: 'https://api.example.com/v1' });
+  const keyEnv = modalInput(from?.apiKeyEnv, { placeholder: 'OPENAI_API_KEY' });
   const apiKey = modalInput('', { type: 'password', autocomplete: 'new-password', placeholder: p?.hasApiKey ? t('llm.apiKeyKeep', 'leave blank to keep the stored key') : t('llm.apiKeyOptional', 'optional, prefer an env var') });
   const clearKey = h('input', { type: 'checkbox' });
   const enabled = h('input', { type: 'checkbox', checked: p ? p.enabled !== false : true });
@@ -220,70 +231,130 @@ const modalActions = (done, submit) => h('div.modal-actions', {},
   h('button.primary', { onclick: submit }, t('common.save', 'Save')));
 
 /**
- * Edit a user-entered model: provider id, model name, display name, context window, tools/vision, and
- * the settings of its provider (shared by every model of that provider). Changing the provider id
- * re-renders the provider section for the new id (editable, read-only or "will be created").
+ * Provider choice of the model form: the providers that are already set up, the well-known ones (their
+ * address is filled in) and "Other" with a free id. value() is the provider id.
+ */
+function providerPicker(current, providers, onchange) {
+  const known = KNOWN_PROVIDERS.filter((k) => !providers.some((p) => p.id === k.id));
+  const listed = [...providers.map((p) => p.id), ...known.map((k) => k.id)];
+  const start = current ?? listed[0];
+  const opt = (value, label) => h('option', { value, selected: value === start || undefined }, label);
+  const select = h('select.modal-input', {},
+    providers.length ? h('optgroup', { label: t('llm.provReady', 'Already set up') }, ...providers.map((p) => opt(p.id, p.id))) : null,
+    known.length ? h('optgroup', { label: t('llm.provKnown', 'Well-known providers') }, ...known.map((k) => opt(k.id, k.label))) : null,
+    h('option', { value: '', selected: !listed.includes(start) || undefined }, t('llm.provOther', 'Other provider …')));
+  const other = modalInput(listed.includes(start) ? '' : start, { placeholder: 'acme' });
+  const otherField = modalField(t('llm.provider', 'Provider id'), t('llm.provOtherHint', 'A short name of your choice, for example acme.'), other);
+  const sync = () => { otherField.style.display = select.value === '' ? '' : 'none'; };
+  select.onchange = () => { sync(); onchange(); if (select.value === '') other.focus(); };
+  other.onchange = onchange;
+  sync();
+  return {
+    nodes: [
+      modalField(t('llm.providerName', 'Provider'), null, select),
+      otherField,
+    ],
+    value: () => (select.value || other.value.trim()),
+  };
+}
+
+/**
+ * Add a model (`r` is null) or edit a user-entered one: provider, model name, display name, context
+ * window, tools/vision, what the router should know about it, and the settings of its provider (shared
+ * by every model of that provider). Changing the provider re-renders the provider section for the new id
+ * (editable, read-only, already set up or "will be created").
  */
 function openModelForm(r, providers, reload) {
   return modal((done) => {
-    const err = h('p.error.modal-error');
-    const provIn = modalInput(r.provider, { placeholder: 'acme' });
-    const nameIn = modalInput(r.model, { placeholder: 'gpt-4o-mini' });
-    const dispIn = modalInput(r.displayName && r.displayName !== r.id ? r.displayName : '', { placeholder: r.id });
-    const ctxIn = modalInput(r.contextWindow != null ? String(r.contextWindow) : '', { type: 'number', min: '1', step: '1' });
-    const toolsBox = h('input', { type: 'checkbox', checked: !!r.tools });
-    const visionBox = h('input', { type: 'checkbox', checked: !!r.vision });
+    const err = h('p.error.modal-error', { role: 'alert' });
+    const nameIn = modalInput(r?.model);
+    const dispIn = modalInput(r?.displayName && r.displayName !== r.id ? r.displayName : '', { placeholder: r?.id ?? '' });
+    const ctxIn = modalInput(r?.contextWindow != null ? String(r.contextWindow) : '', { type: 'number', min: '1', step: '1' });
+    const toolsBox = h('input', { type: 'checkbox', checked: r ? !!r.tools : true });
+    const visionBox = h('input', { type: 'checkbox', checked: !!r?.vision });
+    const enabledBox = h('input', { type: 'checkbox', checked: r ? r.enabled !== false : true });
+    const number = (v, attrs) => modalInput(v == null ? '' : String(v), { type: 'number', min: '0', step: 'any', ...attrs });
+    const qualityIn = number(r && !r.qualityEstimated ? r.rated : '', { max: '1', placeholder: r ? `≈ ${Number(r.quality).toFixed(2)}` : '' });
+    const inPrice = number(r?.costPer1MInput || '', {});
+    const outPrice = number(r?.costPer1MOutput || '', {});
     const provBox = h('div.llm-provider-section');
-    let prov = null; // the editable provider fields, or null when the provider is read-only
+    let prov = null; // the editable provider fields, or null when there is nothing to edit here
     const renderProvider = () => {
-      const pid = provIn.value.trim();
+      const pid = picker.value();
       const p = providers.find((x) => x.id === pid);
+      const preset = KNOWN_PROVIDERS.find((x) => x.id === pid);
+      nameIn.placeholder = preset?.example ?? 'gpt-4o-mini';
       prov = null;
       if (p && !p.userDefined) {
-        provBox.replaceChildren(h('p.modal-hint', {}, fill(t('llm.providerReadOnly', 'Provider "{provider}" is built-in or comes from the environment; its settings are read-only.'), { provider: pid })));
+        provBox.replaceChildren(h('p.modal-hint', {}, r
+          ? fill(t('llm.providerReadOnly', 'Provider "{provider}" is built-in or comes from the environment; its settings are read-only.'), { provider: pid })
+          : fill(t('llm.providerReady', 'Provider "{provider}" is already set up. Its address and key are used for this model too.'), { provider: pid })));
         return;
       }
-      prov = providerFields(p);
+      if (p && !r) {
+        provBox.replaceChildren(h('p.modal-hint', {}, fill(t('llm.providerReady', 'Provider "{provider}" is already set up. Its address and key are used for this model too.'), { provider: pid })));
+        return;
+      }
+      prov = providerFields(p, { preset });
       provBox.replaceChildren(
         h('h4', {}, `${t('llm.providerSection', 'Provider settings')}: ${pid || '?'}`),
         h('p.modal-hint', {}, p
           ? fill(t('llm.providerShared', 'These settings belong to provider "{provider}" and are shared by every model of that provider ({models}).'), { provider: pid, models: (p.models || []).join(', ') || r.id })
-          : fill(t('llm.providerNew', 'Provider "{provider}" does not exist yet and will be created with these settings.'), { provider: pid })),
+          : fill(t('llm.providerNew', 'Provider "{provider}" does not exist yet and will be created with these settings.'), { provider: pid || '?' })),
         ...prov.nodes);
     };
-    provIn.onchange = renderProvider;
+    const picker = providerPicker(r?.provider, providers, () => renderProvider());
     renderProvider();
     const submit = safe(async () => {
       err.textContent = '';
       const body = {
-        provider: provIn.value.trim(), model: nameIn.value.trim(), displayName: dispIn.value.trim(),
-        tools: toolsBox.checked, vision: visionBox.checked,
+        provider: picker.value(), model: nameIn.value.trim(), displayName: dispIn.value.trim(), modelEnabled: enabledBox.checked,
+        quality: qualityIn.value.trim(), costPer1MInput: inPrice.value.trim(), costPer1MOutput: outPrice.value.trim(),
         ...(ctxIn.value.trim() ? { contextWindow: Number(ctxIn.value) } : {}),
+        // When adding, untouched capabilities are left out: the server derives them from the model name.
+        ...(r || capsTouched ? { tools: toolsBox.checked, vision: visionBox.checked } : {}),
         ...(prov ? prov.values() : {}),
       };
       if (!body.provider || !body.model) { err.textContent = t('llm.addMissing', 'Provider and model id are required'); return; }
       try {
-        const res = await api(`/api/llm/models/${encodeURIComponent(r.id)}`, { method: 'PUT', body });
-        toast(res.renamed ? `${t('llm.renamed', 'Renamed')}: ${res.previousId} → ${res.id}` : `${t('llm.updated', 'Saved')}: ${res.id}`, { variant: 'success' });
+        if (r) {
+          const res = await api(`/api/llm/models/${encodeURIComponent(r.id)}`, { method: 'PUT', body });
+          forgetTests(r.id);
+          if (prov && Object.keys(prov.values()).length) forgetTests(`${body.provider}/`);
+          toast(res.renamed ? `${t('llm.renamed', 'Renamed')}: ${res.previousId} → ${res.id}` : `${t('llm.updated', 'Saved')}: ${res.id}`, { variant: 'success' });
+        } else {
+          const res = await api('/api/llm/models', { body });
+          forgetTests(res.id);
+          toast(`${t('llm.added', 'Model added')}: ${res.id}`, { variant: 'success' });
+        }
         done(true);
         await reload();
       } catch (e) {
         err.textContent = e.message || String(e);
       }
     });
+    let capsTouched = false;
+    toolsBox.onchange = visionBox.onchange = () => { capsTouched = true; };
     return [
-      h('p.modal-body', {}, r.active ? t('llm.editActiveHint', 'This is the active model. Changes apply immediately; a rename keeps it active.') : t('llm.editHint', 'Changes apply immediately and are saved to config.yaml.')),
-      modalField(t('llm.provider', 'Provider id'), null, provIn),
-      modalField(t('llm.modelName', 'Model name (without the provider prefix)'), null, nameIn),
+      h('p.modal-body', {}, !r ? t('llm.addHint', 'The model can be used right after saving. Press "Test connection" in the list to check it.')
+        : r.active ? t('llm.editActiveHint', 'This is the active model. Changes apply immediately; a rename keeps it active.') : t('llm.editHint', 'Changes apply immediately and are saved to config.yaml.')),
+      ...picker.nodes,
+      modalField(t('llm.modelName', 'Model name'), t('llm.modelNameHint', 'Exactly as the provider spells it.'), nameIn),
       modalField(t('llm.displayName', 'Display name (optional)'), null, dispIn),
-      modalField(t('llm.contextWindow', 'Context window (tokens)'), null, ctxIn),
-      checkField(toolsBox, t('llm.tools', 'Tools')),
-      checkField(visionBox, t('llm.vision', 'Vision')),
-      provBox,
+      ...(r ? [] : [provBox]),
+      h('details.llm-more', { open: Boolean(r) }, h('summary', {}, t('llm.moreSettings', 'More settings (optional)')),
+        modalField(t('llm.contextWindow', 'Context window (tokens)'), r ? null : t('llm.contextHint', 'Empty = taken from the model name.'), ctxIn),
+        checkField(toolsBox, t('llm.toolsLong', 'Can use tools')),
+        checkField(visionBox, t('llm.visionLong', 'Can read images')),
+        checkField(enabledBox, t('llm.modelEnabled', 'Model enabled (auto may choose it)')),
+        modalField(t('llm.quality', 'Quality'), t('llm.qualityHint', 'For auto: 0 (weak) to 1 (best). Empty = estimated from the model name.'), qualityIn),
+        modalField(t('llm.priceIn', 'Input price ($ per 1M tokens)'), t('llm.priceHint', 'For auto and the cost display. Empty = unknown.'), inPrice),
+        modalField(t('llm.priceOut', 'Output price ($ per 1M tokens)'), null, outPrice)),
+      ...(r ? [provBox] : []),
       err,
       modalActions(done, submit),
     ];
-  }, { title: `${t('llm.editModel', 'Edit model')}: ${r.id}`, cancelValue: null });
+  }, { title: r ? `${t('llm.editModel', 'Edit model')}: ${r.id}` : t('llm.addModel', 'Add a model'), cancelValue: null });
 }
 
 /** Edit a user-entered provider: type, base URL, API key env var, raw key (write-only), enabled. */
@@ -297,6 +368,7 @@ function openProviderForm(p, reload) {
       if (!Object.keys(body).length) { done(null); return; }
       try {
         await api(`/api/llm/providers/${encodeURIComponent(p.id)}`, { method: 'PUT', body });
+        forgetTests(`${p.id}/`);
         toast(`${t('llm.updated', 'Saved')}: ${p.id}`, { variant: 'success' });
         done(true);
         await reload();
@@ -314,7 +386,7 @@ function openProviderForm(p, reload) {
 }
 
 /**
- * LLM panel. v5.3.0: inspect the active provider/model and switch it on the fly (live; "save" also
+ * LLM panel. v5.20.0: activate and test every model in the list, router preview. v5.3.0: inspect the active provider/model and switch it on the fly (live; "save" also
  * writes llm.defaultModel to config.yaml). v5.5.0: add a model. v5.17.0 (GAPS §2bt): edit or delete
  * the models and providers a user entered (llm.models / llm.providers); built-in and env-derived
  * entries stay read-only, and the active model (or one in the default/fallback/routing chain) cannot
@@ -330,41 +402,39 @@ export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & mo
     return mm && mm.displayName && mm.displayName !== id ? `${mm.displayName} (${id})` : id;
   };
   const sel = h('select', { className: 'grow' }, ...ids.map((id) => h('option', { value: id, selected: id === d.active }, id === 'auto' ? t('llm.auto', 'auto (router decides)') : labelFor(id))));
-  const persistBox = h('input', { type: 'checkbox' });
+  const persistBox = h('input', { type: 'checkbox', checked: true });
   const apply = safe(async () => {
     const model = sel.value;
     const r = await api('/api/llm/active', { body: { model, persist: persistBox.checked } });
-    toast(`${t('llm.switched', 'Active model')}: ${r.active}${r.persisted ? ` ${t('llm.persisted', '(saved to config)')}` : ` ${t('llm.liveOnly', '(live only — not persisted)')}`}`);
+    toast(`${t('llm.switched', 'Active model')}: ${r.active}${r.persisted ? ` ${t('llm.persisted', '(saved to config)')}` : ` ${t('llm.liveOnly', '(until the next restart)')}`}`);
     await reload();
   });
 
-  // --- Add-model form (admin): provider + model id + base URL + display name + API key env / key ---
-  const fProvider = field(t('llm.provider', 'Provider id'), { className: 'grow' });
-  const fType = h('select', {}, ...LLM_TYPES.map((ty) => h('option', { value: ty }, ty)));
-  const fModel = field(t('llm.modelId', 'Model id (e.g. gpt-4o-mini)'), { className: 'grow' });
-  const fBase = field(t('llm.baseUrl', 'Base URL / endpoint (optional)'), { className: 'grow' });
-  const fName = field(t('llm.displayName', 'Display name (optional)'), { className: 'grow' });
-  const fKeyEnv = field(t('llm.apiKeyEnv', 'API key env var (optional, e.g. OPENAI_API_KEY)'), { className: 'grow' });
-  const fKey = field(t('llm.apiKey', 'API key (optional)'), { className: 'grow', type: 'password', autocomplete: 'new-password' });
-  const addModel = safe(async () => {
-    const body = { provider: fProvider.value.trim(), type: fType.value, model: fModel.value.trim(), baseUrl: fBase.value.trim() || undefined, displayName: fName.value.trim() || undefined, apiKeyEnv: fKeyEnv.value.trim() || undefined, apiKey: fKey.value.trim() || undefined };
-    if (!body.provider || !body.model) { toast(t('llm.addMissing', 'Provider and model id are required')); return; }
-    const r = await api('/api/llm/models', { body });
-    toast(`${t('llm.added', 'Model added')}: ${r.id}`);
+  // --- Activate (v5.20.0): one click in the list; saved, so it also holds after a restart ---
+  const activate = (model) => safe(async () => {
+    const r = await api('/api/llm/active', { body: { model, persist: true } });
+    toast(`${t('llm.switched', 'Active model')}: ${r.active}${r.persisted ? ` ${t('llm.persisted', '(saved to config)')}` : ` ${t('llm.liveOnly', '(until the next restart)')}`}`, { variant: 'success' });
     await reload();
   });
+  const activateButton = (r) => {
+    if (r.active) return h('button', { disabled: true }, t('llm.isActive', 'Active'));
+    const off = r.enabled === false ? t('llm.activateDisabled', 'This model is disabled. Enable it under Edit first.') : '';
+    return h('span', { title: off || null }, h('button', { onclick: activate(r.id), disabled: Boolean(off), 'aria-label': `${t('llm.activate', 'Activate')}: ${r.id}` }, t('llm.activate', 'Activate')));
+  };
 
   // --- Edit / delete (admin, user-entered entries only; v5.17.0) ---
   const builtinTag = () => h('span.badge', { title: t('llm.builtinHint', 'Built-in and environment-derived entries are read-only. Only entries added here or in config.yaml (llm.models / llm.providers) can be changed.') }, t('llm.builtin', 'built-in'));
   const deleteModel = (r) => safe(async () => {
     if (!(await dangerConfirm(t('llm.deleteModelConfirm', 'Delete this model? It is removed from config.yaml and from the running server.'), { expected: r.id, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') }))) return;
     await api(`/api/llm/models/${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+    forgetTests(r.id);
     toast(`${t('llm.deleted', 'Deleted')}: ${r.id}`, { variant: 'success' });
     await reload();
   });
   const deleteProvider = (p) => safe(async () => {
     if (!(await dangerConfirm(t('llm.deleteProviderConfirm', 'Delete this provider? It is removed from config.yaml and from the running server.'), { expected: p.id, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') }))) return;
     await api(`/api/llm/providers/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+    forgetTests(`${p.id}/`);
     toast(`${t('llm.deleted', 'Deleted')}: ${p.id}`, { variant: 'success' });
     await reload();
   });
@@ -372,11 +442,11 @@ export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & mo
   // do not receive hover events in every browser).
   const deleteButton = (onclick, block) => h('span.llm-delete', { title: block || null },
     h('button.danger', { onclick, disabled: Boolean(block), title: block || null, 'aria-label': block || t('common.delete') }, t('common.delete')));
-  const modelActions = (r) => (r.editable
-    ? h('span.llm-actions', {},
-        h('button', { onclick: safe(() => openModelForm(r, cfg.providers, reload)) }, t('common.edit', 'Edit')),
-        deleteButton(deleteModel(r), modelDeleteBlock(r)))
-    : builtinTag());
+  const modelActions = (r) => h('span.llm-actions', {}, activateButton(r),
+    ...(r.editable
+      ? [h('button', { onclick: safe(() => openModelForm(r, cfg.providers, reload)) }, t('common.edit', 'Edit')),
+          deleteButton(deleteModel(r), modelDeleteBlock(r))]
+      : [builtinTag()]));
   const providerActions = (p) => (p.userDefined
     ? h('span.llm-actions', {},
         h('button', { onclick: safe(() => openProviderForm(p, reload)) }, t('common.edit', 'Edit')),
@@ -384,22 +454,39 @@ export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & mo
     : builtinTag());
   const usage = (r) => h('span', {},
     ...(r.inUse || []).map((k) => h(`span.badge${k === 'active' ? '.on' : ''}`, { style: 'margin-right:.25rem' }, refLabel(k))),
-    r.enabled === false ? h('span.badge.off', {}, t('common.disabled', 'disabled')) : null);
+    r.enabled === false ? h('span.badge.off', {}, t('common.disabled', 'disabled')) : null,
+    r.ready === false ? h('span.badge.off', {}, t('llm.routeNoKey', 'no API key')) : null);
   const sourceLabel = (p) => ({ config: t('llm.sourceConfig', 'user-entered'), environment: t('llm.sourceEnvironment', 'environment'), 'built-in': t('llm.sourceBuiltin', 'built-in') })[p.source] || p.source || '';
   const keyCell = (p) => (p.apiKeyEnv ? h('code', {}, p.apiKeyEnv) : p.hasApiKey ? h('span.badge', {}, t('llm.keyStored', 'stored key')) : h('span.muted', {}, t('llm.keyNone', 'none')));
 
+  // Capabilities, quality and price in one small line under the name: this keeps the table narrow
+  // enough for the test and action buttons, however many models there are.
+  const modelFacts = (r) => [
+    fill(t('llm.contextShort', '{n} tokens'), { n: Number(r.contextWindow).toLocaleString() }),
+    r.tools ? t('llm.tools', 'Tools') : null,
+    r.vision ? t('llm.vision', 'Vision') : null,
+    `${t('llm.quality', 'Quality')} ${qualityText(r)}`,
+    `${t('llm.priceShort', 'Price')} ${priceText(r)}`,
+  ].filter(Boolean).join(' · ');
   const modelCols = [
-    // Display name with the model id under it (one column keeps the table narrow enough for the actions).
-    [t('llm.modelId', 'Model id'), (r) => h('div', {},
+    [t('llm.model', 'Model'), (r) => h('div', {},
       r.displayName && r.displayName !== r.id ? h('div', {}, r.displayName) : null,
-      h('code', {}, r.id))],
-    [t('llm.provider', 'Provider'), (r) => r.provider],
-    [t('llm.context', 'Context'), (r) => String(r.contextWindow)],
-    [t('llm.tools', 'Tools'), (r) => (r.tools ? '✓' : '')],
-    [t('llm.vision', 'Vision'), (r) => (r.vision ? '✓' : '')],
+      h('code.llm-id', {}, r.id),
+      h('div.small.muted', {}, modelFacts(r)))],
     [t('llm.usage', 'In use'), usage],
+    ...(isAdmin() ? [[t('llm.connection', 'Connection'), (r) => testButton(r.id)]] : []),
     ...(isAdmin() ? [[t('common.actions', 'Actions'), modelActions]] : []),
   ];
+  // A search field once the list gets long. It hides rows instead of drawing them again, so a running
+  // connection test keeps its place.
+  const modelTable = h('div.llm-table.llm-models', {}, table(cfg.models, modelCols));
+  const rows = [...modelTable.querySelectorAll('tbody tr')];
+  const search = field(t('llm.search', 'Search models'), { type: 'search', className: 'grow' });
+  search.setAttribute('aria-label', t('llm.search', 'Search models'));
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    cfg.models.forEach((r, i) => { if (rows[i]) rows[i].hidden = !!q && !`${r.id} ${r.displayName ?? ''}`.toLowerCase().includes(q); });
+  });
   // Id + type and status + source share a column each, so the actions fit without a horizontal scroll.
   const providerCols = [
     [t('llm.provider', 'Provider id'), (p) => h('div', {}, h('code', {}, p.id), h('div.small.muted', { title: t('llm.type', 'Type') }, p.type))],
@@ -416,22 +503,28 @@ export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & mo
     card(t('llm.active', 'Active model'),
       h('p', {}, h('code', {}, d.active),
         d.default ? h('span.small.muted', {}, ` · ${t('llm.configured', 'configured default')}: ${d.default.provider}/${d.default.model}`) : null),
-      h('p.small.muted', {}, t('llm.liveHint', 'Switching here takes effect immediately for new requests; tick "save" to also write it to config.yaml so it survives a restart.')),
+      h('p.small.muted', {}, t('llm.liveHint', 'The active model answers every new request. A change applies at once; with the box ticked it also holds after a restart.')),
       isAdmin()
         ? h('div', {}, h('div.row', {}, sel, h('button.primary', { onclick: apply }, t('llm.switch', 'Switch model'))),
             h('label.small.muted', { style: 'display:flex;gap:.4rem;align-items:center;margin-top:.4rem' }, persistBox, t('llm.persist', 'Save to config (persist across restarts)')))
         : h('p.small.muted', {}, t('llm.adminOnly', 'Admin only.'))),
     card(t('llm.models', 'Configured models'),
-      isAdmin() ? h('p.small.muted', {}, t('llm.manageHint', 'Models and providers you entered can be edited or deleted. The active model, the configured default and models in the fallback chain cannot be deleted.')) : null,
+      isAdmin() ? h('p.small.muted', {}, t('llm.manageHint', 'Add as many models as you like. "Activate" makes a model answer all requests. "Test connection" turns green when the model answers, yellow when it answers with problems and red when it does not.')) : null,
+      isAdmin() ? h('div.row.llm-toolbar', {},
+        h('button.primary', { onclick: safe(() => openModelForm(null, cfg.providers, reload)) }, t('llm.addModel', 'Add a model')),
+        cfg.models.length > 10 ? search : null) : null,
       cfg.models.length
-        ? h('div.llm-table', {}, table(cfg.models, modelCols))
+        ? modelTable
         : h('p.small.muted', {}, t('llm.noModels', 'No model profiles configured yet.'))),
-    isAdmin()
-      ? card(t('llm.addModel', 'Add a model'),
-          h('p.small.muted', {}, t('llm.addHint', 'Register a new model. Prefer an API key env var so no secret is written to config.yaml; a raw key, if used, is stored with the config file locked to owner-only.')),
-          h('div', { style: 'display:flex;flex-direction:column;gap:.4rem' }, h('div.row', {}, fProvider, fType), h('div.row', {}, fModel), h('div.row', {}, fBase), h('div.row', {}, fName), h('div.row', {}, fKeyEnv), h('div.row', {}, fKey),
-            h('div.row', {}, h('button.primary', { onclick: addModel }, t('llm.add', 'Add model')))))
-      : null,
+    card(t('llm.router', 'Router (auto)'),
+      h('p', {}, d.active === 'auto'
+        ? h('span.badge.on', {}, t('llm.routerOn', 'auto is active'))
+        : h('span.badge', {}, t('llm.routerOff', 'auto is not active')),
+        d.active === 'auto' ? null : h('span.small.muted', {}, ` ${fill(t('llm.routerFixed', 'Every request goes to {model}.'), { model: d.active })}`)),
+      h('p.small.muted', {}, t('llm.routerHint', 'With auto, Mercury estimates how hard each request is and takes the cheapest enabled model that is good enough. Easy requests can go to a local model. If the chosen model fails, the next one takes over.')),
+      isAdmin() && d.active !== 'auto' ? h('div.row', {}, h('button', { onclick: activate('auto') }, t('llm.routerUse', 'Use auto'))) : null,
+      h('p.small', {}, t('llm.routeHint', 'Type a request to see which model auto would choose and why. No chat model is called.')),
+      routePreview()),
     card(t('llm.fallbacks', 'Fallback chain'),
       d.fallbacks.length
         ? h('ol.small', {}, ...d.fallbacks.map((id) => h('li', {}, h('code', {}, id))))

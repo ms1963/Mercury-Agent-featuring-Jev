@@ -357,7 +357,7 @@ export async function doctor(m: Mercury): Promise<void> {
     ['data dir writable', existsSync(m.config.dataDir), m.config.dataDir],
     ['users exist', m.users.count() > 0, 'run `mercury setup`'],
     ['real LLM provider (REQUIRED)', m.providers.list().some((p) => p.id !== 'mock'), 'run `mercury setup`, or configure chatllm / openrouter / ollama / lmstudio / openai-compatible / anthropic (see docs/PROVIDERS.md)'],
-    ['Jev decisions (optional, OPENROUTER_API_KEY)', m.decisions.chain()[0] === 'jev', `optional; current chain: ${m.decisions.chain().join(' → ')}`],
+    ['Jev decisions (optional, needs an OpenRouter key)', m.decisions.chain()[0] === 'jev', `optional; current chain: ${m.decisions.chain().join(' → ')}`],
     ['python3 (execute_code, polyglot)', has('python3'), 'optional'],
     [`Docker daemon reachable${probe.version ? ` (server ${probe.version})` : ''}`, probe.reachable, `${wantsDocker ? 'REQUIRED for isolated execution' : 'optional'}: ${probe.error ?? 'not reachable'} - start Docker (Docker Desktop on macOS/Windows, \`sudo systemctl start docker\` on Linux)`],
     ['ffmpeg (video/audio)', has('ffmpeg', '-version'), 'optional'],
@@ -3178,7 +3178,7 @@ export async function decisionsCmd(m: Mercury, a: Args): Promise<void> {
     const lines = [
       `decision.provider: ${s.provider}`,
       `chain:             ${s.chain.join(' → ') || '(empty — decisions fail)'}`,
-      `Jev:               ${s.jevInChain ? 'in chain' : 'NOT in chain'} · model ${s.jev.model} · key ${s.jev.keyEnv} ${s.jev.keyPresent ? 'present' : 'MISSING'}`,
+      `Jev:               ${s.jevInChain ? 'in chain' : 'NOT in chain'} · model ${s.jev.model} · key ${s.jev.keyPresent ? (s.jev.keySource === 'provider' ? `from LLM provider "${s.jev.keyFrom}"` : `${s.jev.keyFrom} present`) : `${s.jev.keyEnv} MISSING`}`,
       `last Jev call:     ${s.lastJev ? `${s.lastJev.at} · ${s.lastJev.model ?? '?'} · ${s.lastJev.purpose}${s.lastJev.latencyMs != null ? ` · ${s.lastJev.latencyMs} ms` : ''}` : 'never'}`,
       `last 24 h:         ${s.last24h.total} decisions · by purpose: ${counts(s.last24h.byPurpose)}`,
       `                   by provider: ${counts(s.last24h.byProvider)}`,

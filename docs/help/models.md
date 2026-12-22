@@ -5,7 +5,7 @@ Model ids are `provider/model` (e.g. `openai/gpt-4o-mini`, `anthropic/claude-son
 
 - **Router**: picks a model per task based on difficulty (Jev judgment or heuristics) and the tiers in `router`.
 - **Budgets**: daily/monthly cost and token limits per user or globally (`budgets.manage`). Over budget → fallback model or refusal.
-- **Jev** (`typesafe/jev-1.13` via OpenRouter): the decision model used for routing, injection checks, approvals, gateway triage and reflection. Active when `OPENROUTER_API_KEY` is set (`decision.provider: auto`); otherwise Mercury falls back to the configured LLM, then to a mock judge.
+- **Jev** (`typesafe/jev-1.13` via OpenRouter): the decision model used for routing, injection checks, approvals, gateway triage and reflection. Active as soon as Mercury has an OpenRouter key (`decision.provider: auto`): either `OPENROUTER_API_KEY`, or the key of an OpenRouter provider entered in the LLM panel (new in v5.20.0, no restart needed); otherwise Mercury falls back to the configured LLM, then to a mock judge.
 
 ## Adding, editing and deleting models in the web UI
 

@@ -10,6 +10,30 @@ IRC, Home Assistant, RSS-Feeds, generische Webhooks, Web-Chat und die CLI.
    oder dem Integrations-Panel; die Chat-Identität wird dann Ihrem Mercury-Benutzer zugeordnet und
    Gespräche werden plattformübergreifend fortgesetzt.
 
+## Telegram Schritt für Schritt
+
+Das Integrations-Panel zeigt Telegram erst an (mit Ein/Aus-Schalter), wenn es konfiguriert ist. Eingerichtet wird es
+im Terminal auf dem Rechner, auf dem Mercury läuft. Telegram braucht keine öffentliche Adresse.
+
+1. In Telegram einen Chat mit **@BotFather** öffnen, `/newbot` senden, einen Namen wählen und das Token kopieren.
+2. Diese Zeile in `~/.mercury/.env` eintragen: `TELEGRAM_BOT_TOKEN=<dein Token>`
+3. Diese drei Befehle ausführen:
+
+```sh
+mercury config set gateway.enabled true
+mercury config set gateway.adapters.telegram.type telegram
+mercury config set gateway.adapters.telegram.enabled true
+```
+
+4. Mercury neu starten (`mercury serve`). `mercury gateway status` muss `telegram` auflisten.
+5. Dem Bot eine Nachricht schreiben. Er antwortet mit einem **Kopplungscode**. Diesen im Integrations-Panel
+   bestätigen oder mit `mercury gateway pair CODE`.
+
+In Gruppen antwortet der Bot nur, wenn er erwähnt wird. Ein Bot-Token gehört zu genau einem Mercury: Zwei
+Installationen mit demselben Token nehmen sich gegenseitig Nachrichten weg.
+
+## Sprachnachrichten und Triage
+
 Sprachnachrichten werden automatisch transkribiert. Nachrichten, bei denen sich die Jev-Triage unsicher ist, landen in
 der menschlichen Prüfungs-Warteschlange.
 

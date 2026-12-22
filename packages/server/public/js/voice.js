@@ -1,11 +1,12 @@
 /**
- * Hands-free voice helpers for the web chat UI (ChatLLM-style).
+ * Hands-free voice helpers for the web chat UI.
  *
- * Progressive enhancement: the browser's native Web Speech APIs are the primary path
- * (instant, no server round-trip, works without the server-side piper/whisper models),
- * and the existing server endpoints (/api/voice/speak, /api/voice/transcribe) are the
- * graceful fallback. Nothing here hard-fails: if neither path is available the caller
- * degrades quietly and text chat keeps working.
+ * Reading aloud (v5.20.0): with "Automatic" the server's natural voice speaks whenever the server has
+ * one (/api/voice/options), and the browser's own voices are the fallback; before, the browser always
+ * spoke, with the first voice in its list, which on a Mac can be a joke voice such as "Albert".
+ * Listening: the browser's speech recognition first, a recording sent to /api/voice/transcribe when
+ * the browser has none or its recognition service fails. Nothing here hard-fails: if neither path is
+ * available, text chat keeps working.
  *
  * The pure helpers (speakableText, resolveSpeechLang, pickVoice, choose*Path) take all
  * their inputs as arguments / an injectable `win`, so they are unit-testable without a
@@ -55,21 +56,117 @@ export function resolveSpeechLang(locale) {
   return 'en-US';
 }
 
+const DE_WORDS = /\b(der|die|das|und|ist|nicht|ich|du|sie|wir|ein|eine|einen|mit|auf|für|von|zu|den|dem|es|im|auch|kann|wird|sind|oder|aber|wie|noch|bitte|gerne|hier)\b/gi;
+const EN_WORDS = /\b(the|and|is|are|not|you|we|it|a|an|with|on|for|of|to|in|this|that|can|will|or|but|how|your|have|has|be|please|here|i)\b/gi;
+
+/** German or English? Goes by common words; short or unclear text keeps the fallback (the UI language). */
+export function detectSpeechLang(text, fallback) {
+  const s = String(text ?? '').slice(0, 1500);
+  const de = (s.match(DE_WORDS) ?? []).length + (s.match(/[äöüß]/gi) ?? []).length;
+  const en = (s.match(EN_WORDS) ?? []).length;
+  if (de >= 2 && de > en * 1.5) return 'de-DE';
+  if (en >= 2 && en > de * 1.5) return 'en-US';
+  return fallback;
+}
+
+// Joke and formant voices that macOS lists next to the real ones, and the Linux robot voice.
+const JOKE_VOICES = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|fred|good news|hysterical|jester|junior|kathy|organ|pipe organ|ralph|superstar|trinoids|whisper|wobble|zarvox|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i;
+
+/** How natural a browser voice probably sounds, judged by its name and identifier. */
+export function voiceScore(voice, lang) {
+  const name = String(voice?.name ?? '');
+  const id = `${name} ${voice?.voiceURI ?? ''}`.toLowerCase();
+  let score = 0;
+  if (/natural|neural/.test(id)) score += 50;
+  if (/siri/.test(id)) score += 45;
+  if (/premium/.test(id)) score += 40;
+  if (/enhanced|erweitert/.test(id)) score += 30;
+  if (/^google/.test(id) || / online/.test(id)) score += 25;
+  if (/^(samantha|ava|allison|zoe|evan|tom|daniel|karen|moira|serena|anna|petra|markus|viktor|helena)\b/.test(id)) score += 10;
+  if (JOKE_VOICES.test(name) || /eloquence|speech\.synthesis\.voice\./.test(id)) score -= 100;
+  if (/espeak|robosoft/.test(id)) score -= 60;
+  if (String(voice?.lang ?? '').toLowerCase().replace('_', '-') === String(lang ?? '').toLowerCase()) score += 15;
+  if (voice?.default) score += 5;
+  return score;
+}
+
+const baseLang = (tag) => String(tag ?? '').toLowerCase().split(/[-_]/)[0];
+
+/** The voices that speak this language, the most natural first. */
+export function rankVoices(voices, lang) {
+  return (Array.isArray(voices) ? voices : [])
+    .filter((v) => baseLang(v.lang) === baseLang(lang))
+    .map((v, i) => ({ v, i, score: voiceScore(v, lang) }))
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map((x) => x.v);
+}
+
 /**
- * Choose the best available SpeechSynthesisVoice for a BCP-47 lang tag.
- * Prefers an exact (case-insensitive) match, then a language-prefix match (e.g. 'de'),
- * then a voice flagged `default`, else the first available, else null.
+ * Choose the SpeechSynthesisVoice for a BCP-47 lang tag: the user's choice when it speaks that
+ * language, else the most natural voice of the language, else a voice flagged `default`, else the
+ * first available, else null.
  */
-export function pickVoice(voices, lang) {
+export function pickVoice(voices, lang, preferred) {
   const list = Array.isArray(voices) ? voices : [];
   if (!list.length) return null;
-  const want = String(lang ?? '').toLowerCase();
-  const prefix = want.split('-')[0];
-  const exact = list.find((v) => String(v.lang ?? '').toLowerCase() === want);
-  if (exact) return exact;
-  const byPrefix = list.find((v) => String(v.lang ?? '').toLowerCase().split('-')[0] === prefix);
-  if (byPrefix) return byPrefix;
-  return list.find((v) => v.default) ?? list[0];
+  const ranked = rankVoices(list, lang);
+  return (preferred && ranked.find((v) => v.name === preferred)) || ranked[0] || list.find((v) => v.default) || list[0];
+}
+
+/**
+ * Cut text into pieces that end at a sentence (or a comma, or a space) and are at most `max` long;
+ * the first one may be shorter, so that speaking starts sooner.
+ */
+export function splitForSpeech(text, max = 220, first = max) {
+  const out = [];
+  let rest = String(text ?? '').trim();
+  while (rest) {
+    const limit = out.length ? max : first;
+    if (rest.length <= limit) { out.push(rest); break; }
+    const part = rest.slice(0, limit + 1);
+    const at = (re) => { let end = -1; for (const m of part.matchAll(re)) end = m.index + m[0].length; return end; };
+    let cut = at(/[.!?…:;]["”“')\]]*\s/g);
+    if (cut < limit * 0.3) cut = Math.max(cut, at(/,\s/g));
+    if (cut < limit * 0.3) cut = Math.max(cut, at(/\s/g));
+    if (cut <= 0) cut = limit;
+    out.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  return out;
+}
+
+/** The browser's voices; right after a page load the list can still be empty, so wait a moment for it. */
+export function loadVoices(win = globalThis, timeoutMs = 1000) {
+  const synth = win?.speechSynthesis;
+  const now = synth?.getVoices ? synth.getVoices() : [];
+  if (now.length || !synth?.addEventListener) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); synth.removeEventListener?.('voiceschanged', done); resolve(synth.getVoices()); };
+    const timer = setTimeout(done, timeoutMs);
+    synth.addEventListener('voiceschanged', done);
+  });
+}
+
+const VOICE_KEYS = {
+  engine: 'mercury.voice.engine', // auto | server | browser
+  serverVoice: 'mercury.voice.server',
+  browserVoice: 'mercury.voice.browser',
+  rate: 'mercury.voice.rate',
+  listen: 'mercury.voice.listen', // auto | server | browser
+};
+
+/** The user's voice choices, kept in this browser (storage is injectable for tests). */
+export function createVoicePrefs(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+  const get = (k) => storage?.getItem(VOICE_KEYS[k]) ?? '';
+  const set = (k, v) => (v ? storage?.setItem(VOICE_KEYS[k], String(v)) : storage?.removeItem(VOICE_KEYS[k]));
+  const path = (k) => (['server', 'browser'].includes(get(k)) ? get(k) : 'auto');
+  return {
+    get engine() { return path('engine'); }, set engine(v) { set('engine', v); },
+    get listen() { return path('listen'); }, set listen(v) { set('listen', v); },
+    get serverVoice() { return get('serverVoice'); }, set serverVoice(v) { set('serverVoice', v); },
+    get browserVoice() { return get('browserVoice'); }, set browserVoice(v) { set('browserVoice', v); },
+    get rate() { const r = Number(get('rate')); return r >= 0.5 && r <= 2 ? r : 1; }, set rate(v) { set('rate', Number(v) === 1 ? '' : v); },
+  };
 }
 
 /**
@@ -119,53 +216,153 @@ export function chooseListenPath(win = globalThis, hasServerFallback = true) {
 
 // ---- speaker (text -> speech) ----------------------------------------------
 
+/** A tenth of a second of silence; playing it during a click lets Safari play answers later on. */
+function silence() {
+  const b = new Uint8Array(44 + 800).fill(128);
+  const d = new DataView(b.buffer);
+  const tag = (at, txt) => [...txt].forEach((c, i) => d.setUint8(at + i, c.charCodeAt(0)));
+  tag(0, 'RIFF'); d.setUint32(4, 836, true); tag(8, 'WAVEfmt '); d.setUint32(16, 16, true);
+  d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true);
+  d.setUint16(32, 1, true); d.setUint16(34, 8, true); tag(36, 'data'); d.setUint32(40, 800, true);
+  return new Blob([b], { type: 'audio/wav' });
+}
+
 /**
- * Create a speaker that reads text aloud. Uses window.speechSynthesis when available,
- * otherwise falls back to the injected `serverSpeak(text)` (which should perform the
- * POST /api/voice/speak round-trip and play the audio).
+ * Plays speech from the server through ONE audio element. `fetchSpeech(text)` returns the audio as a
+ * Blob; `speak(text)` returns a clip with play(), pause() and an `onended`/`onerror` to set.
+ */
+export function createServerVoice({ fetchSpeech, prefs, win = globalThis }) {
+  let el = null;
+  let unlocked = false;
+  const element = () => (el ??= new win.Audio());
+  return {
+    /** Call during a click or key press. */
+    unlock() {
+      if (unlocked || !win.Audio || (el && !el.paused)) return;
+      unlocked = true;
+      const a = element();
+      a.src = win.URL.createObjectURL(silence());
+      Promise.resolve(a.play()).catch(() => { unlocked = false; });
+    },
+    async speak(text) {
+      const url = win.URL.createObjectURL(await fetchSpeech(text));
+      const clip = {
+        onended: null,
+        onerror: null,
+        play() {
+          const a = element();
+          a.onended = () => { win.URL.revokeObjectURL(url); clip.onended?.(); };
+          a.onerror = () => { win.URL.revokeObjectURL(url); clip.onerror?.(new Error('audio-playback')); };
+          a.src = url;
+          a.defaultPlaybackRate = prefs?.rate ?? 1;
+          a.playbackRate = prefs?.rate ?? 1;
+          return a.play();
+        },
+        pause() { if (el?.src === url) { el.onended = null; el.onerror = null; el.pause(); } win.URL.revokeObjectURL(url); },
+      };
+      return clip;
+    },
+  };
+}
+
+/**
+ * Create a speaker that reads text aloud.
  *
  * @param {object} opts
  * @param {Window} [opts.win]            Injectable window (for tests).
- * @param {(text:string)=>Promise<void>} [opts.serverSpeak]  Server-TTS fallback.
+ * @param {(text:string)=>Promise<object>} [opts.serverSpeak]  Returns a clip (see createServerVoice).
+ * @param {()=>Promise<boolean>|boolean} [opts.serverReady]    Has the server a voice? Asked for "auto".
  * @param {()=>string} [opts.localeOf]   Returns the current UI locale.
+ * @param {object} [opts.prefs]          { engine, browserVoice, rate }, see createVoicePrefs.
+ * @param {(err:Error)=>void} [opts.onServerError]  The server voice failed; the browser takes over.
  */
-export function createSpeaker({ win = globalThis, serverSpeak, localeOf } = {}) {
-  const current = { audio: null };
+export function createSpeaker({ win = globalThis, serverSpeak, serverReady, localeOf, prefs, onServerError } = {}) {
+  const current = { audio: null, run: 0, utterances: [] };
+  const halt = () => {
+    current.run++;
+    current.utterances = [];
+    if (supportsSpeechSynthesis(win)) win.speechSynthesis.cancel();
+    if (current.audio && typeof current.audio.pause === 'function') {
+      try { current.audio.pause(); } catch { /* ignore */ }
+    }
+    current.audio = null;
+    return current.run;
+  };
+
+  /** Several short utterances: some browsers stop in the middle of one long one. */
+  async function speakInBrowser(text, lang, run, finish) {
+    const voice = pickVoice(await loadVoices(win), lang, prefs?.browserVoice);
+    if (run !== current.run) return;
+    const parts = splitForSpeech(text);
+    current.utterances = parts.map((part, i) => {
+      const u = new win.SpeechSynthesisUtterance(part);
+      u.lang = lang;
+      if (voice) u.voice = voice;
+      u.rate = prefs?.rate ?? 1;
+      if (i === parts.length - 1) u.onend = finish;
+      u.onerror = finish;
+      return u;
+    });
+    current.utterances.forEach((u) => win.speechSynthesis.speak(u));
+  }
+
+  /** Piece by piece: the next one is fetched while the current one plays. Returns what is left unsaid. */
+  async function speakFromServer(text, run) {
+    const parts = splitForSpeech(text, 700, 260);
+    let next = serverSpeak(parts[0]);
+    for (let i = 0; i < parts.length; i++) {
+      try {
+        const clip = await next;
+        next = i + 1 < parts.length ? serverSpeak(parts[i + 1]) : null;
+        next?.catch?.(() => {}); // handled when its turn comes
+        if (run !== current.run) { clip?.pause?.(); return ''; }
+        current.audio = clip;
+        if (!clip?.play) return '';
+        await new Promise((resolve, reject) => {
+          clip.onended = resolve;
+          clip.onerror = reject;
+          current.stop = resolve;
+          Promise.resolve(clip.play()).catch(reject);
+        });
+        if (run !== current.run) return '';
+      } catch (err) {
+        if (run !== current.run) return '';
+        onServerError?.(err);
+        return parts.slice(i).join(' ');
+      }
+    }
+    return '';
+  }
+
   return {
     /**
      * Speak `text`. Cancels any in-progress speech first. `onEnd` (optional) fires once when
-     * playback finishes or errors — used by the per-answer toggle button to reset its icon.
+     * playback finishes, fails or is cancelled: the per-answer button uses it to reset its icon.
      */
     async speak(text, { lang, onEnd } = {}) {
-      const clean = speakableText(text);
-      if (!clean) { if (onEnd) onEnd(); return; }
-      const speechLang = lang || resolveSpeechLang(localeOf ? localeOf() : undefined);
-      if (supportsSpeechSynthesis(win)) {
-        win.speechSynthesis.cancel();
-        const u = new win.SpeechSynthesisUtterance(clean);
-        u.lang = speechLang;
-        const voices = win.speechSynthesis.getVoices ? win.speechSynthesis.getVoices() : [];
-        const v = pickVoice(voices, speechLang);
-        if (v) u.voice = v;
-        if (onEnd) { u.onend = () => onEnd(); u.onerror = () => onEnd(); }
-        win.speechSynthesis.speak(u);
-        return;
+      this.cancel();
+      const run = current.run;
+      let ended = false;
+      const finish = () => { if (!ended) { ended = true; onEnd?.(); } };
+      let clean = speakableText(text);
+      if (!clean) return finish();
+      const speechLang = lang || detectSpeechLang(clean, resolveSpeechLang(localeOf ? localeOf() : undefined));
+      const inBrowser = supportsSpeechSynthesis(win);
+      const engine = prefs?.engine ?? 'auto';
+      const byServer = !!serverSpeak && (!inBrowser || engine === 'server' || (engine === 'auto' && !!serverReady && await serverReady()));
+      if (run !== current.run) return finish();
+      if (byServer) {
+        clean = await speakFromServer(clean, run);
+        if (!clean || run !== current.run) return finish();
       }
-      if (serverSpeak) {
-        this.cancel();
-        current.audio = await serverSpeak(clean);
-        if (onEnd && current.audio) current.audio.onended = () => onEnd();
-      } else if (onEnd) {
-        onEnd();
-      }
+      if (inBrowser) return speakInBrowser(clean, speechLang, run, finish);
+      return finish();
     },
-    /** Stop any in-progress speech (browser utterance or fallback audio). */
+    /** Stop any in-progress speech (browser utterance or server audio). */
     cancel() {
-      if (supportsSpeechSynthesis(win)) win.speechSynthesis.cancel();
-      if (current.audio && typeof current.audio.pause === 'function') {
-        try { current.audio.pause(); } catch { /* ignore */ }
-        current.audio = null;
-      }
+      halt();
+      current.stop?.();
+      current.stop = null;
     },
   };
 }
@@ -181,9 +378,10 @@ export function createSpeaker({ win = globalThis, serverSpeak, localeOf } = {}) 
  * @param {()=>string} [opts.localeOf]
  * @param {(state:'listening'|'idle'|'error')=>void} [opts.onState]
  * @param {(text:string)=>void} [opts.onFinal]
+ * @param {(text:string)=>void} [opts.onInterim]  What was understood so far, while the user speaks.
  * @param {(msg:string)=>void} [opts.onError]
  */
-export function createRecognitionListener({ win = globalThis, localeOf, onState, onFinal, onError } = {}) {
+export function createRecognitionListener({ win = globalThis, localeOf, onState, onFinal, onInterim, onError } = {}) {
   const Ctor = recognitionCtor(win);
   if (!Ctor) return null;
   let rec = null;
@@ -193,13 +391,15 @@ export function createRecognitionListener({ win = globalThis, localeOf, onState,
       if (rec) return;
       rec = new Ctor();
       rec.lang = resolveSpeechLang(localeOf ? localeOf() : undefined);
-      rec.interimResults = false;
+      rec.interimResults = !!onInterim;
       rec.maxAlternatives = 1;
       rec.continuous = false;
       rec.onresult = (e) => {
-        const res = e.results && e.results[0] && e.results[0][0];
-        const text = res && res.transcript ? String(res.transcript).trim() : '';
-        if (text && onFinal) onFinal(text);
+        const results = Array.from(e.results ?? []);
+        const text = results.map((r) => String(r?.[0]?.transcript ?? '')).join(' ').replace(/\s+/g, ' ').trim();
+        if (!text) return;
+        if (results.some((r) => r.isFinal === false)) onInterim?.(text);
+        else onFinal?.(text);
       };
       rec.onerror = (e) => { if (onError) onError(e && e.error ? String(e.error) : 'speech-error'); };
       rec.onend = () => { rec = null; if (onState) onState('idle'); };
@@ -210,4 +410,19 @@ export function createRecognitionListener({ win = globalThis, localeOf, onState,
       if (rec) { try { rec.stop(); } catch { /* ignore */ } }
     },
   };
+}
+
+/** Recognition errors after which a recording sent to the server can still work. */
+export function recognitionNeedsServer(code) {
+  return ['network', 'service-not-allowed', 'language-not-supported'].includes(String(code));
+}
+
+/** i18n key of a readable text for a microphone or recognition error (names of both browser APIs). */
+export function listenErrorKey(code) {
+  const c = String(code);
+  if (c === 'not-allowed' || c === 'NotAllowedError' || c === 'SecurityError') return 'voice.errDenied';
+  if (c === 'audio-capture' || c === 'NotFoundError' || c === 'NotReadableError') return 'voice.errNoMic';
+  if (c === 'no-speech' || c === 'empty') return 'voice.errNoSpeech';
+  if (c === 'insecure') return 'voice.errInsecure';
+  return 'voice.errRecognition';
 }

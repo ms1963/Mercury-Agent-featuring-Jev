@@ -11,7 +11,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.19.1-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.20.0-6f42c1.svg)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
@@ -238,7 +238,7 @@ Admins can also do this in the web UI's **LLM** panel: add a model and its provi
 model, and (new in v5.17.0) edit or delete the models and providers entered there: model id, provider,
 type, base URL, display name, API key env var or key. The active model cannot be deleted.
 
-Setting `OPENROUTER_API_KEY` also enables the **optional** Jev decision model (`typesafe/jev-1.13`).
+Setting `OPENROUTER_API_KEY` (or adding an OpenRouter model with its key in the LLM panel) also enables the **optional** Jev decision model (`typesafe/jev-1.13`).
 Copy [`.env.example`](.env.example) to `~/.mercury/.env` and [`mercury.example.yaml`](mercury.example.yaml)
 to `~/.mercury/config.yaml` for a documented starting point.
 

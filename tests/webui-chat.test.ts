@@ -325,7 +325,7 @@ describe('chat.js — per-answer voice output (read answer aloud) wiring', () =>
 
   it('imports the pure gate helper from voice.js', () => {
     expect(chatJs).toContain('replyPlaybackEligible');
-    expect(chatJs).toMatch(/replyPlaybackEligible[\s\S]*from '\.\/voice\.js'/);
+    expect(chatJs).toMatch(/replyPlaybackEligible[\s\S]*from '\.\/voice\.js(\?v=[\d.]+)?'/);
   });
 
   it('gates the per-answer loudspeaker on global voice AND voice-origin', () => {

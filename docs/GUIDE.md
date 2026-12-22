@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.19.1"
+node packages/cli/dist/bin.js version      # → "mercury 5.20.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1053,15 +1053,16 @@ ways. Built-in tools appear to them as `mercury_<name>`.
 
 ## 5.10 Voice
 
-STT/TTS providers are configured under `voice.stt` / `voice.tts` (`openai` default, local
-whisper/edge-tts/piper, or any `command`). There is **no mock voice provider** — the mock STT/TTS
-branches were removed, so an unconfigured provider now fails explicitly (the `openai` default throws a
-`MercuryError` — `stt_unconfigured` / `tts_unconfigured` — when `OPENAI_API_KEY` is missing) instead of
-returning silent/placeholder audio. The web UI can record from the mic and play back responses; the
+STT/TTS providers are configured under `voice.stt` / `voice.tts` (`openai` default, `openrouter`, local
+whisper/edge-tts/piper, or any `command`). The key comes from the environment or from the LLM panel; with the
+`openai` default and only an OpenRouter key, OpenRouter is used. There is **no mock voice provider**: without any
+key the call fails with a `MercuryError` (`stt_unconfigured` / `tts_unconfigured`). Settings → Voice selects the
+engine, the voice, the speed and the microphone mode; `GET /api/voice/options` lists what the server offers. The
 gateway transcribes inbound voice memos. `voice.wakeWord.command` sets an optional wake-word hook.
 
-> **Status:** real voice services and browser mic capture have **not** been run against live services.
-> The former mock STT/TTS providers have been removed, so voice now requires a real, configured backend.
+> **Status:** OpenRouter speech and transcription were run live (v5.20.0), and the Web UI recording path with a
+> fake microphone in headless Chromium. The browsers' own speech recognition, the OpenAI audio endpoints and the
+> local engines have not been run.
 
 
 ---
@@ -1172,7 +1173,7 @@ Decisions API). Mercury uses it as a calibrated decision-maker in two families:
 
 | Mode | Behaviour |
 |---|---|
-| `auto` (default) | Use Jev **only** when `OPENROUTER_API_KEY` is set; else your configured LLM; else a built-in heuristic. |
+| `auto` (default) | Use Jev **only** when an OpenRouter key is available (`OPENROUTER_API_KEY`, or since v5.20.0 the key of an OpenRouter provider entered in the LLM panel); else your configured LLM; else a built-in heuristic. |
 | `jev` | Force Jev (requires the OpenRouter key). |
 | `llm` | Use your normal LLM for decisions, never Jev. |
 
@@ -1742,11 +1743,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.19.1`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.20.0`). | — |
 
-> **Version note.** This guide documents the **5.19.1** release (every workspace `package.json` is `5.19.1`).
+> **Version note.** This guide documents the **5.20.0** release (every workspace `package.json` is `5.20.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.19.1` and tracks the release automatically.
+> package.json, so it reports `mercury 5.20.0` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a
@@ -1853,7 +1854,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `decision.provider` | `'auto'` | `auto`, `jev`, or `llm`. (`mock` removed from the enum; a mock provider is appended only under `MERCURY_ENABLE_MOCK=1`.) |
 | `decision.jev.model` | `'typesafe/jev-1.13'` | Jev model id. |
 | `decision.jev.baseUrl` | `'https://openrouter.ai/api/alpha'` | Jev endpoint. |
-| `decision.jev.apiKeyEnv` | `'OPENROUTER_API_KEY'` | Env var holding the key. |
+| `decision.jev.apiKeyEnv` | `'OPENROUTER_API_KEY'` | Env var holding the key. Without it, the key of an enabled OpenRouter provider is used (v5.20.0). |
 | `decision.jev.timeoutMs` | `20000` | Jev call timeout. |
 | `decision.llmModel` | `'auto'` | Model used when provider falls back to LLM. |
 | `decision.thresholds.injection` | `0.7` | Prompt-injection block threshold. |
@@ -2252,6 +2253,7 @@ Admin-only routes require the `admin` role.
 | `POST` | `/api/tools/toggle` | Enable/disable a tool. |
 | `GET` | `/api/models` | List models. |
 | `POST` | `/api/models/route` | Ask the router to pick a model. |
+| `POST` | `/api/llm/test` | Test one model with a short real call: `{model}` → `{status: ok/warning/error, issues, latencyMs, testedAt}`. |
 
 ### LLM panel: active model, models and providers
 
@@ -2296,7 +2298,8 @@ validated first, written to `config.yaml` in one validated write and then applie
 | --- | --- | --- |
 | `POST` | `/api/attachments` | Upload an attachment. |
 | `GET` | `/api/attachments/:id` | Download an attachment. |
-| `POST` | `/api/voice/speak` | TTS. |
+| `GET` | `/api/voice/options` | Voices, default voice and availability of server speech. |
+| `POST` | `/api/voice/speak` | TTS (`text`, optional `voice`). |
 | `POST` | `/api/voice/transcribe` | STT. |
 | `GET` | `/api/debug` | Debug state. |
 | `POST` | `/api/debug/breakpoints` | Set breakpoints. |

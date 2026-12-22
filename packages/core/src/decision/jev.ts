@@ -13,7 +13,11 @@ import type { Answer, DecisionProvider, DecisionRequest, DecisionResult } from '
 import { validateQuestions } from './types.js';
 
 export interface JevOptions {
-  apiKey?: string;
+  /**
+   * The key, or a function that looks it up on every use (v5.20.0): a key added in the LLM panel
+   * then works at once, without a restart.
+   */
+  apiKey?: string | (() => string | undefined);
   model?: string;
   baseUrl?: string;
   timeoutMs?: number;
@@ -35,7 +39,12 @@ export class JevDecisionProvider implements DecisionProvider {
   }
 
   available(): boolean {
-    return !!this.opts.apiKey;
+    return !!this.key();
+  }
+
+  private key(): string | undefined {
+    const k = this.opts.apiKey;
+    return (typeof k === 'function' ? k() : k) || undefined;
   }
 
   async decide(req: DecisionRequest): Promise<DecisionResult> {
@@ -46,7 +55,7 @@ export class JevDecisionProvider implements DecisionProvider {
     for (let attempt = 1; ; attempt++) {
       const res = await this.fetchImpl(`${this.baseUrl}/decisions`, {
         method: 'POST',
-        headers: { authorization: `Bearer ${this.opts.apiKey}`, 'content-type': 'application/json' },
+        headers: { authorization: `Bearer ${this.key() ?? ''}`, 'content-type': 'application/json' },
         body,
         signal: AbortSignal.timeout(this.opts.timeoutMs ?? 20_000),
       });

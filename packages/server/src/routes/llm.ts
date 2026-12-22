@@ -2,6 +2,8 @@
  * LLM model and provider configuration routes behind the Web UI LLM panel.
  *
  * v5.5.0: GET lists the configured models and providers; POST adds a model (and its provider).
+ * v5.20.0: POST /api/llm/test checks one model; models carry router hints (quality, prices, lane) and
+ * can be disabled; a second model of a provider needs no provider settings.
  * v5.17.0 (GAPS §2bt): user-entered models and providers, i.e. the entries in `llm.models` and
  * `llm.providers` (config.yaml, added in the panel or by hand), can be edited (PUT) and deleted
  * (DELETE). Built-in and env-derived entries stay read-only. Rules:
@@ -19,7 +21,7 @@
 import { chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createProvider, errorMessage, getFallbackChain, mercuryHome, normalizeProfile, readConfigFile, setConfigValue, type LLMProvider, type ModelProfile, type ProviderConfig } from '@mercury/core';
+import { createProvider, errorMessage, getFallbackChain, guessCapabilities, mercuryHome, normalizeProfile, readConfigFile, setConfigValue, testConnection, UNRATED_QUALITY, type ConnectionTest, type LLMProvider, type ModelProfile, type ProviderConfig } from '@mercury/core';
 import { HttpError, type Ctx } from '../http.js';
 
 type Body = Record<string, unknown>;
@@ -176,6 +178,29 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
       if (typeof b[k] !== 'boolean') throw new HttpError(400, `${k} must be true or false`);
       out[k] = b[k];
     }
+    // Router hints (v5.20.0): absent keeps what is there, blank or null resets it, and the router then
+    // estimates the figure again.
+    const num = (k: 'quality' | 'costPer1MInput' | 'costPer1MOutput', label: string, max: number): void => {
+      if (b[k] === undefined) return;
+      if (b[k] === null || b[k] === '') {
+        out[k] = k === 'quality' ? UNRATED_QUALITY : 0;
+        return;
+      }
+      const n = Number(b[k]);
+      if (!Number.isFinite(n) || n < 0 || n > max) throw new HttpError(400, max === 1 ? `${label} must be a number from 0 to 1` : `${label} must be a price of 0 or more`);
+      out[k] = n;
+    };
+    num('quality', 'quality', 1);
+    num('costPer1MInput', 'input price', 1e6);
+    num('costPer1MOutput', 'output price', 1e6);
+    if (b.lane !== undefined) {
+      if (b.lane !== 'local' && b.lane !== 'frontier' && b.lane !== 'default') throw new HttpError(400, 'lane must be local, frontier or default');
+      out.lane = b.lane;
+    }
+    if (b.modelEnabled !== undefined) {
+      if (typeof b.modelEnabled !== 'boolean') throw new HttpError(400, 'modelEnabled must be true or false');
+      out.enabled = b.modelEnabled;
+    }
     if (b.params != null && typeof b.params === 'object') out.params = b.params as Record<string, unknown>;
     if (Array.isArray(b.tags)) out.tags = b.tags.map(String);
     return out;
@@ -285,6 +310,13 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
           contextWindow: p.contextWindow,
           tools: p.tools,
           vision: p.vision,
+          lane: p.lane,
+          // What `auto` works with; estimated values are marked and never written to the config.
+          ...m.router.facts(p),
+          rated: p.quality,
+          costPer1MInput: p.costPer1MInput,
+          costPer1MOutput: p.costPer1MOutput,
+          ready: m.router.isReady(p.id),
           enabled: p.enabled,
           userDefined,
           editable: userDefined,
@@ -294,6 +326,35 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
         };
       }),
     };
+  });
+
+  // ---- test the connection to one model (v5.20.0) -------------------------------------------------
+  // Body: { model }. Asks exactly this model for one word: no fallback, no router. A failure is a
+  // result (200 with status 'error'), not an HTTP error, so the button can always show the reason.
+  app.post('/api/llm/test', async (req) => {
+    const p = auth(req, 'config.manage');
+    const id = String(((req.body as Body) ?? {}).model ?? '').trim();
+    if (!id) throw new HttpError(400, 'model is required');
+    if (id === 'auto') throw new HttpError(400, '"auto" is the router, not a model; test the models it chooses from');
+    const { provider: pid, model } = splitId(id);
+    if (!id.includes('/') || !pid || !model) throw new HttpError(400, 'model must be "<provider>/<model>"');
+    const profile = m.providers.profilesList().find((x) => x.id === id);
+    const pc = m.config.llm.providers[pid];
+    let result: ConnectionTest;
+    const live = m.providers.get(pid);
+    if (!live && !pc) {
+      result = { status: 'error', issues: [{ code: 'unknown_provider', detail: `no provider "${pid}"` }], latencyMs: 0 };
+    } else {
+      // A disabled provider is tested as configured, so it can be checked before it is switched on.
+      result = await testConnection(live ?? instantiate(pid, pc!), model, { tools: profile?.tools ?? false });
+      if (result.status !== 'error') {
+        if (!live) result.issues.push({ code: 'provider_disabled' });
+        if (profile && !profile.enabled) result.issues.push({ code: 'model_disabled' });
+        if (result.issues.length) result.status = 'warning';
+      }
+    }
+    m.audit.record(p.userId, 'llm.model.test', id, { status: result.status, issues: result.issues.map((i) => i.code) });
+    return { model: id, testedAt: new Date().toISOString(), ...result };
   });
 
   // ---- add (v5.5.0) -------------------------------------------------------------------------------
@@ -312,21 +373,31 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
     if (!splitId(fullId).model) throw new HttpError(400, 'model is required');
 
     // As before v5.17.0, adding a model (re-)enables its provider unless the request says otherwise.
-    const pc = buildProviderConfig({ enabled: true, ...b }, m.config.llm.providers[providerId]);
-    const instance = instantiate(providerId, pc);
-    const fields = profileFields(b);
-    const profile: ModelProfile = normalizeProfile({ id: fullId, ...(fields.displayName ? { displayName: fields.displayName } : {}), ...(fields.params ? { params: fields.params } : {}), ...(fields.tags ? { tags: fields.tags } : {}), ...(fields.contextWindow ? { contextWindow: fields.contextWindow } : {}), ...(fields.vision !== undefined ? { vision: fields.vision } : {}), ...(fields.tools !== undefined ? { tools: fields.tools } : {}) });
+    if (m.config.llm.models.some((x) => x.id === fullId)) throw new HttpError(409, `a model "${fullId}" already exists; edit that entry instead`);
+    // v5.20.0: a further model of a provider that comes from the environment needs no provider entry, as
+    // long as the request carries no settings for it.
+    const settings = ['type', 'baseUrl', 'apiKeyEnv', 'apiKey', 'clearApiKey'].some((k) => b[k] !== undefined && b[k] !== '');
+    const fromEnv = !settings && !m.config.llm.providers[providerId] && !!m.providers.get(providerId);
+    const pc = fromEnv ? undefined : buildProviderConfig({ enabled: true, ...b }, m.config.llm.providers[providerId]);
+    const instance = pc ? instantiate(providerId, pc) : undefined;
+    const { clearDisplayName: _none, ...fields } = profileFields(b);
+    // Unspecified capabilities come from the model name (as for any model without a profile) instead of
+    // the schema defaults, which would give e.g. a 128k model a context window of 8k.
+    const caps = guessCapabilities(splitId(fullId).model);
+    const profile: ModelProfile = normalizeProfile({ id: fullId, tools: caps.tools, vision: caps.vision, audio: caps.audio, contextWindow: caps.contextWindow, ...fields });
 
     persistLlm((rl) => {
-      setRawProvider(rl, providerId, pc);
+      if (pc) setRawProvider(rl, providerId, pc);
       rl.models = [...arr(rl.models).filter((e) => !(isObj(e) && e.id === fullId)), { ...profile }];
     });
     // Apply live only after the validated write succeeded.
-    m.config.llm.providers[providerId] = pc;
-    if (pc.enabled) m.providers.register(instance);
+    if (pc) {
+      m.config.llm.providers[providerId] = pc;
+      if (pc.enabled && instance) m.providers.register(instance);
+    }
     m.providers.upsertProfile(profile);
     m.config.llm.models = [...m.config.llm.models.filter((x) => x.id !== fullId), profile];
-    m.audit.record(p.userId, 'llm.model.add', fullId, { provider: providerId, type: pc.type, apiKey: b.apiKey ? 'set' : undefined });
+    m.audit.record(p.userId, 'llm.model.add', fullId, { provider: providerId, type: pc?.type, apiKey: b.apiKey ? 'set' : undefined });
     return { ok: true, id: fullId, provider: providerId, displayName: profile.displayName ?? fullId };
   });
 
@@ -372,6 +443,10 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
     const next: Partial<ModelProfile> & { id: string } = { ...current, ...set, id: newId };
     if (clearDisplayName) delete next.displayName;
     const profile = normalizeProfile(next);
+    if (current.enabled && !profile.enabled) {
+      const refs = modelRefs(readRaw(), oldId);
+      if (refs.length) throw new HttpError(409, `"${oldId}" cannot be disabled while it is in use as: ${refs.join(', ')}. Change that first.`);
+    }
 
     let movedPersisted: ModelRefKind[] = [];
     persistLlm((rl) => {
