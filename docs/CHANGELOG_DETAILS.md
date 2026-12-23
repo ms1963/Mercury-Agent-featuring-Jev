@@ -25,6 +25,11 @@ Build and lint are clean, and of 2,701 tests 2,697 passed, 3 were skipped and SC
 pictures were taken in a real browser from a separate instance. Both cheat sheet PDFs were rebuilt and looked at page by page.
 **Not checked:** statements without a version number that may have become outdated in some other way; the test finds version
 numbers only.
+*After the release:* npm `latest` is 5.23.1 (published 2026-12-23 23:49 UTC, run 51466366389). CI and CodeQL passed. In the
+install smoke run on the published package (51467192870) the upgrade from npm passed on Ubuntu, macOS and Windows. The update
+button in Settings passed on Ubuntu; on macOS both jobs failed at first, because the old 5.20.1 server showed "Latest:
+unknown" and so offered no update, and passed when they were repeated. The likely cause is the hourly limit of the GitHub
+interface on the shared test machines; this is not proven. The live server runs 5.23.1.
 
 **v5.23.0 (2026-12-23): a "Read aloud" button on every answer (GAPS §2cd).** Operated in a real browser against a separate
 instance with Mercury's own voice: Chromium in English with the light theme, WebKit with an iPad profile in German with the
