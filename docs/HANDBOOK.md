@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.21.1
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.21.2
 
 ---
 
@@ -19,9 +19,14 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.21.1
+## What's new in v5.21.2
 
-This edition of the handbook documents **Mercury Agent v5.21.1**, the current release (GAPS §2ca). It changes documentation only: README.md is in English throughout, and a dead link is gone.
+This edition of the handbook documents **Mercury Agent v5.21.2**, the current release (GAPS §2cb): **a bundle file can be chosen and inspected on every device, and approving a bundle really applies it.**
+
+- **Agent Bundles.** **Choose file** accepts every file name, shows the name and inspects the file at once. A file that is not a bundle gives a clear message. **Approve** applies the policy and MCP sections; before, it only marked them as applied. Approved MCP servers connect without a restart, and the three bundle switches act at once. See §7.7 and `/help bundles`.
+- **One language.** The two file fields (Agent Bundles, Memory → Knowledge) follow the language chosen in Mercury, not the language of the device.
+
+**Previously, v5.21.1** (GAPS §2ca) changed documentation only: README.md is in English throughout, and a dead link is gone.
 
 **Previously, v5.21.0** (GAPS §2bz): **Mercury has a voice of its own that works with every language model, Telegram is set up in the web UI, and the update button in Settings was repaired and is now tested by pressing it.**
 
@@ -808,7 +813,7 @@ The web UI is a single no-build, **dependency-free** page served by `mercury ser
 | **Run Replay** (admin) | scrub a run's timeline, inspect state, fork a corrected re-run | [Part 5](#58-run-replay--time-travel-debugging-120) |
 | **Proactive** (admin) | proactive-agent suggestions & triggers | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
 | **Evaluations & Auto-tune** (admin) | promote runs to cases, run suites, view scores/trends, propose & apply/revert governed tunes | [Part 5](#59-evaluation-driven-self-improvement-130) |
-| **Agent Bundles** (admin) | export/download a signed bundle, install/upload one, list installed bundles | [Part 7](#77-sharable-agent-bundles-130) |
+| **Agent Bundles** (admin) | export/download a signed bundle, choose a bundle file to inspect it, install it, approve its policy/MCP sections | [Part 7](#77-sharable-agent-bundles-130) |
 | **Teams** (admin) | multi-agent teams & orchestration | [Part 6](#part-6--autonomy-scheduler--workflows-the-sixth-movement-work-that-runs-itself) |
 | **Self-Extend** (admin) | review/approve/deny synthesized tools; enable/disable self-extension | [Part 10 §10.8](#108-self-extending-tools-dynamic-tool-synthesis--and-its-threat-model) |
 | **Governance** (admin) | protected-config change requests & approvals | [Part 8](#82-permissions--approvals-the-leash) + [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
@@ -1651,10 +1656,13 @@ mercury bundle list                          # what's installed
   before applying anything.
 - **Idempotent** — re-installing the same bundle digest changes nothing.
 - **Governed** — bundled `policy` and `mcp` sections are **queued for approval**, not applied silently,
-  unless you opt in with `autoApprovePolicy` / `autoApproveMcp`.
+  unless you opt in with `autoApprovePolicy` / `autoApproveMcp`. **Approve** in the panel applies them; approved MCP servers
+  connect without a restart.
+- **Sections replace** — an applied section replaces the whole matching config section of this instance, so export your own
+  configuration first if you want to be able to go back.
 
 Facade `mercury.bundles`, CLI `mercury bundle …`, REST `GET/POST /api/bundles/*` (auth-gated), web
-**Agent Bundles** panel (export/download, install/upload, list). See
+**Agent Bundles** panel (export/download, choose a file to inspect it, install, approve). See
 [docs/help/bundles.md](help/bundles.md).
 
 ## 7.8 Governed long-term memory & knowledge (1.4.0)
@@ -2244,11 +2252,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.21.1**) | — |
+| `version`, `-v` | Print the version (**mercury 5.21.2**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.21.1** release (every workspace
-> `package.json` is `5.21.1`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.21.1** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.21.2** release (every workspace
+> `package.json` is `5.21.2`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.21.2** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

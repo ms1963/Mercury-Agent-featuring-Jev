@@ -634,11 +634,13 @@ export class Mercury {
     this.bundles = new BundleService(new SqliteBundleStore(this.db), config, {
       dir: config.bundles.dir || join(dataDir, 'bundles'),
       signingSecret: config.bundles.signingSecret,
-      requireSignature: config.bundles.requireSignature,
-      autoApprovePolicy: config.bundles.autoApprovePolicy,
-      autoApproveMcp: config.bundles.autoApproveMcp,
+      // Read live, so the switches in the Agent Bundles panel act without a restart.
+      get requireSignature() { return config.bundles.requireSignature; },
+      get autoApprovePolicy() { return config.bundles.autoApprovePolicy; },
+      get autoApproveMcp() { return config.bundles.autoApproveMcp; },
       mercuryVersion: runtimeVersion(),
       persist,
+      onApplied: (section) => { if (section === 'policy') this.codePolicies.reload(); },
       bus: this.bus,
     });
 
@@ -947,6 +949,17 @@ export class Mercury {
       }
       this.scheduler.start(); // ensure the digest cron fires even if the generic scheduler is off
     }
+    await this.connectMcpServers();
+    if (config.gateway.enabled) await this.gateway.start();
+  }
+
+  /**
+   * Connect every enabled MCP server of the config; used at start and after a bundle brought new ones.
+   * `previous` names servers that were configured before: those no longer configured or enabled are
+   * disconnected. A server that cannot be reached is logged and shown with its error, never thrown.
+   */
+  async connectMcpServers(previous: string[] = []): Promise<void> {
+    const { config } = this;
     // Resolve `${SECRET:...}` references in MCP server configs at connect time (coexists with the preset
     // `${ENV_VAR}` substitution — this only ever touches `${SECRET:...}`). Never log secret values; on an
     // unresolved reference, leave it in place and log only the COUNT so the failure is visible.
@@ -960,8 +973,8 @@ export class Mercury {
     } catch (e) {
       this.logger.warn('mcp secret resolution failed', { error: String(e) });
     }
+    for (const name of previous) if (!mcpServers[name]?.enabled) await this.mcp.disconnect(name);
     await this.mcp.connectAll(mcpServers).catch((e: unknown) => this.logger.warn('mcp connect failed', { error: String(e) }));
-    if (config.gateway.enabled) await this.gateway.start();
   }
 
   /** Resolved directory where approved synthesized tools are persisted as polyglot folders. */

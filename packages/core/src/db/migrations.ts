@@ -287,4 +287,7 @@ CREATE TABLE memory_provider_links (
 );
 CREATE INDEX idx_memory_provider_links_ext ON memory_provider_links(provider, external_id);
 `,
+  /* 19: agent bundles — contents of the governed sections waiting for approval, so Approve can apply them (v5.21.2) */ `
+ALTER TABLE installed_bundles ADD COLUMN pending_contents TEXT;
+`,
 ];

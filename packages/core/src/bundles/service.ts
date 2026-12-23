@@ -51,6 +51,8 @@ export interface BundleServiceOptions {
   mercuryVersion: string;
   /** Persists an applied config section so it survives restart (runtime wires this to the YAML writer). */
   persist?: (path: string, value: unknown) => void;
+  /** Called after a section was written to the live config, so a subsystem that caches it can reload. */
+  onApplied?: (section: BundleSection) => void;
   bus?: EventBus;
 }
 
@@ -160,6 +162,8 @@ export class BundleService {
     // 3. Idempotency: identical content already installed → no-op.
     const prior = this.store.getByDigest(digest);
     if (prior) {
+      // Rows written before v5.21.2 have no stored contents; the same bundle supplies them now.
+      if (prior.pending.length) this.store.setPendingContents(prior.id, pick(bundle.contents, prior.pending));
       this.opts.bus?.emit({ type: 'bundle.unchanged', data: { name: base.name, digest } });
       return {
         ...base,
@@ -188,34 +192,39 @@ export class BundleService {
     }
 
     const status = 'installed';
-    this.store.record({
-      name: bundle.manifest.name,
-      version: bundle.manifest.version,
-      digest,
-      sections,
-      applied,
-      pending,
-      status,
-      source: opts.source,
-    });
+    this.store.record(
+      {
+        name: bundle.manifest.name,
+        version: bundle.manifest.version,
+        digest,
+        sections,
+        applied,
+        pending,
+        status,
+        source: opts.source,
+      },
+      pick(bundle.contents, pending),
+    );
     this.opts.bus?.emit({ type: 'bundle.installed', data: { name: base.name, applied, pending } });
     return { ...base, status, applied, pending };
   }
 
   /**
    * Approve and apply the governed sections that were queued during install (the human-in-the-loop
-   * governance step). Returns the updated ledger record.
+   * governance step). The contents come from the ledger, or from `bundle` when one is passed. A
+   * section whose contents are not available is never marked as applied: that throws instead.
+   * Returns the updated ledger record, or undefined for an unknown id.
    */
   approvePending(recordId: string, sections?: BundleSection[], bundle?: Bundle): InstalledBundleRecord | undefined {
     const rec = this.store.get(recordId);
     if (!rec) return undefined;
     const toApprove = (sections ?? rec.pending).filter((s) => rec.pending.includes(s));
-    if (bundle) {
-      for (const section of toApprove) {
-        const value = bundle.contents[section];
-        if (value !== undefined) this.applySection(section, value);
-      }
+    const contents = bundle?.contents ?? this.store.pendingContents(recordId);
+    const missing = toApprove.filter((s) => contents[s] === undefined);
+    if (missing.length) {
+      throw new Error(`the contents of ${missing.join(', ')} are not stored for this install; install the same bundle again, then approve`);
     }
+    for (const section of toApprove) this.applySection(section, contents[section]);
     const updated = this.store.markApplied(recordId, toApprove);
     this.opts.bus?.emit({ type: 'bundle.approved', data: { id: recordId, sections: toApprove } });
     return updated;
@@ -228,9 +237,18 @@ export class BundleService {
 
   private applySection(section: BundleSection, value: unknown): void {
     const path = SECTION_CONFIG_PATH[section];
-    setPath(this.config as unknown as Record<string, unknown>, path, clone(value));
+    // Persist first: the config writer validates, so an invalid section never reaches the live config.
     this.opts.persist?.(path, value);
+    setPath(this.config as unknown as Record<string, unknown>, path, clone(value));
+    this.opts.onApplied?.(section);
   }
+}
+
+/** The given sections of a bundle's contents that are present. */
+function pick(contents: BundleContents, sections: BundleSection[]): BundleContents {
+  const out: BundleContents = {};
+  for (const s of sections) if (contents[s] !== undefined) out[s] = clone(contents[s]);
+  return out;
 }
 
 /** Structured deep clone (so applied config cannot alias a bundle's contents). */

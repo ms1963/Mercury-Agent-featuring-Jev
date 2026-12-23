@@ -8,6 +8,7 @@
  *   - version/compatibility gating (newer wire format / newer Mercury major refused),
  *   - idempotent re-install (same digest → no-op),
  *   - governance: policy/MCP sections are queued for approval, not applied silently,
+ *   - approval applies the stored contents and never marks a section without them,
  *   - inspect without install leaves config and ledger untouched.
  */
 import { describe, expect, it } from 'vitest';
@@ -201,6 +202,64 @@ describe('bundles — governance for policy / MCP sections', () => {
     const res = target.service.install(bundle);
     expect(res.applied.sort()).toEqual(['mcp', 'policy']);
     expect(res.pending).toHaveLength(0);
+  });
+});
+
+describe('bundles — approval applies what was installed (v5.21.2)', () => {
+  const governed = () => {
+    const bundle = svc(cfgWith()).service.export({ name: 'gov', sections: ['policy', 'mcp'] });
+    const cfg = cfgWith();
+    cfg.security.policies = [] as never;
+    cfg.mcp.servers = {} as never;
+    return { bundle, cfg };
+  };
+
+  it('approving without passing the bundle writes the config from the ledger', () => {
+    const { bundle, cfg } = governed();
+    const persisted: string[] = [];
+    const applied: string[] = [];
+    const t = svc(cfg, { persist: (path) => persisted.push(path), onApplied: (section) => applied.push(section) });
+    const { id } = (t.service.install(bundle), t.store.list()[0]);
+    expect(persisted).toEqual([]);
+
+    const first = t.service.approvePending(id, ['policy'])!;
+    expect(getPath(cfg, 'security.policies')).toHaveLength(1);
+    expect(getPath(cfg, 'mcp.servers')).toEqual({});
+    expect(first.pending).toEqual(['mcp']);
+
+    const second = t.service.approvePending(id)!;
+    expect(getPath(cfg, 'mcp.servers')).toEqual({ fs: { command: 'mcp-fs', args: [] } });
+    expect(second.pending).toEqual([]);
+    expect(persisted).toEqual(['security.policies', 'mcp.servers']);
+    expect(applied).toEqual(['policy', 'mcp']);
+    // Applied contents do not stay in the ledger, and the public record never carries them.
+    expect(t.store.pendingContents(id)).toEqual({});
+    expect(Object.keys(second)).not.toContain('pendingContents');
+  });
+
+  it('never marks a section as applied when its contents are missing; installing again supplies them', () => {
+    const { bundle, cfg } = governed();
+    const t = svc(cfg);
+    t.service.install(bundle);
+    const { id } = t.store.list()[0];
+    t.store.setPendingContents(id, {}); // a row written before v5.21.2
+    expect(() => t.service.approvePending(id)).toThrow(/install the same bundle again/);
+    expect(t.store.get(id)!.pending.sort()).toEqual(['mcp', 'policy']);
+    expect(getPath(cfg, 'mcp.servers')).toEqual({});
+
+    expect(t.service.install(bundle).status).toBe('unchanged');
+    expect(t.service.approvePending(id)!.pending).toEqual([]);
+    expect(getPath(cfg, 'mcp.servers')).toEqual({ fs: { command: 'mcp-fs', args: [] } });
+  });
+
+  it('a section the config writer refuses stays pending and does not reach the live config', () => {
+    const { bundle, cfg } = governed();
+    const t = svc(cfg, { persist: () => { throw new Error('invalid config'); } });
+    t.service.install(bundle);
+    const { id } = t.store.list()[0];
+    expect(() => t.service.approvePending(id, ['policy'])).toThrow('invalid config');
+    expect(t.store.get(id)!.pending).toContain('policy');
+    expect(getPath(cfg, 'security.policies')).toEqual([]);
   });
 });
 

@@ -7,6 +7,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.21.2] - 2026-12-23
+
+### Fixed
+- **Choosing a bundle file works on every device** (GAPS §2cb). The file field in **Agent Bundles** no longer filters by file
+  type; that filter can grey out `*.mercury.json` files in the file picker of an iPad or iPhone. A chosen file is inspected at
+  once, its name is shown, and the same file can be chosen again. A file that is not a bundle, or an empty field, gives a
+  message that says what is wrong.
+- **The file fields follow the language chosen in Mercury.** In **Agent Bundles** and **Memory → Knowledge** the text on the
+  file button came from the browser and stayed German on a German device although EN was selected.
+- **Approving a bundle applies it.** **Approve** marked the policy and MCP sections as applied without changing the
+  configuration. The contents of waiting sections are now stored with the install (migration #19) and applied on approval.
+  Bundles installed before this release have no stored contents: Approve says so (409), and installing the same bundle again
+  fills them in.
+- **Approved MCP servers connect without a restart**, and servers that the applied section no longer contains are disconnected.
+- **The switches *require signature*, *auto-approve policy* and *auto-approve MCP* act at once**, not after a restart.
+- `POST /api/bundles/inspect` and `/install` answer a file that is not a bundle with 400 and the reason.
+
+### Changed
+- The help on bundles has a step-by-step part for the web UI (English and German) and says that an applied section replaces
+  the current one of this instance.
+
 ## [5.21.1] - 2026-12-23
 
 Documentation only. Mercury itself behaves exactly as in 5.21.0.

@@ -3065,12 +3065,30 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2cb — Release v5.21.2: bundle files, and an Approve that applies
+
+- **Gap:** (1) A user on an iPad could not load a bundle through the file field in **Agent Bundles**; no inspect request ever
+  reached the server. The field had an `accept` filter, a chosen file gave no feedback, and choosing the same file again did
+  nothing. (2) Two native file inputs (Agent Bundles, Memory → Knowledge) showed the text of the browser, German on a German
+  device, although EN was selected. (3) **Approve** marked policy and MCP as applied without applying them, because the
+  contents of waiting sections were not kept. (4) The bundle switches acted only after a restart.
+- **Closed:** `public/js/file-picker.js` hides the native input behind a translated button and shows the file name; both
+  panels use it, without a filter. A chosen bundle is inspected at once and errors are shown in the card. Migration #19 adds
+  `installed_bundles.pending_contents`; `approvePending` applies from it or answers 409. A section is validated and written
+  before the live configuration changes. MCP servers connect and disconnect without a restart (`connectMcpServers`). The
+  bundle switches are read live.
+- **Checked:** Chromium with a German locale and WebKit with an iPad profile, against a separate instance: both languages,
+  invalid file, wrong JSON, the same file twice, install, approve, and an install from before migration #19. **Not checked:**
+  a real iPad. That the `accept` filter was the cause there is the most likely explanation, not a proven one.
+- **Tests:** `tests/bundles-routes.test.ts` (4), `tests/webui-file-picker.test.ts` (5), three more in `tests/bundles.test.ts`.
+  The next free anchor is §2cc.
+
 ### §2ca — Release v5.21.1: README in English throughout
 
 - **Gap:** README.md carried a German copy of the section on external memory providers, and a link to `docs/GUIDE.pdf`, which
   had been removed from the repository. npm shows the README of the published package, so the page there changes only with
   a release. **Closed:** the German copy and the dead link are gone. README.md stays in English only. The German help in
-  `docs/help/de/` was not touched and must not be deleted. No code was changed. The next free anchor is §2cb.
+  `docs/help/de/` was not touched and must not be deleted. No code was changed. The next free anchor was §2cb.
 
 ### §2bz — Release v5.21.0: voice without a provider, Telegram card, the update button proven
 

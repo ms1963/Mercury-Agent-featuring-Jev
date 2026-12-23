@@ -5,7 +5,7 @@
  */
 import { join, sep } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { installSkills, insights, redactDeep, redactSecrets, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
+import { assertBundleShape, installSkills, insights, redactDeep, redactSecrets, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -1416,24 +1416,42 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
       author: b.author as string | undefined,
     });
   });
+  /** The posted bundle, or a 400 that says what is wrong with the file. */
+  const bundleFrom = (value: unknown): Bundle => {
+    try {
+      assertBundleShape(value);
+      return value;
+    } catch (err) {
+      throw new HttpError(400, `this is not a Mercury bundle: ${errorMessage(err)}`);
+    }
+  };
   app.post('/api/bundles/inspect', async (req) => {
     auth(req, 'audit.read');
     const b = req.body as Body;
-    if (!b || !b.manifest) throw new HttpError(400, 'a bundle is required');
-    return m.bundles.inspect(b as never);
+    return m.bundles.inspect(bundleFrom(b));
   });
   app.post('/api/bundles/install', async (req) => {
     auth(req, 'config.manage');
     const b = req.body as Body;
-    const bundle = (b.bundle ?? b) as Body;
-    if (!bundle || !bundle.manifest) throw new HttpError(400, 'a bundle is required');
-    return m.bundles.install(bundle as never, { source: b.source as string | undefined });
+    const before = Object.keys(m.config.mcp.servers);
+    const res = m.bundles.install(bundleFrom(b?.bundle ?? b), { source: b.source as string | undefined });
+    // Not awaited: a first start of a stdio server can take a while; its state shows under Tools & MCP.
+    if (res.status === 'installed' && !res.alreadyInstalled && res.applied.includes('mcp')) void m.connectMcpServers(before);
+    return res;
   });
   app.post('/api/bundles/:id/approve', async (req) => {
     auth(req, 'config.manage');
     const b = (req.body as Body) ?? {};
-    const rec = m.bundles.approvePending(param(req), b.sections as never, b.bundle as never);
+    const before = Object.keys(m.config.mcp.servers);
+    const waiting = m.bundles.list().find((r) => r.id === param(req))?.pending ?? [];
+    let rec;
+    try {
+      rec = m.bundles.approvePending(param(req), b.sections as never, b.bundle as never);
+    } catch (err) {
+      throw new HttpError(409, errorMessage(err).slice(0, 300));
+    }
     if (!rec) throw new HttpError(404, 'install record not found');
+    if (waiting.includes('mcp') && !rec.pending.includes('mcp')) void m.connectMcpServers(before);
     return rec;
   });
 

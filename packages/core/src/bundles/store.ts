@@ -1,6 +1,6 @@
 /**
  * Real, durable install ledger for agent bundles, backed by the shared SQLite {@link Db} (table
- * `installed_bundles`, migration #11). The {@link BundleService} depends only on the
+ * `installed_bundles`, migrations #11 and #19). The {@link BundleService} depends only on the
  * {@link BundleLedgerStore} port; this is the single concrete implementation used everywhere,
  * including tests — no mocks in product code. The ledger provides idempotency (lookup by content
  * digest) and an audit trail (every install, with which sections were applied vs left pending).
@@ -8,7 +8,7 @@
 import type { Db } from '../db/db.js';
 import { fromJson, toJson } from '../db/db.js';
 import { newId, nowIso } from '../types/common.js';
-import type { BundleLedgerStore, BundleSection, InstalledBundleRecord } from './ports.js';
+import type { BundleContents, BundleLedgerStore, BundleSection, InstalledBundleRecord } from './ports.js';
 
 interface BundleRow {
   id: string;
@@ -38,15 +38,18 @@ const toRecord = (r: BundleRow): InstalledBundleRecord => ({
   updatedAt: r.updated_at,
 });
 
+/** Stored form of the pending contents; NULL when nothing is waiting. */
+const contentsJson = (c: BundleContents): string | null => (Object.keys(c).length ? toJson(c) : null);
+
 export class SqliteBundleStore implements BundleLedgerStore {
   constructor(private db: Db) {}
 
-  record(r: Omit<InstalledBundleRecord, 'id' | 'createdAt' | 'updatedAt'>): InstalledBundleRecord {
+  record(r: Omit<InstalledBundleRecord, 'id' | 'createdAt' | 'updatedAt'>, pendingContents: BundleContents = {}): InstalledBundleRecord {
     const id = newId('bundle');
     const now = nowIso();
     this.db.run(
-      `INSERT INTO installed_bundles (id, name, version, digest, sections, applied, pending, status, source, created_at, updated_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO installed_bundles (id, name, version, digest, sections, applied, pending, status, source, created_at, updated_at, pending_contents)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
       id,
       r.name,
       r.version,
@@ -58,6 +61,7 @@ export class SqliteBundleStore implements BundleLedgerStore {
       r.source ?? null,
       now,
       now,
+      contentsJson(pendingContents),
     );
     return this.get(id)!;
   }
@@ -81,18 +85,30 @@ export class SqliteBundleStore implements BundleLedgerStore {
     return this.db.all<BundleRow>('SELECT * FROM installed_bundles ORDER BY created_at DESC').map(toRecord);
   }
 
+  pendingContents(id: string): BundleContents {
+    const r = this.db.get<{ pending_contents: string | null }>('SELECT pending_contents FROM installed_bundles WHERE id = ?', id);
+    return r?.pending_contents ? fromJson<BundleContents>(r.pending_contents, {}) : {};
+  }
+
+  setPendingContents(id: string, contents: BundleContents): void {
+    this.db.run('UPDATE installed_bundles SET pending_contents = ? WHERE id = ?', contentsJson(contents), id);
+  }
+
   markApplied(id: string, sections: BundleSection[]): InstalledBundleRecord | undefined {
     const existing = this.get(id);
     if (!existing) return undefined;
     const applied = [...new Set([...existing.applied, ...sections])];
     const pending = existing.pending.filter((s) => !sections.includes(s));
     const status = pending.length === 0 ? 'installed' : existing.status;
+    const contents = this.pendingContents(id);
+    for (const s of sections) delete contents[s];
     this.db.run(
-      'UPDATE installed_bundles SET applied = ?, pending = ?, status = ?, updated_at = ? WHERE id = ?',
+      'UPDATE installed_bundles SET applied = ?, pending = ?, status = ?, updated_at = ?, pending_contents = ? WHERE id = ?',
       toJson(applied),
       toJson(pending),
       status,
       nowIso(),
+      contentsJson(contents),
       id,
     );
     return this.get(id);

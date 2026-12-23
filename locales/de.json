@@ -210,7 +210,9 @@
     "enabled": "aktiv",
     "disabled": "inaktiv",
     "edit": "Bearbeiten",
-    "loaded": "geladen"
+    "loaded": "geladen",
+    "chooseFile": "Datei auswählen",
+    "noFile": "Keine Datei ausgewählt"
   },
   "modal": {
     "confirmTitle": "Bitte bestätigen",
@@ -735,10 +737,12 @@
     "sections": "Abschnitte",
     "exportBtn": "Exportieren & herunterladen",
     "exportedToast": "Bundle exportiert",
-    "paste": "Bundle-JSON hier einfügen oder Datei wählen",
-    "badJson": "Bundle muss gültiges JSON sein",
+    "paste": "oben eine Datei auswählen oder das Bundle-JSON hier einfügen",
+    "badJson": "Das ist keine Bundle-Datei: Sie enthält kein gültiges JSON",
+    "needBundle": "Zuerst eine Bundle-Datei auswählen oder ihr JSON einfügen",
+    "unreadable": "Die Datei konnte nicht gelesen werden. Auf diesem Gerät speichern und erneut auswählen",
     "install": "Bundle prüfen / installieren",
-    "installHelp": "Die Prüfung zeigt das Manifest, ob die Signatur gültig und ob es kompatibel ist — ohne etwas zu ändern. Die Installation wendet die nicht regulierten Abschnitte an und stellt Richtlinien/MCP zur Freigabe ein.",
+    "installHelp": "Die Prüfung zeigt das Manifest, ob die Signatur gültig und ob es kompatibel ist — ohne etwas zu ändern. Eine ausgewählte Datei wird sofort geprüft. Die Installation wendet die nicht regulierten Abschnitte an und stellt Richtlinien/MCP zur Freigabe ein. Jeder angewendete Abschnitt ersetzt den bisherigen dieser Instanz.",
     "inspectResult": "Prüfen",
     "format": "Format",
     "from": "aus Mercury",
@@ -759,7 +763,8 @@
     "installed": "Installiert",
     "digest": "Digest",
     "approve": "Freigeben",
-    "approved": "Regulierte Abschnitte freigegeben",
+    "approved": "Freigegeben und angewendet",
+    "approvedMcp": "Die MCP-Server werden verbunden; ihr Zustand steht unter Werkzeuge & MCP",
     "noneInstalled": "Noch keine Bundles installiert.",
     "disable": "Deaktivieren",
     "enable": "Aktivieren"

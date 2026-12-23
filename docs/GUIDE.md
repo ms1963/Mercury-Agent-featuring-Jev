@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.21.1"
+node packages/cli/dist/bin.js version      # → "mercury 5.21.2"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1638,13 +1638,15 @@ mercury bundle list                          # installed bundles
   and checks version/compatibility before applying.
 - **Idempotent** — re-installing the same bundle digest is a no-op.
 - **Governed** — bundled `policy` and `mcp` sections are **queued for approval** (not applied silently)
-  unless `bundles.autoApprovePolicy` / `bundles.autoApproveMcp` are set; approve them through the normal
-  governance path.
+  unless `bundles.autoApprovePolicy` / `bundles.autoApproveMcp` are set; approve them with **Approve** in the
+  panel or `POST /api/bundles/:id/approve`. Approved MCP servers connect without a restart.
+- **Sections replace** — an applied section replaces the whole matching config section of this instance.
 
-State is stored by DB **migration #11** (`installed_bundles`). Programmatically via the
+State is stored by DB **migration #11** (`installed_bundles`); **migration #19** adds the contents of the sections that wait
+for approval. Programmatically via the
 `mercury.bundles` facade (`export`, `exportToFile`, `inspect`, `install`, `approvePending`, `list`).
 Over HTTP: `GET/POST /api/bundles/*` (auth-gated). The web UI **Agent Bundles** panel (admin-only)
-offers export/download and install/upload. Configure under `bundles` (see Appendix B) and the
+offers export/download, choosing a file (inspected at once), install and approve. Configure under `bundles` (see Appendix B) and the
 [`bundles` help](help/bundles.md).
 
 ## 12.11 Governed long-term memory & knowledge (1.4.0)
@@ -1751,11 +1753,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.21.1`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.21.2`). | — |
 
-> **Version note.** This guide documents the **5.21.1** release (every workspace `package.json` is `5.21.1`).
+> **Version note.** This guide documents the **5.21.2** release (every workspace `package.json` is `5.21.2`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.21.1` and tracks the release automatically.
+> package.json, so it reports `mercury 5.21.2` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a

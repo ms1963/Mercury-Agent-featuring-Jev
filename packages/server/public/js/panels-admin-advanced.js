@@ -3,6 +3,7 @@
 import { api, badge, h, json, markdown, safe, setToken, state, t, table, toast, when } from './core.js';
 import { confirmDialog, dangerConfirm, promptDialog } from './modal.js';
 import { card, field, isAdmin, panel } from './panels-common.js';
+import { filePicker } from './file-picker.js?v=5.21.2';
 
 export const renderVerification = (view) => panel(view, t('verification.title', 'Verification'), async (reload) => {
   const [v, esc] = await Promise.all([api('/api/verifications').catch(() => null), api('/api/escalations?status=open').catch(() => ({ escalations: [] }))]);
@@ -749,92 +750,115 @@ export const renderEvals = (view) => panel(view, t('evals.title', 'Evaluations &
  * detection), checks version/compatibility, is idempotent, and routes governed sections
  * (policy / MCP presets) through the approval path instead of applying them silently.
  */
-export const renderBundles = (view) => panel(view, t('bundles.title', 'Agent Bundles'), async (reload) => {
-  const data = await api('/api/bundles').catch(() => null);
-  if (!data) return card(null, h('p.muted', {}, t('bundles.unavailable', 'bundles subsystem unavailable')));
-  const SECTIONS = ['skills', 'workflows', 'personality', 'policy', 'mcp'];
+export const renderBundles = (view) => {
+  // Created once per visit: a reload (after a switch or an install) keeps the chosen file and the last result.
+  const paste = h('textarea', { rows: 4, oninput: () => picker.clear(), placeholder: t('bundles.paste', 'choose a file above, or paste the bundle JSON here'), 'aria-label': t('bundles.paste', 'choose a file above, or paste the bundle JSON here') });
+  const ioOut = h('div', { role: 'status' });
+  const badBundle = (text) => { ioOut.replaceChildren(h('p.error', {}, text)); toast(text, true); return null; };
+  const readBundle = () => {
+    if (!paste.value.trim()) return badBundle(t('bundles.needBundle', 'choose a bundle file or paste its JSON first'));
+    try { return JSON.parse(paste.value); } catch { return badBundle(t('bundles.badJson', 'bundle must be valid JSON')); }
+  };
+  const inspect = async () => {
+    const b = readBundle();
+    if (!b) return;
+    const r = await api('/api/bundles/inspect', { body: b }).catch((err) => badBundle(err.message));
+    if (!r) return;
+    ioOut.replaceChildren(card(t('bundles.inspectResult', 'Inspect'),
+      h('p.small', {}, `${r.manifest.name} v${r.manifest.version} · ${t('bundles.format', 'format')} ${r.manifest.formatVersion} · ${t('bundles.from', 'from Mercury')} ${r.manifest.mercuryVersion}`),
+      h('p', {}, t('bundles.sigValid', 'Signature') + ': ', badge(r.signatureValid, t('bundles.valid', 'valid'), t('bundles.invalid', 'INVALID')), ' · ', t('bundles.compatible', 'Compatible') + ': ', badge(r.compatible, t('bundles.yes', 'yes'), t('bundles.no', 'no'))),
+      h('p.small', {}, `${t('bundles.sections', 'sections')}: ${r.sections.join(', ')} · ${t('bundles.governed', 'governed')}: ${r.governed.join(', ') || '—'}`),
+      r.issues.length ? h('p.small.muted', {}, t('bundles.issues', 'Issues') + ': ' + r.issues.join('; ')) : null,
+      json({ digest: r.digest })));
+  };
+  const picker = filePicker({ onFile: safe(async (file) => {
+    paste.value = '';
+    try { paste.value = await file.text(); } catch { return badBundle(t('bundles.unreadable', 'the file could not be read; save it on this device and choose it again')); }
+    await inspect();
+  }) });
 
-  // Editable bundle policy (admins): master switch + signature/auto-approve flags. Each persists via
-  // POST /api/bundles/config (writes the config file AND mutates the live config) — §2z/§2aa pattern.
-  const saveBundleCfg = (getBody) => safe(async () => { await api('/api/bundles/config', { body: getBody() }); toast(t('common.saved', 'Saved')); await reload(); });
-  const cbRequireSig = h('input', { type: 'checkbox', checked: !!data.config.requireSignature });
-  cbRequireSig.onchange = saveBundleCfg(() => ({ requireSignature: cbRequireSig.checked }));
-  const cbAutoPolicy = h('input', { type: 'checkbox', checked: !!data.config.autoApprovePolicy });
-  cbAutoPolicy.onchange = saveBundleCfg(() => ({ autoApprovePolicy: cbAutoPolicy.checked }));
-  const cbAutoMcp = h('input', { type: 'checkbox', checked: !!data.config.autoApproveMcp });
-  cbAutoMcp.onchange = saveBundleCfg(() => ({ autoApproveMcp: cbAutoMcp.checked }));
-  const statusCard = card(t('bundles.status', 'Status'),
-    h('p.small.muted', {}, t('bundles.intro', 'Package a Mercury configuration — skills, workflows, personality, policy and MCP presets — into one versioned, signed artifact you can share. Installing verifies the signature, checks version/compatibility, is idempotent (same digest = no-op), and routes governed sections (policy, MCP) through approval instead of applying them silently.')),
-    h('p', {}, t('common.status') + ': ', badge(data.enabled, t('bundles.on', 'bundles ON'), t('bundles.off', 'off')),
-      h('span.small', {}, ` · ${t('bundles.requireSig', 'require signature')} ${data.config.requireSignature ? 'on' : 'off'} · ${t('bundles.autoPolicy', 'auto-approve policy')} ${data.config.autoApprovePolicy ? 'on' : 'off'} · ${t('bundles.autoMcp', 'auto-approve MCP')} ${data.config.autoApproveMcp ? 'on' : 'off'}`)),
-    isAdmin() ? h('div.row', { style: 'flex-wrap:wrap;align-items:center' },
-      data.enabled
-        ? h('button.danger', { onclick: saveBundleCfg(() => ({ enabled: false })) }, t('bundles.disable', 'Disable'))
-        : h('button.primary', { onclick: saveBundleCfg(() => ({ enabled: true })) }, t('bundles.enable', 'Enable')),
-      h('label.small', {}, cbRequireSig, ' ' + t('bundles.requireSig', 'require signature')),
-      h('label.small', {}, cbAutoPolicy, ' ' + t('bundles.autoPolicy', 'auto-approve policy')),
-      h('label.small', {}, cbAutoMcp, ' ' + t('bundles.autoMcp', 'auto-approve MCP'))) : null);
+  return panel(view, t('bundles.title', 'Agent Bundles'), async (reload) => {
+    const data = await api('/api/bundles').catch(() => null);
+    if (!data) return card(null, h('p.muted', {}, t('bundles.unavailable', 'bundles subsystem unavailable')));
+    const SECTIONS = ['skills', 'workflows', 'personality', 'policy', 'mcp'];
 
-  // ---- export ----
-  const ei = { name: field(t('bundles.name', 'pack name'), { className: 'grow' }), version: field(t('bundles.version', 'version e.g. 1.0.0')), description: field(t('common.description'), { className: 'grow' }), author: field(t('bundles.author', 'author (optional)')) };
-  const secBoxes = SECTIONS.map((s) => { const cb = h('input', { type: 'checkbox', checked: true }); return { s, label: h('label.small', {}, cb, ' ' + s), cb }; });
-  const exportOut = h('div');
-  const exportCard = isAdmin() ? card(t('bundles.export', 'Export a bundle'),
-    h('div.row', {}, ...Object.values(ei)),
-    h('div.row', {}, ...secBoxes.map((b) => b.label)),
-    h('div.row', {}, h('button.primary', { onclick: safe(async () => {
-      if (!ei.name.value) return toast(t('bundles.needName', 'name is required'), true);
-      const sections = secBoxes.filter((b) => b.cb.checked).map((b) => b.s);
-      const bundle = await api('/api/bundles/export', { body: { name: ei.name.value, version: ei.version.value || undefined, sections, description: ei.description.value || undefined, author: ei.author.value || undefined } });
-      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = h('a', { href: url, download: `${bundle.manifest.name}-${bundle.manifest.version}.mercury.json` }, `${t('bundles.download', 'Download')} ${bundle.manifest.name}-${bundle.manifest.version}.mercury.json`);
-      exportOut.replaceChildren(card(t('bundles.exported', 'Exported & signed'),
-        h('p.small', {}, `${t('bundles.sig', 'signature')}: `, h('code.small', {}, bundle.signature.slice(0, 24) + '…')),
-        h('p.small', {}, `${t('bundles.sections', 'sections')}: ${bundle.manifest.sections.join(', ')}`), a));
-      a.click();
-      toast(t('bundles.exportedToast', 'Bundle exported'));
-    }) }, t('bundles.exportBtn', 'Export & download'))),
-    exportOut) : null;
+    // Editable bundle policy (admins): master switch + signature/auto-approve flags. Each persists via
+    // POST /api/bundles/config (writes the config file AND mutates the live config) — §2z/§2aa pattern.
+    const saveBundleCfg = (getBody) => safe(async () => { await api('/api/bundles/config', { body: getBody() }); toast(t('common.saved', 'Saved')); await reload(); });
+    const cbRequireSig = h('input', { type: 'checkbox', checked: !!data.config.requireSignature });
+    cbRequireSig.onchange = saveBundleCfg(() => ({ requireSignature: cbRequireSig.checked }));
+    const cbAutoPolicy = h('input', { type: 'checkbox', checked: !!data.config.autoApprovePolicy });
+    cbAutoPolicy.onchange = saveBundleCfg(() => ({ autoApprovePolicy: cbAutoPolicy.checked }));
+    const cbAutoMcp = h('input', { type: 'checkbox', checked: !!data.config.autoApproveMcp });
+    cbAutoMcp.onchange = saveBundleCfg(() => ({ autoApproveMcp: cbAutoMcp.checked }));
+    const statusCard = card(t('bundles.status', 'Status'),
+      h('p.small.muted', {}, t('bundles.intro', 'Package a Mercury configuration — skills, workflows, personality, policy and MCP presets — into one versioned, signed artifact you can share. Installing verifies the signature, checks version/compatibility, is idempotent (same digest = no-op), and routes governed sections (policy, MCP) through approval instead of applying them silently.')),
+      h('p', {}, t('common.status') + ': ', badge(data.enabled, t('bundles.on', 'bundles ON'), t('bundles.off', 'off')),
+        h('span.small', {}, ` · ${t('bundles.requireSig', 'require signature')} ${data.config.requireSignature ? 'on' : 'off'} · ${t('bundles.autoPolicy', 'auto-approve policy')} ${data.config.autoApprovePolicy ? 'on' : 'off'} · ${t('bundles.autoMcp', 'auto-approve MCP')} ${data.config.autoApproveMcp ? 'on' : 'off'}`)),
+      isAdmin() ? h('div.row', { style: 'flex-wrap:wrap;align-items:center' },
+        data.enabled
+          ? h('button.danger', { onclick: saveBundleCfg(() => ({ enabled: false })) }, t('bundles.disable', 'Disable'))
+          : h('button.primary', { onclick: saveBundleCfg(() => ({ enabled: true })) }, t('bundles.enable', 'Enable')),
+        h('label.small', {}, cbRequireSig, ' ' + t('bundles.requireSig', 'require signature')),
+        h('label.small', {}, cbAutoPolicy, ' ' + t('bundles.autoPolicy', 'auto-approve policy')),
+        h('label.small', {}, cbAutoMcp, ' ' + t('bundles.autoMcp', 'auto-approve MCP'))) : null);
 
-  // ---- inspect / install ----
-  const paste = field(t('bundles.paste', 'paste bundle JSON here, or choose a file'), { className: 'grow' });
-  const fileIn = h('input', { type: 'file', accept: '.json,application/json', onchange: safe(async (e) => { const f = e.target.files?.[0]; if (f) paste.value = await f.text(); }) });
-  const ioOut = h('div');
-  const readBundle = () => { try { return JSON.parse(paste.value); } catch { toast(t('bundles.badJson', 'bundle must be valid JSON'), true); return null; } };
-  const installCard = card(t('bundles.install', 'Inspect / install a bundle'),
-    h('p.small.muted', {}, t('bundles.installHelp', 'Inspect shows the manifest, whether the signature is valid and whether it is compatible — without changing anything. Install applies the ungoverned sections and queues policy/MCP for approval.')),
-    h('div.row', {}, fileIn),
-    h('div.row', {}, paste),
-    h('div.row', {},
-      h('button', { onclick: safe(async () => { const b = readBundle(); if (!b) return; const r = await api('/api/bundles/inspect', { body: b }); ioOut.replaceChildren(card(t('bundles.inspectResult', 'Inspect'),
-        h('p.small', {}, `${r.manifest.name} v${r.manifest.version} · ${t('bundles.format', 'format')} ${r.manifest.formatVersion} · ${t('bundles.from', 'from Mercury')} ${r.manifest.mercuryVersion}`),
-        h('p', {}, t('bundles.sigValid', 'Signature') + ': ', badge(r.signatureValid, t('bundles.valid', 'valid'), t('bundles.invalid', 'INVALID')), ' · ', t('bundles.compatible', 'Compatible') + ': ', badge(r.compatible, t('bundles.yes', 'yes'), t('bundles.no', 'no'))),
-        h('p.small', {}, `${t('bundles.sections', 'sections')}: ${r.sections.join(', ')} · ${t('bundles.governed', 'governed')}: ${r.governed.join(', ') || '—'}`),
-        r.issues.length ? h('p.small.muted', {}, t('bundles.issues', 'Issues') + ': ' + r.issues.join('; ')) : null,
-        json({ digest: r.digest }))); }) }, t('bundles.inspectBtn', 'Inspect')),
-      isAdmin() ? h('button.primary', { onclick: safe(async () => { const b = readBundle(); if (!b) return; const r = await api('/api/bundles/install', { body: { bundle: b, source: 'web-ui' } });
-        ioOut.replaceChildren(card(t('bundles.installResult', 'Install'),
-          h('p', {}, t('common.status') + ': ', badge(r.status !== 'rejected', r.status, r.status), r.alreadyInstalled ? ' · ' + t('bundles.idempotent', 'already installed (no-op)') : ''),
-          h('p.small', {}, `${t('bundles.applied', 'applied')}: ${r.applied.join(', ') || '—'} · ${t('bundles.pending', 'pending approval')}: ${r.pending.join(', ') || '—'}`),
-          r.issues.length ? h('p.small.muted', {}, t('bundles.issues', 'Issues') + ': ' + r.issues.join('; ')) : null));
-        toast(`${t('bundles.installed', 'Installed')}: ${r.status}`); await reload(); }) }, t('bundles.installBtn', 'Install')) : null),
-    ioOut);
+    // ---- export ----
+    const ei = { name: field(t('bundles.name', 'pack name'), { className: 'grow' }), version: field(t('bundles.version', 'version e.g. 1.0.0')), description: field(t('common.description'), { className: 'grow' }), author: field(t('bundles.author', 'author (optional)')) };
+    const secBoxes = SECTIONS.map((s) => { const cb = h('input', { type: 'checkbox', checked: true }); return { s, label: h('label.small', {}, cb, ' ' + s), cb }; });
+    const exportOut = h('div');
+    const exportCard = isAdmin() ? card(t('bundles.export', 'Export a bundle'),
+      h('div.row', {}, ...Object.values(ei)),
+      h('div.row', {}, ...secBoxes.map((b) => b.label)),
+      h('div.row', {}, h('button.primary', { onclick: safe(async () => {
+        if (!ei.name.value) return toast(t('bundles.needName', 'name is required'), true);
+        const sections = secBoxes.filter((b) => b.cb.checked).map((b) => b.s);
+        const bundle = await api('/api/bundles/export', { body: { name: ei.name.value, version: ei.version.value || undefined, sections, description: ei.description.value || undefined, author: ei.author.value || undefined } });
+        const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = h('a', { href: url, download: `${bundle.manifest.name}-${bundle.manifest.version}.mercury.json` }, `${t('bundles.download', 'Download')} ${bundle.manifest.name}-${bundle.manifest.version}.mercury.json`);
+        exportOut.replaceChildren(card(t('bundles.exported', 'Exported & signed'),
+          h('p.small', {}, `${t('bundles.sig', 'signature')}: `, h('code.small', {}, bundle.signature.slice(0, 24) + '…')),
+          h('p.small', {}, `${t('bundles.sections', 'sections')}: ${bundle.manifest.sections.join(', ')}`), a));
+        a.click();
+        toast(t('bundles.exportedToast', 'Bundle exported'));
+      }) }, t('bundles.exportBtn', 'Export & download'))),
+      exportOut) : null;
 
-  const installedCard = card(t('bundles.installed', 'Installed bundles'),
-    data.installed.length ? table(data.installed, [
-      [t('bundles.name', 'Name'), (x) => h('code', {}, x.name)],
-      [t('bundles.version', 'Ver'), (x) => x.version],
-      [t('bundles.digest', 'Digest'), (x) => h('code.small', {}, (x.digest || '').slice(0, 12))],
-      [t('common.status'), (x) => badge(x.status !== 'rejected', x.status, x.status)],
-      [t('bundles.applied', 'Applied'), (x) => h('span.small', {}, (x.applied || []).join(', ') || '—')],
-      [t('bundles.pending', 'Pending'), (x) => h('span.small', {}, (x.pending || []).join(', ') || '—')],
-      ['Time', (x) => when(x.updatedAt || x.createdAt)],
-      ['', (x) => isAdmin() && (x.pending || []).length ? h('button.primary', { onclick: safe(async () => (await api(`/api/bundles/${x.id}/approve`, { body: {} }), toast(t('bundles.approved', 'Governed sections approved')), reload())) }, t('bundles.approve', 'Approve')) : null],
-    ]) : h('p.muted', {}, t('bundles.noneInstalled', 'No bundles installed yet.')));
+    // ---- inspect / install ----
+    const installCard = card(t('bundles.install', 'Inspect / install a bundle'),
+      h('p.small.muted', {}, t('bundles.installHelp', 'Inspect shows the manifest, whether the signature is valid and whether it is compatible — without changing anything. Install applies the ungoverned sections and queues policy/MCP for approval.')),
+      picker.el,
+      paste,
+      h('div.row', {},
+        h('button', { onclick: safe(inspect) }, t('bundles.inspectBtn', 'Inspect')),
+        isAdmin() ? h('button.primary', { onclick: safe(async () => { const b = readBundle(); if (!b) return; const r = await api('/api/bundles/install', { body: { bundle: b, source: 'web-ui' } });
+          ioOut.replaceChildren(card(t('bundles.installResult', 'Install'),
+            h('p', {}, t('common.status') + ': ', badge(r.status !== 'rejected', r.status, r.status), r.alreadyInstalled ? ' · ' + t('bundles.idempotent', 'already installed (no-op)') : ''),
+            h('p.small', {}, `${t('bundles.applied', 'applied')}: ${r.applied.join(', ') || '—'} · ${t('bundles.pending', 'pending approval')}: ${r.pending.join(', ') || '—'}`),
+            r.issues.length ? h('p.small.muted', {}, t('bundles.issues', 'Issues') + ': ' + r.issues.join('; ')) : null));
+          toast(`${t('bundles.installResult', 'Install')}: ${r.status}${r.pending.length ? ` · ${t('bundles.pending', 'pending approval')}: ${r.pending.join(', ')}` : ''}`, r.status === 'rejected'); await reload(); }) }, t('bundles.installBtn', 'Install')) : null),
+      ioOut);
 
-  return [statusCard, exportCard, installCard, installedCard];
-});
+    const installedCard = card(t('bundles.installed', 'Installed bundles'),
+      data.installed.length ? table(data.installed, [
+        [t('bundles.name', 'Name'), (x) => h('code', {}, x.name)],
+        [t('bundles.version', 'Ver'), (x) => x.version],
+        [t('bundles.digest', 'Digest'), (x) => h('code.small', {}, (x.digest || '').slice(0, 12))],
+        [t('common.status'), (x) => badge(x.status !== 'rejected', x.status, x.status)],
+        [t('bundles.applied', 'Applied'), (x) => h('span.small', {}, (x.applied || []).join(', ') || '—')],
+        [t('bundles.pending', 'Pending'), (x) => h('span.small', {}, (x.pending || []).join(', ') || '—')],
+        ['Time', (x) => when(x.updatedAt || x.createdAt)],
+        ['', (x) => isAdmin() && (x.pending || []).length ? h('button.primary', { onclick: safe(async () => {
+          await api(`/api/bundles/${x.id}/approve`, { body: {} });
+          toast([t('bundles.approved', 'Approved and applied') + `: ${x.pending.join(', ')}`, x.pending.includes('mcp') ? t('bundles.approvedMcp', 'The MCP servers are connecting; their state is shown under Tools & MCP.') : ''].filter(Boolean).join('. '));
+          await reload();
+        }) }, t('bundles.approve', 'Approve')) : null],
+      ]) : h('p.muted', {}, t('bundles.noneInstalled', 'No bundles installed yet.')));
+
+    return [statusCard, exportCard, installCard, installedCard];
+  });
+};
 
 export const renderTeams = (view) => panel(view, t('teams.title', 'Teams'), async (reload) => {
   const data = await api('/api/teams').catch(() => null);

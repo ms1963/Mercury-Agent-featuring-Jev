@@ -122,11 +122,19 @@ export interface InstalledBundleRecord {
 
 /** Persistence port for the install ledger. */
 export interface BundleLedgerStore {
-  record(r: Omit<InstalledBundleRecord, 'id' | 'createdAt' | 'updatedAt'>): InstalledBundleRecord;
+  /**
+   * Record an install. `pendingContents` holds the contents of the sections waiting for approval; it is
+   * kept out of {@link InstalledBundleRecord} because an MCP section can carry credentials.
+   */
+  record(r: Omit<InstalledBundleRecord, 'id' | 'createdAt' | 'updatedAt'>, pendingContents?: BundleContents): InstalledBundleRecord;
   get(id: string): InstalledBundleRecord | undefined;
   getByDigest(digest: string): InstalledBundleRecord | undefined;
   getLatestByName(name: string): InstalledBundleRecord | undefined;
   list(): InstalledBundleRecord[];
-  /** Mark a pending (governed) section as applied for a ledger row; returns the updated record. */
+  /** The stored contents of the sections still waiting for approval (empty for rows written before v5.21.2). */
+  pendingContents(id: string): BundleContents;
+  /** Store the contents of the sections waiting for approval. */
+  setPendingContents(id: string, contents: BundleContents): void;
+  /** Mark a pending (governed) section as applied for a ledger row and drop its stored contents. */
   markApplied(id: string, sections: BundleSection[]): InstalledBundleRecord | undefined;
 }

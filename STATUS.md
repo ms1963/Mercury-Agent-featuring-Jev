@@ -1,14 +1,20 @@
-# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.21.1)
+# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.21.2)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.21.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 137 files, 2513 tests, 2509 passed, 1 failed, 3 skipped
-(full run: 2508 passed, 2 failed; the extra failure was a test pin for the version in the address of the stylesheet, which
-was updated and then passes).
+Gates for v5.21.2: `npx eslint .` exits 0; `npm run build` passes; vitest: 139 files, 2525 tests, 2521 passed, 1 failed, 3 skipped.
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.21.2 (2026-12-23): choosing a bundle file, and an Approve that applies (GAPS §2cb).** Operated in a real browser against
+a separate instance: Chromium with a German locale and WebKit with an iPad profile. With EN selected both file fields are
+English, with DE German. A file with broken JSON and a JSON file that is not a bundle each give their own message, a bundle
+is inspected at once, and the same file can be chosen again. An install from before migration #19 answers Approve with the
+reason; after installing the same bundle again Approve applied policy and MCP, and `config.yaml` contained them. A bundle with a local
+MCP server was chosen, installed and approved the same way: the server was connected with its tool, without a restart. **Not
+checked:** a real iPad (the report came from one), and a bundle whose MCP servers are real external services.
 
 **v5.21.1 (2026-12-23): README in English throughout, dead link removed (GAPS §2ca).** Documentation only; the code is that of
 v5.21.0, so the gates and the live checks below apply to it. Build, eslint and the documentation and version tests were run

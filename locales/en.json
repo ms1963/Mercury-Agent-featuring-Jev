@@ -210,7 +210,9 @@
     "enabled": "enabled",
     "disabled": "disabled",
     "edit": "Edit",
-    "loaded": "loaded"
+    "loaded": "loaded",
+    "chooseFile": "Choose file",
+    "noFile": "No file chosen"
   },
   "modal": {
     "confirmTitle": "Please confirm",
@@ -830,10 +832,12 @@
     "sections": "sections",
     "exportBtn": "Export & download",
     "exportedToast": "Bundle exported",
-    "paste": "paste bundle JSON here, or choose a file",
-    "badJson": "bundle must be valid JSON",
+    "paste": "choose a file above, or paste the bundle JSON here",
+    "badJson": "This is not a bundle file: it does not contain valid JSON",
+    "needBundle": "Choose a bundle file or paste its JSON first",
+    "unreadable": "The file could not be read. Save it on this device and choose it again",
     "install": "Inspect / install a bundle",
-    "installHelp": "Inspect shows the manifest, whether the signature is valid and whether it is compatible — without changing anything. Install applies the ungoverned sections and queues policy/MCP for approval.",
+    "installHelp": "Inspect shows the manifest, whether the signature is valid and whether it is compatible — without changing anything. A chosen file is inspected at once. Install applies the ungoverned sections and queues policy/MCP for approval. Each applied section replaces the current one of this instance.",
     "inspectResult": "Inspect",
     "format": "format",
     "from": "from Mercury",
@@ -854,7 +858,8 @@
     "installed": "Installed",
     "digest": "Digest",
     "approve": "Approve",
-    "approved": "Governed sections approved",
+    "approved": "Approved and applied",
+    "approvedMcp": "The MCP servers are connecting; their state is shown under Tools & MCP",
     "noneInstalled": "No bundles installed yet.",
     "disable": "Disable",
     "enable": "Enable"
