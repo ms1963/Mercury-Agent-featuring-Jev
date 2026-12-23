@@ -7,6 +7,43 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.21.0] - 2026-12-23
+
+### Added
+- **Mercury's own voice: speech without any provider** (GAPS §2bz). Voice no longer depends on OpenRouter, OpenAI or any
+  other LLM provider. **Settings → Voice → Download Mercury's own voice**, or `mercury voice install`, downloads once
+  about 320 MB; from then on Mercury speaks (31 languages, ten voices) and writes down speech on its own computer, without
+  a key and without internet. Works with every model, Ollama and Anthropic included. macOS, Windows and Linux; not on
+  musl systems such as Alpine. New commands: `mercury voice status`, `install`, `remove`. API: `POST` and
+  `DELETE /api/voice/local`.
+- **Telegram is set up in the web UI.** The Telegram card in **Integrations** takes the bot token, tests it, switches the
+  bot on without a restart, shows the pairing code and links it to you with one click. It says why a bot is not
+  connected, and it switches the bot off or removes it. API: `GET`, `POST` and
+  `DELETE /api/gateway/telegram`, `POST /api/gateway/telegram/test`.
+- **The update button is tested by pressing it.** A new job in GitHub Actions starts an older release, presses **Update to
+  vX.Y.Z** in a real browser, and waits until the new version is running: Linux, macOS started by hand, and macOS as a
+  LaunchAgent.
+
+### Changed
+- **`voice.tts.provider` and `voice.stt.provider` are `auto` by default**: OpenAI if there is a key, then OpenRouter if
+  there is a key, then Mercury's own voice. If the service fails, Mercury's own voice takes over when it is downloaded.
+  An explicitly set provider is kept. With `local`, nothing is ever sent to a service.
+- **An npm installation asks the npm registry for the newest version**, not GitHub. The package appears a few minutes
+  after the release; an update started in between failed with "version not found".
+- **Check for updates** asks again every time instead of answering from the five-minute cache.
+
+### Fixed
+- **Settings → Updates**, found by pressing the button in real installations:
+  - The panel could stay on "restarting" for good although the new version was running, when the service manager ended
+    the update script together with the old server.
+  - A failed version check was shown as "You are on the latest version". It now says that the newest version is not
+    known, and why.
+  - A page that was reloaded during an update forgot it. The progress is picked up again, and a second update cannot be
+    started while one runs.
+  - In a git checkout the update left the branch, so that `mercury update` failed afterwards. The branch is moved forward
+    now, a branch with commits of its own is left alone, and `mercury update` repairs a checkout that is on a tag.
+  - After `brew upgrade node` the restart failed, because the node it was started with no longer existed.
+
 ## [5.20.1] - 2026-12-23
 
 ### Fixed

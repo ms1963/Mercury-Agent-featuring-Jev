@@ -39,6 +39,7 @@ import {
   writeUpdateProgress,
   type UpdateProgress,
 } from '../packages/server/src/self-update.js';
+// @ts-expect-error: plain browser JavaScript without type declarations
 import * as ui from '../packages/server/public/js/self-update.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -113,7 +114,7 @@ describe('fetchLatestTag (§2bg)', () => {
     const fetchFn = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
     const r = await fetchLatestTag({ fetchFn, repo });
     expect(r.tag).toBeNull();
-    expect(r.error).toBe('offline');
+    expect(r.error).toBe('api.github.com could not be reached (offline)');
   });
 });
 
@@ -140,7 +141,7 @@ describe('getVersionStatus (§2bg)', () => {
     const fetchFn = (async () => { throw new Error('down'); }) as unknown as typeof fetch;
     const r = await getVersionStatus('5.8.0', { fetchFn, repo });
     expect(r).toMatchObject({ current: '5.8.0', latest: null, updateAvailable: false });
-    expect(r.error).toBe('down');
+    expect(r.error).toBe('api.github.com could not be reached (down)');
   });
 
   it('caches a successful lookup for 5 min, then refetches after TTL', async () => {
@@ -674,6 +675,51 @@ describe.skipIf(!hasGit)('scripts/self-update.sh (§2bj)', () => {
       expect(code).toBe(0);
       expect(status).toMatchObject({ phase: 'done', ok: true, done: true, message: 'dry run complete (no changes applied)' });
       expect(fx.head()).toBe(before);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('v5.21.0: a checkout on its branch is moved forward on that branch, not left on the bare tag', () => {
+    const fx = makeFixture();
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: fx.repo, encoding: 'utf8' }).trim();
+    try {
+      git('checkout', '-q', '-B', 'main', 'v5.11.0');
+      const { code } = fx.run({ MERCURY_UPDATE_TAG: '5.11.1' });
+      expect(code).toBe(0);
+      expect(fx.head()).toBe(fx.tagCommit('v5.11.1'));
+      expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('v5.21.0: a branch with own commits is left untouched; the release is checked out beside it', () => {
+    const fx = makeFixture();
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: fx.repo, encoding: 'utf8' }).trim();
+    try {
+      git('checkout', '-q', '-B', 'mine', 'v5.11.0');
+      git('commit', '-q', '--allow-empty', '-m', 'my own change');
+      const own = fx.head();
+      expect(fx.run({ MERCURY_UPDATE_TAG: '5.11.1' }).code).toBe(0);
+      expect(fx.head()).toBe(fx.tagCommit('v5.11.1'));
+      expect(git('rev-parse', 'mine')).toBe(own);
+    } finally {
+      fx.cleanup();
+    }
+  });
+
+  it('v5.21.0: the recorded node was removed (brew upgrade node): the one on PATH starts the server', () => {
+    const fx = makeFixture();
+    try {
+      const sleeper = spawnSync('/bin/sh', ['-c', 'sleep 30 > /dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout.trim();
+      writeFileSync(join(fx.stubs, 'node'), `#!/bin/sh\ncase "$1" in serve-marker) echo started > "${fx.base}/started"; exec sleep 30 ;; esac\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
+      const argvFile = join(fx.base, 'argv');
+      writeFileSync(argvFile, ['/opt/homebrew/Cellar/node/0.0.0/bin/node', 'serve-marker'].join('\n') + '\n');
+      const { status } = fx.run({ MERCURY_UPDATE_TAG: '5.11.1', MERCURY_SERVER_PID: sleeper, MERCURY_SERVER_CWD: fx.base, MERCURY_SERVER_ARGV_FILE: argvFile });
+      expect(status).toMatchObject({ phase: 'done', restarted: true });
+      expect(fx.read('started')).toContain('started');
+      spawnSync('kill', [/PID (\d+)/.exec(String(status.message))![1]!, sleeper]);
     } finally {
       fx.cleanup();
     }

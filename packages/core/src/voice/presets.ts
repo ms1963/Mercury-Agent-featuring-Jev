@@ -27,7 +27,21 @@ export interface VoicePreset {
 
 /** Speech-to-text presets. */
 export const STT_PRESETS: Record<string, VoicePreset> = {
-  // Commercial OpenAI cloud (the historical default).
+  // The default (v5.21.0): what the providers offer, else Mercury's own voice.
+  auto: {
+    description: 'Automatic: OpenAI or OpenRouter when there is a key, otherwise Mercury itself',
+    reach: 'online',
+    openSource: true,
+    config: { provider: 'auto' },
+  },
+  // Mercury's own ears (v5.21.0): Whisper on this computer, no provider, no server.
+  local: {
+    description: 'Mercury itself (no provider, no key, offline; once: mercury voice install)',
+    reach: 'offline',
+    openSource: true,
+    config: { provider: 'local' },
+  },
+  // Commercial OpenAI cloud.
   openai: {
     description: 'OpenAI cloud Whisper (commercial, needs OPENAI_API_KEY)',
     reach: 'online',
@@ -52,7 +66,21 @@ export const STT_PRESETS: Record<string, VoicePreset> = {
 
 /** Text-to-speech presets. */
 export const TTS_PRESETS: Record<string, VoicePreset> = {
-  // Commercial OpenAI cloud (the historical default).
+  // The default (v5.21.0): what the providers offer, else Mercury's own voice.
+  auto: {
+    description: 'Automatic: OpenAI or OpenRouter when there is a key, otherwise Mercury itself',
+    reach: 'online',
+    openSource: true,
+    config: { provider: 'auto' },
+  },
+  // Mercury's own voice (v5.21.0): ten voices, 31 languages, no provider, no server.
+  local: {
+    description: 'Mercury itself (no provider, no key, offline; once: mercury voice install)',
+    reach: 'offline',
+    openSource: true,
+    config: { provider: 'local', voice: 'F1' },
+  },
+  // Commercial OpenAI cloud.
   openai: {
     description: 'OpenAI cloud TTS (commercial, needs OPENAI_API_KEY)',
     reach: 'online',

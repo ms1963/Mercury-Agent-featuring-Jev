@@ -50,8 +50,8 @@ deterministic: identical inputs produce identical bytes.
 
 By default the two secret-bearing files (`.env`, `audit.key`) are **excluded**, so a backup is safe to
 hand to a colleague or store off-box. Pass `--include-secrets` for a full disaster-recovery snapshot.
-Volatile files (`*.log`, `*.mbak`, sockets, pids, temp files, `node_modules/`, `.git/`) and symlinks are
-always excluded.
+Volatile files (`*.log`, `*.mbak`, sockets, pids, temp files, `node_modules/`, `.git/`), symlinks and the
+downloaded files of Mercury's own voice (`voice/`, see `mercury help voice`) are always excluded.
 
 ## A note on the live database
 

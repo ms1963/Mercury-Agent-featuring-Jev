@@ -1,31 +1,81 @@
 # Sprache
 
-Mercury transkribiert Spracheingaben (Mikrofonaufnahmen im Web, Sprachmemos auf Chat-Plattformen)
-und kann Antworten vorlesen. Sprache-zu-Text (STT) und Text-zu-Sprache (TTS) sind **unabhängig
-voneinander austauschbar** zwischen einer kommerziellen Cloud-API und einer quelloffenen /
-selbst gehosteten Lösung — eine einzige Konfigurationsänderung, keine Codeänderung.
+Mercury kann seine Antworten vorlesen und mitschreiben, was du sagst: über das Mikrofon im Chat und bei
+Sprachmemos auf Chat-Plattformen. Vorlesen (Text-zu-Sprache, TTS) und Mitschreiben (Sprache-zu-Text, STT) werden
+getrennt eingestellt.
 
-## Sprache in der Weboberfläche (seit v5.20.0)
+**Sprache funktioniert mit jedem Sprachmodell.** Es ist egal, ob du OpenRouter, Ollama, Anthropic oder etwas anderes
+benutzt. Bietet dein Anbieter Stimmen an, kann Mercury sie verwenden. Wenn nicht, nimmt Mercury seine eigene Stimme,
+die auf deinem Computer läuft.
+
+## Mercurys eigene Stimme (seit v5.21.0)
+
+Mercurys eigene Stimme spricht 31 Sprachen, darunter Deutsch und Englisch, mit fünf Frauen- und fünf Männerstimmen,
+und sie schreibt Gesprochenes mit. Sie braucht weder Schlüssel noch Konto. Nach dem Laden funktioniert sie auch ohne
+Internet, und nichts, was du sagst oder hörst, verlässt den Computer, auf dem Mercury läuft.
+
+**Einmal laden.** Beide Wege laden etwa 320 MB:
+
+- Im Browser: **Einstellungen → Sprache (Stimme) → Mercurys eigene Stimme laden**. Den Knopf drückt ein Administrator.
+- Im Terminal: `mercury voice install`
+
+Mercury lädt sie nie ungefragt. `mercury voice status` zeigt, wer gerade spricht und wer zuhört, und
+`mercury voice remove` (oder **Entfernen** in den Einstellungen) löscht sie wieder. Die Dateien liegen im Ordner
+`voice` in Mercurys Datenordner. Sicherungen lassen sie weg, weil man sie wieder laden kann.
+
+Gut zu wissen:
+
+- Sie läuft auf macOS, Windows und Linux (Intel/AMD und ARM). Alpine Linux und andere Systeme mit musl werden nicht
+  unterstützt.
+- Der erste Satz dauert ein paar Sekunden, weil die Stimme erst geladen wird. Solange sie geladen ist, belegt sie etwa
+  1 GB Arbeitsspeicher; nach fünf Minuten ohne Benutzung gibt Mercury ihn wieder frei.
+- Diktate aus dem Browser und Sprachmemos aus Telegram funktionieren ohne Weiteres. Andere Tonformate wie MP3 oder M4A
+  brauchen `ffmpeg` auf dem Computer, auf dem Mercury läuft.
+- Sehr lange Zahlen können falsch klingen.
+- Die Stimmen sind Supertonic 3 unter der
+  [Lizenz OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/resolve/main/LICENSE). Sie verbietet unter anderem
+  schädliche Nutzung und verlangt den Hinweis, dass eine Maschine spricht, wenn du Gesprochenes veröffentlichst.
+  Das Mitschreiben übernimmt Whisper (MIT-Lizenz). Beide laufen in sherpa-onnx (Apache 2.0).
+
+## Sprache in der Weboberfläche
 
 Unter **Einstellungen → Sprache (Stimme)** steht alles, was Benutzer brauchen:
 
-- **Vorlesen mit.** *Automatisch* nutzt die natürlichen Stimmen des Online-Dienstes, wenn Mercury einen Schlüssel
-  dafür hat, sonst die Stimmen deines Geräts. Beides lässt sich auch fest wählen.
+- **Vorlesen mit.** *Automatisch* nimmt die beste vorhandene Stimme: den Sprachdienst, wenn Mercury einen Schlüssel
+  dafür hat, sonst Mercurys eigene Stimme, sonst die Stimmen deines Geräts. Du kannst auch selbst wählen.
 - **Stimme und Tempo.** Stimme aus der Liste wählen und mit **Stimme anhören** ausprobieren.
-- **Mikrofon.** *Automatisch* nutzt die Spracherkennung des Browsers. Hat der Browser keine oder erreicht sie
-  ihren Dienst nicht, nimmt Mercury auf und transkribiert auf dem Server.
+- **Mikrofon.** *Automatisch* nutzt Mercurys eigene Stimme, wenn sie auf dem Server zuhört. Sonst nutzt es die
+  Spracherkennung deines Browsers, und wenn der keine hat oder sie nicht erreicht, nimmt Mercury auf und der
+  Sprachdienst schreibt mit. Auch hier kannst du selbst wählen.
 
 Zum Diktieren im Chat auf das Mikrofon drücken, sprechen und zum Beenden noch einmal drücken. Der Browser fragt
 einmal nach der Mikrofonfreigabe. Browser erlauben das Mikrofon nur über `https://` und auf `localhost`.
 
-**Schlüssel.** Die Serverstimmen brauchen einen OpenAI- oder OpenRouter-Schlüssel. Der im LLM-Panel eingetragene
-Schlüssel genügt; `OPENAI_API_KEY` und `OPENROUTER_API_KEY` funktionieren ebenso. Ist nur ein
-OpenRouter-Schlüssel da, nutzt die Standardkonfiguration automatisch OpenRouter; fest wählbar ist es mit
-`voice.tts.provider: openrouter` und `voice.stt.provider: openrouter`.
+## Welche Stimme "automatisch" nimmt
 
-**Datenschutz und Kosten.** Serverstimmen senden den Antworttext (und beim Diktieren die Aufnahme) an diesen
-Anbieter, der dafür Kosten berechnet. Wer das nicht möchte, wählt *Stimmen dieses Geräts*. Viele Browser senden Diktate an den
-Sprachdienst ihres eigenen Herstellers.
+`auto` ist der Standard für `voice.tts.provider` und `voice.stt.provider`. Mercury nimmt das Erste, was da ist:
+
+1. OpenAI, wenn es einen OpenAI-Schlüssel gibt.
+2. OpenRouter, wenn es einen OpenRouter-Schlüssel gibt.
+3. Mercurys eigene Stimme, wenn sie geladen ist.
+
+Der im LLM-Panel eingetragene Schlüssel genügt; `OPENAI_API_KEY` und `OPENROUTER_API_KEY` funktionieren ebenso. Fällt
+der Dienst aus, zum Beispiel weil das Guthaben leer ist, springt Mercurys eigene Stimme ein, wenn sie geladen ist,
+und **Einstellungen → Sprache (Stimme)** nennt den Grund. Umgekehrt macht Mercury das nie: Wer `local` wählt, schickt
+nichts an einen Dienst.
+
+```sh
+mercury voice use tts local        # immer mit Mercurys eigener Stimme sprechen
+mercury voice use stt local        # immer mit ihr zuhören
+mercury voice use tts auto         # zurück zu automatisch
+```
+
+## Datenschutz und Kosten
+
+Ein Sprachdienst bekommt den Text der Antwort und beim Diktieren die Aufnahme, und er berechnet das. Mercurys eigene
+Stimme schickt nichts weg und kostet nichts. Die Stimmen deines Geräts bleiben normalerweise auf dem Gerät, manche
+Browser bieten aber auch Online-Stimmen an. Die Spracherkennung des Browsers ist oft ein Online-Dienst: Chrome und
+Edge schicken den Ton an Google oder Microsoft.
 
 ## Benannte Presets — ein Befehl (empfohlen)
 
@@ -37,16 +87,18 @@ für eine bekannte Engine, sodass du sie nicht einzeln setzen musst.
 mercury voice presets              # alle STT- und TTS-Presets mit Offline/Online-Kennzeichnung auflisten
 mercury voice use stt whisper      # vollständig offline, lokales CLI-STT
 mercury voice use tts kokoro       # selbst gehostetes quelloffenes TTS (Kokoro-FastAPI)
-mercury voice use tts openai       # zurück zum kommerziellen OpenAI-Cloud-TTS
+mercury voice use tts openai       # kommerzielles OpenAI-Cloud-TTS
+mercury voice use tts local        # Mercurys eigene Stimme
+mercury voice use tts auto         # zurück zum Standard
 mercury voice show                 # aktuelle Sprachkonfiguration anzeigen
 ```
 
 `use` schreibt den **gesamten** `voice.stt`- oder `voice.tts`-Block in einer deklarativen
 Neukonfiguration, sodass keine veralteten Schlüssel der vorherigen Engine zurückbleiben.
 
-- **STT-Presets:** `openai` (online, kommerziell), `speaches` (offline, selbst gehostet,
+- **STT-Presets:** `auto` (der Standard), `local` (offline, Mercurys eigene Stimme), `openai` (online, kommerziell), `speaches` (offline, selbst gehostet,
   faster-whisper), `whisper` (offline, lokales CLI).
-- **TTS-Presets:** `openai` (online, kommerziell), `openedai` (offline, selbst gehostet),
+- **TTS-Presets:** `auto` (der Standard), `local` (offline, Mercurys eigene Stimme), `openai` (online, kommerziell), `openedai` (offline, selbst gehostet),
   `kokoro` (offline, selbst gehostet), `piper` (offline, lokales CLI), `edge-tts` (online, kostenlos).
 
 Die einzelnen Schlüssel unten bleiben für die Feinabstimmung nach dem Anwenden eines Presets
@@ -54,7 +106,10 @@ verfügbar.
 
 ## Sprache-zu-Text — `voice.stt.provider`
 
-- `openai` (Standard) / `openai-compatible` — OpenAI-Stil `POST {baseUrl}/audio/transcriptions`.
+- `auto` (Standard) — das Erste, was da ist: OpenAI, OpenRouter, Mercurys eigene Stimme (siehe oben).
+- `local` — Mercurys eigene Stimme, vollständig offline. Braucht einmal `mercury voice install`.
+- `openrouter` — die Audiomodelle von OpenRouter, mit dem OpenRouter-Schlüssel.
+- `openai` / `openai-compatible` — OpenAI-Stil `POST {baseUrl}/audio/transcriptions`.
   Mit der Standard-`baseUrl` (`https://api.openai.com/v1`) ist dies die kommerzielle Whisper-API
   und benötigt einen Schlüssel in `OPENAI_API_KEY`. **Richte `voice.stt.baseUrl` auf einen selbst
   gehosteten Server**, der dieselbe Route bereitstellt (z. B. faster-whisper-server, Speaches), um
@@ -67,7 +122,10 @@ Schlüssel: `voice.stt.baseUrl`, `voice.stt.apiKeyEnv` (Standard `OPENAI_API_KEY
 
 ## Text-zu-Sprache — `voice.tts.provider`
 
-- `openai` (Standard) / `openai-compatible` — OpenAI-Stil `POST {baseUrl}/audio/speech`. Richte
+- `auto` (Standard) — das Erste, was da ist: OpenAI, OpenRouter, Mercurys eigene Stimme (siehe oben).
+- `local` — Mercurys eigene Stimme, vollständig offline. Braucht einmal `mercury voice install`.
+- `openrouter` — die Audiomodelle von OpenRouter, mit dem OpenRouter-Schlüssel.
+- `openai` / `openai-compatible` — OpenAI-Stil `POST {baseUrl}/audio/speech`. Richte
   `voice.tts.baseUrl` auf einen selbst gehosteten Server (z. B. openedai-speech, Kokoro-FastAPI)
   für einen quelloffenen Wechsel.
 - `piper` — offline neuronales TTS (MIT/Apache-Ökosystem), über `voice.tts.command`.
@@ -82,7 +140,12 @@ Schlüssel: `voice.tts.baseUrl`, `voice.tts.apiKeyEnv` (Standard `OPENAI_API_KEY
 ## Wechseln (Beispiele)
 
 ```sh
-# Kommerzielles OpenAI (Standard)
+# Mercurys eigene Stimme: kein Anbieter, kein Schlüssel
+mercury voice install
+mercury config set voice.stt.provider local
+mercury config set voice.tts.provider local
+
+# Kommerzielles OpenAI
 mercury config set voice.stt.provider openai
 mercury config set voice.tts.provider openai
 
@@ -90,7 +153,7 @@ mercury config set voice.tts.provider openai
 mercury config set voice.stt.baseUrl http://localhost:8000/v1
 mercury config set voice.tts.baseUrl http://localhost:8080/v1
 
-# Vollständig offline, lokale CLIs
+# Andere lokale Programme, die du selbst installiert hast (piper ist offline, edge-tts ist online)
 mercury config set voice.stt.provider whisper
 mercury config set voice.tts.provider piper
 mercury config set voice.tts.provider edge-tts

@@ -1287,6 +1287,7 @@ export class Mercury {
     this.skills.close();
     await this.agent.idle();
     this.recorder.stop();
+    this.voice.close();
     this.db.close();
   }
 }

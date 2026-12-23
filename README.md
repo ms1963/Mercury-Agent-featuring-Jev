@@ -11,7 +11,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.20.1-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.21.0-6f42c1.svg)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
@@ -141,8 +141,8 @@ with a real LLM (OpenRouter). The harness that ran these tests is in
 | Voice (web UI) | Piper TTS and Whisper STT | Speech in 1.2 s; exact transcript in 3.8 s |
 
 The live tests found two real bugs (IRC nick handling, Matrix invites), both fixed in v5.13.0.
-**Telegram, Discord, Slack and the other 13 adapters have only been tested offline** with mocked
-APIs. If you run one of them, the
+Telegram runs live since 2026-12-18 and is set up in the web UI (**Integrations**, v5.21.0).
+**Slack and most other hosted adapters have only been tested offline** with mocked APIs. If you run one of them, the
 [gateway live-test issue template](https://github.com/ms1963/Mercury-Agent-featuring-Jev/issues/new?template=gateway_live_test.yml)
 is the fastest way to help.
 
@@ -266,7 +266,7 @@ or `locale: de` in the config — and always falls back to English.
 | **Workflows** | YAML templates: single, pipeline, round-robin, coordinator-worker, tree, map-reduce, router, blackboard, debate, **planner-executor** (decompose → execute with configurable min/target/max steps + re-plan-on-failure, so runs go deeper instead of terminating too early) |
 | **Scheduler** | Natural-language (“every day at 9am”) or cron schedules that run agent tasks |
 | **Gateway** | 20 adapters: Telegram, Discord, Slack, WhatsApp, Facebook, X (Twitter), LinkedIn (outbound), Signal, Matrix, Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, Calendar (file-backed), webhook, webchat, CLI; DM pairing codes, cross-platform continuity, voice-memo transcription, triage to human review Live-verified on 2026-12-16: webhook, email, IRC, Matrix; the other adapters are offline-tested only. |
-| **Voice** | STT/TTS providers: OpenAI, local whisper / edge-tts / piper, or any command; mic recording and playback in the web UI; Piper TTS and Whisper STT live-verified on 2026-12-16 |
+| **Voice** | Works with every language model: OpenAI or OpenRouter when there is a key, otherwise Mercury's own offline voice (`mercury voice install`); also local whisper / edge-tts / piper, or any command; mic recording and playback in the web UI; Piper TTS and Whisper STT live-verified on 2026-12-16 |
 | **Security** | scrypt + JWT, scoped API tokens, RBAC, layered prompt-injection guardrails, approvals, path jail, SSRF guard, secret redaction, hash-chained audit log; see [docs/SECURITY.md](docs/SECURITY.md) |
 | **Isolated execution (safe code execution)** | Since v5.14.0 the shell tools (`terminal`, `process_start`) and `execute_code` run in a **Docker container by default**: `auto` backends probe the daemon and **fail closed** (actionable error, never a silent host fallback) when Docker is missing. Shell containers mount only the per-user workspace at `/workspace`, run non-root with all capabilities dropped, `no-new-privileges` and memory/CPU/pids limits; `execute_code` has no network. `mercury doctor` shows the effective backends; `mercury setup --execution host` (or `tools.terminal.backend: local` + `tools.executeCode.backend: host`) restores host execution; see [docs/SECURITY.md](docs/SECURITY.md) |
 | **Governance & security** | Least-privilege **per-task credential grants** (scoped, time-limited, no standing keys; ephemeral credentials minted in-memory and never persisted); **policy-as-code** (declarative `allow`/`deny`/`approve` rules — e.g. "no payments over €100 without approval", "never email external domains") enforced before sensitive tool actions; prompt-injection **taint tracking** that marks and propagates untrusted tool output and can gate actions on it; a **replayable audit trail** (`GET /api/runs/:id/trace`) and a dedicated **Governance** panel; see [docs/SECURITY.md](docs/SECURITY.md) and [docs/PERMISSIONS.md](docs/PERMISSIONS.md) |

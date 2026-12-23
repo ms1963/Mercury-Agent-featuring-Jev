@@ -7,14 +7,17 @@ itself to that version.
 
 Open **Settings → Updates**. Two checks live there:
 
-- **Check for updates** — asks GitHub for the latest released version and tells you whether you are
+- **Check for updates** — asks for the newest released version right now and tells you whether you are
   up to date. Available to any signed-in user.
 - **Self-update** (admins only) — shows `Current: X.Y.Z · Latest: A.B.C` and an **Update to vA.B.C**
-  button. The button is enabled only when the running version is behind the latest GitHub release;
-  when you are already current it is greyed out with *You are on the latest version.*
+  button. The button is enabled only when the running version is behind the newest release; when you
+  are already current it is greyed out with *You are on the latest version.* When the newest version
+  could not be looked up, the button says *Newest version not known* and the reason is shown.
 
-The version status is fetched automatically when the Settings panel opens and is cached for about
-five minutes, so repeated opens do not hammer the GitHub API.
+Where the answer comes from depends on the installation (since v5.21.0): an npm installation asks the
+npm registry, because that is where the update is downloaded from; a git checkout asks GitHub. The
+status is fetched when the Settings panel opens and is kept for about five minutes. **Check for
+updates** always asks again, so a release that came out a minute ago is found.
 
 ## Running an update
 
@@ -24,7 +27,8 @@ installed.
 **Git checkout** (installed with `install.sh` or `git clone`):
 
 1. Fetches the latest release tag from GitHub.
-2. Checks out that tag.
+2. Moves your branch forward to that tag. A branch with commits of its own is never moved: the tag is
+   checked out next to it instead, and your branch stays as it was.
 3. Installs dependencies (`npm install`).
 4. Builds (`npm run build`).
 5. Restarts so the new version is the one running.
@@ -45,6 +49,8 @@ The panel polls progress and shows each phase (*Fetching… → Switching… →
 Restarting… → Update complete*). **The service restarts during the update**, so the Web UI will
 briefly disconnect and reconnect (*Mercury is restarting — waiting for it to come back…*); that is
 expected. Once the new version answers, the page reloads itself so the browser runs the new UI too.
+If you close or reload the page during the update, open Settings again: the running update is picked up
+and its progress is shown again. The button cannot start a second update while one is running.
 
 The result is always one of three, and the progress line is coloured to match:
 
@@ -98,7 +104,8 @@ directory (`~/.mercury`) is not touched; config migrations run on the next start
 place:
 
 1. `git pull --ff-only` in the install directory (fast-forward only — it refuses to proceed if the
-   working tree has diverged or has local changes).
+   working tree has diverged or has local changes). If the checkout is not on a branch, as older
+   versions of the Settings update left it, `mercury update` first switches back to the main branch.
 2. `npm install`.
 3. `npm run build`.
 
@@ -152,8 +159,10 @@ bash, so it says to use `mercury update` and restart Mercury.
 
 ## Troubleshooting
 
-- *Button stays greyed out* — you are already on the latest version, or the GitHub check could not
-  run (offline / rate-limited). Try **Check for updates** again later.
+- *Button stays greyed out* — you are already on the latest version, or the newest version could not be
+  looked up. In that case the line next to it names the reason, for example that `registry.npmjs.org`
+  or `api.github.com` could not be reached, or that GitHub's hourly limit is used up. Press **Check for
+  updates** to try again.
 - *Update failed* — the progress line shows the error. The most common causes are a dirty working
   tree, no network, or missing build tooling. Fix the cause and retry; your data in
   `~/.mercury` is untouched by an update. The full command output is in `~/.mercury/logs/self-update.log`,

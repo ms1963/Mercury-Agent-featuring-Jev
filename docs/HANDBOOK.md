@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.20.1
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.21.0
 
 ---
 
@@ -19,9 +19,15 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.20.1
+## What's new in v5.21.0
 
-This edition of the handbook documents **Mercury Agent v5.20.1**, the current release (GAPS §2by): **the active model is always in the LLM panel's list.** A model that was only set as active, default, fallback or route had no row there. It now has one, with its **Test connection** button, and **Add to list** turns it into an entry you can edit.
+This edition of the handbook documents **Mercury Agent v5.21.0**, the current release (GAPS §2bz): **Mercury has a voice of its own that works with every language model, Telegram is set up in the web UI, and the update button in Settings was repaired and is now tested by pressing it.**
+
+- **Voice with every provider.** Settings → Voice → **Download Mercury's own voice**, or `mercury voice install`. About 320 MB once; then Mercury speaks 31 languages and writes down what you say, on its own computer, without a key and without internet. If your provider has voices and you have a key, *Automatic* still uses those first. See §3.7 and `/help voice`.
+- **Telegram without a terminal.** **Integrations → Telegram**: paste the token from BotFather, press **Save and switch on**, write to your bot, press **Link to me**. No restart. The card says why a bot is not connected. See `/help gateway`.
+- **Updates from Settings.** An npm installation now asks the npm registry, a failed check is no longer shown as "latest version", a reloaded page picks up the running update, and a git checkout stays on its branch. Every release is tested by pressing the button on Linux and macOS. Versions up to 5.19.0 need `mercury update` once in a terminal.
+
+**Previously, v5.20.1** (GAPS §2by): **the active model is always in the LLM panel's list.** A model that was only set as active, default, fallback or route had no row there. It now has one, with its **Test connection** button, and **Add to list** turns it into an entry you can edit.
 
 **Previously, v5.20.0** (GAPS §2bx): **the LLM panel manages any number of models, every model has a connection test, and Mercury has natural, selectable voices.**
 
@@ -90,7 +96,7 @@ See `/help autonomy` (English and German). Not yet included: per-task-type level
 
 **Before that, v5.13.0 (GAPS §2bm)**:
 
-- **Verified live:** webhook, email, IRC and Matrix gateways, and Piper/Whisper voice (2026-12-16). IRC and Matrix bugs found by the live tests are fixed. Telegram, Discord, Slack and the other hosted adapters are offline-tested only.
+- **Verified live:** webhook, email, IRC and Matrix gateways, and Piper/Whisper voice (2026-12-16). IRC and Matrix bugs found by the live tests are fixed. Telegram is verified live since 2026-12-18. Slack and the other hosted adapters are offline-tested only.
 - **Installable package** `mercury-agent-jev` (release `.tgz`; published to the npm registry on 2026-12-16).
 - **Pending self-extend tools survive restarts.** UI fixes in the workflow dialog, the Jev decisions card and the replay timeline.
 
@@ -881,15 +887,16 @@ A manual, per-message **🔊 button stays on every assistant message** regardles
 
 Settings → Voice decides; the default for both directions is *Automatic*:
 
-- **Speech-to-text.** *Automatic* uses the browser's own recognition (`SpeechRecognition` / `webkitSpeechRecognition`). If the browser has none, cannot reach its speech service, or never answers, Mercury records with `MediaRecorder` and `POST`s the audio to **`/api/voice/transcribe`**. *Record, then write down online* always uses the server. Note that browsers may send the audio to their vendor's speech service.
-- **Text-to-speech.** *Automatic* uses the server's natural voices (**`POST /api/voice/speak`**, OpenRouter or OpenAI, or a local engine) when a provider is configured, and otherwise the best-rated browser voice; novelty voices are skipped. The voice and the speed are selectable, and **Listen to this voice** plays a sample.
+- **Mercury's own voice** *(new in v5.21.0)*. Voice works with every language model: `mercury voice install`, or the button in Settings → Voice, downloads a voice and a speech recognition (about 320 MB) that run on the computer Mercury runs on, without a key and without sending anything anywhere.
+- **Speech-to-text.** *Automatic* uses Mercury's own voice when that is what listens on the server. Otherwise it uses the browser's own recognition (`SpeechRecognition` / `webkitSpeechRecognition`); if the browser has none, cannot reach its speech service, or never answers, Mercury records with `MediaRecorder` and `POST`s the audio to **`/api/voice/transcribe`**. You can also choose one way for good. Note that browsers may send the audio to their vendor's speech service.
+- **Text-to-speech.** *Automatic* uses the server's natural voices (**`POST /api/voice/speak`**: OpenAI or OpenRouter when there is a key, otherwise Mercury's own voice when it is downloaded), and otherwise the best-rated browser voice; novelty voices are skipped. The voice and the speed are selectable, and **Listen to this voice** plays a sample.
 - **Language.** Dictation follows the interface language (German UI → `de-DE`, otherwise `en-US`). For read-aloud the language of the answer itself is detected, so an English answer in a German UI is not read with a German voice.
 
 Before the assistant's markdown is spoken it is run through a **"speakable text" filter** that strips code fences, URLs, markdown punctuation and other things that sound like noise when read aloud, so the voice reads the prose, not the syntax.
 
-> **🧑‍💻 For developers — where it lives and how it's tested.** The voice logic is isolated in a new, dependency-free module **`packages/server/public/js/voice.js`** — pure helpers for the markdown→speech stripper (`speakableText`), language resolution (`resolveSpeechLang`), voice selection (`pickVoice`), and capability/fallback selection, plus thin speaker/listener wrappers. `packages/server/public/js/chat.js` consumes it to wire the header buttons; styling (the pulsing-mic animation and toggle states) is in `packages/server/public/styles.css`. The server endpoints `POST /api/voice/transcribe` (Whisper) and `POST /api/voice/speak` (Piper) are the fallbacks. New EN/DE i18n keys — `chat.readAloud*`, `chat.listening`, `chat.autoSend*` — keep both locale catalogs at full parity. The pure helpers are covered by **23 offline unit tests** in `tests/voice-web.test.ts`, which inject *fake* browser globals (no real microphone, speaker or DOM).
+> **🧑‍💻 For developers — where it lives and how it's tested.** The voice logic is isolated in a new, dependency-free module **`packages/server/public/js/voice.js`** — pure helpers for the markdown→speech stripper (`speakableText`), language resolution (`resolveSpeechLang`), voice selection (`pickVoice`), and capability/fallback selection, plus thin speaker/listener wrappers. `packages/server/public/js/chat.js` consumes it to wire the header buttons; styling (the pulsing-mic animation and toggle states) is in `packages/server/public/styles.css`. The server side is `POST /api/voice/transcribe` and `POST /api/voice/speak`; Mercury's own voice lives in `packages/core/src/voice/local/` and is covered by `tests/voice-local.test.ts`. New EN/DE i18n keys — `chat.readAloud*`, `chat.listening`, `chat.autoSend*` — keep both locale catalogs at full parity. The pure helpers are covered by **23 offline unit tests** in `tests/voice-web.test.ts`, which inject *fake* browser globals (no real microphone, speaker or DOM).
 
-> **A note on honesty (voice).** The browser-native path depends on APIs that **vary by browser**: Firefox and older Safari have no `SpeechRecognition` (they take the Whisper fallback), and `speechSynthesis` voice availability differs per OS/browser. The pure helpers are unit-tested offline, but the **DOM wiring in `chat.js` — the actual button clicks, the live mic stream and real `speechSynthesis` playback — is not exercised in CI** (there is no headless browser with a microphone in the suite). Treat voice mode as a tested *core* with a hand-verified *edge*. See [`docs/GAPS.md`](./GAPS.md) §2c for the precise caveat.
+> **A note on honesty (voice).** The browser-native path depends on APIs that **vary by browser**: Firefox and older Safari have no `SpeechRecognition` (there Mercury records and writes it down on the server), and `speechSynthesis` voice availability differs per OS/browser. The pure helpers are unit-tested offline, but the **DOM wiring in `chat.js` — the actual button clicks, the live mic stream and real `speechSynthesis` playback — is not exercised in CI** (there is no headless browser with a microphone in the suite). Treat voice mode as a tested *core* with a hand-verified *edge*. See [`docs/GAPS.md`](./GAPS.md) §2c for the precise caveat.
 
 ## 3.8 Live agentic status & the traffic light *(new)*
 
@@ -1451,9 +1458,12 @@ Every adapter is configured under `gateway.adapters.<name>`. Most secrets can be
 
 Webhook-based adapters (Slack, Discord, WhatsApp, Facebook, X, SMS, the generic `webhook`) need their `/webhooks/<name>` endpoint reachable from the internet — set `server.publicUrl` so Mercury can build the correct public URLs. Telegram and the polling adapters (Signal, email, RSS) need **no** inbound route. LinkedIn is **outbound only** and also needs no inbound route. The `calendar` adapter is neither inbound nor outbound chat: it wraps the same file-backed calendar provider that the proactive *calendar day-ahead* skill and the morning briefing's meeting prep use, and exposes event listing and meeting prep; with no file configured its status reads `no calendar file configured`. The companion daemon itself reads the file named in `proactive.calendar.file` (empty → `<dataDir>/calendar.json`) — see [§11.5](#115-proactive-but-not-annoying--event-triggers-interrupt-vs-defer--digests).
 
-> **👤 For users — the easiest integration.** Telegram. Create a bot with BotFather, drop the token
-> into `gateway.adapters.telegram.token` (or `TELEGRAM_BOT_TOKEN`), enable the gateway, message your
-> bot, then `mercury gateway pair <CODE>` once. No public URL, no webhooks.
+> **👤 For users — the easiest integration.** Telegram *(set up in the web UI since v5.21.0)*. Create a bot with
+> BotFather, open **Integrations**, paste the token into the **Telegram** card and press **Save and switch on**. Write
+> your bot a message; the pairing code appears in the card, and **Link to me** links your account. No terminal, no
+> restart, no public URL. The card tests the token, says why a bot is not connected, and switches it off, on or
+> removes it. In a terminal: set `TELEGRAM_BOT_TOKEN` in `~/.mercury/.env`, enable `gateway` and
+> `gateway.adapters.telegram`, restart, then `mercury gateway pair <CODE>` once. See `/help gateway`.
 
 ## 7.3 The email adapter in detail
 
@@ -2230,13 +2240,13 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `eval` | Built-in self-evaluation suite | `--tag`, `--json` |
 | `import-agent [path]` | Import a Hermes agent/config (default `~/.hermes`) | — |
 | `doctor` | Environment/config health check | — |
-| `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build` — restart yourself afterwards (§1.9) | — |
+| `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.20.1**) | — |
+| `version`, `-v` | Print the version (**mercury 5.21.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.20.1** release (every workspace
-> `package.json` is `5.20.1`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.20.1** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.21.0** release (every workspace
+> `package.json` is `5.21.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.21.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout
@@ -2254,6 +2264,7 @@ Everything lives under `~/.mercury` (override with `MERCURY_HOME` or the `dataDi
 ├── attachments/         # uploaded files
 ├── skills/              # installed / distilled skills
 ├── tools/               # custom + polyglot tools
+├── voice/               # Mercury's own voice, only after `mercury voice install` (about 320 MB)
 ├── synth-tools/         # approved self-extended (synthesized) tool folders + .synth.json provenance
 ├── workflows/           # workflow definitions
 ├── plugins/             # plugins
@@ -2275,7 +2286,8 @@ Run **`mercury doctor`** first — it checks Node version, data dir, config, pro
 |---|---|---|
 | `node:sqlite` not found / DB won't open | Node older than 22.5 | Upgrade Node to ≥ 22.5 |
 | "no provider" / agent can't answer | No LLM provider configured/enabled | `mercury setup`, or set a key env var (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `CHATLLM_API_KEY`) — matching providers auto-enable |
-| `image_generate`/voice throws "…not set" | Mock branches removed; no real backend configured | Configure the real provider key, or don't use the tool |
+| `image_generate` throws "…not set" | Mock branches removed; no real backend configured | Configure the real provider key, or don't use the tool |
+| Voice says "…not set" or "not installed" | No speech service has a key and Mercury's own voice is not downloaded | `mercury voice install` (works with every language model), or add an OpenAI or OpenRouter key |
 | A run looks "stuck" | A sensitive tool is waiting for approval | `/approvals`, then `/approve <id>` |
 | A run stops early / truncates | Hit a budget | Check `/usage` and `/api/budgets` |
 | Port already in use | Another process on 3000 | `serve --port <n>` or free the port |

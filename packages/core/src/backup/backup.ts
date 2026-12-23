@@ -26,7 +26,8 @@
  * {@link collectDataDir} skips the two secret-bearing files (`.env`, `audit.key`) **by default**, so a
  * backup is safe to hand to a colleague or store off-box. Pass `includeSecrets: true` for a true
  * disaster-recovery snapshot (e.g. the pre-restore safety backup), which still excludes volatile junk
- * (`*.log`, `*.mbak`, sockets, pids, temp files, `node_modules/`, `.git/`).
+ * (`*.log`, `*.mbak`, sockets, pids, temp files, `node_modules/`, `.git/`) and Mercury's own voice
+ * (`voice/`, 327 MB of public files that `mercury voice install` fetches again).
  *
  * The module is split into PURE functions (no fs — fully unit-testable) and a thin layer of fs helpers.
  */
@@ -277,6 +278,7 @@ function isExcluded(relPosix: string, includeSecrets: boolean): boolean {
   const segments = relPosix.split('/');
   const base = segments[segments.length - 1] ?? '';
   if (segments.some((s) => EXCLUDED_SEGMENTS.has(s))) return true;
+  if (segments[0] === 'voice' && segments.length > 1) return true; // <dataDir>/voice: a download, no user data
   if (/\.(log|mbak|sock|pid|tmp)$/.test(base)) return true;
   if (!includeSecrets && SECRET_BASENAMES.has(base)) return true;
   return false;

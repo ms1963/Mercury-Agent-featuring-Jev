@@ -200,6 +200,10 @@ describe('backup — collectDataDir exclusions (fs)', () => {
     writeFileSync(join(dir, 'mercury.db-wal'), 'wal');
     writeFileSync(join(dir, 'node_modules', 'pkg', 'index.js'), 'x');
     writeFileSync(join(dir, '.git', 'HEAD'), 'ref');
+    mkdirSync(join(dir, 'voice', 'tts'), { recursive: true });
+    mkdirSync(join(dir, 'skills', 'voice'), { recursive: true });
+    writeFileSync(join(dir, 'voice', 'tts', 'model.onnx'), 'big');
+    writeFileSync(join(dir, 'skills', 'voice', 'SKILL.md'), '# voice');
     return dir;
   }
 
@@ -216,6 +220,9 @@ describe('backup — collectDataDir exclusions (fs)', () => {
     expect(paths).not.toContain('old.mbak');
     expect(paths.some((p) => p.startsWith('node_modules/'))).toBe(false);
     expect(paths.some((p) => p.startsWith('.git/'))).toBe(false);
+    // The downloaded voice (v5.21.0) stays out, a skill that is called "voice" stays in.
+    expect(paths.some((p) => p.startsWith('voice/'))).toBe(false);
+    expect(paths).toContain('skills/voice/SKILL.md');
     // Deterministic sort.
     expect(paths).toEqual([...paths].sort());
   });

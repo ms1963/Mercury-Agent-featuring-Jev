@@ -135,7 +135,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.20.1"
+node packages/cli/dist/bin.js version      # → "mercury 5.21.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1053,12 +1053,20 @@ ways. Built-in tools appear to them as `mercury_<name>`.
 
 ## 5.10 Voice
 
-STT/TTS providers are configured under `voice.stt` / `voice.tts` (`openai` default, `openrouter`, local
-whisper/edge-tts/piper, or any `command`). The key comes from the environment or from the LLM panel; with the
-`openai` default and only an OpenRouter key, OpenRouter is used. There is **no mock voice provider**: without any
-key the call fails with a `MercuryError` (`stt_unconfigured` / `tts_unconfigured`). Settings → Voice selects the
-engine, the voice, the speed and the microphone mode; `GET /api/voice/options` lists what the server offers. The
-gateway transcribes inbound voice memos. `voice.wakeWord.command` sets an optional wake-word hook.
+Voice does not depend on the language model or its provider. `voice.stt` and `voice.tts` default to `auto`: OpenAI
+when there is a key, then OpenRouter when there is a key, then **Mercury's own voice** (`local`) when it is
+downloaded. If a service fails, the own voice steps in; `local` itself never sends anything to a service. Other
+values are `openai`, `openrouter`, local whisper/edge-tts/piper, or any `command`.
+
+Mercury's own voice (`packages/core/src/voice/local/`) is Supertonic 3 for speech and Whisper base for recognition, in
+a separate process that gets none of the server's secrets and ends after five idle minutes. `mercury voice install` or
+Settings → Voice downloads it (about 320 MB, fixed SHA-256 checksums) into `<data dir>/voice`. `MERCURY_VOICE_REGISTRY`
+and `MERCURY_VOICE_MODELS` point the download at a mirror.
+
+There is **no mock voice provider**: without a key and without the own voice the call fails with a `MercuryError`
+(`stt_unconfigured` / `tts_unconfigured`), and the Web UI uses the voices and the recognition of the browser. Settings
+→ Voice selects the engine, the voice, the speed and the microphone mode; `GET /api/voice/options` lists what the
+server offers. The gateway transcribes inbound voice memos. `voice.wakeWord.command` sets an optional wake-word hook.
 
 > **Status:** OpenRouter speech and transcription were run live (v5.20.0), and the Web UI recording path with a
 > fake microphone in headless Chromium. The browsers' own speech recognition, the OpenAI audio endpoints and the
@@ -1743,11 +1751,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.20.1`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.21.0`). | — |
 
-> **Version note.** This guide documents the **5.20.1** release (every workspace `package.json` is `5.20.1`).
+> **Version note.** This guide documents the **5.21.0** release (every workspace `package.json` is `5.21.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.20.1` and tracks the release automatically.
+> package.json, so it reports `mercury 5.21.0` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a
@@ -2101,10 +2109,10 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `voice.stt.provider` | `'openai'` | Speech-to-text provider (was `mock`; throws `stt_unconfigured` if `OPENAI_API_KEY` unset). |
+| `voice.stt.provider` | `'auto'` | Speech-to-text provider: `auto`, `local`, `openai`, `openrouter`, `whisper`, `command` (see 5.10). |
 | `voice.stt.command` | *(unset)* | External STT command. |
 | `voice.stt.model` | `'whisper-1'` | STT model. |
-| `voice.tts.provider` | `'openai'` | Text-to-speech provider (was `mock`; throws `tts_unconfigured` if `OPENAI_API_KEY` unset). |
+| `voice.tts.provider` | `'auto'` | Text-to-speech provider: `auto`, `local`, `openai`, `openrouter`, `piper`, `edge-tts`, `command` (see 5.10). |
 | `voice.tts.command` | *(unset)* | External TTS command. |
 | `voice.tts.voice` | `'alloy'` | TTS voice. |
 | `voice.wakeWord.command` | *(unset)* | Wake-word detector command. |
@@ -2299,8 +2307,9 @@ validated first, written to `config.yaml` in one validated write and then applie
 | `POST` | `/api/attachments` | Upload an attachment. |
 | `GET` | `/api/attachments/:id` | Download an attachment. |
 | `GET` | `/api/voice/options` | Voices, default voice and availability of server speech. |
-| `POST` | `/api/voice/speak` | TTS (`text`, optional `voice`). |
-| `POST` | `/api/voice/transcribe` | STT. |
+| `POST` | `/api/voice/speak` | TTS (`text`, optional `voice`, `provider: 'local'` for Mercury's own voice). |
+| `POST` | `/api/voice/transcribe` | STT (`?provider=local` for Mercury's own voice). |
+| `POST`/`DELETE` | `/api/voice/local` | Download / remove Mercury's own voice (admin). |
 | `GET` | `/api/debug` | Debug state. |
 | `POST` | `/api/debug/breakpoints` | Set breakpoints. |
 | `POST` | `/api/debug/resume/:id` | Resume from a breakpoint. |
@@ -2311,6 +2320,10 @@ validated first, written to `config.yaml` in one validated write and then applie
 | --- | --- | --- |
 | `GET` | `/api/gateway` | Gateway status. |
 | `POST` | `/api/gateway/pair/:code` | Confirm a pairing code. |
+| `GET` | `/api/gateway/telegram` | State of the Telegram bot: where a token is stored (never the token), connected or why not, pending codes. |
+| `POST` | `/api/gateway/telegram/test` | Check a bot token (`token`; omitted: the stored one). |
+| `POST` | `/api/gateway/telegram` | Save a token and start the bot without a restart (`token`, `removeWebhook`). |
+| `DELETE` | `/api/gateway/telegram` | Stop the bot and remove it from `config.yaml`. |
 | `POST` | `/api/gateway/review/:id` | Resolve a triage review. |
 | `GET` | `/api/approvals` | Pending tool approvals. |
 | `POST` | `/api/approvals/:id` | Approve / deny. |

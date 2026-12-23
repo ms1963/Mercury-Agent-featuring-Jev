@@ -14,10 +14,11 @@
  * `{ current: '', latest: null, upToDate: null, url: '' }` on any failure. `apiFn` is injected (the
  * caller passes the real authenticated `api` helper from core.js); keeping it a parameter means this
  * module stays import-safe without statically importing core.js (which touches document at load).
+ * `refresh: true` makes the server ask again instead of answering from its five-minute cache.
  */
-export async function fetchUpdateStatus(apiFn) {
+export async function fetchUpdateStatus(apiFn, { refresh = false } = {}) {
   try {
-    const status = await apiFn('/api/version/latest');
+    const status = await apiFn(refresh ? '/api/version/latest?refresh=1' : '/api/version/latest');
     return status && typeof status === 'object'
       ? status
       : { current: '', latest: null, upToDate: null, url: '' };
@@ -31,7 +32,7 @@ export async function fetchUpdateStatus(apiFn) {
  * Does its own `{var}` substitution so callers need only the two-arg translator.
  *  - upToDate === true  → settings.updateLatest with {version} = latest || current
  *  - upToDate === false → settings.updateAvailable with {latest} and {current}
- *  - otherwise (null)   → settings.updateUnavailable
+ *  - otherwise (null)   → settings.updateUnavailable, followed by the reason when the server gave one
  */
 export function formatUpdateMessage(status, t) {
   const s = status || {};
@@ -48,5 +49,6 @@ export function formatUpdateMessage(status, t) {
       current: s.current || '',
     });
   }
-  return t('settings.updateUnavailable', "Couldn't check for updates right now. Please try again later.");
+  const failed = t('settings.updateUnavailable', "Couldn't check for updates right now. Please try again later.");
+  return s.error ? `${failed} (${s.error})` : failed;
 }

@@ -76,12 +76,20 @@ export function formatVersionLine(status, t) {
   return sub(t('update.versions', 'Current: {current} · Latest: {latest}'), { current: cur, latest });
 }
 
-/** Pure: the button label. "Update to vX.Y.Z" when behind, else the up-to-date hint. */
+/** Pure: the button label. "Update to vX.Y.Z" when behind, the up-to-date hint when current, and a
+ *  neutral "no information" while the newest version is not known (never claim "latest" then). */
 export function updateButtonLabel(status, t) {
   const s = status || {};
   const sub = (str, vars) => String(str).replace(/\{(\w+)\}/g, (_, k) => (vars[k] == null ? '' : String(vars[k])));
   if (isUpdateAvailable(s)) return sub(t('update.button', 'Update to v{latest}'), { latest: s.latest });
+  if (!s.latest) return t('update.buttonUnknown', 'Newest version not known');
   return t('update.upToDate', 'You are on the latest version.');
+}
+
+/** Pure: is an update running on the server right now (the panel then picks up its progress)? */
+export function isUpdateInProgress(progress) {
+  const p = progress || {};
+  return p.done === false && p.phase !== 'idle' && p.phase !== 'unreachable';
 }
 
 /** Pure: did a finished update build the new version but NOT restart Mercury (manual step needed)? */
@@ -120,8 +128,9 @@ export function formatProgressMessage(progress, t) {
 
 /**
  * Poll `fetchHealth()` (resolves to the /health JSON) until it reports a version different from
- * `fromVersion`. Failed requests (Mercury still down) are tolerated. Never throws. Resolves to
- * `{ changed, version }` — `version` is the last version seen (null if Mercury never answered).
+ * `fromVersion`, or `opts.target` (the version being installed). Failed requests (Mercury still down)
+ * are tolerated. Never throws. Resolves to `{ changed, version }` — `version` is the last version seen
+ * (null if Mercury never answered).
  */
 export async function waitForVersionChange(fetchHealth, fromVersion, opts = {}) {
   const timeoutMs = opts.timeoutMs ?? 120000;
@@ -135,7 +144,7 @@ export async function waitForVersionChange(fetchHealth, fromVersion, opts = {}) 
       const h = await fetchHealth();
       if (h && typeof h.version === 'string' && h.version) {
         version = h.version;
-        if (version !== fromVersion) return { changed: true, version };
+        if (version !== fromVersion || (opts.target && version === opts.target)) return { changed: true, version };
       }
     } catch {
       /* still restarting — keep waiting */

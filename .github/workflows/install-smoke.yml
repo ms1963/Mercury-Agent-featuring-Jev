@@ -5,9 +5,13 @@ name: Install smoke test
 #
 #   fresh    pack this tree with scripts/npm-stage.mjs, install the tarball globally, check
 #            `mercury --version`, initialise a throwaway MERCURY_HOME, then `mercury update --check`
-#            and `--dry-run` must detect an npm-global install and print the npm command.
+#            and `--dry-run` must detect an npm-global install and print the npm command. Then
+#            Mercury's own voice (v5.21.0) must speak and listen with no provider key at all.
 #   upgrade  install an older release from the npm registry and let `mercury update` replace it
 #            with the latest one. Runs after "Publish to npm" succeeds, or by hand.
+#   panel    v5.21.0 (GAPS §2bz): start an older release with `mercury serve`, press "Update to vX" in
+#            Settings with a real browser (WebKit, the engine of Safari, on macOS) and expect the new
+#            version to answer. On macOS once started by hand and once as a LaunchAgent.
 on:
   push:
     branches: [main]
@@ -16,11 +20,14 @@ on:
       job:
         description: Which job to run
         type: choice
-        options: [both, fresh, upgrade]
+        options: [both, fresh, upgrade, panel]
         default: both
       from_version:
         description: Release the upgrade job starts from
         default: '5.13.2'
+      panel_from:
+        description: Release the panel job starts from (5.19.1 or newer)
+        default: '5.20.1'
   workflow_run:
     workflows: ['Publish to npm']
     types: [completed]
@@ -34,7 +41,7 @@ env:
 jobs:
   fresh:
     name: fresh install from this tree (${{ matrix.os }})
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.job != 'upgrade')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.job == 'both' || inputs.job == 'fresh'))
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -99,11 +106,23 @@ jobs:
           mercury update 5.13.2 --dry-run 2>&1 | tee down.log
           grep -E '^\$ npm install -g --prefix .+ mercury-agent-jev@5\.13\.2$' down.log
           test "$(mercury --version)" = "mercury ${{ steps.pack.outputs.version }}"
+      - name: Mercury's own voice works without any provider or key
+        env:
+          PANEL_USER: ciadmin
+          PANEL_PASS: ci-password-123
+        run: |
+          CHECK="$PWD/scripts/voice-check.mjs"
+          mercury voice install
+          mercury voice status
+          mkdir -p "$MERCURY_HOME/../cwd" && cd "$MERCURY_HOME/../cwd"
+          nohup mercury serve --port 3998 > serve.log 2>&1 < /dev/null &
+          for _ in $(seq 1 60); do curl -sf http://localhost:3998/health && break; sleep 1; done
+          node "$CHECK" --url http://localhost:3998 --out sound || { tail -n 40 serve.log; exit 1; }
 
   upgrade:
     name: upgrade from npm (${{ matrix.os }})
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.job != 'fresh') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.job == 'both' || inputs.job == 'upgrade')) ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     runs-on: ${{ matrix.os }}
     strategy:
@@ -166,3 +185,105 @@ jobs:
           mercury update "$FROM" 2>&1 | tee pin.log
           grep -F "Updated $PACKAGE ${{ steps.reg.outputs.latest }} -> $FROM" pin.log
           test "$(mercury --version)" = "mercury $FROM"
+
+  panel:
+    name: update from Settings (${{ matrix.os }}, ${{ matrix.start }})
+    if: >-
+      (github.event_name == 'workflow_dispatch' && (inputs.job == 'both' || inputs.job == 'panel')) ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, start: by-hand, browser: chromium }
+          - { os: macos-latest, start: by-hand, browser: webkit }
+          - { os: macos-latest, start: launchagent, browser: webkit }
+    defaults:
+      run:
+        shell: bash
+    env:
+      FROM: ${{ inputs.panel_from || '5.20.1' }}
+      PANEL_USER: ciadmin
+      PANEL_PASS: ci-password-123
+      URL: http://localhost:3999
+      LABEL: com.mercury.agent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Paths and versions
+        id: reg
+        run: |
+          echo "MERCURY_HOME=$RUNNER_TEMP/mercury-home" >> "$GITHUB_ENV"
+          echo "PLAYWRIGHT_DIR=$RUNNER_TEMP/pw" >> "$GITHUB_ENV"
+          echo "$(npm prefix -g)/bin" >> "$GITHUB_PATH"
+          # Right after a publish the registry can still answer with the previous release.
+          for _ in $(seq 1 20); do
+            LATEST=$(npm view "$PACKAGE" version)
+            [ "$FROM" != "$LATEST" ] && break
+            sleep 15
+          done
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "press the button: $FROM -> $LATEST"
+          test "$FROM" != "$LATEST"
+      - name: A browser that can press the button
+        run: |
+          mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR"
+          npm init -y > /dev/null && npm install playwright --no-audit --no-fund
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: npm install -g the old release and set it up
+        run: |
+          npm install -g "$PACKAGE@$FROM"
+          test "$(mercury --version)" = "mercury $FROM"
+          mercury setup --username "$PANEL_USER" --password "$PANEL_PASS" --provider ollama --execution host
+      - name: Start it like a person in a terminal
+        if: matrix.start == 'by-hand'
+        run: |
+          mkdir -p "$RUNNER_TEMP/cwd" && cd "$RUNNER_TEMP/cwd"
+          nohup mercury serve --port 3999 > "$RUNNER_TEMP/serve.log" 2>&1 < /dev/null &
+      - name: Start it as a LaunchAgent
+        if: matrix.start == 'launchagent'
+        run: |
+          mkdir -p "$HOME/Library/LaunchAgents" "$RUNNER_TEMP/cwd"
+          PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+          cat > "$PLIST" <<XML
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>Label</key><string>$LABEL</string>
+            <key>ProgramArguments</key><array>
+              <string>$(command -v node)</string><string>$(npm root -g)/$PACKAGE/bin/mercury.js</string>
+              <string>serve</string><string>--port</string><string>3999</string>
+            </array>
+            <key>EnvironmentVariables</key><dict><key>MERCURY_HOME</key><string>$MERCURY_HOME</string></dict>
+            <key>WorkingDirectory</key><string>$RUNNER_TEMP/cwd</string>
+            <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+            <key>StandardOutPath</key><string>$RUNNER_TEMP/serve.log</string>
+            <key>StandardErrorPath</key><string>$RUNNER_TEMP/serve.log</string>
+          </dict></plist>
+          XML
+          plutil -lint "$PLIST"
+          launchctl bootstrap "gui/$(id -u)" "$PLIST"
+      - name: Wait for the old release
+        run: |
+          for _ in $(seq 1 60); do curl -sf "$URL/health" && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/serve.log"; exit 1
+      - name: Press "Update to vX" in Settings
+        run: |
+          node scripts/panel-update-check.mjs --url "$URL" --from "$FROM" --to "${{ steps.reg.outputs.latest }}" \
+            --browser ${{ matrix.browser }} --shots "$RUNNER_TEMP/shots"
+      - name: The installed command is the new version too
+        run: |
+          test "$(mercury --version)" = "mercury ${{ steps.reg.outputs.latest }}"
+          if [ "${{ matrix.start }}" = launchagent ]; then launchctl print "gui/$(id -u)/$LABEL" | grep -E 'state = running|pid ='; fi
+      - name: Logs
+        if: always()
+        run: |
+          tail -n 40 "$MERCURY_HOME/logs/self-update.log" "$MERCURY_HOME/update-status.json" "$RUNNER_TEMP/serve.log" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panel-${{ matrix.os }}-${{ matrix.start }}
+          path: ${{ runner.temp }}/shots

@@ -155,6 +155,18 @@ budgets:
 #     allowedHosts: []          # e.g. ['api.mem0.ai'] for a cloud provider
 
 # ---------------------------------------------------------------------------
+# Voice (v5.21.0) - OPTIONAL. Works with every language model. `auto` uses
+# OpenAI or OpenRouter when there is a key, otherwise Mercury's own voice when it
+# is downloaded (`mercury voice install`, or Settings > Voice). `local` always
+# uses Mercury's own voice and sends nothing to a service. See `mercury help voice`.
+# ---------------------------------------------------------------------------
+# voice:
+#   tts:
+#     provider: auto            # auto | local | openai | openrouter | piper | edge-tts | command
+#   stt:
+#     provider: auto            # auto | local | openai | openrouter | whisper | command
+
+# ---------------------------------------------------------------------------
 # MCP (Model Context Protocol) servers — OPTIONAL.
 # Mercury ships curated presets: the core 5 (filesystem, fetch, github, git,
 # sqlite) plus 14 optional integrations added in v1.8.0. Every preset is

@@ -4,6 +4,8 @@
  * Reading aloud (v5.20.0): with "Automatic" the server's natural voice speaks whenever the server has
  * one (/api/voice/options), and the browser's own voices are the fallback; before, the browser always
  * spoke, with the first voice in its list, which on a Mac can be a joke voice such as "Albert".
+ * The server's voice is a speech service, or Mercury's own voice (v5.21.0), which needs no provider at
+ * all; "local" chooses that one, so that nothing is sent to an online service.
  * Listening: the browser's speech recognition first, a recording sent to /api/voice/transcribe when
  * the browser has none or its recognition service fails. Nothing here hard-fails: if neither path is
  * available, text chat keeps working.
@@ -148,25 +150,44 @@ export function loadVoices(win = globalThis, timeoutMs = 1000) {
 }
 
 const VOICE_KEYS = {
-  engine: 'mercury.voice.engine', // auto | server | browser
+  engine: 'mercury.voice.engine', // auto | server | local | browser
   serverVoice: 'mercury.voice.server',
+  localVoice: 'mercury.voice.local',
   browserVoice: 'mercury.voice.browser',
   rate: 'mercury.voice.rate',
-  listen: 'mercury.voice.listen', // auto | server | browser
+  listen: 'mercury.voice.listen', // auto | server | local | browser
 };
 
 /** The user's voice choices, kept in this browser (storage is injectable for tests). */
 export function createVoicePrefs(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
   const get = (k) => storage?.getItem(VOICE_KEYS[k]) ?? '';
   const set = (k, v) => (v ? storage?.setItem(VOICE_KEYS[k], String(v)) : storage?.removeItem(VOICE_KEYS[k]));
-  const path = (k) => (['server', 'browser'].includes(get(k)) ? get(k) : 'auto');
+  const path = (k) => (['server', 'local', 'browser'].includes(get(k)) ? get(k) : 'auto');
   return {
     get engine() { return path('engine'); }, set engine(v) { set('engine', v); },
     get listen() { return path('listen'); }, set listen(v) { set('listen', v); },
     get serverVoice() { return get('serverVoice'); }, set serverVoice(v) { set('serverVoice', v); },
+    get localVoice() { return get('localVoice'); }, set localVoice(v) { set('localVoice', v); },
     get browserVoice() { return get('browserVoice'); }, set browserVoice(v) { set('browserVoice', v); },
     get rate() { const r = Number(get('rate')); return r >= 0.5 && r <= 2 ? r : 1; }, set rate(v) { set('rate', Number(v) === 1 ? '' : v); },
   };
+}
+
+/** Does Mercury's own voice do the speaking or listening: chosen, or the only one the server has? */
+export function isLocalVoice(choice, capability) {
+  return choice === 'local' || (choice !== 'browser' && capability?.provider === 'local');
+}
+
+/** Can the server do what was chosen? `kind` is 'tts' or 'stt', `server` the answer of /api/voice/options. */
+export function serverCan(kind, choice, server) {
+  return choice === 'local' ? !!server?.local?.installed : !!server?.[kind]?.ready;
+}
+
+/** Body for /api/voice/speak. */
+export function speechRequest(text, prefs, server) {
+  return isLocalVoice(prefs?.engine, server?.tts)
+    ? { text, voice: prefs?.localVoice || undefined, provider: 'local' }
+    : { text, voice: prefs?.serverVoice || undefined };
 }
 
 /**
@@ -271,7 +292,7 @@ export function createServerVoice({ fetchSpeech, prefs, win = globalThis }) {
  * @param {object} opts
  * @param {Window} [opts.win]            Injectable window (for tests).
  * @param {(text:string)=>Promise<object>} [opts.serverSpeak]  Returns a clip (see createServerVoice).
- * @param {()=>Promise<boolean>|boolean} [opts.serverReady]    Has the server a voice? Asked for "auto".
+ * @param {(engine:string)=>Promise<boolean>|boolean} [opts.serverReady]  Has the server a voice? Asked for "auto" and "local".
  * @param {()=>string} [opts.localeOf]   Returns the current UI locale.
  * @param {object} [opts.prefs]          { engine, browserVoice, rate }, see createVoicePrefs.
  * @param {(err:Error)=>void} [opts.onServerError]  The server voice failed; the browser takes over.
@@ -349,7 +370,7 @@ export function createSpeaker({ win = globalThis, serverSpeak, serverReady, loca
       const speechLang = lang || detectSpeechLang(clean, resolveSpeechLang(localeOf ? localeOf() : undefined));
       const inBrowser = supportsSpeechSynthesis(win);
       const engine = prefs?.engine ?? 'auto';
-      const byServer = !!serverSpeak && (!inBrowser || engine === 'server' || (engine === 'auto' && !!serverReady && await serverReady()));
+      const byServer = !!serverSpeak && (!inBrowser || engine === 'server' || (['auto', 'local'].includes(engine) && !!serverReady && await serverReady(engine)));
       if (run !== current.run) return finish();
       if (byServer) {
         clean = await speakFromServer(clean, run);
@@ -410,6 +431,39 @@ export function createRecognitionListener({ win = globalThis, localeOf, onState,
       if (rec) { try { rec.stop(); } catch { /* ignore */ } }
     },
   };
+}
+
+/** Mono samples (-1 to 1) as a WAV file with 16 bits per sample. */
+export function encodeWav(samples, rate) {
+  const d = new DataView(new ArrayBuffer(44 + samples.length * 2));
+  const tag = (at, txt) => [...txt].forEach((c, i) => d.setUint8(at + i, c.charCodeAt(0)));
+  tag(0, 'RIFF'); d.setUint32(4, 36 + samples.length * 2, true); tag(8, 'WAVEfmt '); d.setUint32(16, 16, true);
+  d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, rate, true); d.setUint32(28, rate * 2, true);
+  d.setUint16(32, 2, true); d.setUint16(34, 16, true); tag(36, 'data'); d.setUint32(40, samples.length * 2, true);
+  samples.forEach((s, i) => { const v = Math.max(-1, Math.min(1, s)); d.setInt16(44 + i * 2, v < 0 ? v * 32768 : v * 32767, true); });
+  return new Blob([d.buffer], { type: 'audio/wav' });
+}
+
+/**
+ * A recording of this browser as WAV with 16000 samples a second, which Mercury's own voice reads
+ * without any other program (the browser's format, WebM or MP4, would need ffmpeg on the server).
+ * Returns the recording unchanged when the browser cannot convert it.
+ */
+export async function toWav(recording, win = globalThis) {
+  const Offline = win.OfflineAudioContext || win.webkitOfflineAudioContext;
+  if (!Offline || !recording?.size) return recording;
+  try {
+    const rate = 16000;
+    const sound = await new Offline(1, 1, 44100).decodeAudioData(await recording.arrayBuffer());
+    const context = new Offline(1, Math.max(1, Math.ceil(sound.duration * rate)), rate);
+    const source = context.createBufferSource();
+    source.buffer = sound;
+    source.connect(context.destination);
+    source.start();
+    return encodeWav((await context.startRendering()).getChannelData(0), rate);
+  } catch {
+    return recording;
+  }
 }
 
 /** Recognition errors after which a recording sent to the server can still work. */

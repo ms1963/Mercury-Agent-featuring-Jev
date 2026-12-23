@@ -221,7 +221,7 @@ describe('core.js toast + re-exports (source-level guards)', () => {
 });
 
 describe('no native prompt()/confirm() anywhere in js/ (hard constraint)', () => {
-  const files = ['panels-work.js', 'panels-admin.js', 'panels-common.js', 'panels-admin-core.js', 'panels-admin-advanced.js', 'chat.js', 'core.js', 'modal.js', 'modal-helpers.js', 'app.js', 'markdown.js', 'chat-helpers.js', 'ui-helpers.js', 'cache.js', 'panel-registry.js', 'llm-tools.js'];
+  const files = ['panels-work.js', 'panels-admin.js', 'panels-common.js', 'panels-admin-core.js', 'panels-admin-advanced.js', 'chat.js', 'core.js', 'modal.js', 'modal-helpers.js', 'app.js', 'markdown.js', 'chat-helpers.js', 'ui-helpers.js', 'cache.js', 'panel-registry.js', 'llm-tools.js', 'telegram-setup.js'];
   for (const f of files) {
     it(`${f} contains no native window.prompt/confirm call`, () => {
       const src = read(f);

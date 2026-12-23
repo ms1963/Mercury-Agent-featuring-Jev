@@ -200,7 +200,7 @@ npm_update() {
 
 # git checkout: fetch the release tag, check it out, install and build (§2bg).
 git_update() {
-  local origin current shallow
+  local origin current shallow branch
   preflight
   cd "$REPO_DIR" || fail "cannot enter $REPO_DIR. Nothing was changed."
 
@@ -233,8 +233,16 @@ git_update() {
   fi
 
   progress "checkout" "true" "false" "checking out $TARGET"
-  git checkout -f "$TARGET" >> "$UPDATE_LOG" 2>&1 \
-    || fail "git checkout $TARGET failed (see $UPDATE_LOG). Nothing was changed."
+  branch="$(git symbolic-ref -q --short HEAD 2>/dev/null || true)"
+  if [ -n "$branch" ] && git merge-base --is-ancestor HEAD "$TARGET" 2>/dev/null; then
+    # The release is ahead of the current branch: move the branch forward instead of leaving it, so
+    # `mercury update` (git pull) keeps working afterwards.
+    git reset --hard "$TARGET" >> "$UPDATE_LOG" 2>&1 \
+      || fail "moving $branch to $TARGET failed (see $UPDATE_LOG). Nothing was changed."
+  else
+    git checkout -f "$TARGET" >> "$UPDATE_LOG" 2>&1 \
+      || fail "git checkout $TARGET failed (see $UPDATE_LOG). Nothing was changed."
+  fi
 
   progress "installing" "true" "false" "installing dependencies (npm install)"
   npm install --no-audit --no-fund >> "$UPDATE_LOG" 2>&1 \
@@ -264,8 +272,14 @@ reexec_server() {
   done < "$ARGV_FILE"
   [ "$n" -gt 0 ] || return 1
   if [ ! -x "${args[0]}" ]; then
-    RESTART_HINT="the recorded node binary (${args[0]}) is no longer executable"
-    return 1
+    # `brew upgrade node` (or a version manager) deletes the versioned directory the running node came
+    # from while Mercury still runs; the node on PATH is its replacement.
+    line="$(command -v node 2>/dev/null || true)"
+    if [ -z "$line" ] || [ ! -x "$line" ]; then
+      RESTART_HINT="the recorded node binary (${args[0]}) is no longer executable and there is no node on PATH"
+      return 1
+    fi
+    args[0]="$line"
   fi
   cwd="$SERVER_CWD"
   [ -n "$cwd" ] && [ -d "$cwd" ] || cwd="$REPO_DIR"

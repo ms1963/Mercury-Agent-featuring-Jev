@@ -53,7 +53,7 @@ export const OPERATOR_COMMANDS: CompletionCommand[] = [
   { name: 'moa', desc: 'Mixture-of-Agents', subs: [] },
   { name: 'perms', desc: 'Permission profiles', subs: ['list', 'show'] },
   { name: 'config', desc: 'Configuration', subs: ['path', 'get', 'set'] },
-  { name: 'voice', desc: 'STT/TTS stack', subs: ['presets', 'show', 'use'] },
+  { name: 'voice', desc: 'Speaking and listening', subs: ['status', 'install', 'remove', 'presets', 'show', 'use'] },
   { name: 'gateway', desc: 'Messaging gateway', subs: ['status', 'start', 'pending', 'pair'] },
   { name: 'mcp', desc: 'MCP connections', subs: ['status', 'serve', 'presets', 'enable', 'disable'] },
   { name: 'acp', desc: 'Agent Client Protocol', subs: ['serve', 'info', 'methods'] },

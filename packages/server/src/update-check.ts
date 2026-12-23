@@ -75,8 +75,9 @@ export async function checkForUpdate(
 
   const cached = cache.get(repo);
   if (cached && now() - cached.at < CACHE_TTL_MS) {
-    // Recompute upToDate against the live `current` (the cache stores only the fetched `latest`).
-    return { current, latest: cached.result.latest, upToDate: cached.result.upToDate, url };
+    // Recompute upToDate against the live `current` (only the fetched `latest` is taken from the cache).
+    const latest = cached.result.latest;
+    return { current, latest, upToDate: latest ? compareSemver(current, latest) >= 0 : null, url };
   }
 
   try {

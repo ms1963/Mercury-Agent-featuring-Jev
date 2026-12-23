@@ -2,98 +2,172 @@
  *  previously scattered across the sidebar foot and chat header — into one place. All controls
  *  read/write the SAME shared store (settings.js) and reuse the existing locale handler, so there
  *  is no duplicated state. */
-import { api, h, loadLocale, safe, state, t, toast , apiCached} from './core.js';
+import { api, apiCached, badge, h, invalidateCatalog, loadLocale, safe, state, t, toast } from './core.js';
 import { applyTheme, settings } from './settings.js';
 import { isAdmin } from './panels-common.js';
 import { confirmDialog } from './modal.js';
 import { autonomyIncidentText, autonomyProgressText, pinChoices, trackedTools } from './receipt-format.js';
-import { createServerVoice, createSpeaker, createVoicePrefs, loadVoices, rankVoices, resolveSpeechLang, supportsSpeechRecognition, supportsSpeechSynthesis } from './voice.js?v=5.20.0';
-import { fetchUpdateStatus, formatUpdateMessage } from './update-check.js';
+import { createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, loadVoices, rankVoices, resolveSpeechLang, serverCan, speechRequest, supportsSpeechRecognition, supportsSpeechSynthesis } from './voice.js?v=5.21.0';
+import { fetchUpdateStatus, formatUpdateMessage } from './update-check.js?v=5.21.0';
 // Versioned (§2bj): static imports don't inherit app.js's ?v, and the CDN caches JS for hours — a stale
 // self-update.js lacking the new exports would break this whole panel after an update.
-import { fetchVersionStatus, fetchUpdateProgress, triggerUpdate, isUpdateAvailable, formatVersionLine, updateButtonLabel, formatProgressMessage, progressSeverity, waitForVersionChange } from './self-update.js?v=5.11.1';
+import { fetchVersionStatus, fetchUpdateProgress, triggerUpdate, isUpdateAvailable, isUpdateInProgress, formatVersionLine, updateButtonLabel, formatProgressMessage, progressSeverity, waitForVersionChange } from './self-update.js?v=5.21.0';
 
 const card = (title, ...children) => h('div.card', {}, title ? h('h3', {}, title) : null, ...children);
 const fieldRow = (label, control) => h('label.settings-row', {}, h('span', {}, label), control);
 
 const fill = (key, values) => t(key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
 
+const megabytes = (bytes) => String(Math.round((bytes || 0) / 1e6));
+
+/**
+ * Mercury's own voice (v5.21.0): speech without any provider, on the computer Mercury runs on. Shows
+ * whether it is there; an admin can download it (with progress) or remove it. `changed` is called when
+ * it came or went, so that the choices above follow.
+ */
+function localVoiceBlock(first, changed) {
+  const box = h('div.local-voice', { 'aria-live': 'polite' });
+  const admin = isAdmin();
+  const button = (label, onclick, cls = '') => h(`button${cls}`, { type: 'button', onclick: safe(onclick) }, label);
+  const start = async () => {
+    render(await api('/api/voice/local', { method: 'POST', body: {} }));
+  };
+  const remove = async () => {
+    if (!(await confirmDialog(t('voice.localRemoveConfirm'), { title: t('voice.localTitle'), okLabel: t('voice.localRemove'), danger: true }))) return;
+    await api('/api/voice/local', { method: 'DELETE' });
+    await changed();
+  };
+  /** Look again every second while a download runs and the panel is open. */
+  const follow = () => setTimeout(async () => {
+    if (!box.isConnected) return;
+    const next = (await api('/api/voice/options').catch(() => null))?.local;
+    if (!box.isConnected) return;
+    if (next?.installed) { toast(t('voice.localDone')); await changed(); return; }
+    if (next) render(next); else follow();
+  }, 1000);
+
+  function render(local) {
+    const job = local.job;
+    const parts = [];
+    if (!local.supported) parts.push(h('p.small', {}, fill('voice.localUnsupported', { platform: local.platform })));
+    else if (local.installed) {
+      parts.push(h('p.small', {}, badge(true, t('voice.localReady')), ' ', fill('voice.localInstalled', { size: megabytes(local.bytes) })));
+      if (admin) parts.push(h('div.toolbar', {}, button(t('voice.localRemove'), remove)));
+    } else if (job && job.state !== 'failed') {
+      parts.push(h('progress', { max: job.total || 1, value: job.done, 'aria-label': t('voice.localTitle') }));
+      parts.push(h('p.small', {}, job.state === 'checking' ? t('voice.localChecking') : fill('voice.localProgress', { done: megabytes(job.done), total: megabytes(job.total) })));
+      if (admin) parts.push(h('div.toolbar', {}, button(t('common.cancel'), async () => { await api('/api/voice/local', { method: 'DELETE' }); await changed(); })));
+      follow();
+    } else {
+      if (job) parts.push(h('p.small.error', {}, fill('voice.localFailed', { error: job.error || '' })));
+      if (admin) parts.push(h('div.toolbar', {}, button(job ? t('voice.localRetry') : fill('voice.localInstall', { size: megabytes(local.bytes) }), start, '.primary')), h('p.small.muted', {}, t('voice.localLicence')));
+      else parts.push(h('p.small.muted', {}, t('voice.localAskAdmin')));
+    }
+    box.replaceChildren(h('h4', {}, t('voice.localTitle')), h('p.small.muted', {}, t('voice.localIntro')), ...parts);
+  }
+  render(first);
+  return box;
+}
+
 /** Voice (v5.20.0): who speaks, with which voice and how fast, how the microphone listens, and a preview. */
 async function voiceControls() {
   const choice = createVoicePrefs();
-  const [server, deviceVoices] = await Promise.all([
-    api('/api/voice/options').catch(() => null),
-    supportsSpeechSynthesis(window) ? loadVoices(window) : [],
-  ]);
-  const natural = !!server?.tts?.ready;
-  const canRecord = !!server?.stt?.ready;
-  const service = (o) => [o?.provider, o?.model].filter(Boolean).join(' · ');
-  const select = (value, options, set) => {
-    const el = h('select', {}, options.map(([v, label, disabled]) => h('option', { value: v, disabled: !!disabled }, label)));
-    el.value = value;
-    el.onchange = () => { set(el.value); refresh(); toast(t('settings.saved')); };
-    return el;
-  };
-  const engine = select(choice.engine, [
-    ['auto', t('voice.engineAuto')],
-    ['server', t('voice.engineServer'), !natural],
-    ['browser', t('voice.engineBrowser')],
-  ], (v) => { choice.engine = v === 'auto' ? '' : v; });
-  const serverVoice = select(choice.serverVoice, [
-    ['', fill('voice.standard', { voice: server?.tts?.voice ?? '' })],
-    ...(server?.tts?.voices ?? []).map((v) => [v.id, v.style ? `${v.id} (${v.style})` : v.id]),
-  ], (v) => { choice.serverVoice = v; });
-  const langs = [...new Set([resolveSpeechLang(state.locale), 'en-US', 'de-DE'])];
-  const browserVoice = select(choice.browserVoice, [
-    ['', t('voice.best')],
-    ...langs.flatMap((lang) => rankVoices(deviceVoices, lang)).map((v) => [v.name, `${v.name} · ${v.lang}`]),
-  ], (v) => { choice.browserVoice = v; });
-  const rate = select(String(choice.rate), ['0.8', '0.9', '1', '1.1', '1.25', '1.5'].map((r) => [r, `${r}×`]), (v) => { choice.rate = v; });
-  const listen = select(choice.listen, [
-    ['auto', t('voice.listenAuto')],
-    ['browser', t('voice.listenBrowser'), !supportsSpeechRecognition(window)],
-    ['server', t('voice.listenServer'), !canRecord],
-  ], (v) => { choice.listen = v === 'auto' ? '' : v; });
-
+  const box = h('div.voice-controls');
+  const deviceVoices = supportsSpeechSynthesis(window) ? await loadVoices(window) : [];
   const player = createServerVoice({
     prefs: choice,
-    fetchSpeech: async (text) => (await api('/api/voice/speak', { body: { text, voice: choice.serverVoice || undefined }, raw: true })).blob(),
+    fetchSpeech: async (text) => (await api('/api/voice/speak', { body: speechRequest(text, choice, server), raw: true })).blob(),
   });
-  const note = h('p.small.muted.voice-note');
   const speaker = createSpeaker({
     serverSpeak: (text) => player.speak(text),
-    serverReady: () => natural,
+    serverReady: (engine) => serverCan('tts', engine, server),
     localeOf: () => state.locale,
     prefs: choice,
     onServerError: (err) => toast(`${t('voice.serverFailed')} ${err?.message ?? ''}`.trim(), { variant: 'error' }),
   });
-  let playing = false;
-  const preview = h('button.voice-preview', { type: 'button' }, t('voice.preview'));
-  const idle = () => { playing = false; preview.textContent = t('voice.preview'); };
-  preview.onclick = safe(async () => {
-    player.unlock();
-    if (playing) { speaker.cancel(); return idle(); }
-    playing = true;
-    preview.textContent = t('voice.stop');
-    await speaker.speak(t('voice.sample'), { lang: resolveSpeechLang(state.locale), onEnd: idle });
-  });
+  let server = null;
 
-  const serverRow = fieldRow(t('voice.voice'), serverVoice);
-  const browserRow = fieldRow(t('voice.voice'), browserVoice);
-  function refresh() {
-    const byServer = natural && choice.engine !== 'browser';
-    serverRow.hidden = !byServer;
-    browserRow.hidden = byServer;
-    note.textContent = byServer ? fill('voice.noteServer', { service: service(server.tts) }) : natural ? t('voice.noteBrowser') : t('voice.noteNoServer');
+  async function build() {
+    invalidateCatalog('/api/voice/options'); // the chat asks again too
+    server = await api('/api/voice/options').catch(() => null);
+    const local = server?.local;
+    const service = (o) => [o?.provider, o?.model].filter(Boolean).join(' · ');
+    // A speech service: the one that is set up, as opposed to Mercury's own voice.
+    const offers = (kind) => !!server?.[kind]?.ready && server[kind].provider !== 'local';
+    const select = (value, options, set) => {
+      const el = h('select', {}, options.map(([v, label, disabled]) => h('option', { value: v, disabled: !!disabled }, label)));
+      el.value = value;
+      el.onchange = () => { set(el.value); refresh(); toast(t('settings.saved')); };
+      return el;
+    };
+    const paths = (kind, browser) => [
+      ['auto', t(kind === 'tts' ? 'voice.engineAuto' : 'voice.listenAuto')],
+      ['server', offers(kind) ? fill('voice.byService', { service: service(server[kind]) }) : t('voice.byNoService'), !offers(kind)],
+      ['local', t(local?.installed ? 'voice.byLocal' : 'voice.byLocalMissing'), !local?.installed],
+      browser,
+    ];
+    const engine = select(choice.engine, paths('tts', ['browser', t('voice.engineBrowser')]), (v) => { choice.engine = v === 'auto' ? '' : v; });
+    const serverVoice = select(choice.serverVoice, [
+      ['', fill('voice.standard', { voice: server?.tts?.voice ?? '' })],
+      ...(server?.tts?.voices ?? []).map((v) => [v.id, v.style ? `${v.id} (${v.style})` : v.id]),
+    ], (v) => { choice.serverVoice = v; });
+    const called = (v) => fill(v.id.startsWith('F') ? 'voice.localFemale' : 'voice.localMale', { n: v.id.slice(1) });
+    const localVoice = select(choice.localVoice, [
+      ['', local?.voices?.[0] ? fill('voice.standard', { voice: called(local.voices[0]) }) : t('voice.best')],
+      ...(local?.voices ?? []).map((v) => [v.id, called(v)]),
+    ], (v) => { choice.localVoice = v; });
+    const langs = [...new Set([resolveSpeechLang(state.locale), 'en-US', 'de-DE'])];
+    const browserVoice = select(choice.browserVoice, [
+      ['', t('voice.best')],
+      ...langs.flatMap((lang) => rankVoices(deviceVoices, lang)).map((v) => [v.name, `${v.name} · ${v.lang}`]),
+    ], (v) => { choice.browserVoice = v; });
+    const rate = select(String(choice.rate), ['0.8', '0.9', '1', '1.1', '1.25', '1.5'].map((r) => [r, `${r}×`]), (v) => { choice.rate = v; });
+    const listen = select(choice.listen, paths('stt', ['browser', t('voice.listenBrowser'), !supportsSpeechRecognition(window)]), (v) => { choice.listen = v === 'auto' ? '' : v; });
+
+    let playing = false;
+    const preview = h('button.voice-preview', { type: 'button' }, t('voice.preview'));
+    const idle = () => { playing = false; preview.textContent = t('voice.preview'); };
+    preview.onclick = safe(async () => {
+      player.unlock();
+      if (playing) { speaker.cancel(); return idle(); }
+      playing = true;
+      preview.textContent = t('voice.stop');
+      await speaker.speak(t('voice.sample'), { lang: resolveSpeechLang(state.locale), onEnd: idle });
+    });
+
+    const serverRow = fieldRow(t('voice.voice'), serverVoice);
+    const localRow = fieldRow(t('voice.voice'), localVoice);
+    const browserRow = fieldRow(t('voice.voice'), browserVoice);
+    const note = h('p.small.muted.voice-note');
+    const listenNote = h('p.small.muted.voice-listen-note');
+    /** The last call to the service failed and Mercury's own voice stepped in: say why. */
+    const failed = (kind) => (server?.[kind]?.problem ? ` ${fill('voice.steppedIn', { reason: server[kind].problem })}` : '');
+    function refresh() {
+      const spoken = choice.engine !== 'browser' && serverCan('tts', choice.engine, server);
+      const own = spoken && isLocalVoice(choice.engine, server?.tts);
+      serverRow.hidden = !spoken || own;
+      localRow.hidden = !own;
+      browserRow.hidden = spoken;
+      note.textContent = own ? t('voice.noteLocal')
+        : spoken ? fill('voice.noteServer', { service: service(server.tts) }) + failed('tts')
+        : serverCan('tts', 'auto', server) ? t('voice.noteBrowser') : t('voice.noteNoServer');
+      const heard = serverCan('stt', choice.listen, server);
+      listenNote.textContent = choice.listen === 'browser' ? t('voice.listenNoteBrowser')
+        : !heard ? t('voice.listenNoServer')
+        : isLocalVoice(choice.listen, server?.stt) ? t('voice.listenNoteLocal')
+        : fill(choice.listen === 'server' ? 'voice.listenNoteServer' : 'voice.listenNote', { service: service(server.stt) }) + failed('stt');
+    }
+    refresh();
+    box.replaceChildren(...[
+      fieldRow(t('voice.engine'), engine), serverRow, localRow, browserRow,
+      fieldRow(t('voice.rate'), rate),
+      h('div.toolbar', {}, preview), note,
+      fieldRow(t('voice.listen'), listen), listenNote,
+      local ? localVoiceBlock(local, build) : null,
+    ].filter(Boolean));
   }
-  refresh();
-  return [
-    fieldRow(t('voice.engine'), engine), serverRow, browserRow,
-    fieldRow(t('voice.rate'), rate),
-    h('div.toolbar', {}, preview), note,
-    fieldRow(t('voice.listen'), listen),
-    h('p.small.muted', {}, canRecord ? fill('voice.listenNote', { service: service(server.stt) }) : t('voice.listenNoServer')),
-  ];
+  await build();
+  return [box];
 }
 
 // Build a typed input for one adapter/integration config value. Returns the element plus a getter
@@ -255,25 +329,28 @@ export async function renderSettings(view) {
   const personality = defSelect(models.personalities || [], 'personality');
 
   // Updates — check whether the running version is the latest released version (§2af). The button
-  // asks the authenticated /api/version/latest route and renders a human message; when an update is
-  // available it also links to the release page.
+  // asks the authenticated /api/version/latest route (fresh, not from the cache), renders a human
+  // message with a link to the release page, and refreshes the update button below it.
   const updateResult = h('p.small.muted', {}, '');
   const updateLink = h('div', {});
+  let refreshSelfUpdate = async () => {};
   const checkUpdate = h('button.primary', {}, t('settings.checkUpdate', 'Check for updates'));
   checkUpdate.onclick = safe(async () => {
     updateResult.textContent = t('settings.updateChecking', 'Checking…');
     updateLink.replaceChildren();
-    const status = await fetchUpdateStatus(api);
+    const status = await fetchUpdateStatus(api, { refresh: true });
     updateResult.textContent = formatUpdateMessage(status, t);
     if (status && status.upToDate === false && status.url) {
       updateLink.append(h('a', { href: status.url, target: '_blank', rel: 'noopener' }, status.url));
     }
+    await refreshSelfUpdate();
   });
   // Self-update (§2bg) — admins only. Shows the running vs latest version and an "Update to vX.Y.Z"
-  // button that is ENABLED only when the running version is behind GitHub. Clicking it POSTs
+  // button that is ENABLED only when the running version is behind the newest release. Clicking it POSTs
   // /api/update and polls /api/update/progress (riding out the restart gap). §2bj: only a REAL restart
   // counts as success — the panel then polls /health until the new version answers and reloads;
   // "built but not restarted" is a warning with the exact next step; a failure shows the script's reason.
+  // An update that is already running (started before a reload, or in another tab) is picked up again.
   let selfUpdateBlock = null;
   if (isAdmin()) {
     const versionLine = h('p.small.muted', {}, t('update.checking', 'Checking for updates…'));
@@ -294,7 +371,7 @@ export async function renderSettings(view) {
     let runningVersion = '';
     const renderStatus = (status) => {
       if (status && status.current) runningVersion = status.current;
-      versionLine.textContent = formatVersionLine(status, t);
+      versionLine.textContent = formatVersionLine(status, t) + (status && status.error ? ` (${status.error})` : '');
       updateBtn.textContent = updateButtonLabel(status, t);
       updateBtn.disabled = !isUpdateAvailable(status) || polling;
       originLine.textContent = status && status.originWarning ? `${t('update.originWarning', 'Warning:')} ${status.originWarning}` : '';
@@ -302,11 +379,11 @@ export async function renderSettings(view) {
     };
     // After a real restart: wait (tolerating downtime) until /health reports a new version, then reload
     // so the browser runs the new UI too.
-    const finishAfterRestart = async (fromVersion) => {
-      showProgress(t('update.restartingWait', 'Mercury is restarting — waiting for the new version to answer…'), { variant: 'info' });
-      const r = await waitForVersionChange(fetchHealth, fromVersion, { timeoutMs: 180000, intervalMs: 2000 });
+    const finishAfterRestart = async (fromVersion, target) => {
+      showProgress(t('update.restartingWait', 'Mercury is restarting — waiting for the new version to answer…'), 'info');
+      const r = await waitForVersionChange(fetchHealth, fromVersion, { timeoutMs: 180000, intervalMs: 2000, target });
       if (r.changed) {
-        showProgress(t('update.reloading', 'Mercury {version} is running — reloading the page…').replace('{version}', r.version), { variant: 'success' });
+        showProgress(t('update.reloading', 'Mercury {version} is running — reloading the page…').replace('{version}', r.version), 'success');
         toast(t('update.doneToast', 'Update complete — Mercury is running the new version.'), { variant: 'success' });
         setTimeout(() => location.reload(), 1500);
         return;
@@ -325,7 +402,7 @@ export async function renderSettings(view) {
         showProgress(formatProgressMessage(p, t), severity);
         if (p && p.done) {
           polling = false;
-          if (severity === 'success') return finishAfterRestart(fromVersion);
+          if (severity === 'success') return finishAfterRestart(fromVersion, p.tag);
           if (severity === 'error') toast(t('update.failedToast', 'The update failed — see the Updates section in Settings.'), { variant: 'error' });
           else toast(t('update.restartNeededToast', 'Update installed — restart Mercury to run it.'), { variant: 'info' });
           renderStatus(await fetchVersionStatus(api));
@@ -340,10 +417,12 @@ export async function renderSettings(view) {
       }
     };
     updateBtn.onclick = safe(async () => {
-      if (!confirm(t('update.confirm', 'Update Mercury to the latest version now? The service will restart.'))) return;
+      // In-page dialog: browsers silently suppress native confirm() inside embedded pages.
+      const ok = await confirmDialog(t('update.confirm', 'Update Mercury to the latest version now? The service will restart.'), { title: updateBtn.textContent });
+      if (!ok) return;
       polling = true;
       updateBtn.disabled = true;
-      showProgress(t('update.phaseQueued', 'Update queued…'), { variant: 'info' });
+      showProgress(t('update.phaseQueued', 'Update queued…'), 'info');
       const fromVersion = runningVersion || (await fetchHealth().then((x) => x.version).catch(() => ''));
       const r = await triggerUpdate(api);
       if (!r || !r.started) {
@@ -354,16 +433,25 @@ export async function renderSettings(view) {
       }
       poll(fromVersion);
     });
-    // Load the status when the panel opens.
-    fetchVersionStatus(api).then(renderStatus).catch(() => { versionLine.textContent = t('update.unavailable', 'Version status unavailable.'); });
+    refreshSelfUpdate = async () => { if (!polling) renderStatus(await fetchVersionStatus(api)); };
+    // Load the status when the panel opens, then pick up an update that is already running.
+    refreshSelfUpdate()
+      .then(() => fetchUpdateProgress(api))
+      .then((p) => {
+        if (polling || !isUpdateInProgress(p)) return;
+        polling = true;
+        updateBtn.disabled = true;
+        poll(runningVersion);
+      })
+      .catch(() => { versionLine.textContent = t('update.unavailable', 'Version status unavailable.'); });
     selfUpdateBlock = h('div', {},
       h('hr'),
-      h('p.small.muted', {}, t('update.selfIntro', 'Update Mercury to the latest GitHub release. The button is enabled only when a newer version is available; the service restarts and keeps running on the new version.')),
+      h('p.small.muted', {}, t('update.selfIntro', 'Installs the newest release and restarts Mercury. The button is active only when a newer version is available; your data and settings are kept.')),
       versionLine,
       originLine,
       updateBtn,
       progressLine,
-      h('p.small.muted', {}, t('update.macNote', 'On a Mac started without a service manager, the new version is downloaded and built, but you may need to restart Mercury manually to run it.')));
+      h('p.small.muted', {}, t('update.macNote', 'Mercury restarts itself after the update: through launchd or systemd when it runs as a service, otherwise by starting the same command again in the background. If neither is possible, this panel shows the exact restart step.')));
   }
 
   // Decision layer (v5.12.0, admins): is Jev really used? GET /api/decisions/status shows the chain,

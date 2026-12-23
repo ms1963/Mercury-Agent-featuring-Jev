@@ -131,6 +131,8 @@ export * from './voice/voice.js';
 export * from './voice/ports.js';
 export * from './voice/factory.js';
 export * from './voice/presets.js';
+export { LocalVoice, type LocalVoiceJob, type LocalVoiceOptions, type LocalVoiceStatus } from './voice/local/install.js';
+export { LOCAL_VOICES, VOICE_MANIFEST, type VoiceManifest } from './voice/local/manifest.js';
 export * from './voice/providers/openrouter.js';
 export * from './wiki/service.js';
 export * from './workflows/engine.js';

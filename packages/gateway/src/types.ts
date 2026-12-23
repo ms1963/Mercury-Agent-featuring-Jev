@@ -46,6 +46,10 @@ export interface AdapterStatus {
   connected: boolean;
   detail?: string;
   error?: string;
+  /** Machine-readable reason for `error` (e.g. "unauthorized", "conflict"), so a UI can explain it. */
+  code?: string;
+  /** The account the adapter is signed in as (e.g. "@my_bot"). */
+  account?: string;
   lastActivity?: string;
 }
 

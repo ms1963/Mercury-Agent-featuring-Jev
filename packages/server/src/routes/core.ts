@@ -4,8 +4,7 @@ import { basename, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { SCOPES, audioFormat, ensureUserWorkspace, listUserWorkspace, newId, type Attachment } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
-import { checkForUpdate } from '../update-check.js';
-import { defaultRepoDir, detectServerInstall, getVersionStatus, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, startUpdate } from '../self-update.js';
+import { defaultRepoDir, detectServerInstall, getVersionStatus, isUpdateRunning, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, settleProgress, startUpdate, type VersionStatus } from '../self-update.js';
 import { AgentOrchestrator, OrchestratorBusyError } from '../agents/orchestrator.js';
 
 type Body = Record<string, unknown>;
@@ -27,6 +26,20 @@ const VERSION = (() => {
 const updateRepoDir = (): string => process.env.MERCURY_REPO_DIR ?? defaultRepoDir();
 /** How this server was installed (§2bw); an explicit MERCURY_REPO_DIR always means a git checkout. */
 const updateInstall = () => (process.env.MERCURY_REPO_DIR ? undefined : detectServerInstall());
+/**
+ * The one version lookup behind the Settings panel, the notice bar and the update itself, so the three
+ * can never disagree. An npm install asks the npm registry (what it can really be updated to), a git
+ * checkout asks the GitHub releases. `refresh` ("Check for updates") does not answer from the cache.
+ */
+const versionStatus = (refresh = false): Promise<VersionStatus> => {
+  const npm = /^npm-/.test(updateInstall()?.kind ?? '');
+  return getVersionStatus(VERSION, { token: readGithubToken(), source: npm ? 'npm' : 'github', refresh });
+};
+
+/** Where the notice bar and the Settings panel link to for "what is new". */
+const RELEASES_URL = 'https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/latest';
+/** `?refresh=1`: the person pressed "Check for updates", so do not answer from the cache. */
+const wantsRefresh = (query: unknown): boolean => (query as { refresh?: string } | undefined)?.refresh === '1';
 
 /** Attachment MIME types that are safe to render inline in the browser (no active content). */
 const INLINE_MIME = /^(image\/(png|jpe?g|gif|webp|bmp)|audio\/[\w.+-]+|video\/(mp4|webm|ogg)|application\/pdf)$/i;
@@ -69,34 +82,36 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
 
   app.get('/health', async () => ({ ok: true, version: VERSION, uptimeSec: Math.round((Date.now() - m.startedAt.getTime()) / 1000) }));
 
-  // Update check (§2af): compare the running version to the latest GitHub release. Authenticated
-  // (any logged-in user); never throws — on any failure `latest`/`upToDate` come back null.
+  // Update check (§2af): compare the running version to the latest release. Authenticated (any
+  // logged-in user); never throws: on any failure `latest`/`upToDate` come back null.
   app.get('/api/version/latest', async (req) => {
     auth(req);
-    return checkForUpdate(VERSION);
+    const { latest, updateAvailable, error } = await versionStatus(wantsRefresh(req.query));
+    return { current: VERSION, latest, upToDate: latest ? !updateAvailable : null, url: RELEASES_URL, ...(error ? { error } : {}) };
   });
 
   // ---- self-update (§2bg) -------------------------------------------------
-  // Version status for the Settings "Updates" panel: running version vs the newest GitHub release
-  // (tags fallback, optional PAT). Authenticated (any logged-in user); never throws. Admins also get
-  // `originWarning` when the checkout's origin is not the release repo (§2bj).
+  // Version status for the Settings "Updates" panel: running version vs the newest release (npm
+  // registry for npm installs, GitHub releases otherwise). Authenticated (any logged-in user); never
+  // throws. Admins also get `originWarning` when the checkout's origin is not the release repo (§2bj).
   app.get('/api/update/status', async (req) => {
     const p = auth(req);
-    const status = await getVersionStatus(VERSION, { token: readGithubToken() });
+    const status = await versionStatus(wantsRefresh(req.query));
     const warning = p.role === 'admin' ? originWarning(readOriginUrl(updateRepoDir())) : undefined;
     return warning ? { ...status, originWarning: warning } : status;
   });
   // Progress of an in-flight/last self-update (admin only — exposes server-side operation detail).
   app.get('/api/update/progress', async (req) => {
     auth(req, 'config.manage');
-    return readUpdateProgress(m.config.dataDir);
+    return settleProgress(readUpdateProgress(m.config.dataDir), VERSION);
   });
   // Trigger a self-update to the latest release (admin only — runs shell commands and restarts the
   // service). 409 when already up to date, 503 when the latest version can't be determined. Returns
   // immediately; the UI polls /api/update/progress. The restart keeps Mercury running on the new build.
   app.post('/api/update', async (req) => {
     auth(req, 'config.manage');
-    const status = await getVersionStatus(VERSION, { token: readGithubToken() });
+    if (isUpdateRunning(settleProgress(readUpdateProgress(m.config.dataDir), VERSION))) throw new HttpError(409, 'an update is already running');
+    const status = await versionStatus(true);
     if (!status.latest) throw new HttpError(503, status.error ? `cannot determine the latest version: ${status.error}` : 'cannot determine the latest version');
     if (!status.updateAvailable) throw new HttpError(409, `already on the latest version (${VERSION})`);
     const progress = startUpdate({ dataDir: m.config.dataDir, repoDir: updateRepoDir(), install: updateInstall(), tag: status.latest, currentVersion: VERSION });
@@ -438,9 +453,12 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
   app.post('/api/voice/speak', async (req, reply) => {
     auth(req, 'chat');
     const body = req.body as Body;
-    // Only a voice this server offers is passed on; anything else speaks with the configured voice.
-    const known = m.voice.describe().tts.voices.map((v) => v.id);
-    const r = await m.voice.speak(str(body.text, 'text'), known.find((id) => id === body.voice));
+    // `provider: local` (v5.21.0) asks for Mercury's own voice, whatever is configured. Only a voice this
+    // server offers is passed on; anything else speaks with the configured voice.
+    const local = body.provider === 'local' ? 'local' : undefined;
+    const can = m.voice.describe();
+    const known = (local ? can.local : can.tts).voices.map((v) => v.id);
+    const r = await m.voice.speak(str(body.text, 'text'), known.find((id) => id === body.voice), local);
     return reply.type(r.mime).send(readFileSync(r.path));
   });
   app.post('/api/voice/transcribe', async (req) => {
@@ -450,7 +468,24 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     // Safari records mp4, Chrome and Firefox webm or ogg; some services go by the file name.
     const mime = String(req.headers['content-type'] ?? 'audio/webm');
     const att = await m.attachments.save(p.userId, `recording.${audioFormat(mime, 'x.webm')}`, data, mime);
-    return { text: await m.voice.transcribe(att.path!, att.mime), attachment: att };
+    const local = (req.query as Body).provider === 'local' ? 'local' : undefined;
+    return { text: await m.voice.transcribe(att.path!, att.mime, local), attachment: att };
+  });
+  // v5.21.0: Mercury's own voice. The download runs in the background; /api/voice/options shows how far it is.
+  app.post('/api/voice/local', async (req) => {
+    const p = auth(req, 'config.manage');
+    const { local } = m.voice;
+    const { supported, platform } = local.status();
+    if (!supported) throw new HttpError(409, `Mercury's own voice is not available for this kind of computer (${platform}).`);
+    m.audit.record(p.userId, 'voice.install', 'local', {});
+    void local.install().catch(() => undefined); // the reason stays in the status
+    return local.status();
+  });
+  app.delete('/api/voice/local', async (req) => {
+    const p = auth(req, 'config.manage');
+    await m.voice.local.remove();
+    m.audit.record(p.userId, 'voice.remove', 'local', {});
+    return m.voice.local.status();
   });
 
   // ---- approvals --------------------------------------------------------------

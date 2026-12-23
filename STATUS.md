@@ -1,14 +1,28 @@
-# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.20.1)
+# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.21.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.20.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 134 files, 2413 tests, 2409 passed, 1 failed, 3 skipped
-(full run: 2406 passed, 4 failed; the three extra failures were test pins for the version and for the import line of
-`voice.js`, which were updated and then pass).
+Gates for v5.21.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 137 files, 2513 tests, 2509 passed, 1 failed, 3 skipped
+(full run: 2508 passed, 2 failed; the extra failure was a test pin for the version in the address of the stylesheet, which
+was updated and then passes).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.21.0 (2026-12-23): voice without any provider, Telegram setup in the web UI, and the update button proven by pressing
+it (GAPS §2bz).** *Update:* the button was pressed in a real browser against real npm installs. On this VM 5.20.0 became
+5.20.1 in 9 seconds and 5.19.1 became 5.20.1 in 20 seconds, including the restart. On GitHub's machines (run 51206619940)
+the same press worked on Ubuntu, on macOS started by hand, and on macOS as a LaunchAgent; `mercury version` in a new
+shell was the new version too. Installs of 5.19.0 and older must run `mercury update` once in a terminal.
+*Voice:* tested in Chromium with Ollama as the only provider and no key at all: download of 318 MB in 11 seconds, a spoken
+sample, English and German sentences from a fake microphone written down correctly, removal, German interface. On GitHub's
+machines (run 51217327083, Ubuntu x64, macOS on Apple silicon, Windows x64) the package was installed with npm, the voice
+downloaded, an English and a German sentence spoken and written down again word for word, with no key and no model server.
+*Telegram:* the whole card was operated in English (1200 px) and German (390 px) against a stand-in for Telegram's API.
+**Not checked:** the sound of the voices by ear, the browsers' own speech recognition, a microphone or loudspeaker on a real Mac,
+Mercury's own voice on Intel Macs and on ARM computers with Linux or Windows, and creating a new bot at the real Telegram (the running bot
+of the live deployment uses the same adapter).
 
 **v5.20.1 (2026-12-23): the active model is always listed in the LLM panel (GAPS §2by).** Patch found by checking the
 live page of v5.20.0: the active model, set only as `llm.defaultModel`, had no row and no test button. Checked with one
@@ -595,8 +609,8 @@ These areas have code that compiles. In most cases it also has mock-based tests.
 - **LLM providers:** the **OpenAI-compatible** provider **has** been exercised against a real API — the Abacus RouteLLM endpoint via the built-in `chatllm` provider, including real tool-calling (see §0). Streaming against a real API, and the **Anthropic**, **Ollama**, **LM Studio** and direct **OpenAI/OpenRouter** providers, remain unexercised live.
 - **LLM Wiki against a real model:** page synthesis, grounded answering and contradiction detection call the real `LLMService`, but their output quality has only been exercised with a test-local fake LLM. The model-output JSON parsing is defensive; real-model page/answer quality is unmeasured here.
 - **Jev decisions:** *(superseded in v5.12.0)*: the real OpenRouter API (`typesafe/jev-1.13`) is now exercised live on the deployment. See §0 for the `decisions check` evidence.
-- **Gateway adapters:** *(updated in v5.13.0)* webhook, email, IRC and Matrix are verified live against local real servers (see §0). Not live-tested against the real platforms: Telegram, Discord, Slack, WhatsApp, Signal, Mattermost, Teams, Facebook, X, LinkedIn, SMS/Twilio, Home Assistant, RSS.
-- **Voice:** *(updated in v5.13.0)* Piper TTS and Whisper STT are verified live (see §0). OpenAI, edge-tts and command providers remain unexercised live; the browser mic was not recorded with real audio.
+- **Gateway adapters:** *(updated in v5.13.0)* webhook, email, IRC and Matrix are verified live against local real servers (see §0). Telegram is verified live since v5.15.1, and Discord's endpoint check since v5.15.1. Not live-tested against the real platforms: Slack, WhatsApp, Signal, Mattermost, Teams, Facebook, X, LinkedIn, SMS/Twilio, Home Assistant, RSS.
+- **Voice:** *(updated in v5.13.0)* Piper TTS and Whisper STT are verified live (see §0). OpenAI, edge-tts and command providers remain unexercised live; the browser mic was not recorded with real audio. *(updated in v5.21.0)* Mercury's own voice speaks and listens in a real browser (see the top).
 - **MCP client:** connections to external MCP servers (stdio/HTTP/SSE) and sampling.
 - **Terminal backends:** SSH. *(updated in v5.14.0)* The Docker terminal and `execute_code` backends now run against a real Docker daemon in `tests/isolation.test.ts` and on the live deployment (see §0). **Browser backend:** Playwright (fetch backend only).
 - **Web search providers:** DuckDuckGo, SearXNG, Brave. Image generation providers.

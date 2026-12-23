@@ -71,11 +71,22 @@ export class Gateway {
 
   constructor(private deps: GatewayDeps) {}
 
+  /** True after start() until stop(): approval prompts are being routed to chats. */
+  get running(): boolean {
+    return !!this.unsubscribe;
+  }
+
+  /** The HTTP client the adapters use (also for checking an account before it is saved). */
+  get transport(): HttpTransport {
+    return this.deps.transport ?? new FetchTransport();
+  }
+
   /** Instantiate adapters from config (`gateway.adapters.<name>.type`, defaults to name). */
   async start(): Promise<void> {
+    if (this.running) return;
     const { config, logger } = this.deps;
     for (const [name, raw] of Object.entries(config.gateway.adapters)) {
-      if (raw.enabled === false) continue;
+      if (raw.enabled === false || this.adapters.has(name)) continue;
       await this.add(name, raw).catch((err: unknown) => {
         this.errors.set(name, String(err));
         logger.warn(`gateway adapter ${name} failed to start`, { error: String(err) });
@@ -97,7 +108,7 @@ export class Gateway {
     if (!adapter) {
       const factory = adapterFactory(type);
       if (!factory) throw new Error(`unknown adapter type "${type}"`);
-      adapter = factory(name, config, { transport: this.deps.transport ?? new FetchTransport(), logger: this.deps.logger, publicUrl: this.deps.config.server.publicUrl });
+      adapter = factory(name, config, { transport: this.transport, logger: this.deps.logger, publicUrl: this.deps.config.server.publicUrl });
     }
     await adapter.start((msg) => this.onInbound(msg));
     this.adapters.set(name, adapter);
@@ -107,6 +118,7 @@ export class Gateway {
 
   async stop(): Promise<void> {
     this.unsubscribe?.();
+    this.unsubscribe = undefined;
     await Promise.all([...this.adapters.values()].map((a) => a.stop().catch(() => undefined)));
     this.adapters.clear();
   }

@@ -3065,13 +3065,43 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2bz — Release v5.21.0: voice without a provider, Telegram card, the update button proven
+
+- **Gap:** (1) Read-aloud with natural voices and dictation on the server needed an OpenAI or OpenRouter key, so a person
+  using Ollama or Anthropic had only the voices of the browser. (2) Telegram could be configured only in a terminal. (3) The
+  update button in Settings had been checked in parts, never by pressing it and watching the new version start.
+  **Closed:**
+  - **Mercury's own voice** (`packages/core/src/voice/local/`): Supertonic 3 speaks (10 voices, 31 languages), Whisper base
+    writes down, both run in sherpa-onnx. Engine and models are downloaded on request into `<dataDir>/voice`, checked
+    against fixed checksums and a self test, and run in a process of their own that ends after five idle minutes.
+    Provider `local` for `voice.tts` and `voice.stt`; the new default `auto` takes OpenAI, then OpenRouter, then
+    `local`. A failing service falls back to `local`, never the other way round. `MERCURY_VOICE_REGISTRY` and
+    `MERCURY_VOICE_MODELS` point to mirrors. Backups leave the download out.
+  - **Telegram card** (`packages/server/src/routes/telegram.ts`, `public/js/telegram-setup.js`): token test with a green,
+    yellow or red result, save and switch on without a restart, webhook question, pairing code with **Link to me**, the
+    reason when the bot is not connected, switch off, remove.
+  - **Update from Settings:** npm installs ask the npm registry; one lookup for the panel, the notice bar and the update;
+    `?refresh=1`; a readable reason for a failed lookup; `settleProgress` closes a record the script could not finish;
+    409 while an update runs; the panel resumes after a reload; a git checkout stays on its branch; the restart survives
+    a removed node binary. `scripts/panel-update-check.mjs` presses the button in a real browser, and the job `panel` in
+    `.github/workflows/install-smoke.yml` runs it on Ubuntu and macOS after every npm publish.
+- **Not covered:** the sound of the voices has not been judged by ear. Mercury's own voice was run on Linux x64,
+  macOS on Apple silicon and Windows x64 (`scripts/voice-check.mjs` in the job `fresh` of `install-smoke.yml`, run
+  51217327083); the packages for Intel Macs and for ARM computers with Linux or Windows come from the same release of the
+  engine but were not started. No support for musl. Whisper writes down after the recording has ended, not live. Very long numbers can come out wrong. The Telegram
+  card was operated against a stand-in for Telegram's API. An update from a version before 5.19.1 still needs
+  `mercury update` once in a terminal.
+- **Tests:** `tests/voice-local.test.ts` (54), `tests/telegram-setup.test.ts` (21), `tests/self-update-panel.test.ts`, and
+  more in `tests/self-update.test.ts`, `tests/npm-update.test.ts` and `tests/webui-update-check.test.ts`. The next free
+  anchor is §2ca.
+
 ### §2by — Release v5.20.1: the active model is always listed in the LLM panel
 
 - **Gap:** found on the live instance after v5.20.0. `GET /api/llm/models` listed only model profiles, so a model that
   is only referenced (`llm.defaultModel`, default, fallback, route) had no row in the panel and could not be tested
   there. **Closed:** referenced models without a profile come first in the list with `listed: false`; the panel offers
   **Test connection** and **Add to list** for them.
-- **Tests:** one more in `tests/llm-panel-router.test.ts` (29). The next free anchor is §2bz.
+- **Tests:** one more in `tests/llm-panel-router.test.ts` (29). The next free anchor was §2bz.
 
 ### §2bx — Release v5.20.0: LLM panel with connection test, router fixes, natural voices, Jev key
 

@@ -67,10 +67,11 @@ describe('formatUpdateMessage (§2af)', () => {
 describe('source guards: panels-settings.js wiring (§2af)', () => {
   const src = readJs('panels-settings.js');
   it('imports fetchUpdateStatus and formatUpdateMessage from update-check.js', () => {
-    expect(src).toMatch(/import\s*\{[^}]*fetchUpdateStatus[^}]*formatUpdateMessage[^}]*\}\s*from\s*'\.\/update-check\.js'/);
+    expect(src).toMatch(/import\s*\{[^}]*fetchUpdateStatus[^}]*formatUpdateMessage[^}]*\}\s*from\s*'\.\/update-check\.js(?:\?v=[\w.]+)?'/);
   });
   it('references the two helpers and the Check-for-updates button key', () => {
-    expect(src).toContain('fetchUpdateStatus(api)');
+    // The button asks the server for a fresh answer, not for the five-minute cache.
+    expect(src).toContain('fetchUpdateStatus(api, { refresh: true })');
     expect(src).toContain('formatUpdateMessage(');
     expect(src).toContain("settings.checkUpdate");
   });

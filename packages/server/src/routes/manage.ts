@@ -5,7 +5,7 @@
  */
 import { join, sep } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { installSkills, insights, redactDeep, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
+import { installSkills, insights, redactDeep, redactSecrets, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -572,10 +572,11 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     let started = true;
     let error: string | undefined;
     try {
+      await m.gateway.remove(name); // a running adapter of this name would keep polling next to the new one
       await m.gateway.add(name, cfg);
     } catch (err) {
       started = false;
-      error = String(err);
+      error = redactSecrets(String(err)).text;
     }
     return { ok: true, name, enabled: true, started, error, note: started ? 'Adapter enabled and started.' : 'Enabled in config; could not start yet (set its token/env, then restart).' };
   });

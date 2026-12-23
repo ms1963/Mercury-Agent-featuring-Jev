@@ -7,15 +7,18 @@ selbst auf diese Version aktualisieren.
 
 Öffnen Sie **Einstellungen → Updates**. Dort gibt es zwei Prüfungen:
 
-- **Nach Updates suchen** — fragt bei GitHub die neueste veröffentlichte Version ab und zeigt an, ob
+- **Nach Updates suchen** — fragt sofort die neueste veröffentlichte Version ab und zeigt an, ob
   Sie auf dem aktuellen Stand sind. Für jede angemeldete Person verfügbar.
 - **Selbst-Update** (nur Administratoren) — zeigt `Aktuell: X.Y.Z · Neueste: A.B.C` und eine
   Schaltfläche **Auf vA.B.C aktualisieren**. Die Schaltfläche ist nur aktiv, wenn die laufende
-  Version hinter dem neuesten GitHub-Release liegt; andernfalls ist sie ausgegraut mit dem Hinweis
-  *Sie verwenden die neueste Version.*
+  Version hinter dem neuesten Release liegt; andernfalls ist sie ausgegraut mit dem Hinweis
+  *Sie verwenden die neueste Version.* Konnte die neueste Version nicht abgefragt werden, steht auf der
+  Schaltfläche *Neueste Version nicht bekannt*, und der Grund wird angezeigt.
 
-Der Versionsstatus wird beim Öffnen des Einstellungsbereichs automatisch abgerufen und etwa fünf
-Minuten zwischengespeichert, sodass wiederholtes Öffnen die GitHub-API nicht überlastet.
+Woher die Antwort kommt, hängt von der Installation ab (ab v5.21.0): Eine npm-Installation fragt die
+npm-Registry, denn von dort wird das Update geladen; ein Git-Checkout fragt GitHub. Der Status wird beim
+Öffnen des Einstellungsbereichs abgerufen und etwa fünf Minuten behalten. **Nach Updates suchen** fragt
+immer neu, sodass auch ein eben erst erschienenes Release gefunden wird.
 
 ## Ein Update ausführen
 
@@ -25,7 +28,8 @@ ausführt, hängt davon ab, wie es installiert wurde.
 **Git-Checkout** (installiert mit `install.sh` oder `git clone`):
 
 1. Abrufen des neuesten Release-Tags von GitHub.
-2. Auschecken dieses Tags.
+2. Ihr Branch wird auf dieses Tag vorgezogen. Ein Branch mit eigenen Commits wird nie verschoben: Dann
+   wird das Tag daneben ausgecheckt, und Ihr Branch bleibt, wie er war.
 3. Installieren der Abhängigkeiten (`npm install`).
 4. Bauen (`npm run build`).
 5. Neustart, damit die neue Version läuft.
@@ -47,7 +51,10 @@ Der Bereich fragt den Fortschritt ab und zeigt jede Phase (*Abrufen… → Wechs
 Bauen… → Neustart… → Update abgeschlossen*). **Der Dienst wird während des Updates neu gestartet**,
 daher trennt sich die Web-Oberfläche kurz und verbindet sich erneut (*Mercury startet neu — warte,
 bis es wieder erreichbar ist…*); das ist zu erwarten. Sobald die neue Version antwortet, lädt die
-Seite sich selbst neu, damit auch der Browser die neue Oberfläche verwendet.
+Seite sich selbst neu, damit auch der Browser die neue Oberfläche verwendet. Wenn Sie die Seite während
+des Updates schließen oder neu laden, öffnen Sie die Einstellungen erneut: Das laufende Update wird
+erkannt und sein Fortschritt wieder angezeigt. Solange ein Update läuft, startet die Schaltfläche kein
+zweites.
 
 Das Ergebnis ist immer eines von dreien, und die Fortschrittszeile ist entsprechend eingefärbt:
 
@@ -108,7 +115,9 @@ Start.
 Code an Ort und Stelle:
 
 1. `git pull --ff-only` im Installationsverzeichnis (nur Fast-Forward — bricht ab, wenn der
-   Arbeitsbaum abgewichen ist oder lokale Änderungen enthält).
+   Arbeitsbaum abgewichen ist oder lokale Änderungen enthält). Steht der Checkout auf keinem Branch, wie
+   ihn ältere Versionen des Panel-Updates hinterließen, wechselt `mercury update` zuerst auf den
+   Hauptbranch zurück.
 2. `npm install`.
 3. `npm run build`.
 
@@ -167,9 +176,10 @@ auf `mercury update` und einen Neustart von Mercury.
 
 ## Fehlerbehebung
 
-- *Schaltfläche bleibt ausgegraut* — Sie verwenden bereits die neueste Version, oder die
-  GitHub-Prüfung konnte nicht ausgeführt werden (offline / Ratenlimit). Versuchen Sie es später
-  erneut mit **Nach Updates suchen**.
+- *Schaltfläche bleibt ausgegraut* — Sie verwenden bereits die neueste Version, oder die neueste
+  Version konnte nicht abgefragt werden. Dann nennt die Zeile daneben den Grund, zum Beispiel dass
+  `registry.npmjs.org` oder `api.github.com` nicht erreichbar war oder das Stundenlimit von GitHub
+  aufgebraucht ist. Versuchen Sie es erneut mit **Nach Updates suchen**.
 - *Update fehlgeschlagen* — die Fortschrittszeile zeigt den Fehler. Häufige Ursachen sind ein
   geänderter Arbeitsbaum, fehlendes Netzwerk oder fehlende Build-Werkzeuge. Beheben Sie die Ursache
   und versuchen Sie es erneut; Ihre Daten in `~/.mercury` bleiben von einem Update unberührt. Die

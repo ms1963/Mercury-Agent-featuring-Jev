@@ -4,6 +4,7 @@ import { api, badge, h, json, markdown, safe, setToken, state, t, table, toast, 
 import { confirmDialog, dangerConfirm, modal } from './modal.js';
 import { card, field, isAdmin, panel } from './panels-common.js';
 import { fill, forgetTests, priceText, qualityText, routePreview, testButton } from './llm-tools.js';
+import { telegramCard } from './telegram-setup.js?v=5.21.0';
 
 export const renderScheduler = (view) => panel(view, t('scheduler.title'), async (reload) => {
   const r = await api('/api/schedules');
@@ -62,6 +63,7 @@ export const renderScheduler = (view) => panel(view, t('scheduler.title'), async
 export const renderIntegrations = (view) => panel(view, t('integrations.title'), async (reload) => {
   const r = await api('/api/gateway');
   const ints = await api('/api/integrations').catch(() => ({ presets: [] }));
+  const telegram = isAdmin() ? await api('/api/gateway/telegram').catch(() => null) : null;
   const code = field('ABC123');
   const provBadge = (p) => h(`span.badge.${p === 'official' ? 'on' : p === 'community' ? 'off' : ''}`, {}, p);
   const toggleInt = (name, enable) => safe(async () => {
@@ -77,6 +79,7 @@ export const renderIntegrations = (view) => panel(view, t('integrations.title'),
     reload();
   });
   return [
+    telegram ? telegramCard(telegram, reload) : null,
     card(t('integrations.mcp', 'MCP integrations'),
       h('p.small.muted', {}, t('integrations.mcpIntro', 'Optional connectors (Slack, Notion, Postgres, Playwright, …). All OFF by default. Toggling writes the preset into your config; secrets are NOT entered here — set the listed env vars in ~/.mercury/.env, then restart to connect.')),
       table((ints.presets || []).filter((p) => p.requiredEnv !== undefined && ['google-calendar','caldav','slack','playwright','puppeteer','brave-search','tavily','redis','postgres','discord','teams','notion','confluence','obsidian'].includes(p.name)), [
@@ -89,7 +92,7 @@ export const renderIntegrations = (view) => panel(view, t('integrations.title'),
           ? h('button.danger', { onclick: toggleInt(p.name, false) }, t('common.disable', 'Disable'))
           : h('button.primary', { onclick: toggleInt(p.name, true) }, t('common.enable', 'Enable'))) : null],
       ])),
-    card(t('integrations.adapters'), r.enabled ? null : h('p.muted', {}, 'gateway.enabled = false — set it in config to start adapters.'),
+    card(t('integrations.adapters'), r.enabled ? null : h('p.muted', {}, t('integrations.gatewayOff')),
       table(r.adapters, [[t('common.name'), (a) => a.name], ['Type', (a) => a.type],
         [t('common.status'), (a) => badge(a.status.connected, 'connected', a.enabled === false ? 'disabled' : 'offline')],
         ['Detail', (a) => h('span.small', {}, a.status.error || a.status.detail || '')], ['Last activity', (a) => when(a.status.lastActivity)],

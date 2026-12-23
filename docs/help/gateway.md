@@ -12,12 +12,30 @@ IRC, Home Assistant, RSS feeds, generic webhooks, web chat and the CLI.
 
 ## Telegram, step by step
 
-The Integrations panel shows Telegram, and can switch it on and off, only after it has been configured. The
-setup itself is done in a terminal on the computer that runs Mercury. Telegram needs no public address.
+You need no terminal and no restart, and Telegram needs no public address. Setting it up takes an admin.
 
-1. In Telegram, open a chat with **@BotFather**, send `/newbot`, choose a name, and copy the token.
-2. Add this line to `~/.mercury/.env`: `TELEGRAM_BOT_TOKEN=<your token>`
-3. Run these three commands:
+1. In Telegram, open a chat with **@BotFather**, send `/newbot`, answer its two questions, and copy the token.
+2. In Mercury, open **Integrations**. In the **Telegram** card, paste the token and press **Save and switch on**.
+   **Test connection** checks the token first, if you like: green works, yellow works but needs attention, red does
+   not work, with the reason next to it.
+3. Write any message to your bot. It answers with a **pairing code**, and the same code appears in the card within
+   a few seconds. Press **Link to me**. From then on the bot answers you.
+
+The card also switches the bot off and on, takes a new token, and removes the bot from Mercury. The token is stored in
+`~/.mercury/config.yaml`, readable only by you, and is never shown again.
+
+If the card says **not connected**, it gives the reason:
+
+- *Another program is using the same bot.* One bot belongs to one Mercury only; two of them take messages away from
+  each other. Stop the other one, or create a second bot.
+- *The bot sends its messages to another program (webhook).* When you save, Mercury asks whether it may remove that.
+- *Telegram did not accept the token.* Copy it again from @BotFather.
+
+In group chats the bot answers only when it is mentioned.
+
+### The same in a terminal
+
+Add `TELEGRAM_BOT_TOKEN=<your token>` to `~/.mercury/.env`, run these three commands, and restart Mercury:
 
 ```sh
 mercury config set gateway.enabled true
@@ -25,12 +43,7 @@ mercury config set gateway.adapters.telegram.type telegram
 mercury config set gateway.adapters.telegram.enabled true
 ```
 
-4. Restart Mercury (`mercury serve`). `mercury gateway status` must list `telegram`.
-5. Send your bot a message. It answers with a **pairing code**. Approve it in the Integrations panel, or with
-   `mercury gateway pair CODE`.
-
-In group chats the bot answers only when it is mentioned. Use one bot token for one Mercury only: two
-installations with the same token take messages away from each other.
+`mercury gateway status` must list `telegram`. Approve the pairing code with `mercury gateway pair CODE`.
 
 ## Voice memos and triage
 

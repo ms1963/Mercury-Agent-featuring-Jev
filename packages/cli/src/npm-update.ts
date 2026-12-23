@@ -254,6 +254,24 @@ const GIT_STEPS: ReadonlyArray<readonly [string, string[]]> = [
   ['npm', ['run', 'build']],
 ];
 
+/** The branch origin publishes (`origin/HEAD`), `main` when the clone does not record it. */
+function defaultBranch(root: string, deps: UpdateDeps): string {
+  try {
+    return deps.capture('git', ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], { cwd: root }).trim().replace(/^origin\//, '') || 'main';
+  } catch {
+    return 'main';
+  }
+}
+
+/** Is the checkout on a tag or commit instead of a branch? There `git pull` has nothing to follow. */
+function isDetached(root: string, deps: UpdateDeps): boolean {
+  try {
+    return deps.capture('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root }).trim() === 'HEAD';
+  } catch {
+    return false;
+  }
+}
+
 function gitUpdate(info: InstallInfo, opts: UpdateOptions, deps: UpdateDeps): UpdateResult {
   if (opts.spec) {
     throw new Error(
@@ -263,18 +281,22 @@ function gitUpdate(info: InstallInfo, opts: UpdateOptions, deps: UpdateDeps): Up
     );
   }
   const from = info.version;
+  const branch = isDetached(info.root, deps) ? defaultBranch(info.root, deps) : undefined;
   if (opts.check) {
     deps.log(`git checkout at ${info.root} (v${from ?? '?'})`);
     try {
       deps.capture('git', ['fetch', '--quiet'], { cwd: info.root });
-      const behind = Number.parseInt(deps.capture('git', ['rev-list', '--count', 'HEAD..@{u}'], { cwd: info.root }).trim(), 10) || 0;
+      const behind = Number.parseInt(deps.capture('git', ['rev-list', '--count', branch ? `HEAD..origin/${branch}` : 'HEAD..@{u}'], { cwd: info.root }).trim(), 10) || 0;
       deps.log(behind ? `${behind} new commit(s) upstream. Run: mercury update` : 'Up to date with the upstream branch.');
     } catch (e) {
       deps.log(`Could not compare with the upstream branch: ${msg(e)}`);
     }
     return { kind: 'git', action: 'check', from };
   }
-  for (const [cmd, args] of GIT_STEPS) {
+  // An update from Settings before v5.21.0 left the checkout on the release tag, outside any branch.
+  if (branch) deps.log(`This checkout is on a release tag, not on a branch. Going back to ${branch} first.`);
+  const steps = branch ? [['git', ['checkout', branch]] as const, ...GIT_STEPS] : GIT_STEPS;
+  for (const [cmd, args] of steps) {
     deps.log(`$ ${cmd} ${args.join(' ')}`);
     if (!opts.dryRun) deps.run(cmd, [...args], { cwd: info.root });
   }

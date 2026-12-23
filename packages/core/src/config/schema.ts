@@ -695,12 +695,14 @@ export const ConfigSchema = z.object({
   voice: z
     .object({
       // Speech-to-text. `provider` picks the port:
+      //   'auto' → the speech service of OpenAI or OpenRouter when there is a key for it, otherwise
+      //      Mercury's own voice on this computer ('local', downloaded once with `mercury voice install`),
       //   'openai' | 'openai-compatible' → OpenAI-style /audio/transcriptions (point `baseUrl`
       //      at a self-hosted server such as faster-whisper-server/Speaches to go fully open source),
       //   'whisper' | 'command' → local CLI via `command`, 'mock' → test-only (MERCURY_ENABLE_MOCK=1).
       stt: z
         .object({
-          provider: z.string().default('openai'),
+          provider: z.string().default('auto'),
           command: z.string().optional(),
           model: z.string().default('whisper-1'),
           /** OpenAI-compatible base URL (default https://api.openai.com/v1). Point this at a self-hosted server. */
@@ -711,12 +713,13 @@ export const ConfigSchema = z.object({
           format: z.string().optional(),
         })
         .prefault({}),
-      // Text-to-speech. `provider`: 'openai' | 'openai-compatible' → /audio/speech (point `baseUrl`
+      // Text-to-speech. `provider`: 'auto' | 'local' as above,
+      // 'openai' | 'openai-compatible' → /audio/speech (point `baseUrl`
       // at e.g. openedai-speech/Kokoro-FastAPI), 'edge-tts' | 'piper' | 'command' → local/open CLI,
       // 'mock' → test-only (MERCURY_ENABLE_MOCK=1).
       tts: z
         .object({
-          provider: z.string().default('openai'),
+          provider: z.string().default('auto'),
           command: z.string().optional(),
           voice: z.string().default('alloy'),
           /** OpenAI-compatible base URL (default https://api.openai.com/v1). Point this at a self-hosted server. */

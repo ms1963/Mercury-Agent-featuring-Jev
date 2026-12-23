@@ -39,7 +39,7 @@ const GLOBAL = '/opt/homebrew/lib/node_modules/mercury-agent-jev';
 const REGISTRY = JSON.stringify({ 'dist-tags': { latest: '5.13.2', next: '5.14.0-rc.1' }, versions: ['0.0.0-stage', '5.13.0', '5.13.1', '5.13.2', '5.14.0-rc.1'] });
 
 /** Stub deps recording every command; `npm install` rewrites the installed package.json like npm would. */
-function stubDeps(fs: ReturnType<typeof memFs>, opts: { registry?: string; failInstall?: boolean; noRewrite?: boolean; behind?: string } = {}) {
+function stubDeps(fs: ReturnType<typeof memFs>, opts: { registry?: string; failInstall?: boolean; noRewrite?: boolean; behind?: string; head?: string; originHead?: string } = {}) {
   const calls: Array<{ kind: 'run' | 'capture'; cmd: string; args: string[]; cwd?: string }> = [];
   const lines: string[] = [];
   const deps: UpdateDeps = {
@@ -49,6 +49,11 @@ function stubDeps(fs: ReturnType<typeof memFs>, opts: { registry?: string; failI
       calls.push({ kind: 'capture', cmd, args, cwd: o.cwd });
       if (cmd === 'npm' && args[0] === 'view') return opts.registry ?? REGISTRY;
       if (cmd === 'git' && args[0] === 'rev-list') return `${opts.behind ?? '0'}\n`;
+      if (cmd === 'git' && args[0] === 'rev-parse') return `${opts.head ?? 'main'}\n`;
+      if (cmd === 'git' && args[0] === 'symbolic-ref') {
+        if (!opts.originHead) throw new Error('not a symbolic ref');
+        return `origin/${opts.originHead}\n`;
+      }
       return '';
     },
     run: (cmd, args, o) => {
@@ -238,6 +243,16 @@ describe('runUpdate: git checkouts, npx and unknown installs', () => {
     expect(runUpdate('/srv/mercury', { dryRun: true }, b.deps).action).toBe('dry-run');
     expect(b.calls.some((c) => c.kind === 'run')).toBe(false);
   });
+  it('git checkout left on a release tag by an older panel update: back to the branch first', () => {
+    const { deps, calls, lines } = stubDeps(gitFs(), { head: 'HEAD' });
+    expect(runUpdate('/srv/mercury', {}, deps).action).toBe('updated');
+    expect(calls.filter((c) => c.kind === 'run').map((c) => [c.cmd, ...c.args].join(' '))).toEqual(['git checkout main', 'git pull --ff-only', 'npm install', 'npm run build']);
+    expect(lines[0]).toContain('Going back to main first');
+    const check = stubDeps(gitFs(), { head: 'HEAD', originHead: 'trunk', behind: '2' });
+    runUpdate('/srv/mercury', { check: true }, check.deps);
+    expect(check.calls.some((c) => c.args.join(' ') === 'rev-list --count HEAD..origin/trunk')).toBe(true);
+    expect(check.lines).toContain('2 new commit(s) upstream. Run: mercury update');
+  });
   it('git checkout refuses a version/channel argument and says how to switch releases', () => {
     const { deps } = stubDeps(gitFs());
     expect(() => runUpdate('/srv/mercury', { spec: '5.13.0' }, deps)).toThrow(/git checkout, which follows its branch.*Settings -> Updates/);
@@ -326,8 +341,8 @@ describe('.github/workflows/install-smoke.yml (v5.14.0)', () => {
   const text = readFileSync(join(root, '.github/workflows/install-smoke.yml'), 'utf8');
   type Step = { name?: string; run?: string; uses?: string };
   type Job = { if: string; 'runs-on': string; strategy: { matrix: { os: string[] } }; defaults: { run: { shell: string } }; steps: Step[] };
-  const wf = parseYaml(text) as { on: Record<string, unknown>; permissions: Record<string, string>; jobs: { fresh: Job; upgrade: Job } };
-  const runs = (j: Job) => j.steps.map((s) => s.run ?? '').join('\n');
+  const wf = parseYaml(text) as { on: Record<string, unknown>; permissions: Record<string, string>; jobs: { fresh: Job; upgrade: Job; panel: Omit<Job, 'strategy'> & { strategy: { matrix: { include: { os: string; start: string; browser: string }[] } } } } };
+  const runs = (j: { steps: Step[] }) => j.steps.map((s) => s.run ?? '').join('\n');
 
   it('runs on push to main, by hand, and after "Publish to npm" completes', () => {
     expect((wf.on.push as { branches: string[] }).branches).toEqual(['main']);
@@ -363,11 +378,22 @@ describe('.github/workflows/install-smoke.yml (v5.14.0)', () => {
     expect(r).toContain('test "$GOT" = "mercury ${{ steps.reg.outputs.latest }}"');
     expect(r).toContain('mercury update "$FROM"');
   });
+  it('panel: a real browser presses the button in Settings, on Linux and on a Mac (by hand and as a LaunchAgent)', () => {
+    const j = wf.jobs.panel;
+    const r = runs(j);
+    expect(j.if).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(j.strategy.matrix.include.map((x) => `${x.os} ${x.start}`)).toEqual(['ubuntu-latest by-hand', 'macos-latest by-hand', 'macos-latest launchagent']);
+    expect(r).toContain('npm install -g "$PACKAGE@$FROM"');
+    expect(r).toContain('launchctl bootstrap');
+    expect(r).toContain('node scripts/panel-update-check.mjs --url "$URL" --from "$FROM"');
+    expect(r).toContain('test "$(mercury --version)" = "mercury ${{ steps.reg.outputs.latest }}"');
+    expect(r).toContain('MERCURY_HOME=$RUNNER_TEMP/mercury-home');
+  });
   it('never contains a literal token', () => {
     expect(text).not.toMatch(/npm_[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}/);
   });
   it('job-level env never uses the runner context (GitHub rejects the whole workflow)', () => {
-    for (const j of [wf.jobs.fresh, wf.jobs.upgrade] as (Job & { env?: Record<string, string> })[]) {
+    for (const j of Object.values(wf.jobs) as { env?: Record<string, string> }[]) {
       for (const v of Object.values(j.env ?? {})) expect(String(v)).not.toContain('runner.');
     }
     for (const j of [wf.jobs.fresh, wf.jobs.upgrade]) expect(runs(j)).toContain('MERCURY_HOME=$T/mercury-home');

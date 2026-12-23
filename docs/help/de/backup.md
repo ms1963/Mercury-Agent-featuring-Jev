@@ -54,7 +54,8 @@ identische Bytes.
 Standardmäßig werden die beiden geheimnishaltigen Dateien (`.env`, `audit.key`) **ausgeschlossen**, sodass
 eine Sicherung gefahrlos weitergegeben oder außerhalb des Systems gespeichert werden kann. Mit
 `--include-secrets` erhältst du einen vollständigen Notfall-Snapshot. Flüchtige Dateien (`*.log`, `*.mbak`,
-Sockets, PIDs, temporäre Dateien, `node_modules/`, `.git/`) und Symlinks werden stets ausgeschlossen.
+Sockets, PIDs, temporäre Dateien, `node_modules/`, `.git/`), Symlinks und die geladenen Dateien von Mercurys
+eigener Stimme (`voice/`, siehe `mercury help voice`) werden stets ausgeschlossen.
 
 ## Hinweis zur laufenden Datenbank
 

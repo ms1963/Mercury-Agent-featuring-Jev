@@ -3,7 +3,7 @@
 import { api, esc, h, markdown, safe, state, stream, t, toast, when , apiCached} from './core.js';
 import { confirmDialog, promptDialog } from './modal.js';
 // Versioned: static imports don't inherit app.js's ?v (see panels-settings.js), and this file needs the new exports.
-import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, listenErrorKey, recognitionNeedsServer, replyPlaybackEligible, supportsSpeechRecognition } from './voice.js?v=5.20.0';
+import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, listenErrorKey, recognitionNeedsServer, replyPlaybackEligible, serverCan, speechRequest, supportsSpeechRecognition, toWav } from './voice.js?v=5.21.0';
 import { settings } from './settings.js';
 import { buildCompanionAside, isCompanionCollapsed, setCompanionCollapsed } from './companion.js';
 import {
@@ -46,7 +46,7 @@ const voicePrefs = settings;
 const voiceChoice = createVoicePrefs();
 const serverVoice = createServerVoice({
   prefs: voiceChoice,
-  fetchSpeech: async (text) => (await api('/api/voice/speak', { body: { text, voice: voiceChoice.serverVoice || undefined }, raw: true })).blob(),
+  fetchSpeech: async (text) => (await api('/api/voice/speak', { body: speechRequest(text, voiceChoice, await voiceServer()), raw: true })).blob(),
 });
 /** What the server can do for voice, or null; cached, so asking on every click is fine. */
 const voiceServer = () => apiCached('/api/voice/options').catch(() => null);
@@ -54,7 +54,7 @@ const voiceServer = () => apiCached('/api/voice/options').catch(() => null);
 let voiceNoticeShown = false;
 const speaker = createSpeaker({
   serverSpeak: (text) => serverVoice.speak(text),
-  serverReady: async () => !!(await voiceServer())?.tts?.ready,
+  serverReady: async (engine) => serverCan('tts', engine, await voiceServer()),
   localeOf: () => state.locale,
   prefs: voiceChoice,
   onServerError: (err) => {
@@ -811,8 +811,10 @@ async function startRecording(ui) {
     setMicState(ui, false);
     ui.input.placeholder = t('chat.transcribing');
     try {
-      const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-      const text = blob.size ? (await api('/api/voice/transcribe', { body: blob })).text : '';
+      let blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+      if ((await voiceServer())?.stt?.wav) blob = await toWav(blob);
+      const path = `/api/voice/transcribe${voiceChoice.listen === 'local' ? '?provider=local' : ''}`;
+      const text = blob.size ? (await api(path, { body: blob })).text : '';
       if (text?.trim()) onTranscript(ui, text);
       else toast(t(listenErrorKey('empty')), true);
     } finally {
@@ -835,10 +837,15 @@ async function micClick(ui) {
   try {
     stopReplyPlayback(); // otherwise the microphone hears the answer
     speaker.cancel();
-    const canRecord = !!(await voiceServer())?.stt?.ready;
-    const canRecognise = supportsSpeechRecognition();
     const wish = voiceChoice.listen;
-    if (canRecognise && wish !== 'server' && (wish === 'browser' || !canRecord || !chat.recognitionBroken)) startRecognition(ui, canRecord && wish !== 'browser');
+    const server = await voiceServer();
+    const canRecord = serverCan('stt', wish, server);
+    // Mercury's own voice is there: free, private and the same in every browser, so nothing else is tried first.
+    const own = canRecord && isLocalVoice(wish, server?.stt);
+    const canRecognise = supportsSpeechRecognition();
+    // Mercury's own voice was chosen so that nothing goes online: never use the browser's service instead.
+    if (wish === 'local' && !canRecord) toast(t('voice.errLocalMissing'), true);
+    else if (canRecognise && !own && wish !== 'server' && (wish === 'browser' || !canRecord || !chat.recognitionBroken)) startRecognition(ui, canRecord && wish !== 'browser');
     else if (canRecord) await startRecording(ui);
     else if (canRecognise) startRecognition(ui, false);
     else toast(t('voice.errNoService'), true);

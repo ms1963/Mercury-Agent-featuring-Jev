@@ -35,8 +35,17 @@ import { compareSemver } from './update-check.js';
 /** The default GitHub repository (owner/name) whose releases are the source of truth for "latest". */
 const DEFAULT_REPO = 'ms1963/Mercury-Agent-featuring-Jev';
 
-/** How long a SUCCESSFUL version lookup is cached (5 minutes), keyed on repo. Failures are not cached. */
+/** How long a SUCCESSFUL version lookup is cached (5 minutes), keyed on its source. Failures are not cached. */
 const STATUS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+/** `refresh: true` ("Check for updates", the update itself) skips the cache unless it is younger than this. */
+const REFRESH_MIN_MS = 10 * 1000;
+
+/** A network lookup that takes longer than this is given up (the panel then says so). */
+const LOOKUP_TIMEOUT_MS = 15 * 1000;
+
+/** An unfinished progress record older than this belongs to an update that died; it blocks nothing. */
+const UPDATE_STALE_MS = 20 * 60 * 1000;
 
 /** The file (under the data dir) the update script writes progress to and the progress endpoint reads. */
 export const UPDATE_STATUS_FILE = 'update-status.json';
@@ -93,7 +102,7 @@ export interface UpdateProgress {
 /** Two ways the server can kick off the update (see the module doc comment). */
 export type UpdateMode = 'pathunit' | 'spawn';
 
-/** Module-level in-memory cache of successful version lookups, keyed on repo. */
+/** Module-level in-memory cache of successful version lookups, keyed on source (`github:<repo>` / `npm:<package>`). */
 const statusCache = new Map<string, { at: number; latest: string | null }>();
 
 /** Strip a single leading 'v'/'V' from a tag, e.g. "v5.9.0" → "5.9.0". */
@@ -155,47 +164,89 @@ export async function fetchLatestTag(
   const repo = opts.repo ?? DEFAULT_REPO;
   const headers = ghHeaders(opts.token);
   try {
-    const res = await fetchFn(`https://api.github.com/repos/${repo}/releases/latest`, { headers });
+    const res = await fetchFn(`https://api.github.com/repos/${repo}/releases/latest`, { headers, signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
     if (res && res.ok) {
       const body = (await res.json()) as { tag_name?: unknown };
       const tag = typeof body?.tag_name === 'string' ? stripV(body.tag_name) : '';
       if (tag) return { tag };
     } else if (res && res.status !== 404) {
-      return { tag: null, error: `GitHub API returned ${res.status}` };
+      return { tag: null, error: githubError(res.status) };
     }
     // 404 (no published release) or missing tag_name → fall back to the tags list.
-    const tagsRes = await fetchFn(`https://api.github.com/repos/${repo}/tags?per_page=100`, { headers });
-    if (!tagsRes || !tagsRes.ok) return { tag: null, error: `GitHub API returned ${tagsRes ? tagsRes.status : 'no response'}` };
+    const tagsRes = await fetchFn(`https://api.github.com/repos/${repo}/tags?per_page=100`, { headers, signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
+    if (!tagsRes || !tagsRes.ok) return { tag: null, error: tagsRes ? githubError(tagsRes.status) : 'GitHub API returned no response' };
     const tags = (await tagsRes.json()) as Array<{ name?: unknown }>;
     const names = Array.isArray(tags) ? tags.map((t) => (typeof t?.name === 'string' ? stripV(t.name) : '')).filter(Boolean) : [];
     if (!names.length) return { tag: null, error: 'no releases or tags found' };
     names.sort((a, b) => compareSemver(a, b));
     return { tag: names[names.length - 1] };
   } catch (err) {
-    return { tag: null, error: err instanceof Error ? err.message : 'network error' };
+    return { tag: null, error: networkError('api.github.com', err) };
   }
 }
 
+/** 403/429 without a token is GitHub's hourly limit per network address, not a permission problem. */
+function githubError(status: number): string {
+  const limited = status === 403 || status === 429;
+  return `GitHub API returned ${status}${limited ? ' (hourly limit for requests without a GitHub token; try again within the hour)' : ''}`;
+}
+
 /**
- * Compare the running version to the newest GitHub release. Never throws. Successful lookups are
- * cached for 5 minutes (keyed on repo); `updateAvailable` is always recomputed against the live
- * `current`. On any failure `latest` is null, `updateAvailable` false and `error` is set.
+ * The newest version on the npm registry (dist-tag `latest`). This, and not the GitHub release, is what
+ * an npm install can really be updated to: the package appears a few minutes after the release, and an
+ * update started in between would fail with "version not found". Never throws.
+ */
+export async function fetchLatestNpmVersion(
+  opts: { fetchFn?: typeof fetch; npmPackage?: string } = {},
+): Promise<{ tag: string | null; error?: string }> {
+  const fetchFn = opts.fetchFn ?? fetch;
+  try {
+    const res = await fetchFn(`https://registry.npmjs.org/${opts.npmPackage ?? NPM_PACKAGE}/latest`, {
+      headers: { 'User-Agent': 'Mercury-Agent', Accept: 'application/json' },
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+    });
+    if (!res || !res.ok) return { tag: null, error: `the npm registry returned ${res ? res.status : 'no response'}` };
+    const body = (await res.json()) as { version?: unknown };
+    const tag = typeof body?.version === 'string' ? stripV(body.version) : '';
+    return tag ? { tag } : { tag: null, error: 'the npm registry returned no version' };
+  } catch (err) {
+    return { tag: null, error: networkError('registry.npmjs.org', err) };
+  }
+}
+
+/** One readable line for a failed lookup ("fetch failed" alone does not say what was not reachable). */
+function networkError(host: string, err: unknown): string {
+  const e = err as { name?: string; message?: string; cause?: { code?: string } } | undefined;
+  if (e?.name === 'TimeoutError') return `${host} did not answer within ${LOOKUP_TIMEOUT_MS / 1000} seconds`;
+  const detail = e?.cause?.code ?? e?.message ?? 'network error';
+  return `${host} could not be reached (${detail})`;
+}
+
+/**
+ * Compare the running version to the newest release. Never throws. `source: 'npm'` asks the npm registry
+ * (npm installs), otherwise the GitHub releases are used (git checkouts). Successful lookups are cached
+ * for 5 minutes; `refresh` skips a cache entry older than 10 seconds. `updateAvailable` is always
+ * recomputed against the live `current`. When a lookup fails, `error` says why and the last known
+ * `latest` (if any) is kept, so one failed request does not grey out the button.
  */
 export async function getVersionStatus(
   current: string,
-  opts: { fetchFn?: typeof fetch; repo?: string; token?: string; now?: () => number } = {},
+  opts: { fetchFn?: typeof fetch; repo?: string; token?: string; now?: () => number; source?: 'github' | 'npm'; npmPackage?: string; refresh?: boolean } = {},
 ): Promise<VersionStatus> {
-  const repo = opts.repo ?? DEFAULT_REPO;
   const now = opts.now ?? Date.now;
-  const cached = statusCache.get(repo);
-  if (cached && now() - cached.at < STATUS_CACHE_TTL_MS) {
-    const latest = cached.latest;
-    return { current, latest, updateAvailable: latest ? compareSemver(latest, current) > 0 : false, lastChecked: cached.at };
+  const key = opts.source === 'npm' ? `npm:${opts.npmPackage ?? NPM_PACKAGE}` : `github:${opts.repo ?? DEFAULT_REPO}`;
+  const available = (latest: string | null): boolean => (latest ? compareSemver(latest, current) > 0 : false);
+  const cached = statusCache.get(key);
+  if (cached && now() - cached.at < (opts.refresh ? REFRESH_MIN_MS : STATUS_CACHE_TTL_MS)) {
+    return { current, latest: cached.latest, updateAvailable: available(cached.latest), lastChecked: cached.at };
   }
-  const { tag, error } = await fetchLatestTag(opts);
-  if (!tag) return { current, latest: null, updateAvailable: false, lastChecked: now(), error };
-  statusCache.set(repo, { at: now(), latest: tag });
-  return { current, latest: tag, updateAvailable: compareSemver(tag, current) > 0, lastChecked: now() };
+  const { tag, error } = opts.source === 'npm' ? await fetchLatestNpmVersion(opts) : await fetchLatestTag(opts);
+  if (!tag) {
+    const known = cached?.latest ?? null;
+    return { current, latest: known, updateAvailable: available(known), lastChecked: cached?.at ?? now(), error };
+  }
+  statusCache.set(key, { at: now(), latest: tag });
+  return { current, latest: tag, updateAvailable: available(tag), lastChecked: now() };
 }
 
 /** Test helper: clear the module-level version cache. */
@@ -234,6 +285,26 @@ export function readUpdateProgress(
   } catch {
     return idleProgress();
   }
+}
+
+/** Is an update running right now (a second one must not start, and the panel resumes showing it)? */
+export function isUpdateRunning(p: UpdateProgress, now: number = Date.now()): boolean {
+  return !p.done && p.phase !== 'idle' && now - p.updatedAt < UPDATE_STALE_MS;
+}
+
+/**
+ * Correct a progress record the script could not finish. A service manager that stops the whole process
+ * group (a systemd unit, a container) also ends the script right after it asked for the restart, so the
+ * file stays on "restarting" although the new version runs. When this server already IS the requested
+ * version, the update is done; a record nobody has written to for 20 minutes is reported as failed.
+ */
+export function settleProgress(p: UpdateProgress, running: string, now: number = Date.now()): UpdateProgress {
+  if (p.done || p.phase === 'idle') return p;
+  if (p.phase === 'restarting' && p.tag && compareSemver(running, p.tag) >= 0) {
+    return { ...p, phase: 'done', ok: true, done: true, restarted: true, message: `updated to v${stripV(p.tag)} and restarted` };
+  }
+  if (isUpdateRunning(p, now)) return p;
+  return { ...p, phase: 'error', ok: false, done: true, message: `the update stopped during "${p.phase}" without a result (see logs/self-update.log in the data directory). You can start it again.` };
 }
 
 /** Write the update progress file (creates the data dir if needed). Never throws. */

@@ -246,9 +246,37 @@ export async function scheduleCmd(m: Mercury, a: Args): Promise<void> {
  *   voice presets                 List built-in STT/TTS presets (online + offline).
  *   voice show                    Show the current voice.stt / voice.tts config.
  *   voice use <stt|tts> <name>    Apply a preset (writes the whole voice.<kind> block).
+ *   voice status                  Who speaks and listens now, and whether Mercury's own voice is there.
+ *   voice install | remove        Download or delete Mercury's own voice (works without any provider).
  */
-export function voiceCmd(m: Mercury, a: Args): void {
+export async function voiceCmd(m: Mercury, a: Args): Promise<void> {
   const [, sub, kindArg, name] = a._;
+  const mb = (n: number): string => `${Math.round(n / 1e6)} MB`;
+  if (sub === 'status') {
+    const v = m.voice.describe();
+    const line = (what: string, c: { ready: boolean; provider: string; problem?: string }): string =>
+      `${what} ${c.ready ? `${c.provider}${c.provider === 'local' ? " (Mercury's own voice, on this computer)" : ''}` : 'not set up'}${c.problem ? `; last problem: ${c.problem}` : ''}`;
+    const own = !v.local.supported ? `not available for this kind of computer (${v.local.platform})` : v.local.installed ? 'installed' : `not installed; "mercury voice install" downloads it (${mb(v.local.bytes)})`;
+    return out([line('Speaks with: ', v.tts), line('Listens with:', v.stt), `Own voice:    ${own}`].join('\n'));
+  }
+  if (sub === 'install') {
+    const { local } = m.voice;
+    if (local.status().installed) return out(`Mercury's own voice is already installed in ${local.dir}`);
+    out(`Downloading Mercury's own voice (${mb(local.status().bytes)}) to ${local.dir}`);
+    let shown = -1;
+    await local.install((job) => {
+      const percent = Math.floor((100 * job.done) / job.total);
+      const text = job.state === 'checking' ? 'Trying it out: speaking a sentence and listening to it' : `${percent} %  ${mb(job.done)} of ${mb(job.total)}`;
+      if (process.stderr.isTTY) process.stderr.write(`\r\x1b[K${text}`);
+      else if (job.state === 'checking' || percent >= shown + 10) { shown = percent; process.stderr.write(`${text}\n`); }
+    });
+    if (process.stderr.isTTY) process.stderr.write('\r\x1b[K');
+    return out('✔ Installed and tested. Mercury can now speak and listen without any provider; nothing said or heard leaves this computer.');
+  }
+  if (sub === 'remove') {
+    await m.voice.local.remove();
+    return out("✔ Mercury's own voice was removed.");
+  }
   if (sub === 'show') return out({ stt: m.config.voice.stt, tts: m.config.voice.tts }, true);
   if (sub === 'use') {
     const kind = need(kindArg, 'mercury voice use <stt|tts> <preset>') as VoiceKind;
@@ -265,7 +293,7 @@ export function voiceCmd(m: Mercury, a: Args): void {
       lines.push(`  ${id.padEnd(10)} [${p.reach}, ${p.openSource ? 'open-source' : 'commercial'}]  ${p.description}`);
     }
   }
-  lines.push('\nApply with:  mercury voice use <stt|tts> <name>');
+  lines.push('\nApply with:  mercury voice use <stt|tts> <name>', "Mercury's own voice:  mercury voice install");
   return out(lines.join('\n'));
 }
 
