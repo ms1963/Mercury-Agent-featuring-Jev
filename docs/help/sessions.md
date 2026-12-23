@@ -46,6 +46,21 @@ Deletes one session and its messages. **Destructive, so it requires confirmation
 - Without `--force`/`--yes` the command refuses and exits non-zero (same gating as `mercury import --force`).
 - `--json` prints `{ deleted, title }`.
 
+## Delete all — the button in the web UI
+
+**Sessions** has a **Delete all** button above the list (v5.22.0). Mercury asks first and says how many sessions will be
+deleted. **Cancel**, the Esc key and a click beside the question leave everything as it is; only **Delete all** in the
+question deletes.
+
+- It covers **all** your sessions, also those the list does not show because of a search or because there are more than 200.
+- As an **admin** you see the sessions of all users, so **Delete all** deletes the sessions of all users. The question says how
+  many of them belong to others.
+- Answers still being written are stopped, and messages waiting in the queue are dropped.
+- Runs, receipts, memory and workspace files are kept. The messages and their search text are gone and cannot be restored.
+
+For a program: `DELETE /api/sessions?confirm=all` (token scope `memory`); without `confirm=all` the answer is 400. The audit
+log gets an entry `sessions.delete_all`. In a terminal use `mercury sessions prune` below.
+
 ## Prune — `mercury sessions prune`
 
 Bulk cleanup. **Dry run by default** — it prints what *would* be deleted and deletes nothing until you

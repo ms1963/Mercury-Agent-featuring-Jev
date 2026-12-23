@@ -39,8 +39,26 @@ function softDeleteSession(id, reload) {
 export async function renderSessions(view, go) {
   const q = field(t('common.search'));
   const list = h('div');
+  // "Delete all" (v5.22.0): asks first with the real number of sessions, and sends nothing unless the
+  // user approves. Cancel, Esc and a click beside the dialog all count as "no".
+  const deleteAll = async () => {
+    const { total, own } = await api('/api/sessions');
+    if (!total) return load();
+    const others = total - own;
+    const question = (others > 0 ? t('sessions.deleteAllAskUsers') : t('sessions.deleteAllAsk')).replace('{n}', String(total)).replace('{o}', String(others));
+    const approved = await confirmDialog([h('strong', {}, question), h('br'), h('br'), t('sessions.deleteAllNote')], { title: t('sessions.deleteAllTitle'), okLabel: t('sessions.deleteAll'), danger: true });
+    if (approved !== true) return undefined;
+    const r = await api('/api/sessions?confirm=all', { method: 'DELETE' });
+    openSession(undefined); // the chat must not reopen a session that no longer exists
+    q.value = '';
+    await load();
+    toast(t('sessions.deletedAll').replace('{n}', String(r.deleted)), { variant: 'success' });
+    return undefined;
+  };
+  const deleteAllBtn = h('button.danger', { onclick: safe(deleteAll) }, t('sessions.deleteAll'));
   const load = async () => {
     const r = await api(`/api/sessions${q.value ? `?q=${encodeURIComponent(q.value)}` : ''}`);
+    if (typeof r.total === 'number') deleteAllBtn.disabled = r.total === 0;
     const rows = r.sessions ?? r.hits.map((x) => ({ id: x.sessionId, title: `${x.title} — ${x.snippet}`, updated_at: x.createdAt }));
     // Sessions with a live background agent still generating (§2bb) get a processing spinner badge.
     const running = new Set(Array.isArray(r.running) ? r.running : []);
@@ -57,7 +75,7 @@ export async function renderSessions(view, go) {
     ]));
   };
   q.onkeydown = (e) => e.key === 'Enter' && safe(load)();
-  view.append(h('h2', {}, t('sessions.title')), h('div.row', {}, q, refreshBtn(load)), h('div.card', {}, list));
+  view.append(h('h2', {}, t('sessions.title')), h('div.row', {}, q, refreshBtn(load), deleteAllBtn), h('div.card', {}, list));
   await load();
   await renderWorkspaceCard(view);
 }

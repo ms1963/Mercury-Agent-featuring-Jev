@@ -7,6 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.22.0] - 2026-12-23
+
+### Added
+- **Delete all in the Sessions panel** (GAPS §2cc). The button above the list asks first, with the number of sessions, and
+  deletes only when you approve; Cancel, Esc and a click beside the question change nothing. It covers all your sessions, also
+  those a search or the limit of 200 hides. An admin's list shows the sessions of all users, so there it covers all users, and
+  the question says how many belong to others. Runs, receipts, memory and workspace files are kept.
+- `DELETE /api/sessions?confirm=all` (scope `memory`, 400 without `confirm=all`, audit entry `sessions.delete_all`), and the
+  counts `total` and `own` in `GET /api/sessions`.
+
+### Changed
+- A session that is deleted while an answer is being written stays deleted: the turn ends without saving messages to it.
+
 ## [5.21.2] - 2026-12-23
 
 ### Fixed

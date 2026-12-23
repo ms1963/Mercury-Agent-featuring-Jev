@@ -104,6 +104,32 @@ export class EpisodicStore {
     this.db.run('DELETE FROM sessions WHERE id = ?', id);
   }
 
+  /** Ids of every session of one user, or of all users when `userId` is omitted (no limit). */
+  sessionIds(userId?: string): string[] {
+    const rows = userId === undefined
+      ? this.db.all<{ id: string }>('SELECT id FROM sessions')
+      : this.db.all<{ id: string }>('SELECT id FROM sessions WHERE user_id = ?', userId);
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Delete every session of one user, or of all users when `userId` is omitted (v5.22.0). Messages go
+   * with their session (ON DELETE CASCADE). The search index has no foreign key, so it is cleared here
+   * too, including text left behind by sessions deleted earlier. All or nothing. Returns the number of
+   * sessions deleted.
+   */
+  deleteAllSessions(userId?: string): number {
+    return this.db.transaction(() => {
+      if (userId === undefined) {
+        this.db.run('DELETE FROM messages_fts');
+        return this.db.run('DELETE FROM sessions').changes;
+      }
+      const deleted = this.db.run('DELETE FROM sessions WHERE user_id = ?', userId).changes;
+      this.db.run('DELETE FROM messages_fts WHERE user_id = ? AND session_id NOT IN (SELECT id FROM sessions)', userId);
+      return deleted;
+    });
+  }
+
   append(sessionId: string, userId: string, msg: ChatMessage, runId?: string): StoredMessage {
     const id = newId('msg');
     const seq = (this.db.get<{ s: number | null }>('SELECT MAX(seq) AS s FROM messages WHERE session_id = ?', sessionId)?.s ?? 0) + 1;

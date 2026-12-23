@@ -374,7 +374,10 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     // §2bb: session ids with a background agent still generating → the switcher shows a "processing"
     // badge/spinner on them (scoped to the caller; admins see all live agents).
     const running = orchestrator.list(p.role === 'admin' ? undefined : p.userId).filter((a) => a.state !== 'done').map((a) => a.sessionId);
-    return { sessions, running };
+    // The list above is capped, so the counts "Delete all" names in its question come from here.
+    const total = m.memory.episodic.sessionIds(p.role === 'admin' ? undefined : p.userId).length;
+    const own = p.role === 'admin' ? m.memory.episodic.sessionIds(p.userId).length : total;
+    return { sessions, running, total, own };
   });
   app.get('/api/sessions/:id', async (req) => {
     const p = auth(req, 'memory.read');
@@ -396,6 +399,24 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const p = auth(req, 'memory.write');
     m.db.run('UPDATE sessions SET title = ? WHERE id = ? AND user_id = ?', String((req.body as Body).title ?? ''), (req.params as Body).id as string, p.userId);
     return { ok: true };
+  });
+  // Delete every session the panel lists (v5.22.0): a user's own, or for an admin those of all users.
+  // `?confirm=all` keeps a stray or malformed request from emptying the list; the Web UI only sends it
+  // after the user approved. Everything below the auth check is synchronous, so no turn starts between.
+  app.delete('/api/sessions', async (req) => {
+    const p = auth(req, 'memory.write');
+    if ((req.query as Body).confirm !== 'all') throw new HttpError(400, 'deleting all sessions needs ?confirm=all');
+    const owner = p.role === 'admin' ? undefined : p.userId;
+    const ids = new Set(m.memory.episodic.sessionIds(owner));
+    // Waiting turns first: stopping a running turn would otherwise start the next one in line.
+    let cancelled = 0;
+    for (const q of m.queue.list()) if (ids.has(q.sessionId) && m.queue.cancel(q.id)) cancelled++;
+    let stopped = 0;
+    for (const id of new Set(m.agent.activeRuns().map((r) => r.sessionId))) if (ids.has(id)) stopped += m.agent.stop(id);
+    for (const a of orchestrator.list()) if (ids.has(a.sessionId)) orchestrator.delete(a.sessionId);
+    const deleted = m.memory.episodic.deleteAllSessions(owner);
+    m.audit.record(p.userId, 'sessions.delete_all', owner ?? 'all users', { deleted, stopped, cancelled });
+    return { deleted, stopped, cancelled };
   });
   app.delete('/api/sessions/:id', async (req) => {
     const p = auth(req, 'memory.write');

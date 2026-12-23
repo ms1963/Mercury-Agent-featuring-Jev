@@ -51,6 +51,22 @@ Löscht eine Sitzung und ihre Nachrichten. **Destruktiv, daher ist eine Bestäti
   Absicherung wie bei `mercury import --force`).
 - `--json` gibt `{ deleted, title }` aus.
 
+## Alle löschen — der Knopf in der Weboberfläche
+
+**Sitzungen** hat über der Liste den Knopf **Alle löschen** (v5.22.0). Mercury fragt zuerst und nennt die Zahl der Sitzungen,
+die gelöscht werden. **Abbrechen**, die Esc-Taste und ein Klick neben die Frage lassen alles, wie es ist; nur **Alle löschen** in
+der Frage löscht.
+
+- Er umfasst **alle** Ihre Sitzungen, auch solche, die die Liste wegen einer Suche oder wegen mehr als 200 Einträgen nicht zeigt.
+- Als **Admin** sehen Sie die Sitzungen aller Benutzer, deshalb löscht **Alle löschen** die Sitzungen aller Benutzer. Die Frage
+  nennt, wie viele davon anderen gehören.
+- Antworten, die gerade geschrieben werden, werden gestoppt, wartende Nachrichten werden verworfen.
+- Läufe, Belege, Gedächtnis und Dateien im Arbeitsbereich bleiben erhalten. Die Nachrichten und ihr Suchtext sind weg und lassen
+  sich nicht wiederherstellen.
+
+Für Programme: `DELETE /api/sessions?confirm=all` (Token-Scope `memory`); ohne `confirm=all` ist die Antwort 400. Das Audit-Log
+bekommt einen Eintrag `sessions.delete_all`. Im Terminal dient dafür `mercury sessions prune` weiter unten.
+
 ## Bereinigen — `mercury sessions prune`
 
 Massenbereinigung. **Standardmäßig ein Probelauf (dry run)** — es wird ausgegeben, was gelöscht *würde*,

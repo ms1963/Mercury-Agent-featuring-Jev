@@ -260,7 +260,8 @@ export class Agent {
     r: { output: string; status: RunResult['status']; pattern: string; userMsg: ChatMessage; newMessages?: ChatMessage[]; error?: string; budgetExceeded?: boolean },
   ): Promise<RunResult> {
     const d = this.deps;
-    if (!opts.ephemeral) {
+    // A session deleted while its turn was running stays deleted: there is nothing to save the turn to.
+    if (!opts.ephemeral && d.memory.episodic.getSession(run.sessionId)) {
       d.memory.episodic.append(run.sessionId, run.principal.userId, { ...r.userMsg, attachments: r.userMsg.attachments }, run.runId);
       const msgs = r.newMessages?.length ? r.newMessages : [{ role: 'assistant' as const, content: r.output }];
       for (const m of msgs) d.memory.episodic.append(run.sessionId, run.principal.userId, m, run.runId);

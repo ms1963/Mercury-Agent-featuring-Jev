@@ -795,7 +795,8 @@ line `Receipt <id>: <n> actions, <n> approvals, <cost>.`, plus an undo hint when
 ## 5.4 Sessions, attachments & references
 
 - **Sessions** persist every conversation (SQLite + FTS5 full-text search). Continue one with
-  `--session <id>` or `/sessions`; search with `/sessions <query>`.
+  `--session <id>` or `/sessions`; search with `/sessions <query>`. **Delete all** in the **Sessions** panel removes them all
+  after you approve ([help/sessions.md](help/sessions.md)).
 - **Attachments**: upload images, audio, video, documents (web UI, or `POST /api/attachments`). Capped
   at `attachments.maxBytes` (25 MB). Providers degrade gracefully — audio → transcript, video →
   frames/transcript, image → description — when the model lacks that capability.
@@ -1753,11 +1754,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.21.2`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.22.0`). | — |
 
-> **Version note.** This guide documents the **5.21.2** release (every workspace `package.json` is `5.21.2`).
+> **Version note.** This guide documents the **5.22.0** release (every workspace `package.json` is `5.22.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.21.2` and tracks the release automatically.
+> package.json, so it reports `mercury 5.22.0` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a
@@ -2226,7 +2227,8 @@ Admin-only routes require the `admin` role.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `POST` | `/api/chat` | Send a turn (JSON response or SSE stream). |
-| `GET`/`POST` | `/api/sessions` | List / create sessions. |
+| `GET` | `/api/sessions` | List or search (`?q=`) sessions; `total` and `own` are the counts. A session is created by the first `POST /api/chat`. |
+| `DELETE` | `/api/sessions?confirm=all` | Delete all your sessions, as an admin those of all users. 400 without `confirm=all`. Answers `{ deleted, stopped, cancelled }`. |
 | `GET`/`PATCH`/`DELETE` | `/api/sessions/:id` | Get / rename / delete a session. |
 | `GET` | `/api/runs` | List runs. |
 | `GET` | `/api/runs/:id/events` | Events for a run. |

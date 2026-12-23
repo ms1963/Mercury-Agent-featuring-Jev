@@ -128,7 +128,7 @@ See [docs/PROVIDERS.md](PROVIDERS.md) for the full list of providers.
 | Panel (nav)       | What you do there                                                                                                                              | CLI equivalent                     |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | **Chat**          | Talk to the agent with live streaming, inline approvals, attachments (with thumbnails + sizes), an auto‑growing composer, a microphone button and per‑message feedback. An in‑place **conversation switcher** (🗂) lists, continues/restores, renames and deletes recent sessions without leaving Chat; per‑reply hover actions give **Copy**, **Regenerate** and **Edit & resend**; replies render richer markdown (including GitHub‑style tables) with **copy‑code** buttons; a collapsible **Activity** strip shows each reply's tool calls, subagents and guardrails (expandable to the raw event stream); and model / pattern / personality moved into a ⚙ **Run settings** popover (current model shown as a pill). A fresh chat shows an empty state with example prompts. Since v5.16.0 each agent reply carries a collapsed **receipt card** (actions, approvals, cost, receipt hash); expanding it lists every action with risk, autonomy level, outcome and approval, has a **Verify** button (hash, signature, audit anchor and chain) and offers **Undo** for workspace file changes (with **Force undo** after a conflict). | `mercury chat`, `mercury receipt`, `mercury undo` |
-| **Sessions**      | Browse and search past conversations; **Continue** reopens one in Chat                                                                         | chat history                       |
+| **Sessions**      | Browse and search past conversations; **Continue** reopens one in Chat; **Delete all** removes every listed conversation after you approve (an admin: those of all users) | chat history, `mercury sessions` |
 | **Runs**          | Inspect agent and sub‑agent runs — the reason‑and‑act trace                                                                                    | (UI only)                          |
 | **Workflows**     | View and launch multi‑agent workflows                                                                                                          | workflow commands                  |
 | **Memory**        | Read and edit agent notes and user notes; search memory; external memory provider card with **Check health** (5.18.0)                          | memory commands                    |
@@ -176,7 +176,8 @@ anywhere. Every rename, confirm and input flow runs through a single built‑in
   as a fallback for tools without a schema).
 - **Toasts** come in success / error / info variants, and some actions offer an
   **Undo** — for example, deleting a session briefly holds the delete so you can
-  take it back.
+  take it back. **Delete all** in **Sessions** has no Undo: it asks first and says
+  how many sessions will be deleted.
 
 Throughout, panels show lightweight **loading skeletons** while they fetch and
 purpose‑written **empty states** when there is nothing yet, and status badges in

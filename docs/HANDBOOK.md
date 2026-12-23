@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.21.2
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.22.0
 
 ---
 
@@ -19,9 +19,11 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.21.2
+## What's new in v5.22.0
 
-This edition of the handbook documents **Mercury Agent v5.21.2**, the current release (GAPS §2cb): **a bundle file can be chosen and inspected on every device, and approving a bundle really applies it.**
+This edition of the handbook documents **Mercury Agent v5.22.0**, the current release (GAPS §2cc): **the Sessions panel has a "Delete all" button.** It asks first and says how many sessions will go; nothing is deleted unless you approve. An admin's **Delete all** covers the sessions of all users, because that is what an admin's list shows. Runs, receipts, memory and workspace files are kept. See §3.4 and `/help sessions`.
+
+**Previously, v5.21.2** (GAPS §2cb): **a bundle file can be chosen and inspected on every device, and approving a bundle really applies it.**
 
 - **Agent Bundles.** **Choose file** accepts every file name, shows the name and inspects the file at once. A file that is not a bundle gives a clear message. **Approve** applies the policy and MCP sections; before, it only marked them as applied. Approved MCP servers connect without a restart, and the three bundle switches act at once. See §7.7 and `/help bundles`.
 - **One language.** The two file fields (Agent Bundles, Memory → Knowledge) follow the language chosen in Mercury, not the language of the device.
@@ -796,7 +798,7 @@ The web UI is a single no-build, **dependency-free** page served by `mercury ser
 | Panel | What it does | Covered in |
 |---|---|---|
 | **Chat** | streaming conversation, richer markdown (incl. tables), inline approvals, usage, feedback, **voice mode** (§3.7); an in-place **conversation switcher**, per-message **copy / regenerate / edit & resend**, copy-code buttons, a collapsible **Activity** trace, a Run-settings popover, and the **Companion** side panel (proactive suggestions you can keep / dismiss / send to chat) | this part |
-| **Sessions** | browse/search past conversations | this part |
+| **Sessions** | browse/search past conversations, continue, rename or delete one, **Delete all** (asks first) | this part |
 | **Runs** | every run with its event timeline | this part + [Part 9](#part-9--x-ray-vision-observability-debugging--troubleshooting-the-ninth-movement-seeing-everything) |
 | **Workflows** | define and launch multi-agent workflows | [Part 6](#part-6--autonomy-scheduler--workflows-the-sixth-movement-work-that-runs-itself) |
 | **Memory** | view/edit curated memory, browse facts, external memory provider status (**Check health**) | [Part 5](#part-5--memory--learning-the-fifth-movement-an-agent-that-remembers-and-improves) |
@@ -858,7 +860,8 @@ A **session** is a stored conversation. Every chat you have is saved to SQLite w
 
 - **Continue** a session with `mercury chat --session <id>`, or pick one in the web **Sessions** panel, or type `/sessions` in chat.
 - **Search** across all your sessions with `/sessions <query>` (or the search box in the panel).
-- Sessions are **per user** — each user sees only their own.
+- Sessions are **per user** — each user sees only their own; an admin sees those of all users.
+- **Delete** one session with the button in its row, or every session with **Delete all** above the list. **Delete all** asks first, names the number of sessions, and does nothing unless you approve. For an admin it covers the sessions of all users. It cannot be undone; runs, receipts, memory and workspace files are kept.
 
 ## 3.5 Attachments & inline references
 
@@ -2252,11 +2255,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.21.2**) | — |
+| `version`, `-v` | Print the version (**mercury 5.22.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.21.2** release (every workspace
-> `package.json` is `5.21.2`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.21.2** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.22.0** release (every workspace
+> `package.json` is `5.22.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.22.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

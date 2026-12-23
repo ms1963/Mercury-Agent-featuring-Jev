@@ -3065,6 +3065,22 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2cc — Release v5.22.0: "Delete all" in the Sessions panel
+
+- **Gap:** sessions could be deleted in the web UI only one by one; the CLI had `mercury sessions prune`.
+- **Closed:** `renderSessions` (`panels-work.js`) has a **Delete all** button, disabled when there is nothing to delete. It reads
+  the current counts, asks through `confirmDialog`, and sends `DELETE /api/sessions?confirm=all` only on approval. The route
+  covers what the panel lists: a user's own sessions, for an admin those of all users. It drops waiting turns, stops running
+  ones, removes the background agents and deletes everything in one transaction (`EpisodicStore.deleteAllSessions`), including
+  the search index, which has no foreign key. `Agent.finish()` no longer saves messages to a session that was deleted meanwhile.
+- **Kept on purpose:** runs, events, receipts, reflections, memory, checkpoints and workspace files.
+- **Checked:** Chromium, and WebKit with an iPad profile, against a separate instance: Cancel, Esc and a click beside the
+  question keep everything; approval deletes; English and German; a normal user and an admin. **Not checked:** a real iPad. The
+  button was not pressed on the live instance, because that would delete real conversations.
+- **Known and unchanged:** the delete button of a single row does nothing for an admin on another user's session although the
+  route answers `ok`, and a single delete leaves the text of the session in the search index (**Delete all** clears it).
+- **Tests:** `tests/sessions-delete-all.test.ts` (7). The next free anchor is §2cd.
+
 ### §2cb — Release v5.21.2: bundle files, and an Approve that applies
 
 - **Gap:** (1) A user on an iPad could not load a bundle through the file field in **Agent Bundles**; no inspect request ever
@@ -3081,7 +3097,7 @@ cache token → `v5.11.1`.
   invalid file, wrong JSON, the same file twice, install, approve, and an install from before migration #19. **Not checked:**
   a real iPad. That the `accept` filter was the cause there is the most likely explanation, not a proven one.
 - **Tests:** `tests/bundles-routes.test.ts` (4), `tests/webui-file-picker.test.ts` (5), three more in `tests/bundles.test.ts`.
-  The next free anchor is §2cc.
+  The next free anchor was §2cc.
 
 ### §2ca — Release v5.21.1: README in English throughout
 

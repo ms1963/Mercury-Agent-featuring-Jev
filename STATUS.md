@@ -1,12 +1,19 @@
-# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.21.2)
+# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.22.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.21.2: `npx eslint .` exits 0; `npm run build` passes; vitest: 139 files, 2525 tests, 2521 passed, 1 failed, 3 skipped.
+Gates for v5.22.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 140 files, 2532 tests, 2528 passed, 1 failed, 3 skipped
+(one full run, in which the version check of this file also failed because its title was not raised yet; that file was run again after).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.22.0 (2026-12-23): "Delete all" in the Sessions panel (GAPS §2cc).** Operated in a real browser against a separate
+instance, in Chromium and in WebKit with an iPad profile, as an ordinary user in German and as an admin in English. Cancel, Esc
+and a click beside the question send nothing and keep every session; approval sends one request and empties the list. An
+ordinary user's "Delete all" left the admin's sessions in place, an admin's covers those of all users. **Not checked:** a real
+iPad. On the live server the button was not pressed, because that would delete real sessions.
 
 **v5.21.2 (2026-12-23): choosing a bundle file, and an Approve that applies (GAPS §2cb).** Operated in a real browser against
 a separate instance: Chromium with a German locale and WebKit with an iPad profile. With EN selected both file fields are

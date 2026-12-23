@@ -225,7 +225,13 @@
     "rename": "Rename",
     "continue": "Continue in chat",
     "deleted": "Session deleted",
-    "processing": "Processing in background"
+    "processing": "Processing in background",
+    "deleteAll": "Delete all",
+    "deleteAllTitle": "Delete all sessions?",
+    "deleteAllAsk": "This deletes all your sessions with their messages: {n} in total, not only the ones listed right now. It cannot be undone.",
+    "deleteAllAskUsers": "This deletes the sessions of all users with their messages: {n} in total, {o} of them from other users. It cannot be undone.",
+    "deleteAllNote": "Answers still being written are stopped. Runs, receipts, memory and workspace files are kept.",
+    "deletedAll": "Sessions deleted: {n}"
   },
   "runs": {
     "title": "Agent runs",

@@ -225,7 +225,13 @@
     "rename": "Umbenennen",
     "continue": "Im Chat fortsetzen",
     "deleted": "Sitzung gelöscht",
-    "processing": "Wird im Hintergrund verarbeitet"
+    "processing": "Wird im Hintergrund verarbeitet",
+    "deleteAll": "Alle löschen",
+    "deleteAllTitle": "Alle Sitzungen löschen?",
+    "deleteAllAsk": "Das löscht alle deine Sitzungen mit ihren Nachrichten: insgesamt {n}, nicht nur die gerade angezeigten. Das kann nicht rückgängig gemacht werden.",
+    "deleteAllAskUsers": "Das löscht die Sitzungen aller Benutzer mit ihren Nachrichten: insgesamt {n}, davon {o} von anderen Benutzern. Das kann nicht rückgängig gemacht werden.",
+    "deleteAllNote": "Antworten, die gerade geschrieben werden, werden gestoppt. Läufe, Belege, Gedächtnis und Dateien im Arbeitsbereich bleiben erhalten.",
+    "deletedAll": "Gelöschte Sitzungen: {n}"
   },
   "runs": {
     "title": "Agentenläufe",
