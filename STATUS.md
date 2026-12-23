@@ -23,6 +23,14 @@ downloaded, an English and a German sentence spoken and written down again word 
 **Not checked:** the sound of the voices by ear, the browsers' own speech recognition, a microphone or loudspeaker on a real Mac,
 Mercury's own voice on Intel Macs and on ARM computers with Linux or Windows, and creating a new bot at the real Telegram (the running bot
 of the live deployment uses the same adapter).
+*Live and after the release:* npm and GitHub carry 5.21.0; the live service was restarted on it (`/health` = 5.21.0). The button
+was pressed again with the published release: 5.20.1 became 5.21.0 on this VM as an npm install (23 seconds) and as a git
+checkout (27 seconds, with `npm install` and build), and on GitHub's machines (run 51218830480) on Ubuntu, on macOS started by
+hand and on macOS as a LaunchAgent (15 to 22 seconds). The live server itself was updated from the command line; its own route
+for the button (`mercury-update.path`) is active and last ran on 2026-12-15 for v5.10.0, it was not pressed for this release.
+On the live page the Telegram card shows the connected bot and the linked account, and Mercury's own voice was downloaded
+with the button, spoke a German sentence and wrote it down again word for word. The live setting for reading aloud was left
+on OpenRouter.
 
 **v5.20.1 (2026-12-23): the active model is always listed in the LLM panel (GAPS §2by).** Patch found by checking the
 live page of v5.20.0: the active model, set only as `llm.defaultModel`, had no row and no test button. Checked with one
