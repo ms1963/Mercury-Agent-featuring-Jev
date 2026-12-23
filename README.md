@@ -448,43 +448,6 @@ not live-tested yet. Known issue: forget by text fails on a local Supermemory se
 forget Supermemory facts by id. Step-by-step setups: `mercury help memory` and the provider help topics,
 [docs/HANDBOOK.md](docs/HANDBOOK.md) §5.10 and [STATUS.md](STATUS.md).
 
-### Externe Speicher-Provider (Deutsch)
-
-Mercury kann seine Fakten an einen externen Speicherdienst spiegeln und dessen Treffer in den Recall
-mischen. Jeder Provider ist ein mitgeliefertes Plugin, das **aus bleibt, bis Sie es auswählen**;
-Geheimnisse werden aus allem, was er erhält, immer entfernt, und das Löschen eines lokalen Fakts löscht
-auch die Kopie beim Provider.
-
-```
-mercury plugins install memory-<name>    # 1. mitgeliefertes Plugin installieren (mem0, hindsight oder supermemory)
-# 2. seine Variablen in ~/.mercury/.env eintragen (Tabelle unten)
-mercury memory provider use <name>       # 3. auswählen, dann Mercury neu starten
-mercury memory provider status           # 4. erwartet: ACTIVE und "Health: OK"
-mercury memory remember "Meine Lieblingsstadt ist Lissabon"
-mercury memory recall "Welche Stadt mag ich?"   # 5. lokaler Fakt plus Treffer des Providers
-mercury memory provider off              # jeden Verkehr stoppen (danach neu starten)
-```
-
-| Provider | Plugin | Betrieb | Variablen | Hilfe |
-|---|---|---|---|---|
-| Mem0 | `memory-mem0` | selbst gehosteter Server (Port 8888) oder Mem0 Platform | `MEM0_MODE`, `MEM0_BASE_URL`, `MEM0_API_KEY`, `MEM0_AGENT_ID`, `MEM0_INFER` | `mercury help memory-mem0` |
-| Hindsight | `memory-hindsight` | Docker (Port 8888) oder Hindsight Cloud; bringt das Werkzeug `hindsight_reflect` mit (fragt nach Freigabe) | `HINDSIGHT_BASE_URL`, `HINDSIGHT_API_KEY`, `HINDSIGHT_BANK_TEMPLATE`, `HINDSIGHT_BUDGET` | `mercury help memory-hindsight` |
-| Supermemory | `memory-supermemory` | Supermemory-Cloud oder lokaler Server (`npx supermemory local`, Port 6767); bringt das nur lesende Werkzeug `supermemory_profile` mit | `SUPERMEMORY_BASE_URL`, `SUPERMEMORY_API_KEY`, `SUPERMEMORY_NAMESPACE`, `SUPERMEMORY_SEARCH_MODE` | `mercury help memory-supermemory` |
-
-Ein Provider auf localhost oder im LAN braucht `memory.external.allowPrivateNetworks: true`. Der
-Mem0-Server und Hindsight nutzen beide standardmäßig Port 8888: um beide zu betreiben, verlegen Sie einen
-(zum Beispiel Hindsight mit `-p 8889:8888`).
-Schreibvorgänge warten auf das LLM des Providers, daher `memory.external.timeoutMs` erhöhen (30000 für
-Mem0, 60000 für Hindsight und Supermemory). Die Rundensynchronisation (`memory.external.syncTurns`) ist
-standardmäßig aus. Die Web-Oberfläche zeigt den aktiven Provider im Bereich Gedächtnis (Karte „Externer
-Gedächtnis-Provider“), mit der Schaltfläche **Zustand prüfen**.
-
-Alle drei haben am 2026-12-19 einen Live-Test mit selbst gehosteten Servern und OpenRouter bestanden; die
-Cloud-Varianten sind noch nicht live getestet. Bekanntes Problem: Vergessen per Text scheitert mit einem
-lokalen Supermemory-Server 0.0.9 (HTTP 500), daher Supermemory-Fakten per ID vergessen. Setups Schritt für
-Schritt: `mercury help memory` und die Hilfethemen der Provider, [docs/HANDBOOK.md](docs/HANDBOOK.md) §5.10
-und [STATUS.md](STATUS.md).
-
 ## Documentation
 
 > **Start here: [docs/README.md](docs/README.md) — the documentation index.** It groups every guide
