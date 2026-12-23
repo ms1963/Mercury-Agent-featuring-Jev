@@ -14,6 +14,10 @@ instance, in Chromium and in WebKit with an iPad profile, as an ordinary user in
 and a click beside the question send nothing and keep every session; approval sends one request and empties the list. An
 ordinary user's "Delete all" left the admin's sessions in place, an admin's covers those of all users. **Not checked:** a real
 iPad. On the live server the button was not pressed, because that would delete real sessions.
+*After the release:* npm `latest` is 5.22.0 (published 2026-12-23 20:44 UTC). The first publish runs (51429562367, 51432194688)
+failed because npm no longer accepted the access token; with a new token run 51433220756 passed. The install smoke run on the
+published package (51433945904) passed on Ubuntu, macOS and Windows: upgrade from npm on all three, and the update button in
+Settings on Ubuntu and macOS.
 
 **v5.21.2 (2026-12-23): choosing a bundle file, and an Approve that applies (GAPS §2cb).** Operated in a real browser against
 a separate instance: Chromium with a German locale and WebKit with an iPad profile. With EN selected both file fields are
