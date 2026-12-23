@@ -11,7 +11,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.21.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.21.1-6f42c1.svg)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
@@ -461,7 +461,7 @@ forget Supermemory facts by id. Step-by-step setups: `mercury help memory` and t
 | [docs/INSTALL_GUIDE.md](docs/INSTALL_GUIDE.md) | **New / non-technical users** — friendly, step-by-step: install, connect ChatLLM or Ollama (and optionally Jev), send prompts, create agents, change settings |
 | [docs/QUICK.md](docs/QUICK.md) | A fast, plain-language quick start |
 | [docs/HANDBOOK.md](docs/HANDBOOK.md) | **The end-to-end handbook** for users, admins and developers — one narrative from install to extending, with a task finder that maps everyday jobs to sections |
-| [docs/GUIDE.md](docs/GUIDE.md) | **The complete manual** — every CLI command, config key, tool, endpoint and extension point ([PDF](docs/GUIDE.pdf)) |
+| [docs/GUIDE.md](docs/GUIDE.md) | **The complete manual** — every CLI command, config key, tool, endpoint and extension point |
 | [docs/WEB_UI.md](docs/WEB_UI.md) | **Working with the web UI instead of the CLI** — start the server, sign in, and which panel replaces which command |
 | [docs/TOOLS.md](docs/TOOLS.md) | **Complete reference of all 123 built-in tools**, grouped by toolset (auto-generated from source) |
 | [docs/PROVIDERS.md](docs/PROVIDERS.md) | One-line LLM provider setups |

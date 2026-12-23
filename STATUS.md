@@ -1,4 +1,4 @@
-# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.21.0)
+# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.21.1)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
@@ -9,6 +9,10 @@ Gates for v5.21.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 137 f
 was updated and then passes).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.21.1 (2026-12-23): README in English throughout, dead link removed (GAPS §2ca).** Documentation only; the code is that of
+v5.21.0, so the gates and the live checks below apply to it. Build, eslint and the documentation and version tests were run
+again; the full suite was not repeated.
 
 **v5.21.0 (2026-12-23): voice without any provider, Telegram setup in the web UI, and the update button proven by pressing
 it (GAPS §2bz).** *Update:* the button was pressed in a real browser against real npm installs. On this VM 5.20.0 became

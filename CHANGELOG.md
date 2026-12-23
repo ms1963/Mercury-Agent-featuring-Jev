@@ -7,6 +7,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.21.1] - 2026-12-23
+
+Documentation only. Mercury itself behaves exactly as in 5.21.0.
+
+### Changed
+- **README.md is in English throughout** (GAPS §2ca). The German copy of the section on external memory providers is gone;
+  it repeated the English section above it. The German help is unchanged: all 50 topics stay in `docs/help/de/`, and Mercury
+  shows them when `locale: de` is set in `config.yaml`.
+
+### Fixed
+- README.md no longer links to `docs/GUIDE.pdf`, which is not in the repository any more.
+
 ## [5.21.0] - 2026-12-23
 
 ### Added

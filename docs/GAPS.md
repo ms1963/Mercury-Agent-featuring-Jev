@@ -3065,6 +3065,13 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2ca — Release v5.21.1: README in English throughout
+
+- **Gap:** README.md carried a German copy of the section on external memory providers, and a link to `docs/GUIDE.pdf`, which
+  had been removed from the repository. npm shows the README of the published package, so the page there changes only with
+  a release. **Closed:** the German copy and the dead link are gone. README.md stays in English only. The German help in
+  `docs/help/de/` was not touched and must not be deleted. No code was changed. The next free anchor is §2cb.
+
 ### §2bz — Release v5.21.0: voice without a provider, Telegram card, the update button proven
 
 - **Gap:** (1) Read-aloud with natural voices and dictation on the server needed an OpenAI or OpenRouter key, so a person
@@ -3093,7 +3100,7 @@ cache token → `v5.11.1`.
   `mercury update` once in a terminal.
 - **Tests:** `tests/voice-local.test.ts` (54), `tests/telegram-setup.test.ts` (21), `tests/self-update-panel.test.ts`, and
   more in `tests/self-update.test.ts`, `tests/npm-update.test.ts` and `tests/webui-update-check.test.ts`. The next free
-  anchor is §2ca.
+  anchor was §2ca.
 
 ### §2by — Release v5.20.1: the active model is always listed in the LLM panel
 

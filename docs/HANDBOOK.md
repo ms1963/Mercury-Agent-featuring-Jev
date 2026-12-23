@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.21.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.21.1
 
 ---
 
@@ -19,9 +19,11 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.21.0
+## What's new in v5.21.1
 
-This edition of the handbook documents **Mercury Agent v5.21.0**, the current release (GAPS §2bz): **Mercury has a voice of its own that works with every language model, Telegram is set up in the web UI, and the update button in Settings was repaired and is now tested by pressing it.**
+This edition of the handbook documents **Mercury Agent v5.21.1**, the current release (GAPS §2ca). It changes documentation only: README.md is in English throughout, and a dead link is gone.
+
+**Previously, v5.21.0** (GAPS §2bz): **Mercury has a voice of its own that works with every language model, Telegram is set up in the web UI, and the update button in Settings was repaired and is now tested by pressing it.**
 
 - **Voice with every provider.** Settings → Voice → **Download Mercury's own voice**, or `mercury voice install`. About 320 MB once; then Mercury speaks 31 languages and writes down what you say, on its own computer, without a key and without internet. If your provider has voices and you have a key, *Automatic* still uses those first. See §3.7 and `/help voice`.
 - **Telegram without a terminal.** **Integrations → Telegram**: paste the token from BotFather, press **Save and switch on**, write to your bot, press **Link to me**. No restart. The card says why a bot is not connected. See `/help gateway`.
@@ -2242,11 +2244,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.21.0**) | — |
+| `version`, `-v` | Print the version (**mercury 5.21.1**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.21.0** release (every workspace
-> `package.json` is `5.21.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.21.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.21.1** release (every workspace
+> `package.json` is `5.21.1`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.21.1** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout
