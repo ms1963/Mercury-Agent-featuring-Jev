@@ -15,6 +15,11 @@ dark theme. A typed question was answered with the loudspeaker at the top right 
 operated: change to another answer, stop by a second press, the end of the reading, another panel and back, a reload with
 older answers, reading by itself with the loudspeaker on, New session, an answer that is only code, and an answer stopped
 halfway. **Not checked:** a real iPad, the sound by ear, and a paid speech service (no paid press was made for this).
+*After the release:* npm `latest` is 5.23.0 (published 2026-12-23 21:27 UTC, run 51441559689). The install smoke run on the
+published package (51442232263) passed: upgrade from npm on Ubuntu, macOS and Windows, and the update button in Settings on
+Ubuntu and macOS. The live server runs 5.23.0. Its chat was opened in Chromium and in WebKit with an iPad profile, with the
+loudspeaker at the top right off: both older answers show "Read aloud". The button was not pressed there, because reading
+aloud is set to a paid service on the live server.
 
 **v5.22.0 (2026-12-23): "Delete all" in the Sessions panel (GAPS §2cc).** Operated in a real browser against a separate
 instance, in Chromium and in WebKit with an iPad profile, as an ordinary user in German and as an admin in English. Cancel, Esc
@@ -25,6 +30,8 @@ iPad. On the live server the button was not pressed, because that would delete r
 failed because npm no longer accepted the access token; with a new token run 51433220756 passed. The install smoke run on the
 published package (51433945904) passed on Ubuntu, macOS and Windows: upgrade from npm on all three, and the update button in
 Settings on Ubuntu and macOS.
+Later that evening the button was used on a real iPad: the audit log of the live server has one `sessions.delete_all`
+from Chrome for iOS with 45 sessions deleted.
 
 **v5.21.2 (2026-12-23): choosing a bundle file, and an Approve that applies (GAPS §2cb).** Operated in a real browser against
 a separate instance: Chromium with a German locale and WebKit with an iPad profile. With EN selected both file fields are
