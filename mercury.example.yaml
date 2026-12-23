@@ -137,7 +137,7 @@ budgets:
   #   onExceed: escalate      # escalate (emit + mark) | halt (just stop)
 
 # ---------------------------------------------------------------------------
-# External memory provider (v5.18.0) - OPTIONAL, off by default. One bundled
+# External memory provider - OPTIONAL, off by default. One bundled
 # plugin (memory-mem0, memory-hindsight, memory-supermemory) can mirror facts
 # and add its hits to recall. Install it with `mercury plugins install
 # memory-<name>`, put its variables into ~/.mercury/.env (see .env.example),
@@ -155,7 +155,7 @@ budgets:
 #     allowedHosts: []          # e.g. ['api.mem0.ai'] for a cloud provider
 
 # ---------------------------------------------------------------------------
-# Voice (v5.21.0) - OPTIONAL. Works with every language model. `auto` uses
+# Voice - OPTIONAL. Works with every language model. `auto` uses
 # OpenAI or OpenRouter when there is a key, otherwise Mercury's own voice when it
 # is downloaded (`mercury voice install`, or Settings > Voice). `local` always
 # uses Mercury's own voice and sends nothing to a service. See `mercury help voice`.
@@ -169,7 +169,7 @@ budgets:
 # ---------------------------------------------------------------------------
 # MCP (Model Context Protocol) servers — OPTIONAL.
 # Mercury ships curated presets: the core 5 (filesystem, fetch, github, git,
-# sqlite) plus 14 optional integrations added in v1.8.0. Every preset is
+# sqlite) plus 14 optional integrations. Every preset is
 # DISABLED by default. Discover them with `mercury mcp presets` and turn one on
 # with `mercury mcp enable <name>` (or the Web UI "Integrations" panel), which
 # writes the resolved server config below with enabled: true. Secrets are never
@@ -192,7 +192,7 @@ budgets:
 #     #   tavily, redis, postgres, discord, teams, notion, confluence, obsidian
 
 # ---------------------------------------------------------------------------
-# Earned Autonomy (v5.16.0) - OPTIONAL. Receipts and undo always work; the
+# Earned Autonomy - OPTIONAL. Receipts and undo always work; the
 # block below only changes how tool levels are used. Default mode is track:
 # levels are recorded and shown, approvals behave as before. In enforce mode,
 # level 0 asks before every call (GREEN included), level 2 skips the YELLOW

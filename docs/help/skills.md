@@ -12,7 +12,8 @@ improve skills itself after solving hard tasks (`skill_create`, `skill_update`).
 ## Self-distilling skills
 
 Beyond hand-written skills, Mercury can **distil its own** reusable, parameterized skills from
-runs that went well. This is **off by default** (`skills.distill.enabled: false`).
+runs that went well. This is **on by default** (`skills.distill.enabled: true`);
+a distilled skill is only used after you approved it.
 
 - **How a skill is distilled** — after a successful run, or when you 👍 a run, the proven tool
   sequence is captured and its concrete values are generalized into named parameters. A new trace
@@ -32,7 +33,7 @@ runs that went well. This is **off by default** (`skills.distill.enabled: false`
 ```yaml
 skills:
   distill:
-    enabled: false              # master switch (distil / match / record)
+    enabled: true               # master switch (distil / match / record)
     autoApprove: false          # skip review and approve new skills immediately
     minToolCalls: 2             # a winning run needs at least this many tool calls to distil
     matchMinSimilarity: 0.3     # min similarity to reuse an approved skill for a task
@@ -44,7 +45,7 @@ skills:
 
 The Web UI **Distilled Skills** panel (admin) shows status, the review queue and per-skill stats.
 
-## Editing and deleting (v5.12.0)
+## Editing and deleting
 
 Skills you created (source `user`) can be edited (description, tags, body) and deleted by their author
 or an admin: in the Web UI with **Edit** / **Delete**, or with

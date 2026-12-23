@@ -47,7 +47,7 @@ Defaults come from `workflows.planner` in config (`enabled` is off by default fo
 pattern; the template itself is always available by name). `options` on the spec override them.
 The `maxSteps` cap and existing run budgets prevent runaway loops.
 
-## Editing and deleting (v5.12.0)
+## Editing and deleting
 
 Workflows you created can be edited (description, type, agents; the name is fixed) and deleted by their
 author or an admin: **Edit** / **Delete** in the Workflows panel, `PUT|DELETE /api/workflows/:name`, or

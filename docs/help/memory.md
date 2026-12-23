@@ -10,7 +10,7 @@ Mercury remembers across sessions with several layers:
 
 Use `/memory` in chat or the Memory panel to browse, edit and forget.
 
-## Governed memory & knowledge (v1.4.0)
+## Governed memory & knowledge
 
 Memory can be policy-governed, PII-aware, retention-bounded, namespaced and auditable. All of this is
 **off/soft by default** and backward-compatible — existing calls keep working.
@@ -67,7 +67,7 @@ memory:
     the whole-file size cap is `memory.knowledge.maxIngestBytes` (10 MB default).
 - Memory config is a **bundle section**, so it can be exported/installed with agent bundles.
 
-## External memory providers (v5.18.0)
+## External memory providers
 
 Mercury can mirror its facts to **one** external memory provider and merge that provider's results into
 recall. Providers ship as bundled plugins and receive nothing until you select one:
@@ -160,7 +160,8 @@ and the Memory panel keep working, and the provider copy follows every remember 
 | Supermemory | passed, except forget by text | not tested |
 
 The self-hosted tests ran with OpenRouter as the LLM backend. They covered remember, recall, forget by id
-and by text, turn sync, prefetch and the provider tools. Details and evidence are in `STATUS.md`.
+and by text, turn sync, prefetch and the provider tools. Details and evidence are in
+`docs/CHANGELOG_DETAILS.md`.
 
 ### Good to know
 

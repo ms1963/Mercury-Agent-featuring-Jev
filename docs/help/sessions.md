@@ -48,7 +48,7 @@ Deletes one session and its messages. **Destructive, so it requires confirmation
 
 ## Delete all — the button in the web UI
 
-**Sessions** has a **Delete all** button above the list (v5.22.0). Mercury asks first and says how many sessions will be
+**Sessions** has a **Delete all** button above the list. Mercury asks first and says how many sessions will be
 deleted. **Cancel**, the Esc key and a click beside the question leave everything as it is; only **Delete all** in the
 question deletes.
 

@@ -15,23 +15,20 @@ topic files in [`docs/help/`](help/)).
 > resilient provider calls (jittered exponential-backoff retries + fallback), and per-run token/cost
 > accounting — is laid out, honestly scoped and tested-vs-untested, in [COMPARISON.md](COMPARISON.md).
 
-> **Honest-status note.** Mercury's seven packages compile, `npm install && npm run build && npm test`
-> passes **1950+ tests offline across 100+ files**, and the CLI, HTTP server and web UI run end-to-end with the
-> deterministic offline mock LLM. **The core agent loop has since been exercised against real LLMs**
-> (Abacus RouteLLM: route-llm, gpt-5.5, claude-sonnet-5 — real chat, tool execution, self-distilling
-> skills, routing-learning, reflection and token/cost accounting; see [STATUS.md](../STATUS.md) §0).
-> The **Jev API, chat platforms, STT/TTS services, Docker image build and systemd run remain
-> un-exercised against real services.** Treat those feature descriptions as "implemented and
-> offline-tested"; see [STATUS.md](../STATUS.md) for the precise tested-vs-untested breakdown. Where a
-> feature has only been run against a mock, this guide says so.
+> **Honest-status note.** Mercury's seven packages compile, and `npm install && npm run build && npm test`
+> runs **about 2,500 tests offline in about 140 files** with the deterministic offline mock LLM; one of them (SC-24, a
+> documented residual risk) fails by design. Against real services these parts were run: the agent loop (Abacus
+> RouteLLM and OpenRouter), the Jev decision API, Telegram, webhook, email, IRC and Matrix (the last four with local servers), speech and transcription
+> through OpenRouter, Docker isolation, the self-update and the self-hosted memory providers. **Not** run against the
+> real service: the other chat platforms, direct Anthropic and direct OpenAI, SearXNG and Brave search, the
+> Playwright browser backend and image generation. The list with dates is in [STATUS.md](../STATUS.md), sections
+> 0 and 2. Where a feature has only been run against a mock, this guide says so.
 >
-> **Mocks removed for integrations.** The integration-standing mocks have been stripped from the
-> production/runtime paths: the gateway `MockTransport` (adapters now use the real `FetchTransport`;
-> the test-only `MockTransport` moved to `tests/mock-transport.ts`), and the mock
-> search/weather/image and STT/TTS branches. These subsystems now **require real configuration and
-> fail explicitly** rather than silently falling back to a mock. The deterministic **mock LLM and mock
-> decision provider remain available only** behind `MERCURY_ENABLE_MOCK=1` — the single sanctioned
-> escape hatch the test suite depends on, never for production.
+> **No mocks for integrations.** The runtime contains no stand-ins for external services: gateway adapters use the
+> real `FetchTransport` (the test-only `MockTransport` is in `tests/mock-transport.ts`), and search, weather, image,
+> STT and TTS **require real configuration and fail explicitly** without it. The deterministic **mock LLM and mock
+> decision provider are available only** behind `MERCURY_ENABLE_MOCK=1`, the single escape hatch the test suite
+> depends on, never for production.
 
 ---
 
@@ -135,7 +132,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.21.2"
+node packages/cli/dist/bin.js version      # → "mercury 5.23.1"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -188,9 +185,9 @@ mercury setup
 
 This prompts for an admin username and password, walks you through selecting and wiring an LLM
 provider, and asks where shell commands and code run: *Execution (isolated|host)*. `isolated` (the
-default since v5.14.0) runs `terminal`/`process_start`/`execute_code` in Docker containers and needs a
+default) runs `terminal`/`process_start`/`execute_code` in Docker containers and needs a
 running Docker daemon (Docker Desktop on macOS/Windows); without one those tools refuse to run. `host`
-runs them directly on this machine, as before 5.14. Run `mercury doctor` afterwards to confirm the
+runs them directly on this machine. Run `mercury doctor` afterwards to confirm the
 environment and the effective execution backends.
 
 **Non-interactive (scripts, CI, containers):**
@@ -440,7 +437,7 @@ The complete, every-key-with-default reference is **Appendix B**. The top-level 
 | `wiki` | LLM Wiki — enable, directory, schema file, stub threshold |
 | `addins` | declarative Add-In discovery — enable, directory |
 | `permissions` | per-agent/personality permission-profile directory |
-| `autonomy` | Earned Autonomy (v5.16.0): mode off/track/enforce, default and maximum level, promotion threshold, pins, undo retention, receipt evidence length |
+| `autonomy` | Earned Autonomy: mode off/track/enforce, default and maximum level, promotion threshold, pins, undo retention, receipt evidence length |
 | `plugins`, `hooks` | plugin module list, event hooks (log/webhook) |
 
 ## 3.4 Configuring LLM providers
@@ -600,16 +597,16 @@ escalate|halt`) regardless of the per-user rules above. Budgets are also managea
   human), `smart` (the decision engine auto-approves low-risk calls above the confidence threshold),
   `auto` (approve all — only for fully trusted environments), `deny` (block all sensitive calls).
   Approve/deny from chat (`/approve <id>`, `/deny <id>`, `/approvals`), the web UI, or `/api/approvals`.
-- **Tool traffic light** (v5.6.1+) `tools.approvals.toolStates`: every tool is **green** (runs without
+- **Tool traffic light** `tools.approvals.toolStates`: every tool is **green** (runs without
   a prompt), **yellow** (every call asks a human, whatever the mode) or **red** (never callable). Defaults:
   red for the `exec` toolset and `delete_file`, green for everything else; the map stores admin overrides
   only. Set it in the **Tools & MCP** panel, with `mercury tools state <tool> green|yellow|red`, or via
-  `POST /api/tools/state`. Green never bypasses a policy hard-deny, a matching admin approval rule
-  (`tools.approvals.rules`), the untrusted-content safety net or the non-admin host-access gate
-  (`tools.hostAccess.nonAdmin`). Code-running tools that are not green also pass the code-execution gate
-  `tools.codeExecution.approval` (`ask` default | `allow` | `deny`). The full decision order is in
+  `POST /api/tools/state`. Green is binding, also after untrusted content, but it never overrides a hard
+  denial: a policy or admin `deny` rule, `tools.hostAccess.nonAdmin: deny` or `tools.codeExecution.approval: deny`.
+  A matching policy `approve` rule asks a human even for a green tool. Code-running tools that are not green also
+  pass the code-execution gate `tools.codeExecution.approval` (`ask` default | `allow` | `deny`). The full decision order is in
   [HANDBOOK.md §8.2](HANDBOOK.md#82-permissions--approvals-the-leash).
-- **Earned autonomy** (v5.16.0) `autonomy.mode`: every tool also has an autonomy level 0-3 that it
+- **Earned autonomy** `autonomy.mode`: every tool also has an autonomy level 0-3 that it
   earns with clean calls. In the default mode `track` the level is only recorded and shown. In mode
   `enforce` level 0 asks before every call (GREEN included), level 2 lets a YELLOW tool run without
   asking unless the call is dangerous, and level 3 lets it run without asking. A GREEN tool already
@@ -623,10 +620,10 @@ escalate|halt`) regardless of the per-user rules above. Budgets are also managea
   `tools.jail.allowOutside: true` to disable (not recommended).
 - **SSRF guard**: web tools block private/loopback/link-local addresses unless
   `tools.web.allowPrivateNetworks: true`, and cap response size at `tools.web.maxBytes`.
-- **Terminal isolation** (v5.14.0: isolated by default): `tools.terminal.backend` = `auto` (default:
+- **Terminal isolation** (isolated by default): `tools.terminal.backend` = `auto` (default:
   a Docker container when a daemon is reachable, otherwise the call is **refused** — never a silent
   host fallback), `docker` (always a container, image `tools.terminal.dockerImage`), `local` (runs on
-  the host as the Mercury OS user; the pre-5.14 default), or `ssh` (to a configured host). The shell
+  the host as the Mercury OS user), or `ssh` (to a configured host). The shell
   container mounts only the per-user workspace at `/workspace`, runs non-root with all capabilities
   dropped, `no-new-privileges` and memory/CPU/pids limits, and keeps the default bridge network.
   `execute_code` follows `tools.executeCode.backend` (`auto` default, `docker` without network, or
@@ -687,10 +684,11 @@ filter matches either an exact value or a dotted prefix, so `?action=token` retu
   and `npm run build`, and restarts Mercury (systemd path unit on Linux, `launchctl kickstart` for the
   macOS LaunchAgent `com.mercury.agent`, or a re-exec of a Terminal-started `mercury serve`). Progress
   is written to `<dataDir>/update-status.json`, the command output to `<dataDir>/logs/self-update.log`.
-  Since 5.19.1 the button also works for npm installs: the server copies the packaged update script to
+  The button also works for npm installs: the server copies the packaged update script to
   `<dataDir>/self-update.sh` and runs `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` (or
   `npm install mercury-agent-jev@<tag>` in the project) into the place the running copy lives in, then
-  restarts Mercury the same way. npm installs of 5.19.0 and older update once with `mercury update`.
+  restarts Mercury the same way. If the button of an old npm installation reports an error, update once with
+  `mercury update`; after that the button works.
   If the update cannot start, the panel shows the reason (HTTP 409) instead of "internal error".
 - **CLI:** `mercury update [latest|next|<x.y.z>] [--check] [--dry-run]` detects the install type. npm
   installs (global or local) are upgraded with `npm install [-g --prefix <prefix>] mercury-agent-jev@<version>`
@@ -740,13 +738,13 @@ loads), so startup stays light.
 
 - **Chat**: streaming markdown (tables, code blocks with copy), tool chips, inline approvals, usage
   and feedback, a **conversation switcher**, per-message actions (read aloud, copy, regenerate, edit &
-  resend), and an activity trace. Since v5.16.0 a **receipt card** appears under every answer whose run used
+  resend), and an activity trace. A **receipt card** appears under every answer whose run used
   tools: expand it to see the actions (tool, risk, outcome, approval, autonomy level), then
   **Verify** the signature and audit anchor or **Undo file changes** (with **Overwrite anyway** when a
   file was changed again since). Past sessions show the same card.
-- **Settings -> Autonomy** (v5.16.0): the autonomy mode and every tool with its level and track
+- **Settings -> Autonomy**: the autonomy mode and every tool with its level and track
   record; admins switch the mode, pin a tool to a level and reset a tool. Changes apply immediately.
-- **Dialogs** are accessible, focus-trapped **modals** — Mercury no longer uses the browser's native
+- **Dialogs** are accessible, focus-trapped **modals**, not the browser's native
   `prompt()`/`confirm()`. High-risk deletes require a **typed confirmation**.
 - **Tool-run forms** are generated from each tool's JSON schema; actions report via **toasts**
   (success/error/info, with **Undo** where applicable).
@@ -786,7 +784,7 @@ Slash commands are implemented once (`core/src/agent/commands.ts`) and work the 
 | `/sessions [query]` | List or search sessions |
 | `/exit`, `/quit` | Leave the REPL (REPL only) |
 
-In chat apps (Telegram, Discord, Slack, ...) the gateway handles two commands itself (v5.16.0):
+In chat apps (Telegram, Discord, Slack, ...) the gateway handles two commands itself:
 `/receipt <id>` shows the receipt of a run and `/undo <id> [force]` reverts that run's workspace file
 changes (receipt id or run id). There, a bare `/undo` only answers with its usage; to remove the last
 exchange use `/undo` in the web chat or the REPL. Replies whose run used tools end with a receipt
@@ -817,7 +815,7 @@ Mercury keeps several kinds of memory, all scoped per user:
   `memory.embeddings.provider` (`hash` default, or `openai`/`ollama`).
 - **Episodic** sessions + search; **procedural** = skills; a **user model** (traits inferred with
   confidence); and a workflow **blackboard**.
-- **External memory providers (5.18.0)** — optional plugins that add an outside memory service next
+- **External memory providers** — optional plugins that add an outside memory service next
   to the built-in store: `memory-mem0`, `memory-hindsight` and `memory-supermemory` ship in
   `plugins/`. Only one provider is active at a time and it is off by default
   (`memory.external.provider: none`). The built-in store stays the source of truth; the provider
@@ -844,7 +842,7 @@ Mem0 and Hindsight passed all live checks with OpenRouter on 2026-12-19. Superme
 remember, recall and forget by id, but forget by text failed (HTTP 500), and new memories took about
 16 minutes to appear. The cloud variants were not live-tested. Full details: HANDBOOK
 [§5.10](HANDBOOK.md), `mercury help memory` (plus `memory-mem0`, `memory-hindsight`,
-`memory-supermemory`) and [STATUS.md](../STATUS.md).
+`memory-supermemory`) and [CHANGELOG_DETAILS.md](CHANGELOG_DETAILS.md).
 
 ## 5.6 Skills
 
@@ -862,7 +860,7 @@ Invoke a skill in chat with `/<skill-name>`. Mercury can also **create skills au
 reflection (after `skills.minToolCallsForSkill` tool calls, when `skills.autoCreate` is on) and refine
 them with success statistics. Write your own: see Part VIII and [EXTENDING.md](EXTENDING.md).
 
-**Skill composition (1.1.1).** The `SkillComposer` and the `skill_compose` tool (toolset `skills`, risk
+**Skill composition.** The `SkillComposer` and the `skill_compose` tool (toolset `skills`, risk
 `moderate`) let a skill build on other skills — one skill can reference and run another, with the
 results composed into a single procedure. Composition is bounded by `composition.maxDepth` and
 `composition.maxSteps` and cached (`composition.cache`) to avoid recomputation. It is **on by default**
@@ -902,7 +900,7 @@ mercury workflow run debate "Remote work is better than office work"
 Also runnable from the web UI or the `run_workflow` tool/MCP tool. `type: auto` lets the decision
 engine pick a template. Authoring workflows: Part VIII.
 
-**`planner-executor` — for work that was finishing too early (1.1.1).** When a run ends after one or
+**`planner-executor` — for work that was finishing too early.** When a run ends after one or
 two steps even though the goal needs more, use `planner-executor`: a **planner** makes one structured
 call to decompose the goal into several concrete steps, an **executor** runs each step in order
 (feeding earlier results forward), re-planning once on a failed step instead of stopping, and an
@@ -1005,9 +1003,9 @@ mercury config set mcp.servers.fs '{"transport":"stdio","command":"npx","args":[
 # Or via the HTTP API: POST /api/mcp  (admin; see Appendix C).
 ```
 
-**Curated presets — the shortcut for well-known servers (1.1.1).** Rather than hand-write the config for
+**Curated presets — the shortcut for well-known servers.** Rather than hand-write the config for
 a common connector, enable a shipped preset. The core presets are `filesystem`, `fetch`, `github`, `git`
-and `sqlite`, and **v1.8.0 adds 14 optional integrations** (Google Calendar, CalDAV, Slack, Playwright,
+and `sqlite`; **14 optional integrations** are also included (Google Calendar, CalDAV, Slack, Playwright,
 Puppeteer, Brave Search, Tavily, Redis, PostgreSQL, Discord, Microsoft Teams, Notion, Confluence,
 Obsidian). **Every preset is disabled by default** — enabling is always an explicit action. All are
 registered `untrusted` (their output stays subject to spotlighting/policy/approval) and none embed
@@ -1070,7 +1068,7 @@ There is **no mock voice provider**: without a key and without the own voice the
 server offers. In the chat every answer has a **Read aloud** button (press again to stop); the loudspeaker at the top
 right only decides whether new answers are read by themselves. The gateway transcribes inbound voice memos. `voice.wakeWord.command` sets an optional wake-word hook.
 
-> **Status:** OpenRouter speech and transcription were run live (v5.20.0), and the Web UI recording path with a
+> **Status:** OpenRouter speech and transcription were run live, and the Web UI recording path with a
 > fake microphone in headless Chromium. The browsers' own speech recognition, the OpenAI audio endpoints and the
 > local engines have not been run.
 
@@ -1080,8 +1078,9 @@ right only decides whether new answers are read by themselves. The gateway trans
 # Part VI — Tools reference
 
 Mercury ships **123 built-in tools** in **25 toolsets** (the generated catalogue is [TOOLS.md](TOOLS.md)). Every tool has a **risk** level — `safe`
-(runs freely), `moderate` (gated by approval policy when derived from untrusted content), or
-`dangerous` (always needs approval). Tools whose output comes from outside (web, files, MCP) are
+(runs freely), `moderate` (gated by the approval policy when derived from untrusted content), or
+`dangerous` (needs approval). The traffic light of a tool decides first: a GREEN tool, the default, runs without a
+prompt at every risk level. Tools whose output comes from outside (web, files, MCP) are
 tagged *untrusted* so they can never silently trigger a sensitive action.
 
 ## 6.1 Managing tools
@@ -1123,7 +1122,7 @@ In chat, `/tools` lists what is currently available. Over the API: `GET /api/too
 
 ## 6.3 Backends behind the tools
 
-- **`terminal`** runs through the configured backend: `auto` (default since v5.14.0: Docker when a
+- **`terminal`** runs through the configured backend: `auto` (default: Docker when a
   daemon is reachable, refused otherwise), `docker` (`tools.terminal.dockerImage`, default
   `node:22-slim`, pulled once on first use; per-user workspace at `/workspace`, non-root,
   `--cap-drop ALL`, `no-new-privileges`, 1 GB / 1 CPU / 512 pids), `local` (host), or `ssh`
@@ -1137,27 +1136,27 @@ In chat, `/tools` lists what is currently available. Over the API: `GET /api/too
   = `auto`|…, `cdpUrl` to attach to a remote Chrome).
 - **`web_*`** go through `safeFetch` (SSRF guard + size cap); search provider is `tools.web.searchProvider`
   (`duckduckgo` default — works with no key; `searxng` requires `searxngUrl`; `brave` requires
-  `BRAVE_API_KEY`). The `mock` search provider and the mock-weather branch have been removed.
-- **`web_read`** (1.1.1) runs `extractMainContent` to return just the readable article text (stripping
-  nav/ads/boilerplate). It is `moderate` risk, `sensitive` and marked `untrustedOutput`, so it **always
-  needs approval** and its output stays spotlighted. It has two backends behind the one extraction
+  `BRAVE_API_KEY`).
+- **`web_read`** runs `extractMainContent` to return just the readable article text (stripping
+  nav/ads/boilerplate). It is `moderate` risk, `sensitive` and marked `untrustedOutput`: its output stays
+  spotlighted, and unless the tool is GREEN (the default) a call after untrusted content needs approval. It has
+  two backends behind the one extraction
   pipeline: the default **HTTP** backend (`safeFetch`, no JavaScript) and an opt-in **headless-browser**
   backend — `render=true` on the call, or `tools.web.render: true` as the default — which renders the
   live DOM through `tools.browser.backend` (playwright/cdp) for client-rendered pages. The entry URL is
   SSRF-checked before any real-browser navigation, and the tool degrades to the HTTP path when no browser
   backend is installed (reporting which backend ran in its `data.backend`).
 - **`image_generate`** uses `tools.image.provider` (`openai` default, or an OpenAI-compatible image
-  provider / model). The `mock` SVG image provider has been removed; the `openai` default throws
+  provider / model). The `openai` default throws
   `OPENAI_API_KEY is not set` when unconfigured.
 - **`file_*`** are confined by the path jail (`tools.jail`).
 
-> **Status:** since v5.14.0 the Docker terminal and `execute_code` backends run against a real
-> Docker daemon in the test suite (skipped when none is available). The SSH terminal backend, the
-> Playwright browser backend, real web-search providers, and real image generation have **not** been
-> exercised against live services. The former mock search/weather/image
-> branches have been removed, so these tools now require a real, configured backend and fail explicitly
-> otherwise. The Go polyglot example tool (`tools/hash_go`) is present but no Go toolchain is installed
-> in the test environment.
+> **Status:** the Docker terminal and `execute_code` backends run on the live server and against a real Docker
+> daemon in the test suite (skipped when none is available). `web_search` through DuckDuckGo, `web_fetch`,
+> `web_read` and `rss_read` run on the live server. The SSH terminal backend, the Playwright browser backend,
+> SearXNG and Brave search, and image generation have **not** been exercised against live services. A tool without
+> a configured backend fails explicitly. The Go polyglot example tool (`tools/hash_go`) is present, but no Go
+> toolchain is installed in the test environment.
 
 ## 6.4 Polyglot tools (any language)
 
@@ -1183,13 +1182,12 @@ Decisions API). Mercury uses it as a calibrated decision-maker in two families:
 
 | Mode | Behaviour |
 |---|---|
-| `auto` (default) | Use Jev **only** when an OpenRouter key is available (`OPENROUTER_API_KEY`, or since v5.20.0 the key of an OpenRouter provider entered in the LLM panel); else your configured LLM; else a built-in heuristic. |
+| `auto` (default) | Use Jev **only** when an OpenRouter key is available (`OPENROUTER_API_KEY`, or the key of an OpenRouter provider entered in the LLM panel); else your configured LLM; else a built-in heuristic. |
 | `jev` | Force Jev (requires the OpenRouter key). |
 | `llm` | Use your normal LLM for decisions, never Jev. |
 
-The `mock` decision provider has been removed from normal operation (and dropped from the
-`decision.provider` enum). A deterministic mock decision provider is still appended **only** when
-`MERCURY_ENABLE_MOCK=1` is set — the sanctioned test/offline escape hatch — never in production.
+A deterministic mock decision provider is appended **only** when `MERCURY_ENABLE_MOCK=1` is set, for tests and
+offline work, never in production.
 
 Mercury runs fully without Jev — every decision degrades to the LLM or the built-in heuristic.
 
@@ -1203,9 +1201,8 @@ each decision type on/off individually (`routing`, `patternSelection`, `toolGate
 The three decision shapes are also exposed as tools (`decide_choice`, `decide_noul`, `decide_score`)
 and over the API (`GET /api/decisions`, `POST /api/decisions/try`).
 
-> **Status:** the Jev provider was tested only with **mocked HTTP** (request/answer parsing, retry on
-> transient errors, fail-fast on 4xx, fallback chain). It has **not** been run against the real
-> OpenRouter Decisions API.
+> **Status:** `mercury decisions check` ran against the real OpenRouter Decisions API on 2026-12-16. Request and
+> answer parsing, the retry on transient errors, fail-fast on 4xx and the fallback chain are tested with mocked HTTP.
 
 ---
 
@@ -1317,8 +1314,8 @@ Implement the `Adapter` interface from `@mercury/gateway` (or extend `BaseAdapte
 optional `textOnly`, `start(sink)`, `stop()`, `send(out)`, `status()`, and optional
 `handleWebhook(req)` (mounted at `/webhooks/<name>`). Use the injected `deps.transport` for HTTP; it
 defaults to the real `FetchTransport`, and for tests you can inject the test-only `MockTransport` from
-`tests/mock-transport.ts` (it is no longer part of the shipped `@mercury/gateway` package — the
-production `transport.ts` exports only `wrap()` and `FetchTransport`). Register it from a plugin with
+`tests/mock-transport.ts` (it is not part of the `@mercury/gateway` package, whose
+`transport.ts` exports only `wrap()` and `FetchTransport`). Register it from a plugin with
 `api.registerAdapter('myplatform', (config) => new MyAdapter(...))`, then enable it under
 `gateway.adapters.myplatform`.
 
@@ -1339,7 +1336,7 @@ production `transport.ts` exports only `wrap()` and `FetchTransport`). Register 
 
 ```bash
 npm run build      # tsc project references
-npm test           # vitest (offline; 1060+ tests)
+npm test           # vitest (offline; about 2,500 tests)
 npx eslint .       # lint (exits 0)
 ```
 
@@ -1477,7 +1474,7 @@ task-bound — no standing keys; ephemeral credentials are minted in memory and 
 (`PolicyCodeEngine`) evaluates `allow`/`deny`/`approve` rules (strictest wins) before sensitive tool
 actions, e.g. "no payments over €100 without approval" (`GET /api/policies`, `POST /api/policies/test`,
 `security.policies`). **Taint tracking** marks and propagates untrusted tool output and lets policy
-rules gate on `whenTainted`. Since v5.13.1 a matching `approve` rule asks a human even for a GREEN tool; calls it
+rules gate on `whenTainted`. A matching `approve` rule asks a human even for a GREEN tool; calls it
 does not match keep running without a prompt. The **replayable audit trail** (`buildTrace`, `GET /api/runs/:id/trace`)
 turns a run into an ordered "why did you do that?" explanation. Managed from the **Governance** panel;
 see [SECURITY.md](SECURITY.md) and [PERMISSIONS.md](PERMISSIONS.md).
@@ -1515,7 +1512,7 @@ the **Proactive** panel or `mercury proactive rules|events|digest|emit|flush|pol
 `GET /api/proactive`, `POST /api/proactive/events|digest/flush|poll`. Disabled by default; configure
 under `proactive`.
 
-The companion daemon does not repeat itself (5.19.0, GAPS §2bv). It remembers what each companion
+The companion daemon does not repeat itself. It remembers what each companion
 message contained (headlines, sources, a text hash) per skill and subject for
 `proactive.dedup.windowDays` (30), tells the next run what was already delivered, removes items whose
 sources were delivered before and does not send a message with nothing new. On the schedule a skill
@@ -1524,11 +1521,11 @@ in a SKILL.md overrides it (`urgent-mail`: 0). `mercury proactive daemon` and "R
 ignore the gap but not the content check, and print how many messages were not sent. Switch it off
 with `proactive.dedup.enabled: false`. See `EXTENDING.md`, "Not repeating yourself".
 
-## 12.6 Learning from runs (1.1.1)
+## 12.6 Learning from runs
 
 Mercury can learn from its own completed runs. The `LearningService` does three things, each degrading
-gracefully when there isn't enough data, and the whole subsystem is **off by default**
-(`learning.enabled: false`):
+gracefully when there isn't enough data. The subsystem is **on by default** (`learning.enabled: true`); it only
+analyses finished runs, without a model call and without network traffic:
 
 - **Experience hints** — at the start of a run it searches for a similar past *successful* run and
   injects a short hint into the agent's context (`hints.maxExamples`, `hints.minSimilarity`,
@@ -1554,10 +1551,11 @@ Over HTTP: `GET /api/learning` (status + config + route stats + playbooks; scope
 (`?task`). The web UI **Learning** panel (admin-only) shows the same status, auto-tuned routing table and
 failure playbooks. Configure under `learning` (see Appendix B) and the [`learning` help](help/learning.md).
 
-## 12.7 Self-distilling skills (1.2.0)
+## 12.7 Self-distilling skills
 
 Beyond the hand-written skills of §5.6, Mercury can **distil its own** reusable, parameterized skills
-from runs that went well. The subsystem is **off by default** (`skills.distill.enabled: false`).
+from runs that went well. The subsystem is **on by default** (`skills.distill.enabled: true`); a new skill stays
+inert until an admin approves it.
 
 - **Distillation** — after a successful run, or when you 👍 a run, the proven tool sequence is captured
   and its concrete values are generalized into named parameters. A winning run needs at least
@@ -1575,7 +1573,7 @@ State is stored by DB **migration #7** (`distilled_skills`). Over HTTP: `GET /ap
 (list), `POST /api/distilled-skills/:id/approve`, `POST /api/distilled-skills/:id/retire` (auth-gated).
 Configure under `skills.distill` (see Appendix B) and the [`skills` help](help/skills.md).
 
-## 12.8 Deterministic run replay & time-travel debugging (1.2.0)
+## 12.8 Deterministic run replay & time-travel debugging
 
 Mercury persists a trace of every run's event stream so you can replay and debug it like a recording.
 This is **on by default** (`replay.enabled: true`) and backward-compatible.
@@ -1595,7 +1593,7 @@ Over HTTP: `GET /api/traces`, `GET /api/runs/:id/timetravel`, `GET /api/runs/:id
 `POST /api/runs/:id/replay {fromStep, edits}`. The web UI **Run Replay** panel (admin-only) drives all
 of this. Configure under `replay` (see Appendix B) and the [`replay` help](help/replay.md).
 
-## 12.9 Evaluation-driven self-improvement (1.3.0)
+## 12.9 Evaluation-driven self-improvement
 
 Mercury can turn real behaviour into a scored regression gate and let a **governed** auto-tuner improve
 the agent against it. The harness is **on by default** (`evals.enabled: true`, safe — it only
@@ -1622,7 +1620,7 @@ reads need `audit.read`, mutations `config.manage`). The web UI **Evaluations & 
 (admin-only) drives all of this. Configure under `evals` (see Appendix B) and the
 [`evals` help](help/evals.md).
 
-## 12.10 Sharable Agent Bundles (1.3.0)
+## 12.10 Sharable Agent Bundles
 
 Package a running agent's configuration into one portable, signed artifact ("Mercury pack") and install
 it into another instance in one command. **On by default** (`bundles.enabled: true`).
@@ -1651,14 +1649,14 @@ Over HTTP: `GET/POST /api/bundles/*` (auth-gated). The web UI **Agent Bundles** 
 offers export/download, choosing a file (inspected at once), install and approve. Configure under `bundles` (see Appendix B) and the
 [`bundles` help](help/bundles.md).
 
-## 12.11 Governed long-term memory & knowledge (1.4.0)
+## 12.11 Governed long-term memory & knowledge
 
-The memory subsystem is now **policy-governed, PII-aware, retention-bounded, namespaced and
+The memory subsystem is **policy-governed, PII-aware, retention-bounded, namespaced and
 auditable**, plus a knowledge/RAG store with provenance. Everything is **off/soft by default** and
 backward-compatible.
 
 ```bash
-mercury memory remember "Ship v1.4.0 on Nov 22" --ns releases
+mercury memory remember "The report is due on Nov 22" --ns releases
 mercury memory recall "release date" --ns releases
 mercury memory ns                                  # namespaces with counts
 mercury memory knowledge add "$(cat handbook.md)" --title Handbook
@@ -1687,10 +1685,10 @@ Programmatically via the `mercury.memory` facade (new methods `namespaces`, `aud
 `addKnowledge`, `searchKnowledge`); state is stored by DB **migrations #12–#13**. Configure under
 `memory` (see Appendix B) and the [`memory` help](help/memory.md).
 
-## 12.12 Multi-agent orchestration — teams (1.4.0)
+## 12.12 Multi-agent orchestration — teams
 
 Compose role-specialised agents into one governed, budget-aware run. **Off by default**
-(`teams.enabled: true`).
+(switch it on with `teams.enabled: true`).
 
 ```bash
 mercury team create researchers \
@@ -1730,7 +1728,7 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `route` | Manage criteria-based model selection (`llm.routing`): pick a model by request criteria/tags. | `list`, `add <provider> <model> [criteria...]`, `remove <provider> <model> --force`, `clear --force` |
 | `tools` | Inspect and toggle tools; set a tool's approval traffic light. | `list`, `toolsets`, `enable <name>`, `disable <name>`, `state <tool> [green\|yellow\|red]` |
 | `skills` | Manage skills (progressive-disclosure procedural memory). | `list`, `view <name>`, `install <src>` |
-| `memory` | Governed long-term memory and knowledge layer; `memory provider` selects and checks the one external memory provider (5.18.0). | `remember <text>`, `recall <query>`, `forget <id>`, `ns`, `knowledge add\|search`, `audit`, `provider list\|status\|use <name>\|off` (`--json`) |
+| `memory` | Governed long-term memory and knowledge layer; `memory provider` selects and checks the one external memory provider. | `remember <text>`, `recall <query>`, `forget <id>`, `ns`, `knowledge add\|search`, `audit`, `provider list\|status\|use <name>\|off` (`--json`) |
 | `schedule` | Manage scheduled tasks. | `list`, `add --when "<cron / natural>"`, `pause <id>`, `resume <id>`, `delete <id>`, `run <id>` |
 | `workflow` | Run and list multi-agent workflows (incl. `planner-executor`). | `list`, `run <name> <input>` |
 | `learn` | Inspect learning from runs (experience hints, auto-tuned routing, failure playbooks). | `stats [bucket]`, `hints <task...>`, `playbooks`; `--json`, `--limit <n>` |
@@ -1747,23 +1745,23 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `import-agent [path]` | Import an existing Hermes agent/config (default `~/.hermes`). | — |
 | `new <kind> <name>` | Scaffold a new extension. `kind` ∈ `tool\|skill\|workflow\|adapter\|plugin`. | `--lang <python\|js\|go\|cpp\|java>` |
 | `replay <runId>` | Re-run a recorded run from its persisted events (debugging). | — |
-| `receipt` | **Signed run receipts (5.16.0)**: what a run did, who approved each action, policy rule, cost, audit anchor. See [help/autonomy.md](help/autonomy.md). | `list` (`--json`), `<runId>`, `verify <runId>` |
-| `undo <runId>` | **Undo (5.16.0)**: restore the workspace files a run changed; files changed since are reported as conflicts and skipped. | `--force` |
-| `autonomy` | **Per-tool autonomy levels 0-3 (5.16.0)**, earned by clean calls (admin for changes). | `list` (`--all`, `--json`), `mode <off\|track\|enforce>`, `pin <tool> <level>`, `reset <tool>` |
+| `receipt` | **Signed run receipts**: what a run did, who approved each action, policy rule, cost, audit anchor. See [help/autonomy.md](help/autonomy.md). | `list` (`--json`), `<runId>`, `verify <runId>` |
+| `undo <runId>` | **Undo**: restore the workspace files a run changed; files changed since are reported as conflicts and skipped. | `--force` |
+| `autonomy` | **Per-tool autonomy levels 0-3**, earned by clean calls (admin for changes). | `list` (`--all`, `--json`), `mode <off\|track\|enforce>`, `pin <tool> <level>`, `reset <tool>` |
 | `eval` | Run the built-in deterministic self-evaluation suite against the agent and report pass/score with per-run token/cost accounting. | `--tag <tag>` (filter: `basic\|tools\|memory\|reasoning\|grounding`), `--json` |
-| `bundle <list\|export\|inspect\|install>` | **Sharable agent bundles (1.3.0)** — export selected config sections to a signed bundle, inspect one without installing, install one (verify signature → check compat → idempotent governed apply), or list installed bundles. | `--sections <a,b>`, `--out <file>`, `--version <v>`, `--desc <text>`, `--author <name>`, `--json` |
+| `bundle <list\|export\|inspect\|install>` | **Sharable agent bundles** — export selected config sections to a signed bundle, inspect one without installing, install one (verify signature → check compat → idempotent governed apply), or list installed bundles. | `--sections <a,b>`, `--out <file>`, `--version <v>`, `--desc <text>`, `--author <name>`, `--json` |
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
-| `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
+| `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.23.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.23.1`). | — |
 
-> **Version note.** This guide documents the **5.23.0** release (every workspace `package.json` is `5.23.0`).
+> **Version note.** This guide documents the **5.23.1** release (every workspace `package.json` is `5.23.1`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.23.0` and tracks the release automatically.
+> package.json, so it reports `mercury 5.23.1` and tracks the release automatically.
 
-> Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
-> offline/mock setup in this repository; they have not been validated against a real Hermes install, a
-> real release feed, or a real update channel.
+> Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
+> macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been
+> run at all.
 
 ---
 
@@ -1816,8 +1814,8 @@ shown is the default applied when the key is omitted. Keys are grouped by their 
 | `llm.circuitBreaker.cooldownMs` | `30000` | Time the breaker stays open before allowing a trial call (ms). |
 | `llm.circuitBreaker.halfOpenSuccesses` | `1` | Successful trial calls needed to close again from half-open. |
 | `llm.circuitBreaker.windowMs` | `60000` | Rolling window (ms) over which failures are counted while closed. |
-| `llm.fallback` | `[]` | **Automatic fallback chain (2.1.0).** Ordered list of `{provider, model, baseUrl?}` tried, in order, when the primary model is unavailable (model-not-found, bad/missing key, connection refused, rate-limit/overload). Request-intrinsic errors (context-overflow, bad-request, content-policy) are not retried on another model. Manage with `mercury fallback`. |
-| `llm.routing` | `[]` | **Criteria-based model selection (2.1.0).** List of `{provider, model, criteria[]}`; per request the most-specific entry whose criteria (profile tags: general/code/reasoning/fast/cheap/vision/local/private) all match is chosen. Empty criteria or `['default']` = catch-all. The selected model still uses the fallback chain. Manage with `mercury route`. |
+| `llm.fallback` | `[]` | **Automatic fallback chain.** Ordered list of `{provider, model, baseUrl?}` tried, in order, when the primary model is unavailable (model-not-found, bad/missing key, connection refused, rate-limit/overload). Request-intrinsic errors (context-overflow, bad-request, content-policy) are not retried on another model. Manage with `mercury fallback`. |
+| `llm.routing` | `[]` | **Criteria-based model selection.** List of `{provider, model, criteria[]}`; per request the most-specific entry whose criteria (profile tags: general/code/reasoning/fast/cheap/vision/local/private) all match is chosen. Empty criteria or `['default']` = catch-all. The selected model still uses the fallback chain. Manage with `mercury route`. |
 
 ### `selfExtension` — self-extending tools / dynamic tool synthesis
 
@@ -1866,7 +1864,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `decision.provider` | `'auto'` | `auto`, `jev`, or `llm`. (`mock` removed from the enum; a mock provider is appended only under `MERCURY_ENABLE_MOCK=1`.) |
 | `decision.jev.model` | `'typesafe/jev-1.13'` | Jev model id. |
 | `decision.jev.baseUrl` | `'https://openrouter.ai/api/alpha'` | Jev endpoint. |
-| `decision.jev.apiKeyEnv` | `'OPENROUTER_API_KEY'` | Env var holding the key. Without it, the key of an enabled OpenRouter provider is used (v5.20.0). |
+| `decision.jev.apiKeyEnv` | `'OPENROUTER_API_KEY'` | Env var holding the key. Without it, the key of an enabled OpenRouter provider is used. |
 | `decision.jev.timeoutMs` | `20000` | Jev call timeout. |
 | `decision.llmModel` | `'auto'` | Model used when provider falls back to LLM. |
 | `decision.thresholds.injection` | `0.7` | Prompt-injection block threshold. |
@@ -1921,7 +1919,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `skills.dirs` | `[]` | Extra skill directories. |
 | `skills.autoCreate` | `true` | Auto-distil skills from successful runs. |
 | `skills.minToolCallsForSkill` | `4` | Minimum tool calls before a run becomes a skill. |
-| `skills.distill.enabled` | `false` | **Self-distilling skills (1.2.0)** master switch (distil / match / record). |
+| `skills.distill.enabled` | `true` | **Self-distilling skills** master switch (distil / match / record). |
 | `skills.distill.autoApprove` | `false` | Skip review and mark newly distilled skills approved immediately. |
 | `skills.distill.minToolCalls` | `2` | A winning run must have made at least this many tool calls to distil a skill. |
 | `skills.distill.matchMinSimilarity` | `0.3` | Min similarity (0..1) to reuse an approved skill for an incoming task. |
@@ -1930,7 +1928,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `skills.distill.retireBelowSuccessRate` | `0.5` | Auto-retire an approved skill below this observed success rate. |
 | `skills.distill.maxSkills` | `500` | Hard cap on stored distilled skills (oldest retired pruned beyond it). |
 
-### `replay` (1.2.0)
+### `replay`
 
 | Key | Default | Notes |
 | --- | --- | --- |
@@ -1938,7 +1936,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `replay.retainTraces` | `1000` | Max run traces retained (oldest pruned beyond it). |
 | `replay.persistDeltas` | `false` | Also persist per-step state deltas (larger traces; faster state reconstruction). |
 
-### `evals` (1.3.0)
+### `evals`
 
 | Key | Default | Notes |
 | --- | --- | --- |
@@ -1954,7 +1952,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `evals.autotune.maxProposals` | `8` | Max proposals evaluated per tune request (runaway guard). |
 | `evals.autotune.autoApply` | `false` | Apply an accepted proposal automatically; when false, applying needs explicit approval. |
 
-### `bundles` (1.3.0)
+### `bundles`
 
 | Key | Default | Notes |
 | --- | --- | --- |
@@ -1965,7 +1963,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `bundles.autoApprovePolicy` | `false` | Apply bundled policy-as-code rules immediately instead of queuing for approval. |
 | `bundles.autoApproveMcp` | `false` | Apply bundled MCP presets/servers immediately instead of queuing for approval. |
 
-### `memory` governance & knowledge (1.4.0)
+### `memory` governance & knowledge
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -1983,7 +1981,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `memory.knowledge.chunkOverlap` | `120` | Character overlap between consecutive chunks. |
 | `memory.knowledge.recallK` | `4` | Default number of knowledge chunks recalled. |
 
-### `teams` (1.4.0)
+### `teams`
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -2001,11 +1999,11 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `reflection.lessons` | `true` | Record lessons learned. |
 | `reflection.userModel` | `true` | Update the per-user model. |
 
-### `learning` (1.1.1)
+### `learning`
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `learning.enabled` | `false` | Master switch for learning from runs (off by default). |
+| `learning.enabled` | `true` | Master switch for learning from runs. |
 | `learning.hints.enabled` | `true` | Inject a hint from the most similar past successful run. |
 | `learning.hints.maxExamples` | `1` | Past-success examples summarised into the hint. |
 | `learning.hints.minSimilarity` | `0.15` | Min token-overlap similarity (0..1) to count as "similar". |
@@ -2017,7 +2015,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `learning.playbooks.minOccurrences` | `2` | Occurrences before a playbook is surfaced. |
 | `learning.playbooks.minSimilarity` | `0.2` | Min task similarity (0..1) to surface a playbook. |
 
-### `composition` (1.1.1)
+### `composition`
 
 | Key | Default | Notes |
 | --- | --- | --- |
@@ -2028,7 +2026,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `composition.cache.ttlMs` | `300000` | Cache entry TTL (5 min). |
 | `composition.cache.maxSize` | `500` | Max cached entries. |
 
-### `workflows` (1.1.1)
+### `workflows`
 
 | Key | Default | Notes |
 | --- | --- | --- |
@@ -2056,7 +2054,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | `tools.hostAccess.nonAdmin` | `'approve'` | Host-access tools for non-admins: `approve` (admin must approve), `deny`, or `allow`. |
 | `tools.jail.roots` | `[]` | Allowed filesystem roots (path jail). |
 | `tools.jail.allowOutside` | `false` | Allow access outside the jail. |
-| `tools.terminal.backend` | `'auto'` | `auto` (Docker when reachable, else refused; v5.14.0), `docker`, `local` (host), or `ssh`. |
+| `tools.terminal.backend` | `'auto'` | `auto` (Docker when reachable, else refused), `docker`, `local` (host), or `ssh`. |
 | `tools.terminal.dockerImage` | `'node:22-slim'` | Image for the Docker backend. |
 | `tools.terminal.ssh` | `{ host?, user?, keyPath? }` | SSH backend target. |
 | `tools.terminal.timeoutMs` | `60000` | Terminal command timeout. |
@@ -2167,7 +2165,7 @@ Per-agent / per-personality permission profiles. The effective policy is the **i
 | --- | --- | --- |
 | `permissions.dir` | `''` | Permission-profiles directory; empty → `<dataDir>/permissions`. |
 
-### `autonomy` (5.16.0)
+### `autonomy`
 
 Earned Autonomy: signed run receipts, per-tool autonomy levels and undo of workspace file changes.
 Levels: 0 = ask before every call (GREEN included), 1 = normal behaviour (traffic lights, risk,
@@ -2276,16 +2274,16 @@ Admin-only routes require the `admin` role.
 | `POST` | `/api/llm/active` | Body `{ "model": "<id>"\|"auto", "persist"?: true }` switches the active model live; `persist` also writes `llm.defaultModel` (scope `config.manage`). |
 | `GET` | `/api/llm/models` | Every model and provider with `userDefined`, `source`, `active`, `inUse` (active/default/fallback/routing) and `deletable`; providers report `hasApiKey`, never the key. |
 | `POST` | `/api/llm/models` | Add a model and its provider (if new): `{ provider, model, type?, baseUrl?, apiKeyEnv?, apiKey?, displayName?, contextWindow?, tools?, vision? }`. Persisted and live (scope `config.manage`). |
-| `PUT` | `/api/llm/models/<id>` | Edit a user-entered model (v5.17.0): `provider`, `model` (name without the provider prefix; a rename moves the active, default and fallback/routing references), `displayName` (`""` clears), `contextWindow`, `tools`, `vision`, and the provider's `type`, `baseUrl`, `apiKeyEnv`, `apiKey` (blank keeps it), `clearApiKey`. Built-in/environment models: 400; unknown: 404; rename onto an existing id: 409 (scope `config.manage`). |
-| `DELETE` | `/api/llm/models/<id>` | Delete a user-entered model (v5.17.0). **409** while it is the active model, the configured default or in the fallback/routing chain (scope `config.manage`). |
-| `PUT` | `/api/llm/providers/<id>` | Edit a user-entered provider (v5.17.0): `type`, `baseUrl`, `apiKeyEnv`, `apiKey`, `clearApiKey`, `enabled`. Disabling a provider that a referenced model uses: 409 (scope `config.manage`). |
-| `DELETE` | `/api/llm/providers/<id>` | Delete a user-entered provider (v5.17.0); 409 while any user-entered or referenced model uses it (scope `config.manage`). |
+| `PUT` | `/api/llm/models/<id>` | Edit a user-entered model: `provider`, `model` (name without the provider prefix; a rename moves the active, default and fallback/routing references), `displayName` (`""` clears), `contextWindow`, `tools`, `vision`, and the provider's `type`, `baseUrl`, `apiKeyEnv`, `apiKey` (blank keeps it), `clearApiKey`. Built-in/environment models: 400; unknown: 404; rename onto an existing id: 409 (scope `config.manage`). |
+| `DELETE` | `/api/llm/models/<id>` | Delete a user-entered model. **409** while it is the active model, the configured default or in the fallback/routing chain (scope `config.manage`). |
+| `PUT` | `/api/llm/providers/<id>` | Edit a user-entered provider: `type`, `baseUrl`, `apiKeyEnv`, `apiKey`, `clearApiKey`, `enabled`. Disabling a provider that a referenced model uses: 409 (scope `config.manage`). |
+| `DELETE` | `/api/llm/providers/<id>` | Delete a user-entered provider; 409 while any user-entered or referenced model uses it (scope `config.manage`). |
 
 Model ids contain `/` (`provider/model`); the model routes accept them URL-encoded or not. Every change is
 validated first, written to `config.yaml` in one validated write and then applied live; audited as
 `llm.model.add|update|delete` and `llm.provider.update|delete`.
 
-### Learning (1.1.1)
+### Learning
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -2334,7 +2332,7 @@ validated first, written to `config.yaml` in one validated write and then applie
 | `POST` | `/api/approvals/:id` | Approve / deny. |
 | `GET` | `/api/audit` | Hash-chained audit log; optional `actor`, `action` (exact or dotted prefix), `target`, `since`, `until`, `limit`, `offset` filters, returns `{ entries, total, integrity }`. |
 
-### Receipts, undo, autonomy (5.16.0)
+### Receipts, undo, autonomy
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -2371,7 +2369,7 @@ validated first, written to `config.yaml` in one validated write and then applie
 | --- | --- | --- |
 | `GET` | `/api/version/latest` | Latest released version from GitHub (releases, falling back to tags); cached ~5 min. Any authenticated user. |
 | `GET` | `/api/update/status` | `{ current, latest, updateAvailable }` — compares the running version with the latest release. Any authenticated user; never throws. Admins also get `originWarning` when the checkout's `origin` is not the release repository. |
-| `POST` | `/api/update` | Trigger a self-update to the latest release (admin, scope `config.manage`); git checkouts and, since 5.19.1, npm installs. `409` if already current or if the update cannot start (the body says why, e.g. npx cache, Windows, missing script), `503` if the latest version is unknown. |
+| `POST` | `/api/update` | Trigger a self-update to the latest release (admin, scope `config.manage`); git checkouts and npm installs. `409` if already current or if the update cannot start (the body says why, e.g. npx cache, Windows, missing script), `503` if the latest version is unknown. |
 | `GET` | `/api/update/progress` | Current update phase (admin) — fetching / switching / installing / building / restarting / complete — plus `restarted: true\|false` once done. |
 
 The restart behaviour depends on `MERCURY_SELF_UPDATE_MODE` and the environment: under systemd the
@@ -2415,7 +2413,7 @@ variable or the `dataDir` config key). The layout:
     └── <sessionId>/<n>/      # session checkpoints for replay/rewind
 ```
 
-Since v5.16.0 `undo/<runId>/` holds the pre-images of workspace files a run changed (kept for
+`undo/<runId>/` holds the pre-images of workspace files a run changed (kept for
 `autonomy.undoRetentionDays`, default 14), and receipts and the autonomy track record live in
 `mercury.db` (tables `receipts` and `autonomy_track`).
 
@@ -2438,7 +2436,7 @@ and `execute_code` tools (warning when they run on the host), and reports what i
 | "ExperimentalWarning: SQLite is an experimental feature" | Expected with `node:sqlite` | Ignore (or set `NODE_NO_WARNINGS=1`). |
 | Want to try it with no real provider | — | Set `MERCURY_ENABLE_MOCK=1` to enable the mock LLM. |
 | Port already in use | Another process on 3000 | `serve --port <n>` or free the port. |
-| *Refused to run this shell command / this execute_code script: isolated execution is the default (backend "auto") and no Docker daemon is reachable* | v5.14.0 runs these tools in Docker by default and refuses without a daemon | Start Docker (Docker Desktop, or `sudo systemctl start docker`), or opt into host execution: `mercury setup --execution host`. |
+| *Refused to run this shell command / this execute_code script: isolated execution is the default (backend "auto") and no Docker daemon is reachable* | These tools run in Docker by default and refuse without a daemon | Start Docker (Docker Desktop, or `sudo systemctl start docker`), or opt into host execution: `mercury setup --execution host`. |
 | Changes to `mcp.json` not picked up | — | It is hot-reloaded; check the file is valid JSON and the server logs. |
 
 > Honest-status note: the mock LLM and the full offline path are exercised by the test suite

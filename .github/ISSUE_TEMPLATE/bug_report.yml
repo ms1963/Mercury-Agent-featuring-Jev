@@ -28,7 +28,7 @@ body:
     attributes:
       label: Mercury version
       description: Output of `mercury version`
-      placeholder: mercury 5.13.0
+      placeholder: mercury X.Y.Z
     validations:
       required: true
   - type: dropdown

@@ -5,12 +5,12 @@ Model ids are `provider/model` (e.g. `openai/gpt-4o-mini`, `anthropic/claude-son
 
 - **Router**: picks a model per task based on difficulty (Jev judgment or heuristics) and the tiers in `router`.
 - **Budgets**: daily/monthly cost and token limits per user or globally (`budgets.manage`). Over budget → fallback model or refusal.
-- **Jev** (`typesafe/jev-1.13` via OpenRouter): the decision model used for routing, injection checks, approvals, gateway triage and reflection. Active as soon as Mercury has an OpenRouter key (`decision.provider: auto`): either `OPENROUTER_API_KEY`, or the key of an OpenRouter provider entered in the LLM panel (new in v5.20.0, no restart needed); otherwise Mercury falls back to the configured LLM, then to a mock judge.
+- **Jev** (`typesafe/jev-1.13` via OpenRouter): the decision model used for routing, injection checks, approvals, gateway triage and reflection. Active as soon as Mercury has an OpenRouter key (`decision.provider: auto`): either `OPENROUTER_API_KEY`, or the key of an OpenRouter provider entered in the LLM panel (no restart needed); otherwise Mercury falls back to the configured LLM, then to a mock judge.
 
 ## Adding, editing and deleting models in the web UI
 
 Admins manage models in the **LLM** panel. "Add a model" registers a model and its provider (provider id,
-type, model id, base URL, display name, API key env var or a raw key). Since v5.17.0 every model and
+type, model id, base URL, display name, API key env var or a raw key). Every model and
 provider entered there, or in `config.yaml` under `llm.models` / `llm.providers`, has **Edit** and
 **Delete** buttons:
 

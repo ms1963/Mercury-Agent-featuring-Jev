@@ -8,18 +8,16 @@ Mercury's original goal, stated in its own README, was *"feature parity with Her
 Jev decision engine."* This document records where Mercury now goes **beyond** that parity baseline
 with real, implemented, and — where marked — **deterministically tested** capabilities.
 
-> For the opposite view — a command-level diff of what Mercury **still lacks** relative to the real
-> Hermes installation, plus a prioritized roadmap to close those gaps — see **[GAPS.md](GAPS.md)**.
+> For the opposite view — a command-level comparison with the real Hermes installation, what is still
+> open, and the roadmap — see **[GAPS.md](GAPS.md)**.
 
 Honesty rules this table obeys:
 
 - The **Mercury** column describes only code that exists in **this repository**. The **Tested** column
-  means covered by the offline `vitest` suite (`MERCURY_ENABLE_MOCK=1 npm test`) and/or run by hand in
-  this environment. **Exception:** the core agent loop (chat, tool execution, self-distilling skills,
-  routing-learning, reflection, token/cost accounting) has now been exercised against real LLMs via
-  the Abacus RouteLLM endpoint — see [STATUS.md](../STATUS.md) §0. Outside that, the Tested column does
-  not mean tested against a real Jev API, a real chat platform, or a real STT/TTS service — see
-  [STATUS.md](../STATUS.md) for the precise tested-vs-untested breakdown.
+  means covered by the offline `vitest` suite (`MERCURY_ENABLE_MOCK=1 npm test`). It says nothing
+  about real services. What has also been run against the real thing (language models, Jev decisions,
+  webhook, email, IRC, Matrix and Telegram, voice, Docker isolation, self-update), with dates and with
+  everything that has not been, is in the table in [STATUS.md](../STATUS.md) §0.
 - The **Hermes Agent** column reflects Mercury's *parity target* and Hermes's publicly-known
   positioning. **It is not a benchmark of a Hermes installation** — no Hermes instance was run or
   measured for this document. Treat it as "the baseline Mercury set out to match," not as a verified
@@ -35,11 +33,11 @@ in this repo; the **Tested (offline)** column reflects Mercury's own suite.
 | Capability | Mercury | Hermes Agent (parity target) | Tested (offline, Mercury) |
 |---|---|---|---|
 | CLI + web UI | ✓ | ✓ | ✓ (CLI commands; web UI manual) |
-| Chat-platform gateways | ✓ 19 adapters | ✓ | Partial — Telegram/Slack/webhook via mock transports only |
+| Chat-platform gateways | ✓ 20 adapters | ✓ | ✓ (mock transports); live: webhook, email, IRC, Matrix, Telegram |
 | Multi-agent workflows | ✓ YAML templates (pipeline, debate, map-reduce, coordinator-worker, tree, router, blackboard…) | ✓ | ✓ (pipeline + debate run offline) |
 | Persistent memory | ✓ working, episodic, semantic, procedural (skills), user model, blackboard | ✓ | ✓ (facts, curated MEMORY.md/USER.md) |
 | Skills (`SKILL.md`) | ✓ agentskills.io format | ✓ | ✓ (list/create; install from path/git untested) |
-| Tool library | ✓ 113 built-ins + polyglot (any language) | ✓ | ✓ (catalogue, safe tools, Python+JS polyglot) |
+| Tool library | ✓ 123 built-ins + polyglot (any language) | ✓ | ✓ (catalogue, safe tools, Python+JS polyglot) |
 | MCP client **and** server | ✓ both | Typically client-side | ✓ (in-memory client↔server roundtrip; `/mcp` scope) |
 | Editor integration (ACP + LSP) | ✓ `mercury acp serve` (Agent Client Protocol over stdio, for Zed and other ACP editors) + `mercury lsp serve` (LSP over stdio) — same agent + tool surface as MCP. ACP: capability negotiation, streaming `agent_message_chunk` + `tool_call`/`tool_call_update`, real `session/cancel`, agent→client `session/request_permission` + client-mediated `fs/read_text_file`/`fs/write_text_file` | — (typically not provided) | ✓ (offline: parsing, every handler, framing, capability negotiation, bidirectional request/response, permission + fs-bridge helpers; **no real external editor integration test**) |
 | Reasoning patterns | ✓ react, cot, plan-execute, reflexion, tot, self-consistency, critic | ✓ | ✓ (via agent-loop tests) |
@@ -68,13 +66,13 @@ tests in the `vitest` suite that run with the mock provider and no network.
 ```
 $ MERCURY_ENABLE_MOCK=1 mercury eval
 Mercury self-evaluation
-PASS  basic-roundtrip            score=1.00  tok=420/9   $0.000000  27ms
-PASS  tool-explicit-calculator   score=1.00  tok=843/20  $0.000000  35ms
-PASS  tool-nl-calculator         score=1.00  tok=833/20  $0.000000  31ms
-PASS  memory-write               score=1.00  tok=870/30  $0.000000  37ms
-PASS  tool-result-grounding      score=1.00  tok=845/20  $0.000000  29ms
+PASS  basic-roundtrip            score=1.00  tok=862/9  $0.000000  37ms
+PASS  tool-explicit-calculator   score=1.00  tok=1727/20  $0.000000  47ms
+PASS  tool-nl-calculator         score=1.00  tok=1717/20  $0.000000  41ms
+PASS  memory-write               score=1.00  tok=1834/30  $0.000000  38ms
+PASS  tool-result-grounding      score=1.00  tok=1815/20  $0.000000  46ms
 
-5/5 passed  mean-score=1.00  tokens=3811/99  est-cost=$0.000000  159ms
+5/5 passed  mean-score=1.00  tokens=7955/99  est-cost=$0.000000  209ms
 ```
 
 The estimated cost is `$0.000000` above because the run used the **offline mock provider**, whose
@@ -84,8 +82,9 @@ provider the same accounting reports real token counts and the estimated cost fr
 
 ## 3. Honest limitations (unchanged by this comparison)
 
-- Nothing here has been run against a **real** LLM provider, Jev API, chat platform, or STT/TTS
-  service. The eval harness and resilience features are proven **only** against the deterministic mock.
+- Tested offline does not mean tested live. Most hosted chat platforms (Slack, WhatsApp, Signal, Teams
+  and others) and direct Anthropic or OpenAI access have only run against mocks; the eval figures above
+  come from the deterministic mock as well.
 - The Hermes Agent column is a parity/positioning reference, **not** a measured benchmark.
 - Mock agent quality is intentionally simple (echo + explicit/NL tool triggers); real agent quality
   depends on the configured model.
@@ -95,4 +94,5 @@ provider the same accounting reports real token counts and the estimated cost fr
 ---
 
 *All claims above are grounded in code in this repository and the offline test suite. Build:
-`npm run build` (exit 0). Tests: `MERCURY_ENABLE_MOCK=1 npm test` (185/185 across 15 files, offline).*
+`npm run build`. Tests: `MERCURY_ENABLE_MOCK=1 npm test` (offline); the current counts are in
+[STATUS.md](../STATUS.md).*

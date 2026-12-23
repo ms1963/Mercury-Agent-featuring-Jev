@@ -1,6 +1,6 @@
 # Earned autonomy (receipts, levels, undo)
 
-Since v5.16.0 Mercury earns trust per tool instead of asking for it. Three parts work together:
+Mercury earns trust per tool instead of asking for it. Three parts work together:
 a signed receipt for every run, an autonomy level per tool that is earned by clean calls, and undo
 for the workspace files a run changed.
 
@@ -85,8 +85,8 @@ The CLI commands `mode` and `pin` write `config.yaml`; a running `mercury serve`
 after a restart. **Settings -> Autonomy** in the web UI and the API change them immediately.
 
 The same checks (level 0 asks, level 2 runs without asking, a YELLOW tool asks at level 1, the
-receipt shows the level) were run on a live deployment with a real model on 2026-12-18; the run
-and receipt ids are in STATUS.md.
+receipt shows the level) were run on a live deployment with a real model on 2026-12-18; the
+results are recorded in `docs/CHANGELOG_DETAILS.md`.
 
 - Web UI: **Settings -> Autonomy** shows the mode and every tool with its level. Admins can switch
   the mode, pin a tool to a level and reset a tool.

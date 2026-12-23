@@ -1,7 +1,6 @@
-# Launch kit: Mercury v5.14.0
+# Launch kit for Mercury
 
-Ready-to-post texts for announcing Mercury. Every number here is checked against v5.14.0
-(2026-12-17). Repository: https://github.com/ms1963/Mercury-Agent-featuring-Jev
+Ready-to-post texts for announcing Mercury. The numbers describe the current release. Repository: https://github.com/ms1963/Mercury-Agent-featuring-Jev
 
 **The one claim to lead with: Mercury is the self-hosted agent you can actually govern.**
 
@@ -16,19 +15,20 @@ Facts you can quote:
 
 | Fact | Value |
 |---|---|
-| Version | v5.14.0 |
+| Version | v5.23.1 |
 | License | MIT |
 | Built-in tools | 123 (in 25 toolsets) |
 | Gateway adapters | 20 |
-| Adapters verified live | 4: webhook, email, IRC, Matrix (2026-12-16) |
-| Voice verified live | Piper TTS, Whisper STT (2026-12-16) |
-| Shell and code execution | Isolated in a Docker container by default (v5.14.0); refuses without Docker unless host execution is chosen |
+| Adapters verified live | 5: webhook, email, IRC, Matrix, Telegram |
+| Voice verified live | Mercury's own offline voice (browser, Linux, macOS, Windows), Piper, Whisper, OpenRouter |
+| Shell and code execution | Isolated in a Docker container by default; refuses without Docker unless host execution is chosen |
 | UI languages | English, German |
 | LLM | Bring your own: OpenRouter, Ollama, LM Studio, OpenAI-compatible, Anthropic |
 
-Be honest about the rest: Telegram, Discord, Slack and the other adapters are implemented and
-covered by offline tests, but have not been tested against the live services yet. Say
-"20 gateway adapters, 4 verified live", never just "20 gateways".
+Be honest about the rest: Slack, WhatsApp, Signal and the other adapters are implemented and covered
+by offline tests, but have not been tested against the live services yet. Discord accepted the
+registration of the `/ask` command; a complete round trip is still open. Say "20 gateway adapters, 5
+verified live", never just "20 gateways". The dates of the live checks are in `STATUS.md` §0.
 
 Install lines to paste:
 
@@ -72,9 +72,9 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 > - Every run is stored step by step. `mercury replay <runId>` shows each model call, tool call and
 >   decision; `mercury audit verify` checks the hash-chained audit log.
 >
-> It has a web UI (English/German), a CLI, MCP support and 20 gateway adapters. Four of them
-> (webhook, email, IRC, Matrix) are verified against live servers; the others, including Telegram,
-> Discord and Slack, are only offline-tested so far, and I would love help testing them.
+> It has a web UI (English/German), a CLI, MCP support and 20 gateway adapters. Five of them
+> (webhook, email, IRC, Matrix, Telegram) are verified live; the others, including Discord, Slack
+> and WhatsApp, are not yet, and I would love help testing them.
 >
 > You bring the model: OpenRouter, Ollama, LM Studio, any OpenAI-compatible API, or Anthropic.
 >
@@ -82,7 +82,7 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 
 ## 3. Reddit (r/selfhosted, r/LocalLLaMA)
 
-**Title:** Mercury v5.14.0: a self-hosted agent with tool approvals, policy-as-code, budgets and run replay (MIT)
+**Title:** Mercury: a self-hosted agent with tool approvals, policy-as-code, budgets and run replay (MIT)
 
 **Body:**
 
@@ -96,9 +96,9 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 > - Step-by-step replay of every run, plus a tamper-evident audit log.
 >
 > Works with Ollama and LM Studio for fully local setups, or OpenRouter / OpenAI-compatible APIs /
-> Anthropic. Web UI, CLI, MCP, voice (Piper/Whisper verified live) and 20 gateway adapters, of which
-> webhook, email, IRC and Matrix are verified live. Telegram, Discord and Slack still need live
-> testers; there are issues open for that.
+> Anthropic. Web UI, CLI, MCP, offline voice (nothing to install, or Piper/Whisper) and 20 gateway
+> adapters, of which webhook, email, IRC, Matrix and Telegram are verified live. Discord and Slack
+> still need live testers; there are issues open for that.
 >
 > Install: `curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | bash`
 >
@@ -106,12 +106,12 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 
 ## 4. X / Mastodon thread
 
-1. Mercury v5.14.0 is out: the self-hosted AI agent you can actually govern. MIT, TypeScript, bring your own model. https://github.com/ms1963/Mercury-Agent-featuring-Jev
+1. Mercury: the self-hosted AI agent you can actually govern. MIT, TypeScript, bring your own model. https://github.com/ms1963/Mercury-Agent-featuring-Jev
 2. Tool approvals: every one of the 123 tools is green, yellow or red. Yellow = the agent stops and shows you the exact call first.
 3. Rules as config: "no code execution after reading untrusted web pages", "HTTP only to these hosts", "block refunds over 50 EUR".
 4. Budgets per user, model and period, plus a per-task cap that halts the run instead of quietly spending.
 5. Replay any run step by step: model calls, tool calls, decisions. The audit log is hash-chained, so you can prove it was not edited.
-6. 20 gateway adapters, 4 verified live (webhook, email, IRC, Matrix). Want to help test Telegram, Discord or Slack? Issues are open, labelled "help wanted".
+6. 20 gateway adapters, 5 verified live (webhook, email, IRC, Matrix, Telegram). Want to help test Discord or Slack? Issues are open, labelled "help wanted".
 
 ## 5. LinkedIn
 
@@ -119,9 +119,9 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 > open-source agent I maintain, gives you four controls instead: per-tool approvals, rules written as
 > config, budgets, and step-by-step replay of every run with a tamper-evident audit log.
 >
-> v5.14.0 is out today (MIT, self-hosted, works with local models via Ollama or LM Studio).
-> It runs in a web UI, the CLI, or through gateways; webhook, email, IRC and Matrix are verified
-> against live servers.
+> It is MIT-licensed, self-hosted and works with local models via Ollama or LM Studio.
+> It runs in a web UI, the CLI, or through gateways; webhook, email, IRC, Matrix and Telegram are
+> verified live.
 >
 > https://github.com/ms1963/Mercury-Agent-featuring-Jev
 
@@ -136,10 +136,9 @@ Candidate lists: awesome-selfhosted (Automation / AI section), awesome-ai-agents
 ## 7. Rollout checklist
 
 1. GitHub: About, topics and website set; issue templates and the `good first issue` and `help wanted` labels in place; starter issues open.
-2. Release v5.14.0 published with the `mercury-agent-jev-5.14.0.tgz` asset; `mercury-agent-jev` on the npm registry.
+2. The current release published with its `mercury-agent-jev-<version>.tgz` asset, and the same version on the npm registry.
 3. Check the install lines above on a clean machine.
 4. Post Show HN on a weekday morning (US Eastern); stay around for questions for the first hours.
 5. Reddit posts a day later, one subreddit at a time.
 6. Thread and LinkedIn the same day as Show HN.
 7. Awesome-list pull requests after the first feedback round.
-8. Done (2026-12-16): the package is on the npm registry and the install lines here and in the README use it.

@@ -37,10 +37,10 @@ schlägt immer `enabled`.
 Button und einer Zählung „N/M an". Klappen Sie sie auf, um jedes Tool zu sehen — jeweils mit eigenem
 Button und einem `tool-on`/`tool-off`-Abzeichen, das eine Übersteuerung pro Tool anzeigt.
 
-## Einen MCP-Server mit Zugangsdaten verbinden (Web-UI, 4.2.2)
+## Einen MCP-Server mit Zugangsdaten verbinden (Web-UI)
 
 **Web-UI → Tools & MCP → Verbindungsformular.** Neben einem Servernamen, dem Transport
-(`stdio` / `http` / `sse`) und dem Befehl/der URL können Sie nun die Zugangsdaten oder Zusatzinfos
+(`stdio` / `http` / `sse`) und dem Befehl/der URL können Sie die Zugangsdaten oder Zusatzinfos
 angeben, die ein Server benötigt:
 
 - **Umgebungsvariablen** (bei Transport `stdio`) oder **Header** (bei Transport `http`/`sse`) — fügen
@@ -60,12 +60,12 @@ angeben, die ein Server benötigt:
 Diese entsprechen denselben `McpServerConfig`-Feldern, die CLI/Konfiguration verwenden, sodass sich ein
 über die Web-UI verbundener Server identisch zu einem in der `config` definierten verhält.
 
-## Neue Tools (4.2.0)
+## Dokumente, lokale Medien und Programmausführung
 
 - **Dokumente** (`documents`-Toolset): `document_read` (eine .docx/.md/.txt/.pdf/.html-Datei im
   Arbeitsbereich lesen + analysieren + gliedern) und `document_write` (ein Dokument an einen Pfad auf
-  der Festplatte erstellen/speichern; Format wird durch die Endung bestimmt). Die bestehenden Tools
-  `document_generate` / `spreadsheet_generate` (die Anhänge zurückgeben) bleiben unverändert.
+  der Festplatte erstellen/speichern; Format wird durch die Endung bestimmt). `document_generate` /
+  `spreadsheet_generate` geben stattdessen Anhänge zurück.
 - **Medien** (`media`-Toolset): `open_image`, `open_audio`, `open_video` — eine **lokale** Datei aus
   dem Arbeitsbereich anzeigen/abspielen. Sie geben einen renderbaren ```media-Block zurück, den die
   Web-UI einbettet, und öffnen die Datei zusätzlich mit dem Standard-Handler des Betriebssystems, wenn
@@ -100,7 +100,10 @@ reinen Text oder `{"content": "...", "isError": false}` aus. Erstellen Sie eines
 Navigation, Kopf-/Fußzeile, Formulare). Es hat die Risikostufe `moderate`, ist als sensibel
 markiert und läuft hinter der bestehenden Freigabe-/Richtlinien-Engine und dem SSRF-Schutz — es
 verweigert private/Loopback-Adressen und alles, was die Richtlinie ablehnt, genau wie andere
-sensible Netzwerk-Tools. Seine Ausgabe gilt als nicht vertrauenswürdig.
+sensible Netzwerk-Tools. Seine Ausgabe gilt als nicht vertrauenswürdig. Standardmäßig nutzt es
+einfaches HTTP; mit `render=true` (oder `tools.web.render: true`) wird die Seite zuerst in einem
+Headless-Browser gerendert, was bei JavaScript-lastigen Seiten hilft. Ist kein Browser-Backend
+installiert, fällt es auf HTTP zurück.
 
 **Skill-Komposition (`skill_compose`)**: führt einen Skill zusammen mit anderen Skills und Tools
 als kleinen zusammengesetzten Plan aus, mit zwischengespeicherten Ergebnissen (TTL) und einem
@@ -108,7 +111,7 @@ Rekursionsschutz. Tiefe und Schritt-Budgets stammen aus `composition` in der Kon
 (`maxDepth`, `maxSteps`, `cache`). Ein zusammengesetzter Schritt, der auf einen bereits im Stack
 befindlichen Skill zurückgreift, wird abgelehnt, sodass Kompositionen nicht endlos laufen können.
 
-## Ampel: GRÜN ist verbindlich (v5.12.0)
+## Ampel: GRÜN ist verbindlich
 
 Unter **Tools & MCP** markiert ein Admin jedes Tool GRÜN, GELB oder ROT:
 
@@ -123,19 +126,19 @@ Harte Verbote haben auch gegenüber GRÜN Vorrang: Grants, Policy-Verbote, Verbo
 Berechtigungsmodus, `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` und
 Admin-Verbotsregeln.
 
-Seit v5.13.1 gilt eine Policy-as-Code-Regel mit `effect: approve` auch für GRÜNE Tools: Genau der
+Eine Policy-as-Code-Regel mit `effect: approve` gilt auch für GRÜNE Tools: Genau der
 Aufruf, auf den die Regel passt (etwa eine Zahlung über dem Limit oder eine Mail an eine externe
 Domain), braucht eine Freigabe; alle anderen Aufrufe des Tools laufen weiter ohne Rückfrage. Ist
 niemand da, der antworten kann, entscheidet `tools.approvals.unattended` (`deny` lehnt ab, `gate`
 überlässt die Entscheidung der intelligenten Prüfung).
 
-Seit v5.16.0 hat jedes Tool außerdem eine Autonomiestufe (0 bis 3). Im Standardmodus `track` wird
+Jedes Tool hat außerdem eine Autonomiestufe (0 bis 3). Im Standardmodus `track` wird
 die Stufe nur erfasst. Im Modus `enforce` fragt Stufe 0 vor jedem Aufruf, auch bei GRÜN, und die
 Stufen 2 und 3 lassen ein GELBES Tool ohne Rückfrage laufen (Stufe 2 fragt bei einem gefährlichen
 Aufruf weiterhin). ROT bleibt auf jeder Stufe gesperrt. Bei einem GRÜNEN Tool ändert nur Stufe 0
 etwas. Siehe `/help autonomy`.
 
-## Bearbeiten und Löschen (v5.12.0)
+## Bearbeiten und Löschen
 
 - MCP-Server: **Bearbeiten** (JSON-Konfiguration; maskierte Zugangsdaten bleiben erhalten) und
   **×** zum Löschen. `mercury mcp edit <server> --set url=...,trust=trusted` und

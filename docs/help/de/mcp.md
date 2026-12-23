@@ -9,8 +9,8 @@ Mercury ist sowohl ein MCP-**Client** als auch ein MCP-**Server**.
 ## Kuratierte Presets
 
 Mercury liefert kuratierte Connector-Presets mit, damit Sie sich keine Befehlszeilen merken müssen.
-Die Kern-Presets sind `filesystem`, `fetch`, `github`, `git`, `sqlite`, und v1.8.0 fügt **14 optionale
-Integrationen** hinzu — siehe das eigene Hilfethema `integrations`. Verwaltung:
+Die Kern-Presets sind `filesystem`, `fetch`, `github`, `git`, `sqlite`; dazu kommen **14 optionale
+Integrationen** — siehe das eigene Hilfethema `integrations`. Verwaltung:
 
 - `mercury mcp presets` — listet jedes Preset mit Herkunft, benötigten Umgebungsvariablen und Zustand auf.
 - `mercury mcp status` — zeigt verbundene Server sowie welche konfigurierten Server aktiviert sind.
@@ -61,7 +61,7 @@ PowerPoint selbst muss auf dem Mac installiert sein und laufen. Die Tools des Se
 als `mcp_powerpoint_<tool>` und sind, wie bei jedem MCP-Server, als `untrusted` registriert und
 unterliegen weiterhin Mercurys Richtlinien-/Freigaberegeln.
 
-## Server speichern, bearbeiten und löschen (v5.12.0)
+## Server speichern, bearbeiten und löschen
 
 - `POST /api/mcp` mit `persist: true` speichert einen eigenen Server in `config.yaml`.
 - `PUT /api/mcp/:name` (Web UI **Bearbeiten**) ändert die Konfiguration und verbindet neu.

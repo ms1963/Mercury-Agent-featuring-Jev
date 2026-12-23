@@ -7,6 +7,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.23.1] - 2026-12-24
+
+A documentation release. The program is unchanged apart from its version number.
+
+### Fixed
+- **No document names an outdated version any more** (GAPS §2ce). `SECURITY.md` still pointed to v2.0.0, and many other documents
+  explained features with "new in v5.x" or "since v4.x". README, security policy, handbook, guide, architecture, wiki, web UI
+  guide, the help topics (English and German) and both cheat sheets now describe the current release only.
+- Statements that had become wrong are corrected, above all that learning and skill distilling are on by default while
+  `mercury serve` runs. Distilled skills still need your approval.
+- The pictures in the README and in the web UI cheat sheet show the current interface.
+
+### Changed
+- The release histories that `STATUS.md`, `docs/GAPS.md` and the handbook had collected are now in
+  `docs/CHANGELOG_DETAILS.md`, with their text unchanged. The release notes of v0.1.0 and v0.2.0 moved there from `.github`.
+
+### Added
+- `tests/docs-current-version.test.ts` fails when a document outside the two changelogs names an older version of Mercury.
+
 ## [5.23.0] - 2026-12-23
 
 ### Added

@@ -1,7 +1,7 @@
 # Learning from runs
 
-Mercury can learn from its own completed runs. The learning subsystem is **off by default**
-(`learning.enabled: false`) and every part degrades gracefully when there isn't enough data.
+Mercury can learn from its own completed runs. The learning subsystem is **on by default**
+(`learning.enabled: true`; set it to `false` to turn it off) and every part degrades gracefully when there isn't enough data.
 
 It does three things:
 
@@ -24,7 +24,7 @@ It does three things:
 
 ```yaml
 learning:
-  enabled: false            # master switch
+  enabled: true             # master switch
   hints:    { enabled: true, maxExamples: 1, minSimilarity: 0.15, lookback: 50 }
   routing:  { enabled: true, minSamples: 5, minSuccessRate: 0.5 }
   playbooks:{ enabled: true, minOccurrences: 2, minSimilarity: 0.2 }

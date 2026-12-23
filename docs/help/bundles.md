@@ -55,8 +55,8 @@ format/version are compatible — without changing anything.
 - **Governed sections go through approval.** The ungoverned sections (skills, workflows,
   personality, memory) are applied directly; `policy` and `mcp` are **queued for approval** instead of being
   applied silently, unless `autoApprovePolicy` / `autoApproveMcp` are explicitly turned on.
-  Approving applies what the installed bundle contained. For a bundle installed before 5.21.2 the contents were not stored:
-  approving then says so, and installing the same bundle again fills them in.
+  Approving applies what the installed bundle contained. If the contents of an old installation are not
+  stored, approving says so, and installing the same bundle again fills them in.
 
 ## CLI
 
@@ -76,7 +76,7 @@ Add `--json` to any subcommand for machine-readable output.
 - `POST /api/bundles/inspect` — inspect a posted bundle without installing.
 - `POST /api/bundles/install {bundle, source?}` — verify and install.
 - `POST /api/bundles/:id/approve` — apply the governed sections queued by an install; 409 when their contents
-  are not stored (installed before 5.21.2: install the same bundle again).
+  are not stored (install the same bundle again).
 
 Programmatically the same is exposed via the `mercury.bundles` facade: `export`, `exportToFile`,
 `read`, `inspect`, `install`, `approvePending`, `list`.

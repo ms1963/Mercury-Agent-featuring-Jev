@@ -21,7 +21,7 @@ below for chat apps (Telegram, Discord, Slack, ...).
 | /memory, /feedback, /debug, /tools, /sessions | Inspect state |
 | /help [topic] | This help |
 
-## Receipts and undo in chat apps (v5.16.0)
+## Receipts and undo in chat apps
 
 In a chat app, a reply whose run used tools ends with a receipt line. Two commands work on it:
 

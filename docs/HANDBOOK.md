@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.23.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.23.1
 
 ---
 
@@ -11,185 +11,18 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 > **Looking for one specific task?** The documentation index [`docs/README.md`](./README.md) lists every guide and help topic grouped by audience (user / developer / administrator) and by task, and the [task finder](#task-finder--where-each-job-is-covered) below maps common jobs to the section of this handbook (or the reference) that covers them.
 
 > **A note on honesty.** Mercury is developed offline-first and tested with a deterministic suite
-> (1950+ offline tests across 100+ files). Many subsystems that talk to *live external services* — real LLM providers,
-> the Jev decisions API, chat-platform adapters, speech services, Docker/SSH terminal backends —
-> have **not** been exercised end-to-end against those live services in the repository. Wherever a
-> feature is in that category, this handbook says so plainly rather than pretending. See
-> [`STATUS.md`](../STATUS.md) for the authoritative tested-vs-untested matrix.
+> (more than 2,500 tests). Parts that talk to *live external services* cannot be covered that way. Many of them were
+> checked by hand against the real service: OpenRouter, the Jev decisions API, Telegram, email, IRC, Matrix, webhooks,
+> speech, Docker isolation, three memory providers. Others were not, for example most hosted chat platforms and the SSH
+> backend. [`STATUS.md`](../STATUS.md) §0 is the authoritative list of what was and was not verified live.
 
 ---
 
-## What's new in v5.23.0
+## About this edition
 
-This edition of the handbook documents **Mercury Agent v5.23.0**, the current release (GAPS §2cd): **every answer in the chat has a "Read aloud" button.** Press it and Mercury reads that answer; press it again to stop. The button is there for typed and spoken questions, for older answers, and also when the loudspeaker at the top right is off. That loudspeaker now only decides whether new answers are read without a press. Code is left out. See §3.7 and `/help voice`.
+This edition of the handbook documents **Mercury Agent v5.23.1**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
-**Previously, v5.22.0** (GAPS §2cc): **the Sessions panel has a "Delete all" button.** It asks first and says how many sessions will go; nothing is deleted unless you approve. An admin's **Delete all** covers the sessions of all users, because that is what an admin's list shows. Runs, receipts, memory and workspace files are kept. See §3.4 and `/help sessions`.
-
-**Previously, v5.21.2** (GAPS §2cb): **a bundle file can be chosen and inspected on every device, and approving a bundle really applies it.**
-
-- **Agent Bundles.** **Choose file** accepts every file name, shows the name and inspects the file at once. A file that is not a bundle gives a clear message. **Approve** applies the policy and MCP sections; before, it only marked them as applied. Approved MCP servers connect without a restart, and the three bundle switches act at once. See §7.7 and `/help bundles`.
-- **One language.** The two file fields (Agent Bundles, Memory → Knowledge) follow the language chosen in Mercury, not the language of the device.
-
-**Previously, v5.21.1** (GAPS §2ca) changed documentation only: README.md is in English throughout, and a dead link is gone.
-
-**Previously, v5.21.0** (GAPS §2bz): **Mercury has a voice of its own that works with every language model, Telegram is set up in the web UI, and the update button in Settings was repaired and is now tested by pressing it.**
-
-- **Voice with every provider.** Settings → Voice → **Download Mercury's own voice**, or `mercury voice install`. About 320 MB once; then Mercury speaks 31 languages and writes down what you say, on its own computer, without a key and without internet. If your provider has voices and you have a key, *Automatic* still uses those first. See §3.7 and `/help voice`.
-- **Telegram without a terminal.** **Integrations → Telegram**: paste the token from BotFather, press **Save and switch on**, write to your bot, press **Link to me**. No restart. The card says why a bot is not connected. See `/help gateway`.
-- **Updates from Settings.** An npm installation now asks the npm registry, a failed check is no longer shown as "latest version", a reloaded page picks up the running update, and a git checkout stays on its branch. Every release is tested by pressing the button on Linux and macOS. Versions up to 5.19.0 need `mercury update` once in a terminal.
-
-**Previously, v5.20.1** (GAPS §2by): **the active model is always in the LLM panel's list.** A model that was only set as active, default, fallback or route had no row there. It now has one, with its **Test connection** button, and **Add to list** turns it into an entry you can edit.
-
-**Previously, v5.20.0** (GAPS §2bx): **the LLM panel manages any number of models, every model has a connection test, and Mercury has natural, selectable voices.**
-
-- **LLM panel.** Add, edit, activate, disable and delete models without a limit. The grey **Test connection** button makes a short real call and turns green (works), yellow (works with problems) or red (fails), with the reason in plain words. It can be pressed as often as you like.
-- **Router (auto).** Models without ratings are estimated by family, an unknown price no longer counts as free, German prompts are recognised, providers without a key are skipped, and a missing key or an empty balance falls back to the next model.
-- **Voice.** Settings → Voice offers natural server voices with an OpenRouter or OpenAI key, a voice list, a speed and a sample. Dictation falls back to recording when the browser's recognition does not work.
-- **Jev finds its key.** Jev uses the OpenRouter key stored in the LLM panel, not only `OPENROUTER_API_KEY`.
-
-**Previously, v5.19.1**: **v5.19.1** is a patch (GAPS §2bw): **Settings → Updates → "Update to vX.Y.Z" works for npm installs.** On a Mac (or anywhere) where Mercury was installed with `npm install -g mercury-agent-jev`, the button failed with "Could not start the update. internal error; see server logs", because the npm package had no update script and no git checkout, and the server masked the reason as an internal error.
-
-- **npm installs update themselves.** The server detects the install kind; for npm it runs `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` into the same prefix (for example `/opt/homebrew`), checks the installed version and restarts Mercury (LaunchAgent or the same command line). A permission error ends with the exact `sudo npm install -g ...` command.
-- **Clear reasons instead of "internal error".** When the update cannot start (npx cache, Windows, missing script) the panel shows why and what to do.
-- **One-time step for older npm installs.** 5.19.0 and earlier cannot update themselves from the UI: run `mercury update` once in a terminal and restart Mercury. See §1.9.
-
-**Previously, v5.19.0**: **v5.19.0** makes the companion **DRY** (GAPS §2bv): it no longer sends the same message with the same information day after day. Before, the daemon ran one plan per interest (or team, product, trip ...) on every cycle and did not remember what it had delivered, so a learned interest such as "environment-variable-based configuration" brought the same "Interest news" every day.
-
-- **One delivery per piece of information.** Every companion message remembers what it contained (headlines, sources, a text hash). The next run for the same subject is told what was already delivered and answers `NO_NEW_ITEMS` when nothing is new; items whose sources were already delivered are removed, and a message with nothing new is not sent at all. Messages delivered before the upgrade count too.
-- **Rerun gap.** On the schedule a skill runs at most once per `proactive.dedup.rerunHours` (20) for the same subject, least recently run first; a skill can set `metadata.rerunHours` (urgent mail: 0, every cycle). **Run companion now** and `mercury proactive daemon` ignore the gap but still never repeat a message, and report how many were "already delivered, not repeated".
-- **Configure** under `proactive.dedup` (`enabled` true, `rerunHours` 20, `windowDays` 30). A digest lists identical items once with a count. Details: §11.5 and `EXTENDING.md`.
-
-**Previously, v5.18.0**: **v5.18.0** adds **external memory providers** (GAPS §2bu): Mercury can mirror its facts to Mem0, Hindsight or Supermemory and merge their recall into its own. Mercury's memory stays the source of truth, and every provider is **off until an admin selects it**.
-
-- **Three bundled provider plugins.** `memory-mem0` (self-hosted Mem0 server or Mem0 Platform), `memory-hindsight` (self-hosted Docker or Hindsight Cloud; tool `hindsight_reflect`, asks for approval) and `memory-supermemory` (Supermemory API v5, cloud or local server; read-only tool `supermemory_profile`). Install with `mercury plugins install memory-<name>`, put the provider's variables into `~/.mercury/.env`, restart, then `mercury memory provider use <name>`. Holographic is not included.
-- **Safe by default.** Everything sent out is redacted first (secrets always, PII while `memory.external.redactPii` is on, the default); provider traffic goes through the SSRF guard (`memory.external.allowedHosts`, `allowPrivateNetworks`); deleting a local fact also deletes its provider copy or keeps the delete pending until the provider is reachable; a provider error never breaks a memory operation. Turn sync is opt-in (`memory.external.syncTurns`).
-- **Operate it.** `mercury memory provider list|status|use <name>|off`, a provider card with **Check health** in the web UI's **Memory** panel, `GET /api/memory/provider`. Help topics `memory-mem0`, `memory-hindsight` and `memory-supermemory` (EN/DE).
-
-**Previously, v5.17.0**: **v5.17.0** lets admins **edit and delete the models and providers they entered in the LLM panel** (GAPS §2bt).
-
-- **Edit.** Every user-entered model (the entries in `llm.models`, added in the panel or in `config.yaml`) has an **Edit** button: change the provider, the model id, the display name, the context window and the tools/vision flags, and the provider settings type, base URL, API key env var and raw API key. Provider settings are shared by all models of that provider; the dialog says so. A rename moves the active model, the default and the fallback entries to the new id. The new **Configured providers** table has its own Edit (including enabled). Changes apply at once and are saved to `config.yaml`; an invalid edit changes nothing.
-- **Delete.** User-entered models and providers can be deleted after a confirmation. **The active model cannot be deleted**, and neither can the configured default or a fallback/routing model: Delete is disabled with a tooltip and the API answers 409. A provider that is still used cannot be deleted either.
-- **Keys stay hidden.** The raw API key is write-only: it is never shown, blank keeps it, a checkbox removes it. Built-in and environment entries (for example a model that comes from `OPENROUTER_API_KEY`) remain read-only.
-- **API:** `PUT`/`DELETE /api/llm/models/<id>` and `PUT`/`DELETE /api/llm/providers/<id>` (scope `config.manage`, audited). There is no CLI command for model entries, so this release adds none.
-
-**Previously, v5.16.0**: **v5.16.0** adds **Earned Autonomy** (GAPS §2bs): trust is earned per tool and every run can be checked afterwards.
-
-- **Signed run receipts.** Every run that used a tool ends with a receipt: each action with tool, risk, approval (who, how), the matched policy rule, whether it can be undone, a short evidence excerpt and the autonomy level applied, plus the run's cost and an anchor into the audit chain. It is hashed, signed with the audit key and recorded in the audit log. In the web UI a receipt card appears under the answer (also in past sessions) with **Verify** and **Undo file changes**; `mercury receipt list|<runId>|verify <runId>` in the terminal; `/receipt <id>` and `/undo <id>` in chat apps.
-- **Per-tool autonomy levels 0-3.** 0 asks before every call, 1 is the previous behaviour, 2 asks only for dangerous calls, 3 runs without asking within budget. Ten clean calls in a row raise a tool by one level; an error lowers it by one; an incident (rejected approval, policy deny, budget overrun, undone run) drops it to 0; `autonomy.maxLevel` (default 2) caps it. The default mode `track` only records and shows levels; an admin switches to `enforce` in **Settings -> Autonomy** or with `mercury autonomy mode enforce`, and can pin or reset single tools. A policy deny always blocks and a policy approve always asks, at every level.
-- **Undo for workspace files.** File tools keep the previous content of the files they change; `mercury undo <runId>` (or the button) restores it. Files changed again after the run are reported as conflicts and skipped unless forced. Shell, web, messaging, memory, schedule, skill and MCP actions cannot be undone and are marked so in the receipt.
-- **Security fix (GAPS §2br):** a policy-as-code `approve` rule now asks for every risk class and traffic-light state; no other setting can pre-authorize a matching call.
-
-**Levels and the traffic lights.** Levels change the decision only in mode `enforce`, and they work together with the traffic light: a GREEN tool already runs without asking at level 1, so for GREEN only level 0 changes anything (it then asks); a YELLOW tool asks at levels 0 and 1, runs at level 2 unless the call is dangerous, and runs at level 3; RED stays blocked at every level. Out of the box every tool is GREEN except the `exec` toolset and `delete_file`, so mark a tool YELLOW if it should earn its way out of prompts. The full decision order is in §8.2.
-
-**Live-verified.** On 2026-12-18 the release was checked on a live deployment with a real model: a receipt was issued and verified, a run was undone (including a conflict that was skipped and then forced), and in mode `enforce` a tool pinned to level 0 asked while level 2 ran without asking. The run ids are in `STATUS.md`.
-
-See `/help autonomy` (English and German). Not yet included: per-task-type levels, undo for memory, schedule and skill writes, and Approve/Reject buttons in chat apps.
-
-**Previously, v5.15.1**: **v5.15.1** fixes Discord replies (GAPS §2bq): the answer to `/ask` now replaces the "... is thinking" message through the interaction webhook instead of arriving as a separate channel message, which also makes `/ask` work in DMs with the bot and for user-installed apps. Failed Discord sends are now reported instead of dropped, and replies cannot ping `@everyone`, `@here`, roles or users.
-
-**Previously, v5.15.0**: v5.15.0 gives Mercury a new logo: a glass sphere with a gold orbit ring on dark navy. It appears in the web UI (browser tab icon, home-screen icon, login card, sidebar), at the top of the README and the main documents, and in the documentation screenshots. There are no functional changes.
-
-**Previously, v5.14.0 (GAPS §2bp)**:
-
-- **Behaviour change: shell and code run isolated by default.** `terminal`, `process_start` and `execute_code` now run in a Docker container. Both backends default to `auto`: Docker when a daemon is reachable; **without Docker the call is refused** with an error that explains how to start Docker or opt into host execution (Mercury never falls back to the host on its own). The shell container mounts only your per-user workspace at `/workspace`, runs as a non-root user with all capabilities dropped, `no-new-privileges` and memory/CPU/process limits; `execute_code` has no network. `mercury setup` asks *Execution (isolated|host)* (`--execution isolated|host`) and writes the choice; `mercury doctor` shows the effective backends and Docker reachability. **To keep the old behaviour:** `mercury setup --execution host`, or set `tools.terminal.backend: local` and `tools.executeCode.backend: host`. The official Docker image keeps in-container execution (the container is the boundary). See §4.4.
-- **Docker image CI fixed.** The image build had failed since 2026-12-16 because Docker Hub rejected the credentials baked into the hosted runner (429 *too many failed login attempts*). CI now pulls the base image anonymously (with an ECR Public mirror as fallback) and smoke-tests the built image.
-- **npm install smoke test on Linux, macOS and Windows.** The new workflow `install-smoke.yml` installs the packed tarball globally on GitHub-hosted runners and checks `mercury --version`, `mercury update --check` and `--dry-run`; after each npm publish it runs a real `mercury update` from 5.13.2. `mercury update` now calls `npm.cmd` on Windows.
-
-**Previously, v5.13.2 (GAPS §2bo)**:
-
-- **`mercury update` works for npm installs.** It detects how Mercury was installed. For an npm install (global or inside a project) it asks the registry for the newest version and runs `npm install -g --prefix <prefix> mercury-agent-jev@<version>` (or the local equivalent), then confirms the new version. `mercury update --check` only reports, `--dry-run` prints the command, `mercury update next` follows the pre-release channel and `mercury update <x.y.z>` installs an exact version (also to go back). A git checkout still pulls and rebuilds; an npx run gets the `npx mercury-agent-jev@latest` hint. See §1.9.
-- **Releases publish to npm automatically.** Pushing a `v*` tag runs the GitHub Actions workflow *Publish to npm* (`.github/workflows/npm-publish.yml`): it checks that the tag matches the version, builds, lints, runs the release tests, stages the package and publishes it with npm provenance (`latest`, or `next` for a pre-release).
-
-**Previously, v5.13.1 (GAPS §2bn)**:
-
-- **Policy `approve` rules now bind GREEN tools.** When a policy rule with `effect: approve` matches a call (for example the built-in payment cap above the threshold, or an email to an outside domain), Mercury asks a human even if the tool is GREEN. Calls the rule does not match still run without a prompt. With nobody to ask, `tools.approvals.unattended` decides: `deny` refuses, `wait` queues the request, `gate` lets the smart gate decide but fails closed for dangerous tools, untrusted-derived calls and host access by non-admins. `deny` rules still win over everything. Audited as `policy.approve`. See §8.2.
-- **On the npm registry:** `npm install -g mercury-agent-jev` (or `npx mercury-agent-jev version`). The release `.tgz` is still attached to each GitHub release.
-
-**Before that, v5.13.0 (GAPS §2bm)**:
-
-- **Verified live:** webhook, email, IRC and Matrix gateways, and Piper/Whisper voice (2026-12-16). IRC and Matrix bugs found by the live tests are fixed. Telegram is verified live since 2026-12-18. Slack and the other hosted adapters are offline-tested only.
-- **Installable package** `mercury-agent-jev` (release `.tgz`; published to the npm registry on 2026-12-16).
-- **Pending self-extend tools survive restarts.** UI fixes in the workflow dialog, the Jev decisions card and the replay timeline.
-
-**Earlier, v5.12.0 (GAPS §2bl)**:
-
-- **GREEN is binding.** A tool marked GREEN in Tools & MCP runs with no prompt and no smart gate, even after untrusted content. YELLOW always asks; RED is always blocked. Hard denials still win (grants, policy deny, permission-mode deny, `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny`, admin deny rules). Overrides are audited as `tool.green.override`. The trade-off: the Jev injection classifier screens untrusted tool output instead (`security.injection.toolOutput`: `block` | `warn` | `off`). See §8.2.
-- **Jev made visible.** `mercury decisions status`, `GET /api/decisions/status` and the Settings card *Decision layer (Jev)* show the provider chain, key presence, the last Jev decision, 24-hour counts and fallbacks. `mercury decisions check` / `POST /api/decisions/check` make one real Jev decision and one real chat completion. Fallbacks log a warning and emit `decision.fallback`. Help topic: [`decisions`](./help/decisions.md).
-- **Edit and delete your own items.** Skills, workflows, schedules, distilled skills, synthesized tools, custom MCP servers and plugins can be edited and deleted (owner or admin; audited) in the Web UI, over the API and from the CLI (`mercury skills edit|remove`, `skills distilled edit|delete`, `workflow edit|delete`, `mcp edit|remove`, `selfextend edit|delete`). Built-ins are read-only and show a *built-in* badge.
-
-## What's new in v5.11.2
-
-v5.11.2 is a **documentation patch** (GAPS §2bk): this handbook — last revised for v5.6.1 — is brought up to date. The tool catalogue (§4.3) now lists the real **123 built-in tools in 25 toolsets** (it still showed 81 tools in 19 toolsets), the Web UI panel inventory (§3.2) the real **28 panels, 13 admin-only** (was 27/12; the admin **LLM** panel was missing), and the gateway list (§7.2) the real **20 adapters** including the file-backed `calendar` adapter (was 19). §1.9 *Updating Mercury* is rewritten around the Settings-panel self-update and `mercury update`; §8.2 gains the GREEN/YELLOW/RED tool traffic light with the full approval decision order; the new §10.10 covers using Mercury from Zed, VS Code and Neovim (ACP/LSP) and from your own programs (HTTP API, in-process `createMercury()`); §11.5 now describes the proactive companion daemon and morning briefing; §1.2/§1.5 use the release repository URL and the macOS LaunchAgent details; Appendix A gains `acp`, `lsp`, `proactive`, `user-profile`, `backup`/`import` and `tools state`; and a [task finder](#task-finder--where-each-job-is-covered) maps everyday user, admin and developer jobs to the section that covers them. No runtime code changed.
-
-## What's new in v5.11.1
-
-**v5.11.1 (GAPS §2bj)** makes the **Settings-panel self-update work on macOS**. Previously the update built the new version and reported success while the old process kept running (the script only knew `systemctl`). Now, when the LaunchAgent `com.mercury.agent` from `scripts/mercury-setup.sh` runs the server, the update restarts it with `launchctl kickstart -k gui/<uid>/com.mercury.agent`; when `mercury serve` was started in a Terminal, the script stops the old process and relaunches the same command line in the background (output in `~/.mercury/logs/mercury-server.log`). A restart is reported only when one was actually issued. The update finds Homebrew's `node`/`npm` under launchd's bare PATH, and `scripts/mercury-setup.sh` now writes a `PATH` into the plist. A **preflight** fails up front ("Nothing was changed.") when git/node/npm or the checkout is missing; a release tag that `origin` does not carry now fails with the exact `git remote set-url` fix — Mercury **never silently downgrades** to an older tag. The installers (`install.sh`, `scripts/mercury-setup.sh`, `scripts/mercury-setup.ps1`) default to `https://github.com/ms1963/Mercury-Agent-featuring-Jev.git` (`MERCURY_REPO` still overrides). In the Web UI the result is coloured green (restarted), amber (installed but not restarted, with the exact next step) or red (failed, with the reason), and admins are warned when the checkout's `origin` is not the release repository. See §1.9.
-
-## What's new in v5.11.0
-
-**v5.11.0 (GAPS §2bi)** was a documentation overhaul. It added the audience-and-task **documentation index** [`docs/README.md`](./README.md), documented the self-update endpoints in `GUIDE.md` Appendix C (`GET /api/version/latest`, `GET /api/update/status`, `POST /api/update`, `GET /api/update/progress`), added a `mercury update` section to [`docs/help/updates.md`](./help/updates.md), and corrected counts and links across `README.md` and `GUIDE.md`.
-
-## What's new in v5.10.0
-
-**v5.10.0 (GAPS §2bh)** upgraded all **12 bundled skills** in `skills/` to the [agentskills.io](https://agentskills.io/skill-creation/best-practices) best-practice shape: a numbered procedure, a *Gotchas / guardrails* section, an explicit output-format template, the untrusted-content guardrail for skills that read web pages or mail, and the anti-fabrication guardrail (never invent prices, scores, dates or sources; end with a real `Sources:` list) for web/finance/shopping/sports/travel skills. Every bundled skill's `metadata.version` moved `1 → 2`; functional metadata and daemon placeholders are unchanged. `tests/skills-quality.test.ts` loads each skill through the real `SkillRegistry` and asserts it is compliant. No runtime code changed.
-
-## What's new in v5.9.0
-
-**v5.9.0 (GAPS §2bg)** added **self-update from the Settings panel**. Next to the read-only *Check for updates* button, admins get `Current: X.Y.Z · Latest: A.B.C` and an **Update to vA.B.C** button that is enabled only when the running version is behind the latest GitHub release. It runs a detached update (fetch, checkout of the release tag, `npm install`, `npm run build`, restart) while the panel polls progress. Endpoints: `GET /api/update/status` (any signed-in user, ~5-minute cache), `POST /api/update` (admin, `config.manage`; `409` when already current, `503` when the latest version is unknown) and `GET /api/update/progress` (admin). On the hardened systemd unit (`MERCURY_SELF_UPDATE_MODE=pathunit`) the server only writes a trigger file that a separate `mercury-update.path`/`.service` pair acts on, so the updater survives the restart. Help topic: [`docs/help/updates.md`](./help/updates.md). See §1.9.
-
-## What's new in v5.8.0
-
-**v5.8.0** added the native **`generate_image`** media tool: it creates a new image from a text prompt with OpenAI's `gpt-image-1` and attaches the PNG to the reply. The key is read through `${SECRET:openai_api_key}` (default `env` backend) with a fallback to `OPENAI_API_KEY`, so no plaintext key lands in the config; a missing key fails with a clear error. It defaults to GREEN and complements (does not replace) the provider-pluggable `image_generate` tool. The MCP help topic gained **"Connecting ppt-mcp (macOS)"** — driving the PowerPoint desktop app via `uvx ppt-mcp` (see [`docs/help/mcp.md`](./help/mcp.md)).
-
-## What's new in v5.7.0
-
-**v5.7.0** made **Learning** and **self-distilling skills ON by default** (both analyse only local run history, with no LLM or network cost; distilled skills still need governance approval because `skills.distill.autoApprove` stays `false`; Proactive mode stays opt-in). The Learning panel gained a **"What Mercury has learned about you"** card (`GET /api/learning` returns `learned` and `learnedEnabled`). The scheduler understands **richer natural-language schedules** — one-shots ("once at 13:00", "once tomorrow at 9am") and anchored intervals ("every 2 hours starting at 9am") — and scheduled tasks can be **edited inline** in the Web UI (`PATCH /api/schedules/:id`). The Tools & MCP panel keeps open categories and scroll position after a traffic-light change.
-
-## What's new in v5.6.1
-
-The v5.6.1 edition of the handbook documented **Mercury Agent v5.6.1**. **v5.6.1 (GAPS §2be)** replaces v5.6.0's single `gatedScope` switch with a **per-tool traffic-light approval model**. Every tool carries a three-state approval light that an admin sets in the Tools & MCP panel (or via `mercury tools state <tool> <green|yellow|red>`): **GREEN** = the agent may always call it without an approval prompt; **YELLOW** = every call is routed to a human approval gate; **RED** = the tool is blocked and can never be called (a hard deny). Defaults: all tools are GREEN except the `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file`, which default to **RED**. Admin overrides are stored as a `toolName -> state` map in `tools.approvals.toolStates` (empty by default). In the Tools & MCP panel each tool row shows a three-segment red/yellow/green control (admin-only; read-only for non-admins), a per-category "set all" control, a state badge marking default-red and admin-overridden tools, and a legend; the state round-trips via `GET /api/tools` (`state`/`stateExplicit`) and `POST /api/tools/state`. Every hard invariant is preserved and GREEN cannot bypass them — a policy hard-deny still blocks, an admin approval rule (`deny`/`ask`/`gate`/`allow`) still wins, the prompt-injection safety net still routes untrusted-derived sensitive calls to the gate, and the non-admin host-access boundary still applies. (The previous release's `tools.approvals.gatedScope` enum is retired; a GREEN code-execution tool bypasses the v5.5.0 code-execution gate by deliberate admin choice, while YELLOW/default code-exec tools still go through it.) The previous release, **v5.5.0 (GAPS §2bc)**, adds three things: a **code-execution approval gate** — when Mercury's agent invokes a code-execution tool it pauses and asks you to Approve/Deny inline in the web chat (config `tools.codeExecution.approval` = `ask`|`allow`|`deny`), fixing a bug where approvals could never be answered; a **robust `generate_pptx` tool** that builds a valid PowerPoint deck from an outline and validates it by re-parsing (plus the `pptx-deck` skill); and **per-session LLM selection + model configuration** in the LLM panel — list/add models (`GET`/`POST /api/llm/models`), select and persist the active model (`POST /api/llm/active`), and run a new chat on a chosen model. It rolls up the v5.1.0–v5.3.4 line on top of the v5.0.0 proactive-companion foundation described below. **Proactive companion, unified:** every proactive skill is now a text-based **AgentSkills.io** `SKILL.md` (GAPS §2ay) rather than a hardcoded branch — the built-in skills (team news, calendar day-ahead, movie recommendations, product offers, urgent mail, interest news, stocks watch, travel prep, morning briefing) ship as bundled skill files, appear in the Skills panel with a **Proactive** badge, and the companion can **derive** new skills from your profile while operators can add their own from the Proactive panel. v5.1.0 added the **morning briefing** "chief of staff" digest (`mercury proactive briefing`, `/briefing`) and a working file-backed **calendar adapter** (real meeting prep; 20 built-in adapters). v5.3.0 (GAPS §2ax) renamed **Duet → Companion** everywhere (legacy `/api/duet/*` kept as aliases), added a **per-user workspace** (`<dataDir>/workspace/<user>/`, owner-only), an on-the-fly **LLM** admin panel, a readable config-driven LLM **default + ordered fallback chain** with centralized failover, a routing-ready `selectModel` seam, and stocks/travel background skills. **Chat Web UI reliability** was the focus of v5.2.0–v5.3.4: per-message action controls moved to an in-flow bottom bar so they can never overlap the body text (GAPS §2aw); a batch of client-side data-loss fixes stopped the chat panel from dropping prompts, answers or the active-session pointer and now surfaces queued turns and filters blank tool-step bubbles (GAPS §2az); the run-settings (⚙) and conversation-switcher (🗂) popovers are portaled to `<body>` so they are no longer clipped under the sidebar (v5.3.2); and "Continue in chat" now reopens the session you selected — the root cause was a split ES-module identity between the versioned and unversioned `chat.js`, resolved by re-reading the shared `localStorage` session pointer on every render (GAPS §2ba). The database was verified healthy throughout the data-loss work — nothing was lost or deleted server-side. All new strings remain bilingual EN/DE, and the Web UI stays dependency-free.
-
-## What's new in v5.0.0
-
-The v5.0.0 edition of the handbook documented **Mercury Agent v5.0.0**, a **major** release that turns Mercury into a **proactive companion agent**. Four linked capabilities land together. First, a **user configuration / profile file** (`~/.mercury/user-profile.json`): you declare, in plain JSON, your *expectations* (what you want Mercury to do on your behalf) and *preferences*, and Mercury maintains an append-only *learned* section (likes, dislikes, interests, favourite teams, products, topics, people — each with provenance and a timestamp). It is **sensitive data**: the file is created with `0600` permissions, validated with a zod schema (`packages/core/src/profile/schema.ts`), redacted from logs and audit output, and only the fields a given tool needs are passed to it. You edit it by hand; Mercury only ever *extends* the learned section and never clobbers your own fields. Second, **session reflection**: Mercury analyses recent conversations and distils what it has learned about you into that learned section (`packages/core/src/reflection/reflector.ts`, `packages/core/src/profile/learner.ts`). Reflection runs **whether or not** the Proactive toggle is on — learning is always on; only *acting* on it is gated. Third, the **Proactive toggle** (a master switch in the Web UI Proactive panel plus a config flag): when **ON**, a scheduled **background daemon** agent (`packages/core/src/proactive/daemon.ts`) runs on the existing scheduler and **spawns subagents** to distribute and delegate work; when **OFF**, no proactive actions are taken. The daemon drives six independently-toggleable, profile-driven **skills** (`packages/core/src/proactive/skills.ts`), each degrading gracefully when a required adapter or credential is missing: favourite-team news & next fixture & recent results, calendar day-ahead (today + tomorrow), genre movie recommendations, product-offer monitoring, important/urgent mail alerts, and interest-topic news (each news item rendered with at least ten lines of explanation plus source links). The skills use **Mercury's own gateway adapters** (mail/IMAP/SMTP, telegram, calendar) — not any external workspace connectors. Fourth, a **Claude-Duet-style companion side panel** in the chat Web UI (then `packages/server/public/js/duet.js`; since v5.3.0 the feature is called **Companion** and lives in `packages/server/public/js/companion.js`, with the legacy `/api/duet/*` routes kept as aliases): the daemon *is* the companion agent, and its suggestions and digests surface alongside your conversation where you can **keep**, **dismiss**, or **send to chat** each one — a second agent working in parallel with you. New surfaces: CLI `mercury user-profile show|reflect` and `mercury proactive daemon`, slash commands `/profile` and `/reflect`. All new strings are bilingual EN/DE; versions bumped across all 8 `package.json`, the lockfile, and the Web UI asset queries (`app.js?v=5.0.0`, `styles.css?v=v5.0.0`); new tests in `tests/profile.test.ts`, `tests/profile-learning.test.ts`, `tests/proactive-daemon.test.ts`. v5.0.0 builds directly on v4.3.1.
-
-## What's new in v4.0.0
-
-This edition of the handbook documents **Mercury Agent v4.0.0**, a **major** release whose headline is **rich media playback** in the Web UI (GAPS §2ak). When the user explicitly asks to *see* or *hear* something, Mercury now finds the media on the web and shows/plays it **inline** in the answer, with optional explanatory text. Four new `safe` built-in tools join the `media` toolset: **`show_molecule`** (real 2D/3D chemical structures from PubChem, NIH public domain), **`show_image`** (a real photo found via Brave image search, proxied server-side into a same-origin attachment so `img-src 'self'` holds — no external hotlinking), **`play_video`** (an inline YouTube `/embed/` player), and **`play_audio`** (a legal embedded player for a song/track — Mercury embeds the hosting platform's own player, never a raw byte stream of copyrighted audio). Each tool emits a fenced ```` ```media ```` JSON block in its reply body which the normal `renderBody`→`markdown()` path routes to a new pure, dependency-free renderer `packages/server/public/js/media-embed.js`. That renderer enforces a strict **domain whitelist** and escapes every field: iframes only for `youtube(-nocookie).com/embed/`, `<img>` only for a same-origin `/api/attachments/<id>` or `https://pubchem.ncbi.nlm.nih.gov`, `<audio>` only same-origin; anything else degrades to a safe escaped external link. The app CSP gains `frame-src` for the YouTube embed hosts. This is a CSS change, so `styles.css?v=` moves to `v323`; the web UI stays dependency-free, EN/DE i18n parity is unaffected (the renderer adds no `t()`-routed strings), and the built-in tool count rises **109 → 113**. New tests in `tests/media-tools.test.ts` and `tests/webui-media.test.ts` (and the `v323` pin in `tests/webui-styles.test.ts`). v4.0.0 builds directly on v3.7.0. Real end-to-end YouTube playback in a browser cannot be verified in the build/CI environment.
-
-The previous edition documented **Mercury Agent v3.7.0**, a minor release whose headline was **per-answer read-aloud (voice output)** in the Web UI (GAPS §2aj). When the user speaks to Mercury via the microphone, the agent's answer can now be read back aloud: a per-answer loudspeaker (play/stop) control appears in the message meta row beneath each agent answer, shown only when the global loudspeaker (top-right, `settings.autospeak`) is on **and** the turn originated from voice input, and hidden for manually-typed turns and for history replies whose origin is unknown. Toggling the global loudspeaker refreshes the controls live and stops playback when turned off. Playback uses the browser's built-in Web Speech API (`speechSynthesis`), symmetric with the existing browser-based voice input; the server `/api/voice/speak` route is retained as a fallback (`packages/server/public/js/voice.js` gains a pure `replyPlaybackEligible()` gate and a `createSpeaker` `onEnd` callback; `js/chat.js` renders and gates the control; `styles.css` adds the speaking pulse). This is a CSS change, so `styles.css?v=` moves to `v322`; the web UI stays dependency-free, EN/DE i18n parity holds (new key `chat.playReply`), and the built-in tool count is unchanged (109). New tests in `tests/voice-web.test.ts`, `tests/webui-chat.test.ts`, and `tests/webui-styles.test.ts`. v3.7.0 also ships a ready-to-use `examples/config.openrouter-qwen.yaml` (OpenRouter/Qwen default LLM, validated by `tests/config-example-openrouter-qwen.test.ts`). v3.7.0 builds directly on v3.6.1.
-
-v3.6.1 was a patch release that rolled up the changes made since v3.6.0: a **"Check for updates" button** in the Settings panel that compares the running version against the latest GitHub release (GAPS §2af; server `packages/server/src/update-check.ts` + `GET /api/version/latest`, client `js/update-check.js`), the config template **`mercury.example.yaml` now documenting the Jev model and the `llm.fallback` chain** (GAPS §2ag), and an uninstall helper `scripts/mercury-wipe-all.sh`. Front-end stays dependency-free, no CSS change (`styles.css?v=` stays `v321`), built-in tool count unchanged (109); new tests in `tests/update-check.test.ts`, `tests/webui-update-check.test.ts`, and `tests/config-example.test.ts`. v3.6.1 builds directly on v3.6.0, a minor release with two linked Web UI changes (GAPS §2ae).
-
-v3.6.0 was a minor release with two linked Web UI changes (GAPS §2ae). First, the **running version is now shown beside the app name** — the brand "Mercury" in the sidebar heading, the mobile top-bar, and the pre-login auth screen always renders with the live version, e.g. **"Mercury 3.6.0"**, read from the public unauthenticated `GET /health` endpoint and placed in a `translate()`-safe sibling span (never inside the `data-i18n` app-name span, which `translate()` overwrites); it fails gracefully to plain "Mercury" if `/health` is unavailable (new module `packages/server/public/js/brand-version.js`, wired after `translate()` in `app.js`). Second, a **version-based JS cache-bust** fixes the long-standing problem that the platform CDN served the UI's JS to browsers with a multi-hour cache and no version query, so after each release users kept running **stale** dynamically-imported panel code on a normal reload (why the v3.5.0 workflow "Use template" / "New workflow" buttons did not appear for some users). `index.html` (never CDN-cached) now loads `/js/app.js?v=3.6.0`, and `app.js` reads that version from `import.meta.url` and appends it to every dynamic panel import — one single source of truth — so a plain reload after a release runs fresh panel code. Front-end only; web UI stays dependency-free with no build step; no CSS change (`styles.css?v=` stays `v321`); built-in tool count unchanged (109); new tests in `tests/webui-brand-version.test.ts`. v3.6.0 builds directly on v3.5.0, a minor feature release whose headline was **creating a workflow from a template in the Workflows panel** (GAPS §2ad). The Workflows panel's **Templates** card now carries a per-template **"Use template"** action plus a general **"New workflow"** button; both open a create-workflow form (name, description, type prefilled from the chosen template, agents). The form POSTs a `WorkflowSpec` to the existing `POST /api/workflows` and reloads the panel so the newly created workflow appears in the list and can be run immediately. Names are validated client-side (`/^[\w-]{1,64}$/`) and again server-side, and an admin-only overwrite `403` is surfaced inline in the form. The change is front-end only (`packages/server/public/js/panels-work.js`); it adds 8 new UI strings to both `locales/en.json` and `locales/de.json` (full EN/DE parity), with new source-level guards in `tests/webui-interactions.test.ts`; the built-in tool count is unchanged (109) and the web UI stays dependency-free with no build step and no CSS change. v3.5.0 builds directly on v3.4.0, whose headline was **admin Enable/Disable toggles for the Learning and Evaluations subsystems** (GAPS §2ac). The **Learning** panel carries an admin-only **Enable/Disable** button backed by `POST /api/learning/toggle` (auth `config.manage`): it persists `learning.enabled`, live-updates the in-memory config, and starts/stops the background learning loop. The **Evaluations** panel gains the matching admin-only **Enable/Disable** button backed by `POST /api/evals/toggle`: it persists `evals.enabled` and live-updates the in-memory config — `EvalService` is passive (reads config live), so there is no start/stop call. An **empty-state sweep** audited every panel renderer and confirmed all lists already carry an empty-state (the shared `table()` helper plus existing custom ones), so no additions were needed (`packages/server/src/routes/manage.ts`, `packages/server/public/js/panels-admin-advanced.js`). v3.4.0 builds directly on v3.3.0, whose headline was a **Runs panel run-status signal and clickable run detail** (GAPS §2ab). The **Runs** table carries a per-row **status light** that signals a run's state at a glance — a pulsing **red** dot while the run is *running*, **green** when *completed*, **yellow** on *error* (grey when stopped/cancelled) — and the same light is reused in the Workflows panel's recent-runs card. The **Run ID** is **clickable**, opening a run detail box that shows the run's status, workflow, input/task, **final result**, links to child agent/subagent runs (click through to inspect each one), and the full **event flow** — so the outcome of a workflow execution and what happened inside its agents and subagents is visible without leaving the panel. The `/api/runs/:id/events` endpoint also returns the run row to back the detail box (`packages/server/src/routes/manage.ts`, `packages/server/public/js/panels-work.js`, `packages/server/public/styles.css`). v3.3.0 builds directly on v3.2.2, a bug-fix release that closed out a further batch of reported **Web UI interaction problems** (GAPS §2aa). **Governance** now surfaces a **Pending approvals** queue with Approve/Deny (the endpoints existed but no UI exposed them); **Reliability / Chaos** gained an admin Enable/Disable toggle plus failure/timeout/latency inputs persisted via a new `POST /api/chaos` (was read-only); **Agent Bundles** policy and enable/disable are now editable via `POST /api/bundles/config`; the admin **Sessions** panel now lists **all** sessions (non-admins stay scoped to their own), fixing an empty-looking panel; **Run Replay** scrolls the opened timeline into view; **Workflows** gained a **Recent workflow runs** review card; and **Settings** gained an admin-only **Adapters & Integrations** editor exposing every gateway adapter and MCP integration's options, persisted to `config.yaml` with secrets kept in `~/.mercury/.env`. All new UI strings landed in both `locales/en.json` and `locales/de.json` (full EN/DE parity), covered by new tests in `tests/server.test.ts` and `tests/webui-interactions.test.ts`; `styles.css` untouched; built-in tool count unchanged (109). v3.2.2 builds directly on v3.2.1, a bug-fix release. v3.2.1 closes out the remaining **Web UI interaction gaps** (GAPS §2z): the Integrations panel's per-adapter **Enable**/**Disable** actions now persist and reflect in the live config end-to-end (server routes in `packages/server/src/routes/manage.ts` plus the gateway in `packages/gateway/src/gateway.ts`); previously read-only feature settings are now **editable** from the browser — **Distill Skills** (enable + auto-approve) and **Self-Extend** (auto-approve, per-tool grants, miss-threshold) in `packages/server/public/js/panels-admin-advanced.js` and `panels-admin-core.js`; and the **Self-Extend** enable/disable toggle is confirmed to flip the live config and take effect. New regression guards in `tests/server.test.ts` and `tests/webui-interactions.test.ts` cover these. No tool changes (built-in tool count unchanged, 109), EN/DE i18n parity holds (two new strings). v3.2.1 builds directly on v3.2.0, whose headline was a **Web UI design-system overhaul** (GAPS §2y) — a "stunning, coherent" redesign of the browser SPA. The dependency-free vanilla-CSS stylesheet (`packages/server/public/styles.css`) was rebuilt from an accreted, internally-inconsistent 261-line sheet into one coherent **Mercury design system**: a single authoritative token foundation per theme (layered neutral surfaces, a refined indigo→violet brand, and spacing/radius/elevation/type scales), redesigned components (gradient buttons with press feedback, consistent focus rings, elevated cards, cleaner tables, unified badges, elevated toast/modal surfaces), and a polished shell & chat surface (auth hero, active-pill sidebar nav, CSS-only role glyphs, elevated composer, empty-state hero). The change is CSS-first and additive — no JS/behavior changes, no new dependencies, no build step; every DOM id and JS/test-referenced class is preserved, the agent-status traffic-light pill is unchanged, `prefers-reduced-motion` neutralizes the new micro-interactions, EN/DE i18n parity holds (no new strings), and the built-in tool count is unchanged (109). A new `tests/webui-styles.test.ts` guards the design-system invariants. v3.2.0 builds directly on v3.1.5, whose headline was a **Web UI post-action view refresh fix** (GAPS §2x): action buttons across the admin panels now reflect their effect without a manual refresh. Two independent bugs were fixed, both reproduced in a live browser on the VM. First, a client-wide `toast()` `ReferenceError`: `packages/server/public/js/core.js` imported the toast helpers with a bare `export { ... } from './modal-helpers.js'`, which creates no local binding, so every `toast()` call threw `ReferenceError: toastVariant is not defined` — and because action handlers run `await api(POST); toast(...); reload();`, the throw happened before `reload()` and the view never re-fetched, leaving labels stale until unrelated navigation re-rendered the panel. core.js now `import`s those helpers locally **and** re-exports them, fixing every `toast()`-before-`reload()` handler at once (self-extend, integrations, distill, proactive, escalation, evals, ...). Second, the integrations **Enable**/**Disable** route (`POST /api/integrations/:name/enable|disable` in `packages/server/src/routes/manage.ts`) wrote the config file but not the live in-memory config, so the badge stayed "off" even after the reload was fixed; the route now also mutates `m.config.mcp.servers[name]` in place so the next GET reflects the new state (connecting still needs a restart). Two new regression guards cover it: a source-level check in `tests/webui-interactions.test.ts` and an HTTP test in `tests/server.test.ts`. It is a UI/feedback fix — not a new tool — so the built-in tool count is unchanged (109), and both front-ends stay fully dependency-free. v3.1.5 builds directly on v3.1.4, whose headline was a **Web UI self-extend "Enable" toggle fix** (GAPS §2w): clicking **Enable**/**Disable** in the Self-Extending Tools admin panel now takes effect live. Previously the toggle route persisted `selfExtension.enabled` to the config file but never updated the **live** in-memory config, so the panel re-read the unchanged value and the button appeared to do nothing. The toggle route (`packages/server/src/routes/manage.ts`) now also mutates `m.config.selfExtension.enabled` in place — the very object the synthesizer holds as its policy — so the subsystem gate flips **immediately** and the next GET reflects the new state. In addition, the runtime now subscribes to `tool.miss` **unconditionally** (`packages/runtime/src/mercury.ts`), so gap tracking starts working as soon as the feature is enabled at runtime, with no restart. It is a UI/feedback fix — not a new tool — so the built-in tool count is unchanged (109), and both front-ends stay fully dependency-free. v3.1.4 builds directly on v3.1.3, whose headline was a pair of **live agent-status traffic-light fixes** (GAPS §2v follow-up) that stop status output from colliding with answer/message text. In the **CLI**, the live single-line status is now torn down **exactly once** per turn: a `released` latch in `createStatusRenderer` ensures that after the line is handed off (when the model begins streaming its answer) no later `stop()`/`update()`/`log()` call can re-emit the clear-line sequence — the bug where repeated teardown clobbered already-printed answer text (`"Once upon a time …"` showing as `"upon a time …"`, and short answers vanishing entirely). In the **Web UI**, the agent-status strip's traffic-light dot is pinned to a **fixed, reserved slot** (constant-width pill, `flex: 0 0 auto` dot, `text-overflow: ellipsis` status text) so the pulsing status message can never spill into or render where the traffic-light dot sits. Chat messages live in their own container (below the chat header that holds the strip), so message text and the traffic light never share space. Both are UI/feedback fixes — not new tools — so the built-in tool count is unchanged (109), and both front-ends stay fully dependency-free. v3.1.3 builds directly on v3.1.2, whose headline was a **revised live agent-status traffic-light** (GAPS §2v): the signal shipped in v3.1.1 is refined to the clarified, user-specified three-anchor meaning, and **all three states now pulse/blink**. The mapping is now **RED** = agent busy, actively processing a user instruction/workflow and not ready for input (`thinking`/`streaming-response`/`calling-tool`/`waiting-for-tool`); **YELLOW** = has not completed processing but needs data such as user input — paused mid-task waiting for the user (`awaiting-user-input`); **GREEN** = completed all outstanding, previous activities and is ready for a new user instruction/workflow (`idle`/`ready`, and now also `done`/`error`). The only colour change vs. v3.1.1 is that a finished or failed turn (`done`/`error`) moves from **RED** to **GREEN** — the agent is free again. The Web UI pulse now animates both the status text and the traffic-light dot in every colour (the CLI already animates every live phase via its spinner), still honouring `prefers-reduced-motion`; labels are unchanged (green `Ready`, yellow `Waiting for you`, red `Busy`). It is a UI/feedback refinement — not a new tool — so the built-in tool count is unchanged (109), and it is fully dependency-free. v3.1.2 builds directly on v3.1.1, whose headline was **live agentic-status feedback with a traffic-light signal** (GAPS §2v): both front-ends replaced the old static "Working…" indicator with a continuously-updating live status — a structured status layer (`attachAgentStatus`) maps the EventBus transitions already published during a turn into typed `agent.status` events across nine phases. v3.1.1 built directly on v3.1.0, whose headline was a **native coding-agent toolset** — Mercury now ships, on top of its existing file/git tools, a self-contained coding-agent surface delivered across four dependency-free phases: a reliability backbone (workspace/path policy, read-before-write tracking, output limiting, `AGENTS.md` project instructions, OK/ERROR/PARTIAL result conventions, plus `ask_user`); reliability tools (`multi_edit`, `apply_patch`, `run_checks`, TypeScript `diagnostics`, `plan`/`default`/`auto-edit`/`yolo` permission modes, `checkpoint_list`/`checkpoint_restore`); code-hosting/CI, git and orientation tools (`git_branch`/`git_worktree`/`git_blame`, `repo_map`, `pr_*`/`ci_*`/`issue_view`, `docs_lookup`, subagent role presets); and domain tools (`view_image`, `notebook_edit`/`notebook_run`, `db_query`, `package_info`). The companion headline is **ACP editor integration** — the `mercury acp serve` server gains real incremental streaming, client capability negotiation, agent-initiated `session/request_permission`, client-mediated filesystem access and a real `session/cancel`, enabling Zed and other ACP-compliant editors. The built-in tool count is unchanged (109); ACP is a transport. It builds on v3.0.1 (knowledge document file ingestion) and v3.0.0 (the five-phase Web UI overhaul). If you are coming from the v2.1.0 line, two large capabilities and one quality-of-life change landed in the 2.2 series, and v2.3.0 added real download links:
-
-| Version | Headline change | Where it lives in this book |
-|---|---|---|
-| **v5.0.0** | **Proactive companion agent & user profile** — a **major** release. A sensitive, user-authored `~/.mercury/user-profile.json` (0600, zod-validated, redacted) with *expectations* / *preferences* / append-only *learned*; **session reflection** that extends the learned section (always on, independent of the toggle); a **Proactive toggle** gating a scheduled **background daemon** that **spawns subagents** for six profile-driven, gracefully-degrading skills (team news & fixtures, calendar day-ahead, genre movies, product offers, mail alerts, interest news); a **Claude-Duet-style companion side panel** (keep / dismiss / send-to-chat; renamed **Companion** in v5.3.0). CLI `mercury user-profile show\|reflect`, `mercury proactive daemon`; slash `/profile`, `/reflect`. Bilingual EN/DE; `app.js?v=5.0.0`, `styles.css?v=v5.0.0`; new `tests/{profile,profile-learning,proactive-daemon}.test.ts`. | [`docs/EXTENDING.md`](./EXTENDING.md), [`CHANGELOG.md`](../CHANGELOG.md) |
-| **v4.0.0** | **Rich media playback (GAPS §2ak)** — a **major** release. When the user explicitly asks to see/hear something, Mercury finds the media on the web and shows/plays it **inline**. Four new `safe` `media` tools: `show_molecule` (PubChem 2D/3D structures), `show_image` (Brave image search proxied same-origin), `play_video` (YouTube `/embed/` player), `play_audio` (legal embedded player — never raw copyrighted bytes). New pure renderer `js/media-embed.js` with a strict domain whitelist (youtube `/embed/` iframes; same-origin or PubChem images; same-origin audio) and full output escaping; app CSP gains `frame-src`. CSS change (`styles.css?v=` → `v323`), dependency-free, EN/DE parity unaffected, **tool count 109 → 113**; new `tests/media-tools.test.ts`, `tests/webui-media.test.ts`, `v323` pin in `tests/webui-styles.test.ts`. | [`docs/GAPS.md`](./GAPS.md) §2ak |
-| **v3.7.0** | **Per-answer read-aloud / voice output (GAPS §2aj)** — a minor release. When a turn originated from the microphone, the agent's answer can be read back aloud via a per-answer loudspeaker (play/stop) control under the answer, shown only when the global loudspeaker (`settings.autospeak`) is on and the turn came from voice input (hidden for typed turns and history replies). Browser Web Speech API (`speechSynthesis`), symmetric with voice input; `/api/voice/speak` retained as fallback. CSS change (`styles.css?v=` → `v322`), dependency-free, EN/DE parity (`chat.playReply`), tool count unchanged (109); new `tests/voice-web.test.ts`, `tests/webui-chat.test.ts`, `tests/webui-styles.test.ts`. Also ships `examples/config.openrouter-qwen.yaml`. | [`docs/GAPS.md`](./GAPS.md) §2aj |
-| **v3.6.1** | **Patch rollup since v3.6.0.** A **"Check for updates" button** in Settings that compares the running version to the latest GitHub release (GAPS §2af; `packages/server/src/update-check.ts` + `GET /api/version/latest`, client `js/update-check.js`); the config template **`mercury.example.yaml` documents the Jev model and the `llm.fallback` chain** (GAPS §2ag); and an uninstall helper `scripts/mercury-wipe-all.sh`. Front-end dependency-free, no CSS change (`styles.css?v=` stays `v321`), tool count unchanged (109); new `tests/update-check.test.ts`, `tests/webui-update-check.test.ts`, `tests/config-example.test.ts`. | [`docs/GAPS.md`](./GAPS.md) §2af, §2ag |
-| **v3.6.0** | **Version shown beside the app name + JS cache-busting (GAPS §2ae)** — a minor release. The brand "Mercury" now always renders with the running version (e.g. **"Mercury 3.6.0"**), read from the public `GET /health` and placed in a `translate()`-safe sibling span (new `packages/server/public/js/brand-version.js`, wired after `translate()` in `app.js`; graceful fallback to "Mercury"). A **version-based JS cache-bust** fixes stale panels after a release: `index.html` loads `/js/app.js?v=3.6.0` and `app.js` carries that version onto every dynamic panel import, so a normal reload runs fresh code. Front-end only, dependency-free, no CSS change (`styles.css?v=` stays `v321`), tool count unchanged (109); new `tests/webui-brand-version.test.ts`. | [`docs/GAPS.md`](./GAPS.md) §2ae |
-| **v3.5.0** | **Create a workflow from a template (GAPS §2ad)** — a minor feature release. The Workflows panel's **Templates** card gains a per-template **"Use template"** action plus a general **"New workflow"** button; both open a create-workflow form (name, description, type prefilled from the template, agents) that POSTs a `WorkflowSpec` to `POST /api/workflows` and reloads the panel so the new workflow appears and can be run. Client-side name validation (`/^[\w-]{1,64}$/`) + server validation; admin-only overwrite `403` surfaced inline. Front-end only (`packages/server/public/js/panels-work.js`), 8 new EN/DE strings, new guards in `tests/webui-interactions.test.ts`. Tool count unchanged (109), web UI dependency-free, no CSS change. | [`docs/GAPS.md`](./GAPS.md) §2ad |
-| **v3.4.0** | **Admin Enable/Disable toggles for Learning & Evaluations (GAPS §2ac)** — a minor feature release. The **Learning** panel gains an admin-only **Enable/Disable** button backed by `POST /api/learning/toggle` (persists `learning.enabled`, live-updates config, starts/stops the learning loop); the **Evaluations** panel gains the matching button backed by `POST /api/evals/toggle` (persists `evals.enabled`, live-updates config; `EvalService` is passive, so no start/stop). An empty-state sweep confirmed all panels already carry empty-states (`table()` + existing custom ones). New EN/DE strings, new tests in `tests/server.test.ts` (incl. 403 non-admin) and `tests/webui-interactions.test.ts`. Tool count unchanged (109), web UI dependency-free. | [`docs/GAPS.md`](./GAPS.md) §2ac |
-| **v3.3.0** | **Runs panel run-status signal & clickable run detail (GAPS §2ab)** — a minor feature release. The **Runs** table gains a per-row **status light** (pulsing **red** running / **green** completed / **yellow** error / grey stopped), reused in the Workflows recent-runs card; the **Run ID** is **clickable**, opening a run detail box with status, workflow, input/task, **final result**, child agent/subagent links, and the full **event flow** — so workflow and agent/subagent outcomes are visible in-panel. `/api/runs/:id/events` also returns the run row (`packages/server/src/routes/manage.ts`, `packages/server/public/js/panels-work.js`, `styles.css`). New EN/DE strings, new guards in `tests/webui-interactions.test.ts`. Tool count unchanged (109), web UI dependency-free. | [`docs/GAPS.md`](./GAPS.md) §2ab |
-| **v3.2.2** | **Web UI interaction fixes (GAPS §2aa)** — a bug-fix release. **Governance** gains a **Pending approvals** queue with Approve/Deny; **Reliability / Chaos** becomes adjustable (Enable/Disable + failure/timeout/latency via `POST /api/chaos`); **Agent Bundles** policy and enable/disable are editable (`POST /api/bundles/config`); the admin **Sessions** panel lists **all** sessions; **Run Replay** scrolls the opened timeline into view; **Workflows** gains a **Recent workflow runs** card; and **Settings** gains an admin-only **Adapters & Integrations** editor (`GET`/`POST /api/adapters/settings`). New UI strings in EN/DE parity; new guards in `tests/server.test.ts`/`tests/webui-interactions.test.ts`. Tool count unchanged (109). | [`docs/GAPS.md`](./GAPS.md) §2aa |
-| **v3.2.1** | **Web UI interaction fixes (GAPS §2z)** — a bug-fix release. Integrations platform-adapter **Enable**/**Disable** now persists and reflects in the live config end-to-end (`packages/server/src/routes/manage.ts`, `packages/gateway/src/gateway.ts`); feature settings are now **editable** from the browser — **Distill Skills** (enable + auto-approve) and **Self-Extend** (auto-approve, per-tool grants, miss-threshold) in `panels-admin-advanced.js`/`panels-admin-core.js`; and the **Self-Extend** toggle is confirmed to flip the live config. New guards in `tests/server.test.ts` and `tests/webui-interactions.test.ts`. Tool count unchanged (109), EN/DE parity holds. | [`docs/GAPS.md`](./GAPS.md) §2z |
-| **v3.2.0** | **Web UI design-system overhaul (GAPS §2y)** — a "stunning, coherent" redesign of the browser SPA. `packages/server/public/styles.css` was rebuilt into one coherent **Mercury design system**: an authoritative token foundation (surfaces, indigo→violet brand, spacing/radius/elevation/type scales), redesigned components (gradient buttons, focus rings, elevated cards, cleaner tables, badges, toast/modal surfaces) and a polished shell & chat (auth hero, active-pill nav, CSS-only role glyphs, elevated composer, empty-state hero). CSS-first and additive — no JS/behavior changes, no new dependencies, no build step; every DOM id/class preserved, `prefers-reduced-motion` honoured, EN/DE parity holds, tool count unchanged (109). New `tests/webui-styles.test.ts` guards the invariants. | [`docs/GAPS.md`](./GAPS.md) §2y |
-| **v3.1.5** | **Web UI post-action view refresh fix (GAPS §2x)** — action buttons across the admin panels now reflect their effect without a manual refresh. A client-wide `toast()` `ReferenceError` (core.js imported the toast helpers with a bare re-`export`, creating no local binding) threw before `reload()` in every handler; core.js now imports them locally. The integrations **Enable**/**Disable** route also mutates `m.config.mcp.servers[name]` in place so the badge updates live. Covered by new guards in `tests/webui-interactions.test.ts` and `tests/server.test.ts`. A UI/feedback fix, not a new tool — tool count unchanged (109), dependency-free. | [`docs/GAPS.md`](./GAPS.md) §2x |
-| **v3.1.4** | **Web UI self-extend "Enable" toggle fix (GAPS §2w)** — the **Enable**/**Disable** button in the Self-Extending Tools admin panel now takes effect live. The toggle route (`packages/server/src/routes/manage.ts`) now mutates `m.config.selfExtension.enabled` in place — the object the synthesizer holds as its policy — so the subsystem gate flips **immediately** and the next GET reflects the new state, and the runtime subscribes to `tool.miss` **unconditionally** (`packages/runtime/src/mercury.ts`) so gap tracking starts the moment the feature is enabled, no restart. A UI/feedback fix, not a new tool — tool count unchanged (109), dependency-free. | [`docs/GAPS.md`](./GAPS.md) §2w |
-| **v3.1.3** | **Live agent-status traffic-light fixes (GAPS §2v follow-up)** — stop status output from colliding with answer/message text. **CLI:** the live status line is now torn down **exactly once** per turn (a `released` latch in `createStatusRenderer`), so later `stop()`/`update()`/`log()` calls can no longer re-emit the clear sequence and clobber already-streamed answer text (`"Once upon a time …"` → `"upon a time …"`, vanishing short answers). **Web UI:** the traffic-light dot is pinned to a **fixed, reserved slot** (constant-width pill, `flex: 0 0 auto` dot, ellipsised status text) so the status message can never render where the dot sits, and chat messages stay in their own container. UI/feedback fixes, not new tools — tool count unchanged (109), dependency-free. | [`docs/GAPS.md`](./GAPS.md) §2v |
-| **v3.1.2** | **Revised live agent-status traffic-light (GAPS §2v)** — refines the v3.1.1 signal to its clarified three-anchor meaning and makes **all three states pulse/blink**: **RED** = busy / actively processing (`thinking`/`streaming-response`/`calling-tool`/`waiting-for-tool`); **YELLOW** = not finished but needs user input (`awaiting-user-input`); **GREEN** = all outstanding activities complete, ready for a new instruction (`idle`/`ready`/`done`/`error`). The only colour change vs. v3.1.1 is `done`/`error` moving from **RED** to **GREEN**. The Web UI pulse now animates the status text *and* the dot in every colour (still honouring `prefers-reduced-motion`); labels unchanged. A UI/feedback refinement, not a new tool — tool count unchanged (109), dependency-free. | [`docs/GAPS.md`](./GAPS.md) §2v |
-| **v3.1.1** | **Live agentic-status feedback + traffic-light signal (GAPS §2v)** — both front-ends replace the static "Working…" indicator with a continuously-updating live status. A structured status layer (`attachAgentStatus`) re-emits the EventBus transitions as typed `agent.status` events across nine phases; a literal traffic-light (all three states pulse) maps them to **RED** (busy / actively processing), **YELLOW** (not done but needs your input) and **GREEN** (all activities complete, ready for a new instruction; includes a just-finished or failed turn). The CLI shows a live single-line status (spinner + coloured chip + elapsed; non-TTY and `NO_COLOR` fallbacks); the Web UI shows an accessible, pulsing status strip over SSE. A UI/feedback feature, not a new tool — tool count unchanged (109), dependency-free. | [`docs/GAPS.md`](./GAPS.md) §2v |
-| **v3.1.0** | **Native coding-agent toolset (GAPS §2q–§2t) + ACP editor integration (GAPS §2u)** — a self-contained, dependency-free coding-agent surface in four phases: reliability backbone (path policy, read-before-write, output limiter, `AGENTS.md`, result conventions, `ask_user`); reliability tools (`multi_edit`, `apply_patch`, `run_checks`, `diagnostics`, permission modes, `checkpoint_list`/`checkpoint_restore`); hosting/CI, git, repo-map & docs tools (`git_branch`/`git_worktree`/`git_blame`, `repo_map`, `pr_*`/`ci_*`/`issue_view`, `docs_lookup`, subagent role presets); and domain tools (`view_image`, `notebook_edit`/`notebook_run`, `db_query`, `package_info`). ACP editor integration adds real streaming, capability negotiation, agent-initiated `session/request_permission`, client-mediated fs and a real `session/cancel`. Tool count unchanged (109). | [`docs/GAPS.md`](./GAPS.md) §2q–§2u |
-| **v3.0.1** | **Knowledge document file ingestion (GAPS §2n)** — ingest document *files* (PDF, DOCX, XLSX, PPTX, Markdown, TXT, JSON, CSV, HTML) directly into the knowledge store, not just pasted text. Text is extracted with the same host-binary path attachments use (`pdftotext`, `unzip` + XML for OOXML), then chunked, embedded and indexed with provenance for grounded recall. Four surfaces: `mercury memory knowledge add --file <path>` (CLI), a raw-body / `{base64,filename}` upload on `POST /api/memory/knowledge`, a file picker in the Web UI Memory panel, and a new `knowledge_ingest` agent tool. A degradation placeholder (missing binary / scanned file / unsupported type) is **never** ingested — such cases fail cleanly. | §7.8; [`docs/GAPS.md`](./GAPS.md) §2n |
-| **v3.0.0** | **Complete Web UI overhaul (five phases)** — grouped/collapsible navigation with a mobile drawer; an in-place chat conversation switcher with per-message actions (copy / regenerate / edit & resend) and richer markdown; accessible, focus-trapped modals replacing all native `prompt`/`confirm`; schema-driven tool-run forms; a full accessibility & polish pass (loading/empty states, status semantics, WCAG-AA contrast, reduced-motion, density toggle); and split, lazy-loaded admin panels with client-side catalog caching — all dependency-free, no-build vanilla JS. | [`docs/WEB_UI.md`](./WEB_UI.md); [`docs/GAPS.md`](./GAPS.md) §2i–§2m |
-| **v2.3.0** | **Real download links (`offer_download` file tool)** — the agent can return a file it produced (or a whole directory, zipped automatically) as a real, clickable attachment served via `GET /api/attachments/:id`, instead of fabricating a dead `sandbox:/` path. System-prompt guidance now steers the model away from inventing such links. | §0.1 (at-a-glance), Appendix A (`offer_download` tool); [`docs/GAPS.md`](./GAPS.md) §2h |
-| **v2.2.0** | **Self-extending tools / dynamic tool synthesis** — when Mercury repeatedly lacks a capability, it can *draft a brand-new tool* (schema, implementation, generated test, capability manifest), validate it out-of-process and hold it for approval before it ever runs. Off by default. | §10.8 (deep dive), §0.1 (at-a-glance), Appendix A (`selfextend` CLI) |
-| **v2.2.1** | **Hands-free voice mode in the web chat UI** — read-aloud of assistant replies, a hands-free microphone (browser-native speech-to-text first, server Whisper/Piper as fallback) and optional auto-send of spoken commands. Progressive enhancement; every toggle is **off by default**. | §3.7 (new), §0.1 (at-a-glance) |
-| **v2.2.1** | **Version & docs truth-up** — every workspace `package.json` now reports `2.2.1`, so `mercury version` prints `mercury 2.2.1`, and the web UI panel count, the voice surface and the self-extension pipeline are documented here rather than only in the changelog. | Throughout; Appendix A version note |
-
-> **Honesty carries over.** Both of the big 2.2 features are **offline-tested** (deterministic suites with stubbed LLMs / fake browser globals) but have **not** been exercised end-to-end against live LLMs, real microphones/speakers or a real browser DOM in CI. Each section below says exactly where the tested boundary stops. See [`docs/GAPS.md`](./GAPS.md) §2b (self-extend) and §2c (voice) for the precise caveats.
+To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
 ---
 
@@ -215,7 +48,7 @@ Throughout, boxes marked **👤 For users**, **🛠 For admins** and **🧑‍�
 | Connect an LLM provider, switch models, set a fallback chain | user / admin | Part 2 (§2.2–§2.6) |
 | Change settings in the browser / look up a config key | user / admin | §3.2 (Settings, LLM panels) · [`GUIDE.md` Appendix B](./GUIDE.md) |
 | Chat, use slash commands, attachments, voice | user | Part 3 |
-| Let Mercury remember things, edit what it learned about me | user | Part 5 · v5.0.0 / v5.7.0 notes above |
+| Let Mercury remember things, edit what it learned about me | user | Part 5 (§5.2, §5.3), §11.5 · [`help/memory.md`](./help/memory.md) |
 | Schedule a recurring or one-shot task, run a multi-agent workflow | user | Part 6 |
 | Turn on the proactive companion, the morning briefing, event rules and digests | user / admin | §11.5 |
 | See which tools exist, enable/disable them | user / admin | §4.2, §4.3 · [`TOOLS.md`](./TOOLS.md) |
@@ -287,12 +120,12 @@ What you get, at a glance:
 |---|---|
 | A **CLI** | `mercury …` — chat, configure, schedule, manage, everything scriptable |
 | A **web UI** | A no-build single-page app with 28 lazy-loaded panels under a grouped, collapsible sidebar (plus a mobile drawer) — chat, runs, memory, scheduler, self-extend, governance, a unified Settings panel, ... — several admin-only; all dialogs are accessible focus-trapped modals |
-| A **hands-free voice mode** | *(new in v2.2.1)* read-aloud of replies, a hands-free mic and optional auto-send in the web chat — all off by default (§3.7) |
+| A **hands-free voice mode** | Read-aloud of replies, a hands-free mic and optional auto-send in the web chat — all off by default (§3.7) |
 | **20 gateway adapters** | Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix, Teams, Email, SMS, ... — 19 chat/messaging channels plus a read-only calendar adapter |
 | **Multi-agent workflows** | Nine templates — pipeline, debate, map-reduce, coordinator-worker, … |
 | **Persistent memory** | Six kinds, from working scratch to curated long-term facts |
 | **123 built-in tools** in 25 toolsets | Files, shell, web, code, git, data, media, scheduling, memory, … |
-| **Self-extending tools** | *(new in v2.2.0)* Mercury can draft, validate and — after approval — register brand-new tools when it keeps hitting a capability gap (§10.8) |
+| **Self-extending tools** | Mercury can draft, validate and — after approval — register brand-new tools when it keeps hitting a capability gap (§10.8) |
 | **MCP client *and* server** | Consume external tool servers; expose Mercury's own tools to others |
 | A typed **decision engine (Jev)** | Optional; routes models, judges risk, triages, drives reflection |
 
@@ -383,7 +216,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.11.2"
+node packages/cli/dist/bin.js version      # → "mercury 5.23.1"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -439,7 +272,7 @@ Override the data directory anywhere with the `MERCURY_HOME` environment variabl
 **One-shot setup and service install — `scripts/mercury-setup.sh`.** The script clones (or, for an existing checkout, fast-forwards) the repository into `~/mercury` (override with `MERCURY_DIR` or `--dir`; the repository URL defaults to `https://github.com/ms1963/Mercury-Agent-featuring-Jev.git` and `MERCURY_REPO` overrides it), builds it, runs the setup (`--provider`, `--model`, `--admin-user`, `--admin-pass`, `--jev`/`--no-jev`, `--voice`/`--no-voice`) and then deploys Mercury as a service (skip with `--no-deploy`):
 
 - **Linux:** a `mercury.service` unit — a `systemctl --user` unit by default, a system unit in `/etc/systemd/system` with `--system` (uses `sudo`).
-- **macOS:** a LaunchAgent with the label **`com.mercury.agent`** at `~/Library/LaunchAgents/com.mercury.agent.plist` (a copy is kept as `mercury.generated.plist` in the install directory). It runs `node packages/cli/dist/bin.js serve --host 127.0.0.1 --port 3000` from the checkout with `RunAtLoad` and `KeepAlive`, and — because launchd starts jobs with a bare `PATH` — sets an explicit `PATH` (the directory of your `node`, `/opt/homebrew/bin`, `/usr/local/bin`, then the system directories) so the in-app self-update can find `node`/`npm`. Restart it with `launchctl kickstart -k gui/$(id -u)/com.mercury.agent`. If you installed the LaunchAgent with a release older than v5.11.1, re-run `scripts/mercury-setup.sh` once so the plist gets that `PATH`.
+- **macOS:** a LaunchAgent with the label **`com.mercury.agent`** at `~/Library/LaunchAgents/com.mercury.agent.plist` (a copy is kept as `mercury.generated.plist` in the install directory). It runs `node packages/cli/dist/bin.js serve --host 127.0.0.1 --port 3000` from the checkout with `RunAtLoad` and `KeepAlive`, and — because launchd starts jobs with a bare `PATH` — sets an explicit `PATH` (the directory of your `node`, `/opt/homebrew/bin`, `/usr/local/bin`, then the system directories) so the in-app self-update can find `node`/`npm`. Restart it with `launchctl kickstart -k gui/$(id -u)/com.mercury.agent`. If your plist has no `PATH` entry (it was written by an old release), re-run `scripts/mercury-setup.sh` once so it gets one.
 
 ## 1.6 First-run setup — admin account + one provider
 
@@ -480,7 +313,7 @@ mercury model chatllm/route-llm
 mercury serve                                # web UI + API on http://localhost:3000
 mercury doctor                               # checks Node version, data dir, config, providers, keys
 MERCURY_ENABLE_MOCK=1 mercury chat "hello"   # offline smoke test (no provider) → "Echo: hello"
-npm test                                     # the vitest suite (1950+ tests, offline)
+npm test                                     # the vitest suite (2500+ tests, offline)
 ```
 
 `mercury serve` starts **everything in one process**: the REST/SSE API, the static web UI, the **scheduler**, the **gateway** (if enabled), and the **MCP endpoint** at `/mcp`.
@@ -523,7 +356,7 @@ There are three ways to update Mercury, whether it runs from a git checkout or w
 4. `npm run build`;
 5. restart Mercury on the new version.
 
-**Installed with npm (v5.19.1 and later).** For `npm install -g mercury-agent-jev` (for example with Homebrew's Node on a Mac) the button runs `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` into the prefix the running copy lives in (for example `/opt/homebrew` or `/usr/local`), or `npm install mercury-agent-jev@<tag>` in the project for a project-local install, then checks that the installed version is the release and restarts Mercury the same way (table below). No git is needed. Because npm replaces the package directory, the server runs a copy of the update script from `~/.mercury/self-update.sh`. If npm cannot write to the prefix (`EACCES`), the red result shows the exact `sudo npm install -g ...` command to run once. **npm installs up to 5.19.0 cannot update themselves from the UI** (the button fails with *internal error*): run `mercury update` once in a terminal (option 2) and restart Mercury; from 5.19.1 on the button works. An npx run cannot be updated in place: start `npx mercury-agent-jev@latest serve` instead.
+**Installed with npm.** For `npm install -g mercury-agent-jev` (for example with Homebrew's Node on a Mac) the button runs `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` into the prefix the running copy lives in (for example `/opt/homebrew` or `/usr/local`), or `npm install mercury-agent-jev@<tag>` in the project for a project-local install, then checks that the installed version is the release and restarts Mercury the same way (table below). No git is needed. Because npm replaces the package directory, the server runs a copy of the update script from `~/.mercury/self-update.sh`. If npm cannot write to the prefix (`EACCES`), the red result shows the exact `sudo npm install -g ...` command to run once. **If the button of an old npm installation fails with *internal error***, run `mercury update` once in a terminal (option 2) and restart Mercury; after that the button works. An npx run cannot be updated in place: start `npx mercury-agent-jev@latest serve` instead.
 
 The panel polls the progress (*Fetching… → Switching… → Installing… → Building… → Restarting… → Update complete*); the UI briefly disconnects during the restart, waits for `/health` to report the new version and then reloads itself. The result is colour-coded: **green** = restarted on the new version; **amber** = installed and built but not restarted, with the exact command to run; **red** = failed, with the reason (failures before the code is switched end with *Nothing was changed.*). Progress is written to `~/.mercury/update-status.json` (`<dataDir>/update-status.json`), the full command output to `~/.mercury/logs/self-update.log`. The API behind the panel: `GET /api/update/status` (any signed-in user), `POST /api/update` (admin, `config.manage`; `409` when already current, `503` when the latest version cannot be determined) and `GET /api/update/progress` (admin) — see `GUIDE.md` Appendix C.
 
@@ -540,12 +373,12 @@ How the restart works depends on how Mercury runs:
 
 | Installed as... | What `mercury update` does |
 |---|---|
-| **npm, global** (`npm install -g mercury-agent-jev`) | Reads the registry (`npm view mercury-agent-jev dist-tags versions`), then runs `npm install -g --prefix <prefix> mercury-agent-jev@<version>` and checks that the installed version changed: *Updated mercury-agent-jev 5.13.1 -> 5.13.2*. |
+| **npm, global** (`npm install -g mercury-agent-jev`) | Reads the registry (`npm view mercury-agent-jev dist-tags versions`), then runs `npm install -g --prefix <prefix> mercury-agent-jev@<version>` and checks that the installed version changed: *Updated mercury-agent-jev `<old>` -> `<new>`*. |
 | **npm, local** (a dependency in a project's `node_modules`) | The same, with `npm install mercury-agent-jev@<version>` run in that project directory. |
 | **git checkout** (`install.sh`, `git clone`) | `git pull --ff-only` (refuses a diverged tree or local changes), `npm install`, `npm run build`; prints *Updated. Config migrations run automatically on next start.* Follows the current branch, so a version argument is refused; use the Settings panel or option 3 for tagged releases. |
 | **npx cache** | Nothing to update in place; the message suggests `npx mercury-agent-jev@latest <command>` or `npm install -g mercury-agent-jev@latest`. |
 
-Options: `--check` reports only (npm: registry vs installed; git: commits behind upstream), `--dry-run` prints the commands without running them. For npm installs, `mercury update` alone goes to `latest` and never downgrades; `mercury update next` follows the pre-release channel; `mercury update 5.13.1` installs exactly that version. Unknown versions and channels are refused with the list the registry has. If npm cannot write to its prefix, the error shows the `sudo` form of the command and the user-prefix alternative (`npm config set prefix ~/.npm-global`). Installs older than 5.13.2 update once with `npm install -g mercury-agent-jev@latest`.
+Options: `--check` reports only (npm: registry vs installed; git: commits behind upstream), `--dry-run` prints the commands without running them. For npm installs, `mercury update` alone goes to `latest` and never downgrades; `mercury update next` follows the pre-release channel; `mercury update <version>` installs exactly that version. Unknown versions and channels are refused with the list the registry has. If npm cannot write to its prefix, the error shows the `sudo` form of the command and the user-prefix alternative (`npm config set prefix ~/.npm-global`). If an old npm installation refuses `mercury update`, run `npm install -g mercury-agent-jev@latest` once.
 
 **3. By hand (always works).**
 
@@ -565,7 +398,7 @@ cd <checkout> && git fetch --tags --force origin && git checkout -f vA.B.C && np
 
   Admins also see a warning in the panel when `origin` is not the release repository.
 - *"npm not found on PATH" / "node not found on PATH"* (macOS) — launchd started Mercury without a usable `PATH`; re-run `scripts/mercury-setup.sh` or update by hand once. Nothing was changed.
-- *"internal error; see server logs"* when pressing **Update to vX.Y.Z** — an npm install older than 5.19.1. Update once with `mercury update` and restart Mercury (§2bw).
+- *"internal error; see server logs"* when pressing **Update to vX.Y.Z** — an old npm installation. Update once with `mercury update` and restart Mercury.
 - *"self-update script not found"* — the server could not locate its checkout; set `MERCURY_REPO_DIR` to the checkout and restart Mercury. For an npm install the message says *this npm install has no update script*: update once with `mercury update`.
 - *"npm install failed: no write permission for the npm install location (EACCES)"* — the global npm prefix belongs to root. Run the `sudo npm install -g ...` command from the message once, or move npm to a user prefix (`npm config set prefix ~/.npm-global`) and reinstall.
 - *Update failed* — usually a dirty working tree, no network or missing build tooling; the reason is in the progress line and in `~/.mercury/logs/self-update.log`.
@@ -768,16 +601,17 @@ Jev (`typesafe/jev-1.13`, via the OpenRouter Decisions API) is a **typed decisio
 | `jev` | Force Jev (requires the OpenRouter key) |
 | `llm` | Use your normal LLM for decisions, never Jev |
 
-So the simplest way to "turn on" Jev is to set `OPENROUTER_API_KEY`, or to add an OpenRouter model with its key in the LLM panel (since v5.20.0 the same key serves chat and Jev). The confidence thresholds that gate each decision (injection 0.7, tool-approval 0.8, triage 0.8, retry 0.6, answer-quality 0.5) and per-decision on/off switches live under `decision.*` (Appendix B). Part 8 and Part 9 show where Jev actually shows up.
+So the simplest way to "turn on" Jev is to set `OPENROUTER_API_KEY`, or to add an OpenRouter model with its key in the LLM panel (the same key serves chat and Jev). The confidence thresholds that gate each decision (injection 0.7, tool-approval 0.8, triage 0.8, retry 0.6, answer-quality 0.5) and per-decision on/off switches live under `decision.*` (Appendix B). Part 8 and Part 9 show where Jev actually shows up.
 
-> **Status.** The Jev provider was tested only with **mocked HTTP** (parsing, retry, fail-fast,
-> fallback). It has **not** been run against the real OpenRouter Decisions API.
+> **Status.** The Jev provider is covered by tests with **mocked HTTP** (parsing, retry, fail-fast,
+> fallback) and was checked against the real OpenRouter Decisions API with `mercury decisions check`.
+> Run that command yourself to test your key: it makes one real Jev decision and one real chat completion.
 
 ---
 
 # Part 3 — Talking to Mercury: chats, sessions & runs (the third movement: giving it a voice)
 
-Now that Mercury has a home (Part 1) and a brain (Part 2), you can talk to it. This part is the one every **👤 user** needs, and it also defines three words that the rest of the handbook leans on constantly — **chat**, **session**, and **run**. If you only remember one table from this guide, make it the one in [Part 0](#02-the-vocabulary-you-must-not-confuse). Here is the practical version.
+Now that Mercury has a home (Part 1) and a brain (Part 2), you can talk to it. This part is the one every **👤 user** needs, and it also defines three words that the rest of the handbook leans on constantly — **chat**, **session**, and **run**. If you only remember one table from this guide, make it the one in [Part 0](#02-the-vocabulary--chats-sessions-runs-and-why-the-difference-matters). Here is the practical version.
 
 ## 3.1 Three ways to start a conversation
 
@@ -787,7 +621,7 @@ Now that Mercury has a home (Part 1) and a brain (Part 2), you can talk to it. T
 | **CLI REPL** | `mercury chat` (no message) | an interactive back-and-forth in the terminal |
 | **Web UI** | `mercury serve`, open `http://<host>:3000`, use the **Chat** panel | the richest experience: streaming, markdown, tool chips, inline approvals, attachments |
 
-Useful `chat` flags: `--model <id>` (override the model for this one turn), `--session <id>` (continue a specific past conversation), `--pattern <name>` (force a reasoning pattern from [Part 2](#24-reasoning-patterns-how-the-brain-thinks)), and `--user <id>` (act as a particular user). In the REPL, anything you type is a message; anything beginning with `/` is a **slash command** (next section), and `/exit` or `/quit` leaves.
+Useful `chat` flags: `--model <id>` (override the model for this one turn), `--session <id>` (continue a specific past conversation), `--pattern <name>` (force a reasoning pattern, see [§10.4](#104-custom-llm-decision-memory--pattern-providers)), and `--user <id>` (act as a particular user). In the REPL, anything you type is a message; anything beginning with `/` is a **slash command** (next section), and `/exit` or `/quit` leaves.
 
 > **👤 For users — the fastest start.** Run `mercury serve`, open the page, register the first
 > account (that makes you the admin), pick a provider in **Settings**, and type into the Chat box.
@@ -808,25 +642,25 @@ The web UI is a single no-build, **dependency-free** page served by `mercury ser
 | **Tools** (& MCP) | toggle tools, add MCP servers; per-tool **GREEN / YELLOW / RED** approval light (admin-only control, §8.2) | [Part 4](#part-4--the-hands-tools-the-fourth-movement-doing-not-just-talking) + [Part 7](#part-7--connecting-to-the-world-integrations--mcp-the-seventh-movement-reaching-beyond-the-box) |
 | **Scheduler** | create/edit/run scheduled tasks | [Part 6](#61-the-scheduler-tasks-that-run-on-their-own) |
 | **Integrations** | gateway: chat-platform adapters, pairing | [Part 7](#part-7--connecting-to-the-world-integrations--mcp-the-seventh-movement-reaching-beyond-the-box) |
-| **Models** | model catalogue, per-user/model cost & token budgets | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) + [Part 8](#84-budgets-spending-caps-that-actually-stop-spending) |
-| **LLM** (admin) | list/add models (`GET`/`POST /api/llm/models`), edit or delete user-entered models and providers (v5.17.0; `PUT`/`DELETE /api/llm/models/<id>` and `/api/llm/providers/<id>`; the active, default and fallback models cannot be deleted), select and persist the active model (`POST /api/llm/active`), view the config-driven default + ordered fallback chain | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) |
-| **Verification** (admin) | output-verification policies & results | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
-| **Reliability** (admin) | retries, circuit-breakers, health | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
-| **Learning** (admin) | routing/pattern learning signals (on by default since v5.7.0) and the **"What Mercury has learned about you"** card | [Part 5](#55-reflection--memory-lessons-how-mercury-gets-better) + [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
-| **Distilled Skills** (admin) | review/approve/retire self-distilled skills | [Part 5](#57-self-distilling-skills-120) |
-| **Run Replay** (admin) | scrub a run's timeline, inspect state, fork a corrected re-run | [Part 5](#58-run-replay--time-travel-debugging-120) |
-| **Proactive** (admin) | proactive-agent suggestions & triggers | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
-| **Evaluations & Auto-tune** (admin) | promote runs to cases, run suites, view scores/trends, propose & apply/revert governed tunes | [Part 5](#59-evaluation-driven-self-improvement-130) |
-| **Agent Bundles** (admin) | export/download a signed bundle, choose a bundle file to inspect it, install it, approve its policy/MCP sections | [Part 7](#77-sharable-agent-bundles-130) |
+| **Models** | model catalogue, per-user/model cost & token budgets | [Part 2](#part-2--give-it-a-brain-llm-providers--models) + [Part 8](#84-budgets-spending-caps-that-actually-stop-spending) |
+| **LLM** (admin) | list/add models (`GET`/`POST /api/llm/models`), edit or delete user-entered models and providers (`PUT`/`DELETE /api/llm/models/<id>` and `/api/llm/providers/<id>`; the active, default and fallback models cannot be deleted), select and persist the active model (`POST /api/llm/active`), view the config-driven default + ordered fallback chain | [Part 2](#part-2--give-it-a-brain-llm-providers--models) |
+| **Verification** (admin) | output-verification policies & results | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity-the-eleventh-movement-an-autonomous-colleague-you-can-actually-trust) |
+| **Reliability** (admin) | retries, circuit-breakers, health | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity-the-eleventh-movement-an-autonomous-colleague-you-can-actually-trust) |
+| **Learning** (admin) | routing/pattern learning signals (on by default) and the **"What Mercury has learned about you"** card | [Part 5](#55-reflection--memory-lessons-how-mercury-gets-better) + [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity-the-eleventh-movement-an-autonomous-colleague-you-can-actually-trust) |
+| **Distilled Skills** (admin) | review/approve/retire self-distilled skills | [Part 5](#57-self-distilling-skills) |
+| **Run Replay** (admin) | scrub a run's timeline, inspect state, fork a corrected re-run | [Part 5](#58-run-replay--time-travel-debugging) |
+| **Proactive** (admin) | proactive-agent suggestions & triggers | [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity-the-eleventh-movement-an-autonomous-colleague-you-can-actually-trust) |
+| **Evaluations & Auto-tune** (admin) | promote runs to cases, run suites, view scores/trends, propose & apply/revert governed tunes | [Part 5](#59-evaluation-driven-self-improvement) |
+| **Agent Bundles** (admin) | export/download a signed bundle, choose a bundle file to inspect it, install it, approve its policy/MCP sections | [Part 7](#77-sharable-agent-bundles) |
 | **Teams** (admin) | multi-agent teams & orchestration | [Part 6](#part-6--autonomy-scheduler--workflows-the-sixth-movement-work-that-runs-itself) |
 | **Self-Extend** (admin) | review/approve/deny synthesized tools; enable/disable self-extension | [Part 10 §10.8](#108-self-extending-tools-dynamic-tool-synthesis--and-its-threat-model) |
-| **Governance** (admin) | protected-config change requests & approvals | [Part 8](#82-permissions--approvals-the-leash) + [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity) |
+| **Governance** (admin) | protected-config change requests & approvals | [Part 8](#82-permissions--approvals-the-leash) + [Part 11](#part-11--the-trust-stack-economics-governance-verification-reliability--proactivity-the-eleventh-movement-an-autonomous-colleague-you-can-actually-trust) |
 | **Users** (admin) | manage accounts & roles | [Part 8](#83-security-authentication-tokens--rbac) |
 | **Debug** | breakpoints, step-through, resume/skip | [Part 9](#93-live-debugging-breakpoints-for-an-agent) |
 | **Reflections** | post-run scores, lessons, auto-skills | [Part 5](#55-reflection--memory-lessons-how-mercury-gets-better) |
 | **Help** | the in-app help pages (also in German) | — |
 | **Settings** | one place for theme, language, voice toggles and chat defaults (all over the same shared preference store); **Updates** (*Check for updates*; admin self-update); admin-only **Adapters & Integrations** editor | this part + §1.9 |
-| **Account** | your profile and **scoped API tokens** | [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) |
+| **Account** | your profile and **scoped API tokens** | [Part 2](#part-2--give-it-a-brain-llm-providers--models) |
 
 ## 3.3 Slash commands (the same everywhere)
 
@@ -879,7 +713,7 @@ When you send a message, Mercury executes a **run** — one trip through the rea
 
 Runs are **first-class and fully recorded**. You don't need to think about them as a user, but they are the backbone of everything in [Part 9](#part-9--x-ray-vision-observability-debugging--troubleshooting-the-ninth-movement-seeing-everything): every run has an id, a timeline of events (LLM calls, tool calls, approvals, errors), and can be **replayed** (`mercury replay <runId>`) or inspected in the **Runs** panel. That is the thread we pick up once the agent starts doing things — which is the next movement.
 
-## 3.7 Hands-free voice mode in the web chat *(new in v2.2.1)*
+## 3.7 Hands-free voice mode in the web chat
 
 Mercury's web **Chat** panel can **talk and listen**. Voice mode is a ChatLLM-style layer on top of the ordinary text chat: it never changes what the agent does, only how you give it input and receive its answer. It has two parts: a **Read aloud** button below every answer, which is always there and does nothing until you press it, and three independent controls in the header, **all off by default**, for speaking and for having every new answer read by itself. What your browser cannot do, Mercury does on its server (see *How it picks an engine*). Nothing about voice is required: as long as you press nothing, the chat stays the text experience of §3.1.
 
@@ -887,7 +721,7 @@ Mercury's web **Chat** panel can **talk and listen**. Voice mode is a ChatLLM-st
 
 ### Read one answer aloud
 
-*(on every answer since v5.23.0)* Below every answer, next to **Copy**, is the button **🔊 Read aloud**. It is there for typed and spoken questions, for the answers of older conversations, and for an answer you stopped halfway.
+Below every answer, next to **Copy**, is the button **🔊 Read aloud**. It is there for typed and spoken questions, for the answers of older conversations, and for an answer you stopped halfway.
 
 - **Start.** Press **Read aloud**. While Mercury reads, the button is filled and says **⏹ Stop**.
 - **Stop.** Press the same button again. When Mercury reaches the end, the button goes back by itself.
@@ -908,20 +742,20 @@ The button does not depend on the switches below. Starting the microphone or a n
 
 Settings → Voice decides; the default for both directions is *Automatic*:
 
-- **Mercury's own voice** *(new in v5.21.0)*. Voice works with every language model: `mercury voice install`, or the button in Settings → Voice, downloads a voice and a speech recognition (about 320 MB) that run on the computer Mercury runs on, without a key and without sending anything anywhere.
+- **Mercury's own voice**. Voice works with every language model: `mercury voice install`, or the button in Settings → Voice, downloads a voice and a speech recognition (about 320 MB) that run on the computer Mercury runs on, without a key and without sending anything anywhere.
 - **Speech-to-text.** *Automatic* uses Mercury's own voice when that is what listens on the server. Otherwise it uses the browser's own recognition (`SpeechRecognition` / `webkitSpeechRecognition`); if the browser has none, cannot reach its speech service, or never answers, Mercury records with `MediaRecorder` and `POST`s the audio to **`/api/voice/transcribe`**. You can also choose one way for good. Note that browsers may send the audio to their vendor's speech service.
 - **Text-to-speech.** *Automatic* uses the server's natural voices (**`POST /api/voice/speak`**: OpenAI or OpenRouter when there is a key, otherwise Mercury's own voice when it is downloaded), and otherwise the best-rated browser voice; novelty voices are skipped. The voice and the speed are selectable, and **Listen to this voice** plays a sample.
 - **Language.** Dictation follows the interface language (German UI → `de-DE`, otherwise `en-US`). For read-aloud the language of the answer itself is detected, so an English answer in a German UI is not read with a German voice.
 
 Before the assistant's markdown is spoken it is run through a **"speakable text" filter** that strips code fences, URLs, markdown punctuation and other things that sound like noise when read aloud, so the voice reads the prose, not the syntax.
 
-> **🧑‍💻 For developers — where it lives and how it's tested.** The voice logic is isolated in a new, dependency-free module **`packages/server/public/js/voice.js`** — pure helpers for the markdown→speech stripper (`speakableText`), language resolution (`resolveSpeechLang`), voice selection (`pickVoice`), and capability/fallback selection, plus thin speaker/listener wrappers. `packages/server/public/js/chat.js` consumes it to wire the header buttons and the button of each answer (`readButton`; `chat.reading` holds the answer being read, `stopReading` ends it); styling (the pulsing-mic animation, the toggle states and the filled button) is in `packages/server/public/styles.css`. The server side is `POST /api/voice/transcribe` and `POST /api/voice/speak`; Mercury's own voice lives in `packages/core/src/voice/local/` and is covered by `tests/voice-local.test.ts`. New EN/DE i18n keys — `chat.readAloud*`, `chat.listening`, `chat.autoSend*` — keep both locale catalogs at full parity. The pure helpers are covered by **26 offline unit tests** in `tests/voice-web.test.ts`, which inject *fake* browser globals (no real microphone, speaker or DOM); `tests/webui-chat.test.ts` checks the wiring of the button in the source.
+> **🧑‍💻 For developers — where it lives and how it's tested.** The voice logic is isolated in a dependency-free module **`packages/server/public/js/voice.js`** — pure helpers for the markdown→speech stripper (`speakableText`), language resolution (`resolveSpeechLang`), voice selection (`pickVoice`), and capability/fallback selection, plus thin speaker/listener wrappers. `packages/server/public/js/chat.js` consumes it to wire the header buttons and the button of each answer (`readButton`; `chat.reading` holds the answer being read, `stopReading` ends it); styling (the pulsing-mic animation, the toggle states and the filled button) is in `packages/server/public/styles.css`. The server side is `POST /api/voice/transcribe` and `POST /api/voice/speak`; Mercury's own voice lives in `packages/core/src/voice/local/` and is covered by `tests/voice-local.test.ts`. The EN/DE i18n keys — `chat.readAloud*`, `chat.listening`, `chat.autoSend*` — keep both locale catalogs at full parity. The pure helpers are covered by **26 offline unit tests** in `tests/voice-web.test.ts`, which inject *fake* browser globals (no real microphone, speaker or DOM); `tests/webui-chat.test.ts` checks the wiring of the button in the source.
 
-> **A note on honesty (voice).** The browser-native path depends on APIs that **vary by browser**: Firefox and older Safari have no `SpeechRecognition` (there Mercury records and writes it down on the server), and `speechSynthesis` voice availability differs per OS/browser. The pure helpers are unit-tested offline, but the **DOM wiring in `chat.js` — the actual button clicks, the live mic stream and real `speechSynthesis` playback — is not exercised in CI** (there is no headless browser with a microphone in the suite). The **Read aloud** button was operated by hand-run scripts in Chromium and in WebKit with an iPad profile for v5.23.0, not on a real iPad. Treat voice mode as a tested *core* with a hand-verified *edge*. See [`docs/GAPS.md`](./GAPS.md) §2c for the precise caveat and §2cd for the button.
+> **A note on honesty (voice).** The browser-native path depends on APIs that **vary by browser**: Firefox and older Safari have no `SpeechRecognition` (there Mercury records and writes it down on the server), and `speechSynthesis` voice availability differs per OS/browser. The pure helpers are unit-tested offline, but the **DOM wiring in `chat.js` — the actual button clicks, the live mic stream and real `speechSynthesis` playback — is not exercised in CI** (there is no headless browser with a microphone in the suite). The **Read aloud** button was operated by hand-run scripts in Chromium and in WebKit with an iPad profile, not on a real iPad. Treat voice mode as a tested *core* with a hand-verified *edge*. See [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) §2c for the precise caveat and §2cd for the button.
 
-## 3.8 Live agentic status & the traffic light *(new)*
+## 3.8 Live agentic status & the traffic light
 
-While a run is in flight, Mercury no longer shows a static "Working" — both the **CLI** and the **web Chat** display a **continuously-updating status** of what the agent is doing right now, how long it has been working, and a **traffic-light signal** telling you whose turn it is.
+While a run is in flight, both the **CLI** and the **web Chat** display a **continuously-updating status** of what the agent is doing right now, how long it has been working, and a **traffic-light signal** telling you whose turn it is.
 
 > **👤 For users — the traffic light.** One coloured dot tells you the state at a glance (all three blink):
 > - **🔴 Red — Busy.** The agent is actively processing your instruction (thinking, calling a tool, writing its answer). It is not waiting on you.
@@ -932,7 +766,7 @@ While a run is in flight, Mercury no longer shows a static "Working" — both th
 
 In the **CLI** the status is a single live line with a spinner, the coloured `●` dot + label, the action and the running clock; it tidies itself away before the answer streams in. In a non-interactive shell (piping output to a file, CI) it degrades to plain periodic `[BUSY] …` lines with no escape codes, and it honours **`NO_COLOR`** (labels stay, colour goes). In the **web Chat** the same information appears as an accessible status strip in the panel header (`role="status"`, `aria-live`, and an `aria-label` on the dot so the state is conveyed without relying on colour), updated live over the existing streaming channel and respecting `prefers-reduced-motion`.
 
-> **🧑‍💻 For developers — where it lives.** The status layer is `packages/core/src/agent/status.ts`: `attachAgentStatus(bus)` subscribes to the existing EventBus and re-emits one typed `agent.status` event per real transition (`run.start`, `llm.*`, `tool.*`, `approval.*`, `run.end`/`run.error`) — it never invents progress, measures elapsed with an injectable clock, and emits an ETA **only** when a tool's timeout makes one derivable. It is wired once in `packages/runtime/src/mercury.ts`. The CLI renderer and pure formatters are in `packages/cli/src/status-line.ts` (wired into `repl.ts`); the web strip is in `packages/server/public/js/chat.js` with pure helpers in `chat-helpers.js`, styling in `styles.css`, and `agent.status` added to the server's SSE `STREAM_EVENTS`. Traffic-light semantics live in one place (`trafficLight(phase)` in core, mirrored by `trafficLightState(phase)` for the web). Covered offline by `tests/agent-status.test.ts`. See [`docs/GAPS.md`](./GAPS.md) §2v.
+> **🧑‍💻 For developers — where it lives.** The status layer is `packages/core/src/agent/status.ts`: `attachAgentStatus(bus)` subscribes to the existing EventBus and re-emits one typed `agent.status` event per real transition (`run.start`, `llm.*`, `tool.*`, `approval.*`, `run.end`/`run.error`) — it never invents progress, measures elapsed with an injectable clock, and emits an ETA **only** when a tool's timeout makes one derivable. It is wired once in `packages/runtime/src/mercury.ts`. The CLI renderer and pure formatters are in `packages/cli/src/status-line.ts` (wired into `repl.ts`); the web strip is in `packages/server/public/js/chat.js` with pure helpers in `chat-helpers.js`, styling in `styles.css`, and `agent.status` added to the server's SSE `STREAM_EVENTS`. Traffic-light semantics live in one place (`trafficLight(phase)` in core, mirrored by `trafficLightState(phase)` for the web). Covered offline by `tests/agent-status.test.ts`. See [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) §2v.
 
 ---
 
@@ -947,10 +781,10 @@ Every tool carries a **risk level**, and this single concept drives the whole ap
 | Risk | Meaning |
 |---|---|
 | `safe` | Runs freely — reading, searching, calculating. No approval. |
-| `moderate` | Gated by the approval policy **when it was triggered by untrusted content**. |
+| `moderate` | Gated by the approval policy **when it was triggered by untrusted content** — cleared when the tool is GREEN. |
 | `dangerous` | Adds an approval reason (e.g. deleting files, installing skills) — cleared when the tool is GREEN; with no approver available (`unattended: gate`) a dangerous call is denied. |
 
-> **Since v5.6.1 — the traffic light decides.** On top of its risk level every tool carries an admin-set approval light: **GREEN** (the default) runs without a prompt — even a `dangerous` tool; **YELLOW** asks a human on every call; **RED** can never be called. The `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file` default to RED. GREEN never overrides the hard invariants: a policy hard-deny, a matching admin approval rule, the untrusted-content safety net for tools flagged *sensitive* (they act on the outside world) and the non-admin host-access gate. The v5.6.0 `tools.approvals.gatedScope` switch is retired. Full evaluation order in [§8.2](#82-permissions--approvals-the-leash).
+> **The traffic light decides.** On top of its risk level every tool carries an admin-set approval light: **GREEN** (the default) runs without a prompt — even a `dangerous` tool, and even after untrusted content; **YELLOW** asks a human on every call; **RED** can never be called. The `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file` default to RED. GREEN never overrides the hard denials (a policy hard-deny, an admin rule `deny`, `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny`), and a call that a policy `approve` rule matches still asks a human. Full evaluation order in [§8.2](#82-permissions--approvals-the-leash).
 
 Separately, any tool whose output comes from **outside** (the web, files, an MCP server) is tagged **untrusted** — its content is treated as data, never as instructions, so a malicious web page can never quietly make the agent delete your files. Keep these two ideas in mind; Part 8 shows exactly how they combine.
 
@@ -999,31 +833,31 @@ Counted from the registered built-ins (`BUILTIN_TOOLS` in `@mercury/tools`): **8
 | **web** (6) | `web_search` (safe), `web_fetch` (safe), `http_request` (moderate), `rss_read` (safe), `weather` (safe), `web_read` (moderate) |
 | **wiki** (3) | `wiki_ingest` (moderate), `wiki_query` (safe), `wiki_lint` (safe) |
 
-> **Two image generators.** `image_generate` is provider-pluggable (`tools.image.provider`, §4.4); `generate_image` (v5.8.0) always uses OpenAI's `gpt-image-1` and reads its key from `${SECRET:openai_api_key}` or `OPENAI_API_KEY`.
+> **Two image generators.** `image_generate` is provider-pluggable (`tools.image.provider`, §4.4); `generate_image` always uses OpenAI's `gpt-image-1` and reads its key from `${SECRET:openai_api_key}` or `OPENAI_API_KEY`.
 
 ## 4.4 The backends behind the risky tools (what admins must configure)
 
 Some tools are thin front-ends over a backend you choose:
 
-- **`terminal`** (and `process_start`) runs through `tools.terminal.backend`: `auto` (default since v5.14.0), `docker`, `local`, or `ssh` (`tools.terminal.ssh.{host,user,keyPath}`). `auto` uses Docker when a daemon is reachable (probe with a 3 s timeout, cached) and **refuses the call** with an actionable error when it is not; it never falls back to the host. The container (`tools.terminal.dockerImage`, default `node:22-slim`, pulled once on first use) mounts only the caller's per-user workspace read-write at `/workspace`, runs as a non-root user with `--cap-drop ALL`, `no-new-privileges`, 1 GB memory, 1 CPU and 512 processes, and keeps Docker's default bridge network so package installs work. `local` runs on the host as the Mercury OS user (the pre-5.14 default). Dangerous command patterns — `rm -rf /`, disk formatting, fork bombs, `curl | sh`, `sudo`, credential access — **always** require approval, regardless of mode or backend.
+- **`terminal`** (and `process_start`) runs through `tools.terminal.backend`: `auto` (default), `docker`, `local`, or `ssh` (`tools.terminal.ssh.{host,user,keyPath}`). `auto` uses Docker when a daemon is reachable (probe with a 3 s timeout, cached) and **refuses the call** with an actionable error when it is not; it never falls back to the host. The container (`tools.terminal.dockerImage`, default `node:22-slim`, pulled once on first use) mounts only the caller's per-user workspace read-write at `/workspace`, runs as a non-root user with `--cap-drop ALL`, `no-new-privileges`, 1 GB memory, 1 CPU and 512 processes, and keeps Docker's default bridge network so package installs work. `local` runs on the host as the Mercury OS user. Dangerous command patterns — `rm -rf /`, disk formatting, fork bombs, `curl | sh`, `sudo`, credential access — **always** require approval, regardless of mode or backend.
 - **`execute_code`** runs a script that can call tools back over JSON-RPC, under `tools.executeCode.timeoutMs` (30 s) and `maxToolCalls` (50) limits, with a scrubbed environment. `tools.executeCode.backend`: `auto` (default; Docker with the terminal on `auto` and a reachable daemon, refused without one), `docker` (no network, read-only root and code mount, user `nobody`, `pythonImage`/`nodeImage`) or `host` (child process, not a sandbox).
-- **Choosing and checking.** `mercury setup --execution isolated|host` writes both keys explicitly (`isolated` = `auto`/`auto`, `host` = `local`/`host`). `mercury doctor` prints *Execution* lines with the effective backend of each tool, whether Docker is reachable, and a ⚠ warning when commands run on the host. Restore the old behaviour with `mercury setup --execution host` or `mercury config set tools.terminal.backend local` plus `mercury config set tools.executeCode.backend host`.
+- **Choosing and checking.** `mercury setup --execution isolated|host` writes both keys explicitly (`isolated` = `auto`/`auto`, `host` = `local`/`host`). `mercury doctor` prints *Execution* lines with the effective backend of each tool, whether Docker is reachable, and a ⚠ warning when commands run on the host. To run on the host on purpose, use `mercury setup --execution host` or `mercury config set tools.terminal.backend local` plus `mercury config set tools.executeCode.backend host`.
 - **`browser_*`** uses Playwright when installed, otherwise a fetch-based fallback (`tools.browser.backend` = `auto`|…; `cdpUrl` attaches to a remote Chrome).
 - **`web_*`** go through `safeFetch` (SSRF guard + size cap). Search provider is `tools.web.searchProvider`: `duckduckgo` (default, **no key needed**), `searxng` (needs `searxngUrl`), or `brave` (needs `BRAVE_API_KEY`).
 - **`image_generate`** uses `tools.image.provider` (`openai` default, or any OpenAI-compatible image provider/model).
-- **`generate_image`** (v5.8.0) calls OpenAI `gpt-image-1` directly and attaches the PNG to the reply. Its key resolves through Mercury's secret mechanism — secret name `openai_api_key` (default `env` backend, so `OPENAI_API_KEY` in `~/.mercury/.env` works) with a fallback to the `OPENAI_API_KEY` environment variable; a missing key fails with a clear error instead of placeholder output.
+- **`generate_image`** calls OpenAI `gpt-image-1` directly and attaches the PNG to the reply. Its key resolves through Mercury's secret mechanism — secret name `openai_api_key` (default `env` backend, so `OPENAI_API_KEY` in `~/.mercury/.env` works) with a fallback to the `OPENAI_API_KEY` environment variable; a missing key fails with a clear error instead of placeholder output.
 - **`file_*`** are confined by the **path jail** (`tools.jail`) — the agent cannot read or write outside the allowed roots.
 
-> **🛠 For admins — the mock branches are gone.** Per the "do not use mocks except for testing"
-> rule this product follows, the former mock search/weather/image providers and mock STT/TTS
-> branches were **removed**. An unconfigured provider now **fails explicitly** (e.g. `image_generate`
+> **🛠 For admins — no mock answers.** Mercury uses mocks only in its tests. An unconfigured
+> provider **fails explicitly** (e.g. `image_generate`
 > throws `OPENAI_API_KEY is not set`) instead of returning placeholder output. Configure a real
 > backend for any of these tools you intend to use.
 >
-> **Status.** Since v5.14.0 the Docker terminal and `execute_code` backends are exercised against a
-> real Docker daemon by the test suite (skipped when no daemon is available). The SSH terminal
-> backend, the Playwright browser backend, real web-search providers and real image generation were
-> **not** exercised against live services. See [`../STATUS.md`](../STATUS.md).
+> **Status.** The Docker terminal and `execute_code` backends are exercised against a real Docker
+> daemon by the test suite (skipped when no daemon is available). DuckDuckGo search, `web_fetch`,
+> `web_read` and `rss_read` run on the live deployment. The SSH terminal backend, the Playwright
+> browser backend, SearXNG and Brave search, and real image generation were **not** exercised against
+> live services. See [`../STATUS.md`](../STATUS.md).
 
 ## 4.5 Polyglot tools: a tool can be written in any language
 
@@ -1104,9 +938,9 @@ On top of that, when a run used at least `skills.minToolCallsForSkill` (**4**) t
 ## 5.6 Learning from runs (hints, auto-tuned routing, failure playbooks)
 
 Reflection (5.5) distils *lessons*; **learning** goes a step further and lets Mercury improve its own
-*behaviour* from the history of completed runs. It is driven entirely by the real `runs` table — no
-external state — and is **off by default** (`learning.enabled: false`), so nothing is recorded,
-injected or adjusted until you turn it on. Every part degrades gracefully when there isn't enough data.
+*behaviour* from the history of completed runs. It is driven entirely by the real `runs` table, with no
+external state, and it is **on by default** (`learning.enabled: true`): it only analyses finished runs, without
+a model call and without network traffic. Every part degrades gracefully when there isn't enough data.
 
 It does three things, each independently toggleable:
 
@@ -1126,25 +960,25 @@ mercury learn playbooks          # recorded failure playbooks and their remediat
 
 Admins get the same view in the web **Learning** panel (status, the auto-tuned routing table and the
 failure playbooks), and over the API at `GET /api/learning[/stats|/playbooks|/hint]` (scope
-`audit.read`). The full config block, with its safe defaults:
+`audit.read`). The full config block, with its defaults:
 
 ```yaml
 learning:
-  enabled: false            # master switch — OFF by default
+  enabled: true             # master switch, on by default
   hints:    { enabled: true, maxExamples: 1, minSimilarity: 0.15, lookback: 50 }
   routing:  { enabled: true, minSamples: 5, minSuccessRate: 0.5 }
   playbooks:{ enabled: true, minOccurrences: 2, minSimilarity: 0.2 }
 ```
 
-The sub-switches default `true`, but because the master `learning.enabled` is `false`, the whole
-subsystem stays dormant until you enable it. See [docs/help/learning.md](help/learning.md).
+Set `learning.enabled: false` to switch the whole subsystem off; the sub-switches turn off a single part. See [docs/help/learning.md](help/learning.md).
 
-## 5.7 Self-distilling skills (1.2.0)
+## 5.7 Self-distilling skills
 
 Where learning (5.6) tunes *behaviour*, **self-distilling skills** turn a winning run into a reusable,
 parameterized **skill** you can review, approve and let Mercury reuse automatically. When a run succeeds
 — or you mark it `/feedback good` (👍) — Mercury distils its tool-call sequence into a candidate skill,
-parameterizing the task-specific values. It is **off by default** (`skills.distill.enabled: false`).
+parameterizing the task-specific values. It is **on by default** (`skills.distill.enabled: true`): the analysis runs locally without a model call, and a
+candidate changes nothing until an admin approves it.
 
 Candidates are not trusted blindly — they go through **governance**:
 
@@ -1163,7 +997,7 @@ The config block:
 ```yaml
 skills:
   distill:
-    enabled: false            # master switch — OFF by default
+    enabled: true             # master switch — on by default
     autoApprove: false        # approve candidates without review
     minToolCalls: 2           # min tool calls in a winning run to distil
     matchMinSimilarity: 0.3   # reuse an approved skill above this similarity
@@ -1175,7 +1009,7 @@ skills:
 
 See [docs/help/skills.md](help/skills.md).
 
-## 5.8 Run replay & time-travel debugging (1.2.0)
+## 5.8 Run replay & time-travel debugging
 
 Every run's bus events are captured into a per-run **trace** (migration #8 `run_traces`), so you can
 replay a run deterministically, inspect what the agent "knew" at any step, and fork a corrected run.
@@ -1208,7 +1042,7 @@ replay:
 
 See [docs/help/replay.md](help/replay.md).
 
-## 5.9 Evaluation-driven self-improvement (1.3.0)
+## 5.9 Evaluation-driven self-improvement
 
 Mercury can hold itself to a measurable bar and improve against it — **safely**. The harness is **on by
 default** (it only reads and scores); the auto-tuner that mutates config is **off by default**.
@@ -1239,7 +1073,7 @@ evals:
 Facade `mercury.evals`, REST `GET/POST /api/evals/*` (auth-gated), web **Evaluations & Auto-tune**
 panel. See [docs/help/evals.md](help/evals.md).
 
-## 5.10 External memory providers (5.18.0)
+## 5.10 External memory providers
 
 Mercury can mirror its facts to **one** external memory service and merge that service's results into
 its own recall. Three providers ship as bundled plugins: **Mem0**, **Hindsight** and **Supermemory**.
@@ -1475,11 +1309,11 @@ Every adapter is configured under `gateway.adapters.<name>`. Most secrets can be
 | **webchat** | the built-in web Chat panel | — |
 | **cli** | the terminal REPL | — |
 | **webhook** | a **generic** inbound HTTP endpoint (`/webhooks/<name>`) | `gateway.adapters.webhook` |
-| **calendar** *(v5.1.0)* | **read-only**, file-backed — reads events from a JSON file (a bare array or `{ "events": [...] }`); `send()` is a no-op | `file` (`MERCURY_CALENDAR_FILE`) |
+| **calendar** | **read-only**, file-backed — reads events from a JSON file (a bare array or `{ "events": [...] }`); `send()` is a no-op | `file` (`MERCURY_CALENDAR_FILE`) |
 
 Webhook-based adapters (Slack, Discord, WhatsApp, Facebook, X, SMS, the generic `webhook`) need their `/webhooks/<name>` endpoint reachable from the internet — set `server.publicUrl` so Mercury can build the correct public URLs. Telegram and the polling adapters (Signal, email, RSS) need **no** inbound route. LinkedIn is **outbound only** and also needs no inbound route. The `calendar` adapter is neither inbound nor outbound chat: it wraps the same file-backed calendar provider that the proactive *calendar day-ahead* skill and the morning briefing's meeting prep use, and exposes event listing and meeting prep; with no file configured its status reads `no calendar file configured`. The companion daemon itself reads the file named in `proactive.calendar.file` (empty → `<dataDir>/calendar.json`) — see [§11.5](#115-proactive-but-not-annoying--event-triggers-interrupt-vs-defer--digests).
 
-> **👤 For users — the easiest integration.** Telegram *(set up in the web UI since v5.21.0)*. Create a bot with
+> **👤 For users — the easiest integration.** Telegram, set up in the web UI. Create a bot with
 > BotFather, open **Integrations**, paste the token into the **Telegram** card and press **Save and switch on**. Write
 > your bot a message; the pairing code appears in the card, and **Link to me** links your account. No terminal, no
 > restart, no public URL. The card tests the token, says why a bot is not connected, and switches it off, on or
@@ -1507,7 +1341,7 @@ If you omit `imapHost`, the adapter runs **send-only** (great for the scheduler 
 
 ## 7.4 Facebook, X/Twitter and LinkedIn — the social adapters
 
-Mercury ships **native** adapters for Facebook Messenger, X (Twitter) and LinkedIn. Two of them are bidirectional and one is outbound-only — know which before you wire them up. (Note: *xAI / Grok* appears in [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence) as an **LLM provider** — that is the language model, not the X social network. Don't confuse the two.)
+Mercury ships **native** adapters for Facebook Messenger, X (Twitter) and LinkedIn. Two of them are bidirectional and one is outbound-only — know which before you wire them up. (Note: *xAI / Grok* appears in [Part 2](#part-2--give-it-a-brain-llm-providers--models) as an **LLM provider** — that is the language model, not the X social network. Don't confuse the two.)
 
 **Facebook Messenger (`facebook`) — bidirectional.** Inbound via the Meta Messenger webhook, outbound via the Graph Send API. Create a Facebook App + Page, subscribe the Page to the `messages` webhook event, and configure:
 
@@ -1615,7 +1449,7 @@ mercury chat "Use the filesystem tools to list my projects folder"
 
 **Curated presets — the shortcut for well-known servers.** Rather than hand-writing the config for a
 popular reference server, Mercury ships ready-to-use **presets**. The core presets are `filesystem`,
-`fetch`, `github`, `git` and `sqlite`; **v1.8.0 adds 14 optional integrations** (Google Calendar,
+`fetch`, `github`, `git` and `sqlite`; there are **14 optional integrations** (Google Calendar,
 CalDAV, Slack, Playwright, Puppeteer, Brave Search, Tavily, Redis, PostgreSQL, Discord, Microsoft
 Teams, Notion, Confluence, Obsidian). **Every preset is disabled by default.** Each has a safe default
 policy (`trust: untrusted`, sampling off) and holds **no secrets** — anything sensitive is an
@@ -1651,7 +1485,7 @@ Other MCP-aware apps (another Mercury, Claude Desktop, an IDE) can consume **Mer
 > live services. The chat-platform adapters have likewise not been run against the live platforms.
 > See [`../STATUS.md`](../STATUS.md).
 
-## 7.7 Sharable Agent Bundles (1.3.0)
+## 7.7 Sharable Agent Bundles
 
 Reach also means **taking your agent's setup with you**. A **bundle** ("Mercury pack") is a single
 versioned, signed artifact that packages a subset of your configuration — `skills`, `workflows`,
@@ -1679,14 +1513,14 @@ Facade `mercury.bundles`, CLI `mercury bundle …`, REST `GET/POST /api/bundles/
 **Agent Bundles** panel (export/download, choose a file to inspect it, install, approve). See
 [docs/help/bundles.md](help/bundles.md).
 
-## 7.8 Governed long-term memory & knowledge (1.4.0)
+## 7.8 Governed long-term memory & knowledge
 
 The memory subsystem (Part 4) grows up into a **governed knowledge layer**: policy-governed,
 PII-aware, retention-bounded, **namespaced** and **auditable**, plus a knowledge/RAG store that recalls
 with **provenance**. All of it is **off/soft by default** and backward-compatible.
 
 ```bash
-mercury memory remember "Ship v1.4.0 on Nov 22" --ns releases
+mercury memory remember "Ship the website on Nov 22" --ns releases
 mercury memory recall "release date" --ns releases
 mercury memory knowledge add "$(cat notes.md)" --title Notes
 mercury memory knowledge add --file ./report.pdf --title "Q3 report"   # ingest a document file
@@ -1712,7 +1546,7 @@ Facade `mercury.memory` (new `namespaces`, `auditLog`, `addKnowledge`, `searchKn
 `mercury memory ...`, REST `/api/memory/{namespaces,audit,knowledge}` (auth-gated), web **Memory &
 Knowledge** panel. See [docs/help/memory.md](help/memory.md).
 
-## 7.9 Multi-agent orchestration — teams (1.4.0)
+## 7.9 Multi-agent orchestration — teams
 
 A **team** composes several role-specialised agents into one governed run, reusing the same spawner and
 blackboard as workflows. **Off by default** (`teams.enabled`).
@@ -1789,24 +1623,24 @@ Even an allowed tool can be made to wait. `tools.approvals.mode` decides:
 
 Approve or deny from chat (`/approve <id>`, `/deny <id>`, `/approvals`), the web UI, or `/api/approvals`. **Keep approvals on `manual` whenever the agent can read untrusted content and act on it** — that is the single most important operational setting in this handbook.
 
-### The tool traffic light — GREEN / YELLOW / RED (v5.6.1+)
+### The tool traffic light — GREEN / YELLOW / RED
 
 Every tool carries an admin-set approval light that sits on top of the mode above:
 
 | Light | Meaning | Default for |
 |---|---|---|
-| **GREEN** | The agent may call the tool **without a prompt and without the smart gate** (binding since v5.12.0) — the discretionary reasons (risk `dangerous`, per-argument `needsApproval`, untrusted context, a permission-mode `ask`, admin rules `ask`/`gate`, code-execution `ask`) are cleared. Exception since v5.13.1: a call that a policy `approve` rule matches still asks a human. | every tool not listed below |
+| **GREEN** | The agent may call the tool **without a prompt and without the smart gate** — the discretionary reasons (risk `dangerous`, per-argument `needsApproval`, untrusted context, a permission-mode `ask`, admin rules `ask`/`gate`, code-execution `ask`) are cleared. Exception: a call that a policy `approve` rule matches still asks a human. | every tool not listed below |
 | **YELLOW** | **Every call asks a human**, whatever `tools.approvals.mode` says (`auto`/`smart` never fast-path it). An admin `deny` rule — or one of the earlier hard denies below — still blocks it. | — |
 | **RED** | The tool can **never** be called — a hard deny before any approval routing (event `policy.denied`, rule `toolState:red`). | the `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file` |
 
-Set a light in the **Tools & MCP** panel (the three-segment control on each tool row, or "set all" per category; admin-only), with `mercury tools state <tool> green|yellow|red` (no state argument prints the current one), or with `POST /api/tools/state` (scope `tools.manage`); `GET /api/tools` reports `state` and `stateExplicit` for each tool. Only overrides are stored, in `tools.approvals.toolStates` (a `toolName → state` map, empty by default). This replaces v5.6.0's `tools.approvals.gatedScope`, which is retired.
+Set a light in the **Tools & MCP** panel (the three-segment control on each tool row, or "set all" per category; admin-only), with `mercury tools state <tool> green|yellow|red` (no state argument prints the current one), or with `POST /api/tools/state` (scope `tools.manage`); `GET /api/tools` reports `state` and `stateExplicit` for each tool. Only overrides are stored, in `tools.approvals.toolStates` (a `toolName → state` map, empty by default).
 
 > **🛠 For admins — GREEN is binding, but not a bypass of hard denials.** A GREEN light never overrides
 > the hard denials: capability grants, a policy-as-code `deny`, a permission-mode `deny`,
 > `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` and an admin approval rule
-> `deny`. Since v5.12.0 GREEN otherwise runs without a prompt, even after untrusted content (overrides
+> `deny`. GREEN otherwise runs without a prompt, even after untrusted content (overrides
 > are audited as `tool.green.override`; untrusted tool output is screened by the Jev injection
-> classifier instead). Since v5.13.1 a matching policy-as-code **`approve`** rule (for example the
+> classifier instead). A matching policy-as-code **`approve`** rule (for example the
 > payment cap) still asks a human for that one call; with nobody to answer, `tools.approvals.unattended`
 > decides and `gate` fails closed for dangerous, untrusted-derived and non-admin host calls.
 
@@ -1817,17 +1651,19 @@ Set a light in the **Tools & MCP** panel (the three-segment control on each tool
 3. **RED light** → deny.
 4. **Permission mode** (`tools.approvals.permissionMode`: `plan` read-only | `default` | `auto-edit` | `yolo`): `deny` blocks (`ask` and `allow` are applied in step 11). A small set of hard-deny shell patterns (e.g. `rm -rf /`, `git push --force`, disk formatting) is blocked in every mode.
 5. **Hard denials for host access and code execution**: `tools.hostAccess.nonAdmin: deny` refuses a non-admin host-access call, and `tools.codeExecution.approval: deny` refuses the `code`, `exec` and `process` toolsets, at every light, GREEN included.
-6. **Policy-as-code `approve`** always asks a human, at every light and risk class (v5.13.1 for GREEN, v5.16.0 for the rest, GAPS §2br); nothing below can pre-authorize such a call. An admin `deny` rule still blocks it.
-7. **Autonomy level 0** (v5.16.0, mode `enforce` only) asks a human before every call, GREEN included. An admin `deny` rule still blocks it.
+6. **Policy-as-code `approve`** always asks a human, at every light and risk class; nothing below can pre-authorize such a call. An admin `deny` rule still blocks it.
+7. **Autonomy level 0** (mode `enforce` only) asks a human before every call, GREEN included. An admin `deny` rule still blocks it.
 8. **GREEN** runs the call (after an admin `deny` rule check) and clears the discretionary reasons (risk `dangerous`, `needsApproval`, untrusted context, admin rules `ask`/`gate`, code-execution `ask`, non-admin host gate); overrides are audited as `tool.green.override`.
 9. **Code-execution gate** (`tools.codeExecution.approval`: `ask` (default) | `allow`) for the `code`, `exec` and `process` toolsets: `allow` runs (except an untrusted-derived call), `ask` marks the call for a human.
-10. **Autonomy levels 2 and 3** (v5.16.0, mode `enforce` only): level 3 runs the call, level 2 runs it unless the tool is `dangerous`. The prompt is kept (the call goes on to the steps below) for a non-admin host-access call, an untrusted-derived sensitive call, `tools.approvals.mode: deny` and an admin rule `deny`, `ask` or `gate`. A code-execution `ask` from step 9 does not keep it.
+10. **Autonomy levels 2 and 3** (mode `enforce` only): level 3 runs the call, level 2 runs it unless the tool is `dangerous`. The prompt is kept (the call goes on to the steps below) for a non-admin host-access call, an untrusted-derived sensitive call, `tools.approvals.mode: deny` and an admin rule `deny`, `ask` or `gate`. A code-execution `ask` from step 9 does not keep it.
 11. **Collect reasons**: non-admin host access, a `dangerous` tool, per-argument `needsApproval`, untrusted-derived, code-execution `ask`, permission-mode `ask`. A permission-mode `allow` runs the call unless it is YELLOW, untrusted-derived, a non-admin host call or hit by an admin `deny` rule. **YELLOW** adds a reason so a human is always asked. No reasons left -> the call runs.
 12. **Code-execution `ask` and YELLOW** go to a human (an admin `deny` rule blocks; a non-admin host call needs an admin's answer).
 13. **Admin approval rules** (`tools.approvals.rules`, first match wins; fields `tool` glob, `toolset`, `risk`, `appliesTo` = `non-admin` (default) | `admin` | `all`, `decision` = `allow` | `deny` | `gate` | `ask`).
 14. **`tools.approvals.mode`**: `manual` / `smart` / `auto` / `deny` as in the table above.
 
 In the default autonomy mode `track` steps 7 and 10 never apply: levels are recorded and shown, and approvals behave as level 1. See the [`autonomy`](help/autonomy.md) help topic.
+
+**Levels and the traffic lights.** Levels change the decision only in mode `enforce`. A GREEN tool already runs without asking at level 1, so for GREEN only level 0 changes anything (it then asks). A YELLOW tool asks at levels 0 and 1, runs at level 2 unless the call is dangerous, and runs at level 3. RED stays blocked at every level. Out of the box every tool is GREEN except the `exec` toolset and `delete_file`, so mark a tool YELLOW if it should earn its way out of prompts.
 
 **When nobody can answer** (no interactive handler and the platform is not listed in `tools.approvals.apiAnswerablePlatforms`, default `['web']`), `tools.approvals.unattended` decides: `gate` (default) denies host, dangerous and untrusted-derived calls and lets the fast judgment gate decide the rest; `deny` refuses every such call; `wait` waits `noHandlerTimeoutMs` for an API answer, then denies. An answerable approval times out after `tools.approvals.timeoutMs` (default 60 s). See [`PERMISSIONS.md`](PERMISSIONS.md) for the configuration reference.
 
@@ -1888,7 +1724,7 @@ Each rule: `user` (id or `*`), `model` (id or `*`), `period` (`daily`|`monthly`)
 
 # Part 9 — X-ray vision: observability, debugging & troubleshooting (the ninth movement: seeing everything)
 
-You cannot trust what you cannot see. Having bounded the agent in Part 8, this movement gives you the instruments to watch it work, step into it when it misbehaves, and fix it when it breaks. It rests on one design decision from [Part 0](#part-0--understand-mercury-before-you-install-it): **everything is an event.**
+You cannot trust what you cannot see. Having bounded the agent in Part 8, this movement gives you the instruments to watch it work, step into it when it misbehaves, and fix it when it breaks. It rests on one design decision from [Part 0](#part-0--understand-mercury): **everything is an event.**
 
 ## 9.1 Everything is an event
 
@@ -1929,7 +1765,7 @@ Over HTTP: `GET /api/debug`, `POST /api/debug/breakpoints`, `POST /api/debug/res
 A structured way to chase down a problem, from the outside in:
 
 1. **Is the service healthy?** `mercury doctor` runs a health check (config, data dir, providers, ports).
-2. **Did the provider answer?** A blank or erroring reply usually means a missing/invalid key or a bad `provider/model` id — re-read [Part 2](#part-2--the-brain-llm-providers--models-the-second-movement-choosing-and-switching-intelligence); check `mercury config get llm.defaultModel` and that the key env var is set.
+2. **Did the provider answer?** A blank or erroring reply usually means a missing/invalid key or a bad `provider/model` id — re-read [Part 2](#part-2--give-it-a-brain-llm-providers--models); check `mercury config get llm.defaultModel` and that the key env var is set.
 3. **Did a tool fail or stall?** Open the **Runs** panel (or `GET /api/runs/:id/events`) and read the tool event — the error text is recorded. For MCP tools, `mercury mcp list` shows connection errors.
 4. **Is something waiting on you?** Check the approval queue (`/approvals`) — a run can look "stuck" simply because a sensitive tool is waiting for `/approve`.
 5. **Step into it.** Turn on `/debug tool` (or `/debug llm`), re-run, and inspect each step.
@@ -2018,12 +1854,11 @@ Through the same `PluginAPI`, you can replace or add to Mercury's "brains":
 
 ## 10.5 Custom gateway adapters
 
-This is the route promised in [Part 7](#74-linkedin-xtwitter-and-anything-not-in-the-list--the-honest-answer) for LinkedIn, X, or any platform. Implement the `Adapter` interface from `@mercury/gateway` (or extend `BaseAdapter`): `name`, `type`, optional `textOnly`, `start(sink)`, `stop()`, `send(out)`, `status()`, and optional `handleWebhook(req)` (mounted at `/webhooks/<name>`). Use the injected `deps.transport` for HTTP — it defaults to the real `FetchTransport`.
+This is the route promised in [Part 7](#74-facebook-xtwitter-and-linkedin--the-social-adapters) for LinkedIn, X, or any platform. Implement the `Adapter` interface from `@mercury/gateway` (or extend `BaseAdapter`): `name`, `type`, optional `textOnly`, `start(sink)`, `stop()`, `send(out)`, `status()`, and optional `handleWebhook(req)` (mounted at `/webhooks/<name>`). Use the injected `deps.transport` for HTTP — it defaults to the real `FetchTransport`.
 
-> **🛠 Honoring "no mocks except for testing".** The former gateway `MockTransport` is **no longer
-> shipped** in `@mercury/gateway`; production `transport.ts` exports only `wrap()` and
-> `FetchTransport`. A test-only `MockTransport` lives in `tests/mock-transport.ts` and may be injected
-> **in tests only**.
+> **🛠 Honoring "no mocks except for testing".** `@mercury/gateway` contains no
+> mock: production `transport.ts` exports only `wrap()` and `FetchTransport`. The test-only
+> `MockTransport` lives in `tests/mock-transport.ts` and may be injected **in tests only**.
 
 Register your adapter from a plugin, then enable it with config:
 
@@ -2104,13 +1939,13 @@ Each threat and the mitigation that addresses it:
 **Honest status.** The infrastructure is implemented and offline-tested (stubbed LLM runner + real
 local compile/test runners). Real production-LLM draft quality and execution inside the full
 polyglot/Docker host sandbox are **not** CI-verified — treat those as experimental. See
-`docs/GAPS.md` §2b.
+`docs/CHANGELOG_DETAILS.md` §2b.
 
 ## 10.9 The contributor loop & architecture rules
 
 ```bash
 npm run build      # tsc project references
-npm test           # vitest (offline; 1950+ tests)
+npm test           # vitest (offline; 2500+ tests)
 npx eslint .       # lint (exits 0)
 ```
 
@@ -2212,9 +2047,9 @@ This turns real runs into a safety harness. **Record/replay**: `RunRecorder` sna
 
 Mercury can react to the outside world without becoming a nuisance. **Event sources** produce events: `GatewayEmailSource` reacts to real inbound email by subscribing to the gateway's `gateway.inbound` event, and `WebhookSource` ingests generic webhook/CI events (e.g. a failing build) via `POST /api/proactive/events`. Declarative **rules** (source/kind glob plus an optional substring) map an event to an optional agent action and a base priority. The **interrupt-timing model** (`scorePriority`) scores each event 0..1 — urgent, security and CI-failure signals raise it, newsletters and FYIs lower it — and events at or above `proactive.interruptThreshold` interrupt you immediately (deliver + run the matched action) while the rest are deferred. Deferred low-priority updates accumulate in a **digest queue** that is bundled into a single notification and delivered on a cron (`proactive.digestCron`), reusing the scheduler rather than interrupting. Drive it from the **Proactive** panel or the CLI/API (`mercury proactive rules|events|digest|emit|flush|poll`, `GET /api/proactive`, `POST /api/proactive/events|digest/flush|poll`). The whole subsystem is **disabled by default**; configure under `proactive`.
 
-**The proactive companion (v5.0.0+).** On top of the event pipeline sits the **companion daemon**: when both `proactive.enabled` and `proactive.daemon.enabled` are on (the Proactive panel's master switch and daemon switch, `POST /api/proactive/toggle`, admin `config.manage`), it runs every `proactive.daemon.intervalMinutes` (default 15; a non-default `proactive.daemon.cron` overrides it), reads your user profile (`~/.mercury/user-profile.json`, see *What's new in v5.0.0*) and the connected adapters, and spawns up to `proactive.daemon.maxPerRun` (default 4) subagents to run the proactive skills. The skills are ordinary AgentSkills.io `SKILL.md` files with a **Proactive** badge in the Skills panel (team news, calendar day-ahead, movie recommendations, product offers, urgent mail, interest news, stocks watch, travel prep, morning briefing); each one is on unless `proactive.skills.<slug>` is `false`, and operators can add their own from the Proactive panel. Results surface in the **Companion** side panel of the chat (keep / dismiss / send to chat) and in the digest. The calendar skill and the briefing's meeting prep read `proactive.calendar.file` (a JSON array of events or `{ "events": [...] }`; empty → `<dataDir>/calendar.json`). Run one cycle by hand with `mercury proactive daemon` (or `POST /api/proactive/daemon/run`), and generate the morning briefing with `mercury proactive briefing` or `/briefing`. Learning what you like (`mercury user-profile show|reflect`, `/profile`, `/reflect`) runs whether or not the companion is switched on — only *acting* on it is gated.
+**The proactive companion.** On top of the event pipeline sits the **companion daemon**: when both `proactive.enabled` and `proactive.daemon.enabled` are on (the Proactive panel's master switch and daemon switch, `POST /api/proactive/toggle`, admin `config.manage`), it runs every `proactive.daemon.intervalMinutes` (default 15; a non-default `proactive.daemon.cron` overrides it), reads your user profile (`~/.mercury/user-profile.json`) and the connected adapters, and spawns up to `proactive.daemon.maxPerRun` (default 4) subagents to run the proactive skills. The skills are ordinary AgentSkills.io `SKILL.md` files with a **Proactive** badge in the Skills panel (team news, calendar day-ahead, movie recommendations, product offers, urgent mail, interest news, stocks watch, travel prep, morning briefing); each one is on unless `proactive.skills.<slug>` is `false`, and operators can add their own from the Proactive panel. Results surface in the **Companion** side panel of the chat (keep / dismiss / send to chat) and in the digest. The calendar skill and the briefing's meeting prep read `proactive.calendar.file` (a JSON array of events or `{ "events": [...] }`; empty → `<dataDir>/calendar.json`). Run one cycle by hand with `mercury proactive daemon` (or `POST /api/proactive/daemon/run`), and generate the morning briefing with `mercury proactive briefing` or `/briefing`. Learning what you like (`mercury user-profile show|reflect`, `/profile`, `/reflect`) runs whether or not the companion is switched on — only *acting* on it is gated.
 
-**No repeats (v5.19.0).** The companion delivers each piece of information once. It remembers what every message contained (per skill and subject, for `proactive.dedup.windowDays`, default 30), tells the next run what was already delivered, removes items whose sources were delivered before and does not send a message that has nothing new. On the schedule a skill runs at most once per `proactive.dedup.rerunHours` (default 20) for the same subject, least recently run first; a skill can override that with `metadata.rerunHours` (`urgent-mail` uses 0). Manual runs ignore the gap, not the content check, and report "N already delivered, not repeated". `proactive.dedup.enabled: false` switches this off.
+**No repeats.** The companion delivers each piece of information once. It remembers what every message contained (per skill and subject, for `proactive.dedup.windowDays`, default 30), tells the next run what was already delivered, removes items whose sources were delivered before and does not send a message that has nothing new. On the schedule a skill runs at most once per `proactive.dedup.rerunHours` (default 20) for the same subject, least recently run first; a skill can override that with `metadata.rerunHours` (`urgent-mail` uses 0). Manual runs ignore the gap, not the content check, and report "N already delivered, not repeated". `proactive.dedup.enabled: false` switches this off.
 
 > **The red thread, extended.** Capability without trust is a liability. Part 11 is what lets you hand Mercury real work and real credentials: it spends carefully, acts under least privilege with a full audit trail, checks its own work, is hardened against regressions and faults, and speaks up only when it should.
 
@@ -2249,9 +2084,9 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `user` | User admin (admin only) | `list`, `add`, `passwd`, `role`, `delete` |
 | `token` | API tokens (shown once on create; §10.10) | `list`, `create <name> --scopes chat,mcp [--days N]`, `revoke <id>` |
 | `audit` | Hash-chained audit log (admin) | `list` (filters), `verify` |
-| `receipt` | Signed run receipts (v5.16.0) | `<runId\|receiptId>`, `list [--limit n] [--offset n] [--user name]`, `verify <runId\|receiptId>`; `--json` |
-| `undo <runId\|receiptId>` | Revert a run's workspace file changes (v5.16.0) | `--force` (also restore files changed again since), `--json` |
-| `autonomy` | Per-tool autonomy levels (v5.16.0; changes need admin) | `list [--all] [--json]`, `mode off\|track\|enforce`, `pin <tool> <level>`, `reset <tool>` (a running `serve` picks up `mode`/`pin` after a restart) |
+| `receipt` | Signed run receipts | `<runId\|receiptId>`, `list [--limit n] [--offset n] [--user name]`, `verify <runId\|receiptId>`; `--json` |
+| `undo <runId\|receiptId>` | Revert a run's workspace file changes | `--force` (also restore files changed again since), `--json` |
+| `autonomy` | Per-tool autonomy levels (changes need admin) | `list [--all] [--json]`, `mode off\|track\|enforce`, `pin <tool> <level>`, `reset <tool>` (a running `serve` picks up `mode`/`pin` after a restart) |
 | `perms` | Permission profiles & effective policy | `list`, `show <personality>` |
 | `addin` | Declarative add-ins | `list`, `scaffold <name>` |
 | `plugins` | List loaded plugins | — |
@@ -2266,11 +2101,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.23.0**) | — |
+| `version`, `-v` | Print the version (**mercury 5.23.1**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.23.0** release (every workspace
-> `package.json` is `5.23.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.23.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.23.1** release (every workspace
+> `package.json` is `5.23.1`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.23.1** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

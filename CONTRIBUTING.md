@@ -34,14 +34,17 @@ plugins).
 3. Keep the build and tests green:
    ```bash
    npm run build
-   npm test            # the full offline suite (2057 tests in 113 files; 3 skipped, 1 known residual-gap marker SC-24 fails by design) must pass
+   npm test            # the full offline suite; only SC-24, a marker for a known gap, fails by design
    npx eslint .
    ```
 4. **Add or update tests** for any behavior you change. The suite runs offline against a
    deterministic mock provider (enabled only under `MERCURY_ENABLE_MOCK=1`, which the test harness
    sets automatically). Production code must never enable the mock outside tests.
 5. Update docs when you change user-facing behavior (`README.md`, the relevant file under `docs/`,
-   and `STATUS.md` if a subsystem's tested status changes).
+   and `STATUS.md` if a subsystem's tested status changes). Documents describe the **current** release:
+   write what Mercury does, not since which version it does it. What changed when belongs in
+   `CHANGELOG.md` and `docs/CHANGELOG_DETAILS.md`, the only two documents that may name older versions.
+   `tests/docs-current-version.test.ts` enforces this.
 
 ## Commit messages
 
@@ -61,8 +64,8 @@ Use short, imperative, type-prefixed subjects — e.g. `feat: add X`, `fix: hand
 - Issues labelled [`good first issue`](https://github.com/ms1963/Mercury-Agent-featuring-Jev/labels/good%20first%20issue)
   are small and self-contained.
 - Issues labelled [`help wanted`](https://github.com/ms1963/Mercury-Agent-featuring-Jev/labels/help%20wanted)
-  include live tests of gateway adapters. Webhook, email, IRC and Matrix are verified live; Telegram,
-  Discord, Slack and the rest are only offline-tested. `scripts/gateway-livetest/` has local test
+  include live tests of gateway adapters. Webhook, email, IRC, Matrix and Telegram are verified live;
+  Discord, Slack and the rest are not. `scripts/gateway-livetest/` has local test
   servers (ngIRCd, Conduit, GreenMail) and a driver script; to test a hosted chat service, use the
   "Gateway live test" issue template and report what you saw.
 - `npm run npm:stage` builds the npm package into `.npm-stage/` (dry run); add `-- --pack` to write
@@ -73,7 +76,9 @@ Use short, imperative, type-prefixed subjects — e.g. `feat: add X`, `fix: hand
 1. Bump the version in the root and all seven `packages/*/package.json` (plus the internal `@mercury/*`
    ranges and the workspace entries in `package-lock.json`), the cache tokens in
    `packages/server/public/index.html`, and the version pointers checked by
-   `tests/docs-version-pointers.test.ts`. Add the CHANGELOG entry.
+   `tests/docs-version-pointers.test.ts`. `npx vitest run tests/docs-current-version.test.ts` then lists
+   every document that still names the previous version. Add the entry in `CHANGELOG.md` and the details
+   in `docs/CHANGELOG_DETAILS.md`, and rebuild the two cheat sheet PDFs from their HTML files.
 2. Commit, then push an annotated tag `vX.Y.Z` that matches the version.
 3. The tag starts the GitHub Actions workflow **Publish to npm** (`.github/workflows/npm-publish.yml`). It
    refuses a tag that does not match `package.json`, skips a version that is already on the registry,

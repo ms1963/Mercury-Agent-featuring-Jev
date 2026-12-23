@@ -11,15 +11,15 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v5.23.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v5.23.1-6f42c1.svg)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
 mercury setup && mercury serve        # web UI on http://localhost:3000
 ```
 
-Release notes for every version are in [CHANGELOG.md](CHANGELOG.md). The honest tested-vs-untested
-breakdown is in [STATUS.md](STATUS.md).
+This README describes the current release. Release notes for every version are in
+[CHANGELOG.md](CHANGELOG.md); the honest tested-vs-untested breakdown is in [STATUS.md](STATUS.md).
 
 ---
 
@@ -80,7 +80,7 @@ security:
         maxAmount: 50
 ```
 
-Rules can also use `effect: approve`. Since v5.13.1 the call such a rule matches asks for sign-off
+Rules can also use `effect: approve`. The call such a rule matches asks for sign-off
 even when the tool is green; calls the rule does not match still run without a prompt. With nobody
 there to answer, `tools.approvals.unattended` decides (`deny` refuses, `gate` lets the smart gate
 decide). For sign-off on every call of a tool, mark it yellow.
@@ -112,9 +112,9 @@ tokens and cost. Scrub the timeline, inspect the reconstructed state at any step
 and re-run from that step as a new linked run. `mercury replay <runId>` prints the same trace in the
 terminal, and the hash-chained audit log (`mercury audit verify`) shows it was not altered.
 
-![Run Replay panel: a 136-step trace with web_search, web_read, taint and Jev decisions](docs/screenshots/run-replay.png)
+![Run Replay panel: a 48-step trace with web_search, web_read, taint and Jev decisions, and a code call denied by the rule shell-never-when-tainted](docs/screenshots/run-replay.png)
 
-### 5. Earned autonomy: receipts, levels, undo (v5.16.0)
+### 5. Earned autonomy: receipts, levels, undo
 
 Every run that used a tool ends with a signed receipt: each action, who approved it, which policy rule
 matched, what it cost, and an anchor into the audit chain. **Verify** checks it; `mercury receipt
@@ -128,9 +128,10 @@ them drive approvals. Workspace file changes can be undone per run, with conflic
 
 ## What is verified live
 
-Mercury ships **20 gateway adapters, 4 of them verified live** against real servers on 2026-12-16
-with a real LLM (OpenRouter). The harness that ran these tests is in
-[scripts/gateway-livetest/](scripts/gateway-livetest/README.md), so you can repeat them.
+Mercury ships **20 gateway adapters, 5 of them verified live** with a real LLM (OpenRouter): webhook,
+email, IRC and Matrix against real servers on 2026-12-16, and Telegram with a real bot on 2026-12-18.
+The harness for the first four is in
+[scripts/gateway-livetest/](scripts/gateway-livetest/README.md), so you can repeat the tests.
 
 | Adapter / feature | Live test | Result |
 | --- | --- | --- |
@@ -138,15 +139,14 @@ with a real LLM (OpenRouter). The harness that ran these tests is in
 | Email | IMAP/SMTP against GreenMail | Threaded reply (In-Reply-To) in 6.3 s |
 | IRC | ngIRCd: DM, channel mention, unmentioned line | Answers in about 5 s; unmentioned line ignored |
 | Matrix | Conduit homeserver: invite, then a message | Auto-joins and answers in 1.1 s |
+| Telegram | A real bot, set up in the web UI under **Integrations** | Answers messages on the live server |
 | Voice (web UI) | Piper TTS and Whisper STT | Speech in 1.2 s; exact transcript in 3.8 s |
 
-The live tests found two real bugs (IRC nick handling, Matrix invites), both fixed in v5.13.0.
-Telegram runs live since 2026-12-18 and is set up in the web UI (**Integrations**, v5.21.0).
 **Slack and most other hosted adapters have only been tested offline** with mocked APIs. If you run one of them, the
 [gateway live-test issue template](https://github.com/ms1963/Mercury-Agent-featuring-Jev/issues/new?template=gateway_live_test.yml)
 is the fastest way to help.
 
-The core agent loop is exercised against real LLMs (OpenRouter, Abacus RouteLLM), and since v5.12.0
+The core agent loop is exercised against real LLMs (OpenRouter, Abacus RouteLLM), and
 the Jev decision engine is verified live with `mercury decisions check`. See [STATUS.md](STATUS.md) §0.
 
 ## Install
@@ -168,8 +168,8 @@ The npm package is [`mercury-agent-jev`](https://www.npmjs.com/package/mercury-a
 tarball is attached to every GitHub release (`npm install -g <release .tgz URL>` works offline from a
 mirror). Update any install from the terminal with `mercury update` (npm installs: `--check`,
 `--dry-run`, `next` or an exact version; git checkouts: pull and rebuild). The Settings → Updates
-button needs a git checkout. Installs older than 5.13.2 update once with
-`npm i -g mercury-agent-jev@latest`.
+button works for npm installs and git checkouts (on Windows use `mercury update`). If `mercury update` does not work on an old npm
+installation, update once with `npm i -g mercury-agent-jev@latest`.
 
 Then, with any install:
 
@@ -235,7 +235,7 @@ mercury model chatllm/route-llm
 ```
 
 Admins can also do this in the web UI's **LLM** panel: add a model and its provider, switch the active
-model, and (new in v5.17.0) edit or delete the models and providers entered there: model id, provider,
+model, and edit or delete the models and providers entered there: model id, provider,
 type, base URL, display name, API key env var or key. The active model cannot be deleted.
 
 Setting `OPENROUTER_API_KEY` (or adding an OpenRouter model with its key in the LLM panel) also enables the **optional** Jev decision model (`typesafe/jev-1.13`).
@@ -257,31 +257,31 @@ or `locale: de` in the config — and always falls back to English.
 | **LLM providers** | OpenRouter, Ollama, LM Studio, any OpenAI-compatible API, Anthropic (local **or** remote); a model router with tiers; per-user/model token and cost **budgets** |
 | **Economics & routing** | Cheapest-model-likely-to-succeed selection with **local vs frontier lanes** (routine tasks stay on the near-zero-cost local lane, harder tasks go to frontier/default); **hard per-task budgets** that halt or escalate on exceed; a running **cost-vs-value** estimate (cost so far, projected final cost, value/cost ratio, budget-used) via `GET /api/tasks` and the Models & budgets panel; configure under `router.economics` and `budgets.perTask`; an **automatic provider/model fallback chain** (`mercury fallback`, config `llm.fallback`) tried in order when a model is unavailable, and **criteria-based model selection** (`mercury route`, config `llm.routing`) that picks a model per request by tags (general/code/reasoning/fast/cheap/vision/local/private) |
 | **Decision engine (optional)** | `jev` (OpenRouter decisions API) or the configured `llm`; drives model routing, injection classification, tool-approval "smart" mode, gateway triage, retries and reflection. Falls back to a safe heuristic when unconfigured |
-| **Memory** | Working, episodic (sessions + search), semantic facts, procedural (skills), user model, shared blackboard; `MEMORY.md` / `USER.md`; optional **external memory providers** (v5.18.0, off by default): Mem0, Hindsight and Supermemory as bundled plugins, with outbound redaction, SSRF-guarded egress and delete propagation (`mercury memory provider ...`, `mercury help memory`) |
+| **Memory** | Working, episodic (sessions + search), semantic facts, procedural (skills), user model, shared blackboard; `MEMORY.md` / `USER.md`; optional **external memory providers** (off by default): Mem0, Hindsight and Supermemory as bundled plugins, with outbound redaction, SSRF-guarded egress and delete propagation (`mercury memory provider ...`, `mercury help memory`) |
 | **Reflection** | Post-run lessons and user-model updates, viewable in the UI |
-| **Skills** | agentskills.io `SKILL.md` format, bundled examples, install from path/git; **self-distilling skills** — the agent distils reusable, parameterized skills from its own successful (or 👍-rated) runs, governs them (review → approve, versioned, auto-promote/retire by success-rate & cost) and reuses an approved match as a "proven skill" plan hint; `GET /api/distilled-skills`, **Distilled Skills** panel; **off by default** under `skills.distill` |
+| **Skills** | agentskills.io `SKILL.md` format, bundled examples, install from path/git; **self-distilling skills** — the agent distils reusable, parameterized skills from its own successful (or 👍-rated) runs, governs them (review → approve, versioned, auto-promote/retire by success-rate & cost) and reuses an approved match as a "proven skill" plan hint; `GET /api/distilled-skills`, **Distilled Skills** panel; **on by default** under `skills.distill`, and nothing is reused before someone approved it |
 | **Tools** | 123 built-ins in 25 toolsets (files, shell, web, code, memory, scheduling, data, media, utility…) — including on-the-fly document/spreadsheet generation (PDF, Word, Excel, PowerPoint), **document read/write** (`document_read`/`document_write` for .docx/.md/.txt/.pdf/.html), **local media** (`open_image`/`open_audio`/`open_video`), **execution tools** (`run_python`/`run_shell_script`/`run_application` — security-sensitive, approval-gated, **disabled by default**), text-to-speech, and `offer_download` (returns agent-produced files/folders as real, clickable download links — a directory is zipped automatically) — see [docs/TOOLS.md](docs/TOOLS.md); **per-category _and_ per-tool enable/disable** (config `tools.enabled`/`tools.disabled`, `mercury tools enable`/`disable <tool>`, or the Web UI Tools panel); **polyglot tools** in any language via `tool.json` |
 | **Personalities** | One built-in persona (`default`) plus drop-in `*.md` persona files; bundled examples in [`personalities/`](personalities); add your own in `~/.mercury/personalities/` |
 | **MCP** | Client (stdio/HTTP servers become tools) and server (`/mcp` streamable HTTP with scoped tokens, or `mercury mcp serve` over stdio) |
 | **Workflows** | YAML templates: single, pipeline, round-robin, coordinator-worker, tree, map-reduce, router, blackboard, debate, **planner-executor** (decompose → execute with configurable min/target/max steps + re-plan-on-failure, so runs go deeper instead of terminating too early) |
 | **Scheduler** | Natural-language (“every day at 9am”) or cron schedules that run agent tasks |
-| **Gateway** | 20 adapters: Telegram, Discord, Slack, WhatsApp, Facebook, X (Twitter), LinkedIn (outbound), Signal, Matrix, Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, Calendar (file-backed), webhook, webchat, CLI; DM pairing codes, cross-platform continuity, voice-memo transcription, triage to human review Live-verified on 2026-12-16: webhook, email, IRC, Matrix; the other adapters are offline-tested only. |
+| **Gateway** | 20 adapters: Telegram, Discord, Slack, WhatsApp, Facebook, X (Twitter), LinkedIn (outbound), Signal, Matrix, Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, Calendar (file-backed), webhook, webchat, CLI; DM pairing codes, cross-platform continuity, voice-memo transcription, triage to human review. Live-verified: webhook, email, IRC, Matrix and Telegram; the other adapters are offline-tested only |
 | **Voice** | Works with every language model: OpenAI or OpenRouter when there is a key, otherwise Mercury's own offline voice (`mercury voice install`); also local whisper / edge-tts / piper, or any command; mic recording and playback in the web UI; Piper TTS and Whisper STT live-verified on 2026-12-16 |
 | **Security** | scrypt + JWT, scoped API tokens, RBAC, layered prompt-injection guardrails, approvals, path jail, SSRF guard, secret redaction, hash-chained audit log; see [docs/SECURITY.md](docs/SECURITY.md) |
-| **Isolated execution (safe code execution)** | Since v5.14.0 the shell tools (`terminal`, `process_start`) and `execute_code` run in a **Docker container by default**: `auto` backends probe the daemon and **fail closed** (actionable error, never a silent host fallback) when Docker is missing. Shell containers mount only the per-user workspace at `/workspace`, run non-root with all capabilities dropped, `no-new-privileges` and memory/CPU/pids limits; `execute_code` has no network. `mercury doctor` shows the effective backends; `mercury setup --execution host` (or `tools.terminal.backend: local` + `tools.executeCode.backend: host`) restores host execution; see [docs/SECURITY.md](docs/SECURITY.md) |
+| **Isolated execution (safe code execution)** | The shell tools (`terminal`, `process_start`) and `execute_code` run in a **Docker container by default**: `auto` backends probe the daemon and **fail closed** (actionable error, never a silent host fallback) when Docker is missing. Shell containers mount only the per-user workspace at `/workspace`, run non-root with all capabilities dropped, `no-new-privileges` and memory/CPU/pids limits; `execute_code` has no network. `mercury doctor` shows the effective backends; `mercury setup --execution host` (or `tools.terminal.backend: local` + `tools.executeCode.backend: host`) restores host execution; see [docs/SECURITY.md](docs/SECURITY.md) |
 | **Governance & security** | Least-privilege **per-task credential grants** (scoped, time-limited, no standing keys; ephemeral credentials minted in-memory and never persisted); **policy-as-code** (declarative `allow`/`deny`/`approve` rules — e.g. "no payments over €100 without approval", "never email external domains") enforced before sensitive tool actions; prompt-injection **taint tracking** that marks and propagates untrusted tool output and can gate actions on it; a **replayable audit trail** (`GET /api/runs/:id/trace`) and a dedicated **Governance** panel; see [docs/SECURITY.md](docs/SECURITY.md) and [docs/PERMISSIONS.md](docs/PERMISSIONS.md) |
 | **Verification** | Evidence-based completion checks — `test` (real shell command), `schema` (JSON-schema), `assertion` (substring/regex/predicate) and `critic` (decision engine as LLM judge) — combined into a 0..1 **confidence** score; checks run when requested (`POST /api/verify`, CLI) and results below `verification.confidenceThreshold` are **escalated for human review** instead of silently passing (agent runs are verified automatically only with `verification.autoVerify: true`); `GET/POST /api/verif…`, `/api/escalations`, dedicated **Verification** panel |
 | **Reliability engineering** | **Record/replay** real runs as regression tests (diff status/tools/output), **chaos** fault injection into the real tool path (failures/timeouts/latency, seedable, tool-glob gated, **off by default**), and per-agent **SLOs** (success rate, intervention/escalation rate, cost-per-task vs targets); `mercury reliability …`, `GET /api/slo\|chaos\|recordings`, **Reliability** panel; configure under `reliability` |
 | **Proactive (not annoying)** | Event-trigger framework — sources (**email** via the gateway, generic **webhook/CI**) → declarative rules → actions; an **interrupt-vs-defer priority model** so urgent events notify immediately and low-priority ones are **batched into a periodic digest** (via the scheduler); `mercury proactive …`, `GET /api/proactive`, `POST /api/proactive/events\|digest/flush\|poll`, **Proactive** panel; **disabled by default**, configure under `proactive` |
-| **Learning from runs** | Learns from completed runs (**off by default**): injects **experience hints** from similar past successes, **auto-tunes model routing** per (difficulty bucket, model) from observed success rates (falls back to economics), and records **failure playbooks**; `mercury learn <stats\|hints\|playbooks>`, `GET /api/learning*`, **Learning** panel; configure under `learning` |
-| **Skill composition & MCP presets** | `skill_compose` runs a skill with other skills/tools as a cached pipeline (depth limit + cycle guard); curated **MCP connector presets** — the 5 core (filesystem, fetch, github, git, sqlite) plus **14 optional integrations** (Google Calendar, CalDAV, Slack, Playwright, Puppeteer, Brave Search, Tavily, Redis, PostgreSQL, Discord, Microsoft Teams, Notion, Confluence, Obsidian), **all disabled by default**, each with honest provenance + env-var placeholders, toggled at runtime via CLI (`mercury mcp <presets\|status\|enable\|disable>`) or the Web UI Integrations panel; **gated `web_read`** tool (HTTP **or** headless-browser rendering + HTML-to-text behind the SSRF guard and approval/policy) |
+| **Learning from runs** | Learns from completed runs (**on by default**): injects **experience hints** from similar past successes, **auto-tunes model routing** per (difficulty bucket, model) from observed success rates (falls back to economics), and records **failure playbooks**; `mercury learn <stats\|hints\|playbooks>`, `GET /api/learning*`, **Learning** panel; configure under `learning` |
+| **Skill composition & MCP presets** | `skill_compose` runs a skill with other skills/tools as a cached pipeline (depth limit + cycle guard); curated **MCP connector presets** — the 5 core (filesystem, fetch, github, git, sqlite) plus **14 optional integrations** (Google Calendar, CalDAV, Slack, Playwright, Puppeteer, Brave Search, Tavily, Redis, PostgreSQL, Discord, Microsoft Teams, Notion, Confluence, Obsidian), **all disabled by default**, each with honest provenance + env-var placeholders, toggled at runtime via CLI (`mercury mcp <presets\|status\|enable\|disable>`) or the Web UI Integrations panel; the `web_read` tool (HTTP **or** headless-browser rendering + HTML-to-text behind the SSRF guard and approval/policy) |
 | **Observability** | Event traces for every run, a **replayable run trace** (`GET /api/runs/:id/trace`) with per-step explanations and run totals, live debug stream with breakpoints and pause/resume, `mercury replay`, Prometheus `/metrics` |
 | **Run replay & time-travel** | Every run's event stream is persisted as a per-run trace (migration #8); **scrub the timeline**, inspect the **reconstructed state** at any step, **edit an input and re-run from there** — forking a new linked run (`parent_run_id` + `from_step`) that reuses the upstream prefix and deterministically recomputes downstream (governance still applies); `mercury.traces` facade, `GET /api/traces`, `GET /api/runs/:id/timetravel`, `GET /api/runs/:id/state?step=N`, `POST /api/runs/:id/replay`, **Run Replay** panel; **on by default** under `replay` |
 | **Evaluation-driven self-improvement** | Promote real (or 👍-rated) runs into labeled **eval cases** (expected tools/output/cost); a deterministic **scored regression gate** over pass-rate, cost-per-task, intervention-rate and output-similarity; a **governed auto-tuner** that proposes changes (routing/pattern/temperature/skill/prompt), tests each against the suite and keeps ONLY improvements that don't break the budget ceiling or governance-protected config; accepted tunes are **versioned & reversible**; `mercury.evals` facade, `GET/POST /api/evals/*`, **Evaluations & Auto-tune** panel; harness **on**, auto-tuning **off by default** under `evals.autotune` |
 | **Governed long-term memory & knowledge** | The memory subsystem is **policy-governed, PII-aware, retention-bounded, namespaced and auditable**: writes/reads can be routed through policy, PII is **detected & redacted or blocked**, facts are scoped to **namespaces**, retention **prunes by TTL / max-items**, and every decision lands in a queryable **`memory_audit`** ledger. A **knowledge/RAG store** ingests docs and recalls with **provenance** (hybrid FTS+vector), grounding `buildContext()`; memory is a **bundle section** and **evals can measure memory lift**; `mercury.memory` facade, `mercury memory …`, `GET/POST /api/memory/*`, **Memory & Knowledge** panel; governance **off/soft by default** under `memory.governance` |
 | **Multi-agent orchestration (teams)** | Named, persisted **teams** of roles/agents with a **strategy** (coordinator→workers, pipeline, debate) that **delegate subtasks** (reusing the spawner + blackboard), **aggregate** results and **degrade gracefully** when a member fails; runs are **governed** (per-run **budget ceiling**, approval gate, policy) and **auditable**, with persisted definitions & run records; `mercury.teams` facade, `mercury team …`, `GET/POST /api/teams/*`, **Teams** panel; **off by default** under `teams` |
 | **Sharable Agent Bundles** | Export skills + workflows + personality + policy + MCP presets into one **versioned, signed artifact** ("Mercury pack") and install it into another instance in one command/endpoint; install **verifies the signature** (tamper detection), checks **version/compatibility**, is **idempotent**, and routes policy/MCP presets through the **governance/approval** path; `mercury.bundles` facade, `mercury bundle export\|inspect\|install`, `GET/POST /api/bundles/*`, **Agent Bundles** panel; **on by default** under `bundles` |
-| **Self-extending tools (dynamic tool synthesis)** | Mercury can **draft a brand-new tool** when a capability is repeatedly missed and no registered tool provides it — **high-risk, so DISABLED BY DEFAULT** behind `selfExtension.enabled`. Every step is gated: threshold-based **gap detection** (`tool.miss` event, `missThreshold` default 3) → **LLM authoring** (name + schema + implementation + a **generated unit test** + a least-privilege **capability manifest**) → **validation before registration** (manifest deny-by-default → compile → the generated test, out-of-process, never `eval`) → **mandatory approval** before first run (unless `autoApprove`) → **sandboxed out-of-process execution** as a persisted polyglot tool folder (scrubbed env, no network unless declared, time/output caps) → **provenance + audit** → **persistence** across sessions; `mercury selfextend ...`, `GET/POST /api/selfextend/*`, **Self-Extend** admin panel; **off by default** under `selfExtension` (see [docs/GAPS.md](docs/GAPS.md) §2b for the threat model) |
+| **Self-extending tools (dynamic tool synthesis)** | Mercury can **draft a brand-new tool** when a capability is repeatedly missed and no registered tool provides it — **high-risk, so DISABLED BY DEFAULT** behind `selfExtension.enabled`. Every step is gated: threshold-based **gap detection** (`tool.miss` event, `missThreshold` default 3) → **LLM authoring** (name + schema + implementation + a **generated unit test** + a least-privilege **capability manifest**) → **validation before registration** (manifest deny-by-default → compile → the generated test, out-of-process, never `eval`) → **mandatory approval** before first run (unless `autoApprove`) → **sandboxed out-of-process execution** as a persisted polyglot tool folder (scrubbed env, no network unless declared, time/output caps) → **provenance + audit** → **persistence** across sessions; `mercury selfextend ...`, `GET/POST /api/selfextend/*`, **Self-Extend** admin panel; **off by default** under `selfExtension` (threat model: [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) §2b) |
 | **Web UI** | Dependency-free, no-build SPA with **grouped, collapsible navigation** (Workspace / Build / Operate / Insights / Admin), a mobile hamburger **drawer**, and **lazy-loaded** panels. Chat has streaming, inline approvals, attachments, an in-place **conversation switcher**, per-message actions (**copy / regenerate / edit & resend**), copy-code buttons, richer markdown (tables), a collapsible **Activity** trace, and a Run-settings popover. All dialogs are **accessible, focus-trapped modals** (no native prompt/confirm) with typed-confirm for high-risk deletes and **schema-driven tool-run forms**; toast success/error/info + Undo; loading skeletons, empty states and running/queued/failed status badges. Accessibility (skip link, focus management, landmarks, WCAG-AA contrast, reduced-motion) and a **density toggle**. Panels: sessions, runs, workflows, memory, skills, tools/MCP, scheduler, integrations, models/budgets (cost-vs-value), governance, verification, reliability, distilled skills, run replay, evaluations & auto-tune, agent bundles, proactive, users, debug, reflections, help, unified **Settings**; dark/light; English/German |
 | **Add-Ins** | Drop-in tools, personalities and permission profiles under `<dataDir>/addins/` — no source edits; `mercury addin list\|scaffold`; see [docs/ADDINS.md](docs/ADDINS.md) |
 | **Permission profiles** | Per-agent/personality policies that can only further-restrict (strict intersection), `mercury perms list\|show`; see [docs/PERMISSIONS.md](docs/PERMISSIONS.md) |
@@ -473,7 +473,8 @@ forget Supermemory facts by id. Step-by-step setups: `mercury help memory` and t
 | [docs/PERMISSIONS.md](docs/PERMISSIONS.md) | **Per-agent/personality permission profiles** — the effective-policy merge (intersection / most-restrictive) semantics with a worked example, and the `mercury perms` CLI |
 | [docs/COMPARISON.md](docs/COMPARISON.md) | **Mercury vs Hermes Agent** — what Mercury adds beyond the parity baseline, honestly marked tested-vs-untested |
 | [docs/GAPS.md](docs/GAPS.md) | **Capability gaps vs Hermes** — command-level diff (real Hermes install vs this repo) of what Mercury still lacks, with a prioritized roadmap |
-| [STATUS.md](STATUS.md) | Honest tested-vs-untested status of every subsystem |
+| [STATUS.md](STATUS.md) | Honest tested-vs-untested status of every subsystem in the current release |
+| [CHANGELOG.md](CHANGELOG.md) · [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) | What changed in every release: the short notes, and the detailed history with test records |
 
 ## Development
 

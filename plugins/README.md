@@ -30,7 +30,7 @@ registers follow the normal tool states (`mercury tools state <tool> yellow` to 
 How to use them, step by step (which provider to choose, the settings, how to check it works, how to turn it
 off): `mercury help memory`. Each provider's help topic has a tested self-hosted setup with OpenRouter; all
 three passed a live test on 2026-12-19 (details and the known Supermemory forget-by-text issue in
-`STATUS.md`). Each plugin folder's README has a quick start.
+`docs/CHANGELOG_DETAILS.md`). Each plugin folder's README has a quick start.
 
 ## Layout
 

@@ -1,7 +1,7 @@
 # Gateway live-test harness
 
 This harness runs Mercury's chat gateways against **real protocol servers** on one machine, with a
-real LLM behind them. It is how the v5.13.0 live results in `STATUS.md` were produced. Nothing here
+real LLM behind them. It is how the live results for these four gateways in `STATUS.md` were produced. Nothing here
 needs an external account: every server is a local, throwaway instance.
 
 | Gateway | Local server | Port(s) |
@@ -23,7 +23,7 @@ export GW_MAIL_USER_PASS=<choose-a-password>    # mailbox of the test user (alic
 ```
 
 ngircd limits nicknames to 9 characters by default. Keep `nick: mercurybot` (10 characters) in the
-config on purpose: it exercises the 432 "erroneous nickname" fallback added in v5.13.0.
+config on purpose: it exercises the 432 "erroneous nickname" fallback.
 
 ## 2. A separate Mercury home
 

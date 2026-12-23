@@ -21,7 +21,7 @@ the next one in the chain answers (the mock provider is always last).
 
 ## Where Jev is used
 
-- Guardrails: `classifyInjection` on user input and, since v5.12.0, on **untrusted tool output**
+- Guardrails: `classifyInjection` on user input and on **untrusted tool output**
   (web, MCP, ...). `security.injection.toolOutput`: `block` (default) | `warn` | `off`. Results are
   memoised.
 - Approvals: the smart gate for sensitive tools that are not marked GREEN (see `/help tools`).

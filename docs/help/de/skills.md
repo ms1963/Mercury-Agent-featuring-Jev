@@ -12,8 +12,8 @@ Skills nach dem Lösen schwieriger Aufgaben selbst erstellen und verbessern (`sk
 ## Selbst-destillierende Skills
 
 Über handgeschriebene Skills hinaus kann Mercury **eigene** wiederverwendbare, parametrisierte
-Skills aus gut verlaufenen Läufen destillieren. Dies ist **standardmäßig aus**
-(`skills.distill.enabled: false`).
+Skills aus gut verlaufenen Läufen destillieren. Dies ist **standardmäßig an**
+(`skills.distill.enabled: true`); ein destillierter Skill wird erst nach Ihrer Freigabe verwendet.
 
 - **Wie ein Skill destilliert wird** — nach einem erfolgreichen Lauf oder wenn Sie einen Lauf mit
   👍 bewerten, wird die bewährte Werkzeugabfolge erfasst und ihre konkreten Werte werden zu
@@ -35,7 +35,7 @@ Skills aus gut verlaufenen Läufen destillieren. Dies ist **standardmäßig aus*
 ```yaml
 skills:
   distill:
-    enabled: false              # Hauptschalter (destillieren / matchen / aufzeichnen)
+    enabled: true               # Hauptschalter (destillieren / matchen / aufzeichnen)
     autoApprove: false          # Prüfung überspringen, neue Skills sofort freigeben
     minToolCalls: 2             # ein Gewinnerlauf braucht mind. so viele Werkzeugaufrufe
     matchMinSimilarity: 0.3     # Mindestähnlichkeit, um einen Skill für eine Aufgabe zu nutzen
@@ -47,7 +47,7 @@ skills:
 
 Das Web-UI-Panel **Destillierte Skills** (Admin) zeigt Status, Prüfwarteschlange und Skill-Statistiken.
 
-## Bearbeiten und Löschen (v5.12.0)
+## Bearbeiten und Löschen
 
 Selbst angelegte Skills (Quelle `user`) können von ihrem Autor oder einem Admin bearbeitet
 (Beschreibung, Tags, Inhalt) und gelöscht werden: in der Web UI mit **Bearbeiten** / **Löschen** oder mit

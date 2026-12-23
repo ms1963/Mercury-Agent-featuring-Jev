@@ -10,7 +10,7 @@ Mercury merkt sich Informationen über Sitzungen hinweg mithilfe mehrerer Schich
 
 Verwenden Sie `/memory` im Chat oder das Memory-Panel, um Inhalte zu durchsuchen, zu bearbeiten und zu vergessen.
 
-## Gesteuertes Gedächtnis & Wissen (v1.4.0)
+## Gesteuertes Gedächtnis & Wissen
 
 Das Gedächtnis kann richtliniengesteuert, PII-bewusst, aufbewahrungsbegrenzt, namensraumfähig und
 auditierbar sein. All dies ist **standardmäßig aus/weich** und abwärtskompatibel — bestehende Aufrufe
@@ -51,7 +51,7 @@ memory:
 - Die Gedächtnis-Konfiguration ist ein **Bundle-Abschnitt** und kann mit Agent-Bundles exportiert/
   installiert werden.
 
-## Externe Speicher-Provider (v5.18.0)
+## Externe Speicher-Provider
 
 Mercury kann seine Fakten an **einen** externen Speicher-Provider spiegeln und dessen Treffer in den
 Recall mischen. Provider werden als mitgelieferte Plugins ausgeliefert und erhalten nichts, bis Sie einen
@@ -148,7 +148,7 @@ jedem remember und forget.
 
 Die selbst gehosteten Tests liefen mit OpenRouter als LLM-Backend. Sie umfassten remember, recall,
 Löschen per ID und per Text, Turn-Sync, Prefetch und die Provider-Tools. Details und Belege stehen in
-`STATUS.md`.
+`docs/CHANGELOG_DETAILS.md`.
 
 ### Gut zu wissen
 

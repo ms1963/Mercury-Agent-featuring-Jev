@@ -146,5 +146,7 @@ offline, deterministic vitest suite (`tests/reliability.test.ts`) — circuit-br
 transitions (open/half-open/close, cooldown, rolling-window pruning, non-failure predicate), saga
 success and reverse-order compensation (including compensation-error collection), TTL cache expiry +
 LRU eviction + memoization, single-flight dedup, and the retry wrapper. The LLM-path wiring reuses
-the existing, tested retry loop and is exercised indirectly by the resilience tests. None of this has
-been run against a real external LLM provider.
+the existing, tested retry loop and is exercised indirectly by the resilience tests. Calls to real
+providers (OpenRouter, Abacus RouteLLM) go through the same path, and failover to another model has been
+checked live; a real outage that opens the circuit breaker, the saga orchestrator and chaos testing have
+only been exercised offline.

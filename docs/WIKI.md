@@ -1,6 +1,6 @@
 # LLM Wiki
 
-Mercury v1.4.0 ships an **LLM Wiki** subsystem — an implementation of Andrej
+Mercury includes an **LLM Wiki** subsystem — an implementation of Andrej
 Karpathy's "LLM wiki" pattern. Instead of doing retrieval at *query* time (classic
 RAG), the LLM synthesises knowledge into a human-readable, cross-linked markdown wiki
 at **ingestion** time. Queries then read the finished pages, and a dedicated **lint**
@@ -158,8 +158,7 @@ They are part of the `wiki` toolset and are listed in
 
 ## Status: tested vs. untested
 
-Consistent with the honest tone of [STATUS.md](../STATUS.md) — this is v3.0.1, **not**
-"production-ready":
+In the same terms as [STATUS.md](../STATUS.md):
 
 **Tested (offline, deterministic, `tests/wiki.test.ts`):**
 

@@ -6,7 +6,7 @@
 - Tool output from the web/files is marked untrusted; guardrails detect prompt-injection patterns and block risky follow-up actions.
 - Secrets are redacted from logs and the settings API; the audit log is hash-chained.
 
-## Isolated execution (default since v5.14.0)
+## Isolated execution (default)
 
 The `terminal`/`process_start` tools and `execute_code` run in a Docker container by default, not on the host:
 

@@ -21,7 +21,7 @@ genannten Ausnahmen für Chat-Apps (Telegram, Discord, Slack, ...).
 | /memory, /feedback, /debug, /tools, /sessions | Zustand untersuchen |
 | /help [topic] | Diese Hilfe |
 
-## Belege und Rückgängig in Chat-Apps (v5.16.0)
+## Belege und Rückgängig in Chat-Apps
 
 In einer Chat-App endet eine Antwort, deren Lauf Werkzeuge benutzt hat, mit einer Belegzeile. Zwei
 Befehle beziehen sich darauf:

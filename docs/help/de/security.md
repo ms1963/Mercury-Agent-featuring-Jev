@@ -6,7 +6,7 @@
 - Tool-Ausgaben aus dem Web/aus Dateien werden als nicht vertrauenswürdig markiert; Guardrails erkennen Prompt-Injection-Muster und blockieren riskante Folgeaktionen.
 - Geheimnisse werden aus Logs und der Einstellungs-API entfernt; das Audit-Log ist per Hash-Kette gesichert.
 
-## Isolierte Ausführung (Standard seit v5.14.0)
+## Isolierte Ausführung (Standard)
 
 Die Tools `terminal`/`process_start` und `execute_code` laufen standardmäßig in einem Docker-Container, nicht auf dem Host:
 

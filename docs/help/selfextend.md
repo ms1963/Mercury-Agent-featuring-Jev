@@ -86,7 +86,7 @@ You can also toggle the feature from the Web UI (**Self-Extend** panel, admin on
 
 ## Safety / threat model
 
-See the dedicated threat-model section in `docs/HANDBOOK.md` and `docs/GAPS.md`. In short, the
+See the dedicated threat-model section in `docs/HANDBOOK.md` and `docs/CHANGELOG_DETAILS.md` (§2b). In short, the
 mitigations are: **disabled by default (kill-switch)**, **deny-by-default capability manifest**,
 **no ambient secrets** passed to generated code, **mandatory approval before first run**, a
 **validation + generated-test gate before registration**, **out-of-process sandboxed execution**
@@ -102,7 +102,7 @@ drafts produced by a real production LLM, and execution inside the full polyglot
 (CI exercises the lighter host child-process compile/test path). Treat real-LLM authoring and
 production-sandbox execution as experimental.
 
-## Editing and deleting synthesized tools (v5.12.0)
+## Editing and deleting synthesized tools
 
 Admins can change a synthesized tool's description (`PATCH /api/selfextend/:id`, Web UI **Edit**,
 `mercury selfextend edit <id> --description d`). They can also delete it: the record, its folder and

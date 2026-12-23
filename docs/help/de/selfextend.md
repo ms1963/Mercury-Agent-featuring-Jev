@@ -95,7 +95,7 @@ API umschalten (`GET /api/selfextend`, `POST /api/selfextend/toggle`,
 
 ## Sicherheit / Bedrohungsmodell
 
-Siehe den eigenen Abschnitt zum Bedrohungsmodell in `docs/HANDBOOK.md` und `docs/GAPS.md`. Kurz gesagt
+Siehe den eigenen Abschnitt zum Bedrohungsmodell in `docs/HANDBOOK.md` und `docs/CHANGELOG_DETAILS.md` (§2b). Kurz gesagt
 sind die Gegenmaßnahmen: **standardmäßig deaktiviert (Not-Aus)**, **Fähigkeitsmanifest nach
 Deny-by-default**, **keine impliziten Geheimnisse** an generierten Code, **verpflichtende Freigabe vor
 dem ersten Lauf**, ein **Validierungs- + generierter-Test-Gate vor der Registrierung**,
@@ -112,7 +112,7 @@ der vollständigen polyglotten/Docker-Host-Sandbox (CI übt den leichteren
 Host-Kindprozess-Kompilier-/Test-Pfad aus). Betrachte das Verfassen durch ein echtes LLM und die
 Produktions-Sandbox-Ausführung als experimentell.
 
-## Synthetisierte Tools bearbeiten und löschen (v5.12.0)
+## Synthetisierte Tools bearbeiten und löschen
 
 Admins können die Beschreibung eines synthetisierten Tools ändern (`PATCH /api/selfextend/:id`,
 Web UI **Bearbeiten**, `mercury selfextend edit <id> --description d`). Sie können es auch löschen:

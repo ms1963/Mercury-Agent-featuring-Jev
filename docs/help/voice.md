@@ -8,7 +8,7 @@ separately.
 anything else. If your provider offers voices, Mercury can use them. If not, Mercury uses its own voice, which runs
 on your computer.
 
-## Mercury's own voice (since v5.21.0)
+## Mercury's own voice
 
 Mercury's own voice speaks 31 languages, English and German among them, with five female and five male voices, and
 it writes down speech. It needs no key and no account. After the download it also works without internet, and nothing
@@ -40,7 +40,7 @@ Good to know:
 
 ### Have an answer read aloud
 
-Below every answer in the chat is the button **Read aloud** (since v5.23.0). Press it and Mercury reads that answer. While
+Below every answer in the chat is the button **Read aloud**. Press it and Mercury reads that answer. While
 it reads, the button says **Stop**: press it again to end the reading. It works for typed and spoken questions, for older
 conversations, and without switching anything on first.
 

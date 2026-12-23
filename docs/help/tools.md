@@ -37,10 +37,10 @@ default. An explicit per-tool setting always beats the category, and `disabled` 
 "N/M on" count. Expand it to see every tool, each with its own enable/disable button and a
 `tool-on`/`tool-off` badge showing any per-tool override.
 
-## Connecting an MCP server with credentials (Web UI, 4.2.2)
+## Connecting an MCP server with credentials (Web UI)
 
 **Web UI → Tools & MCP → connect form.** Besides a server name, transport (`stdio` / `http` / `sse`)
-and the command/URL, you can now supply the credentials or extra info a server needs:
+and the command/URL, you can supply the credentials or extra info a server needs:
 
 - **Environment variables** (when transport is `stdio`) or **Headers** (when transport is `http`/`sse`)
   — add as many **key/value rows** as you need with **+ Add**, and remove any with **×**. The section
@@ -58,12 +58,12 @@ and the command/URL, you can now supply the credentials or extra info a server n
 These map to the same `McpServerConfig` fields the CLI/config use, so a server connected from the Web
 UI behaves identically to one defined in `config`.
 
-## New tools (4.2.0)
+## Documents, local media and program execution
 
 - **Documents** (`documents` toolset): `document_read` (read + analyse + outline a
   .docx/.md/.txt/.pdf/.html file in the workspace) and `document_write` (create/save a document to a
-  path on disk; format chosen by the extension). The existing `document_generate` /
-  `spreadsheet_generate` tools (which return attachments) are unchanged.
+  path on disk; format chosen by the extension). `document_generate` /
+  `spreadsheet_generate` return attachments instead of writing to disk.
 - **Media** (`media` toolset): `open_image`, `open_audio`, `open_video` — show/play a **local** file
   from the workspace. They return a renderable ```media block the Web UI embeds, and also open the
   file with the OS default handler when a desktop is available (degrades gracefully when headless).
@@ -102,7 +102,7 @@ small composed plan, with results cached (TTL) and a recursion guard. Depth and 
 from `composition` in config (`maxDepth`, `maxSteps`, `cache`). A composed step that cycles back
 to a skill already on the stack is rejected, so compositions cannot loop forever.
 
-## Traffic light: GREEN is binding (v5.12.0)
+## Traffic light: GREEN is binding
 
 In **Tools & MCP**, an admin marks each tool GREEN, YELLOW or RED:
 
@@ -116,17 +116,17 @@ In **Tools & MCP**, an admin marks each tool GREEN, YELLOW or RED:
 Hard denials still win over GREEN: grants, policy deny, permission-mode deny,
 `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` and admin deny rules.
 
-Since v5.13.1 a policy-as-code rule with `effect: approve` also applies to GREEN tools: the one call
+A policy-as-code rule with `effect: approve` also applies to GREEN tools: the one call
 the rule matches (for example a payment above the cap, or mail to an external domain) asks for
 sign-off; every other call of that tool still runs without a prompt. With nobody there to answer,
 `tools.approvals.unattended` decides (`deny` refuses, `gate` lets the smart gate decide).
 
-Since v5.16.0 each tool also has an autonomy level (0 to 3). In the default mode `track` the level
+Each tool also has an autonomy level (0 to 3). In the default mode `track` the level
 is only recorded. In mode `enforce` level 0 asks before every call, GREEN included, and levels 2
 and 3 let a YELLOW tool run without asking (level 2 still asks for a dangerous call). RED stays
 blocked at every level. For a GREEN tool only level 0 changes anything. See `/help autonomy`.
 
-## Editing and deleting (v5.12.0)
+## Editing and deleting
 
 - MCP servers: **Edit** (JSON config; masked credentials are kept) and **×** delete.
   `mercury mcp edit <server> --set url=...,trust=trusted` and `mercury mcp remove <server>`. A saved

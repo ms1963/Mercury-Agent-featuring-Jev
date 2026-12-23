@@ -291,8 +291,8 @@ Even when enabled, a drafted tool must **compile, pass a generated unit test, st
 least-privilege capability manifest (deny-by-default), and be approved by you** before it can ever run —
 and it runs **out-of-process** with a scrubbed environment, no network unless you granted it, and
 time/output limits. Grants (`selfExtension.allowFilesystem` / `allowNetwork` / `allowedHosts` /
-`allowShell`) are all off by default. See `mercury help selfextend` and `docs/GAPS.md` §2b for the full
-threat model.
+`allowShell`) are all off by default. See `mercury help selfextend` and `docs/CHANGELOG_DETAILS.md` §2b for the
+full threat model.
 
 ### 7b. Download a Piper voice (needed for offline TTS)
 Piper needs a voice model file. Download a good English one:

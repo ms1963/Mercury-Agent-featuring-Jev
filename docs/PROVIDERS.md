@@ -44,7 +44,7 @@ echo 'OPENROUTER_API_KEY=sk-or-...' >> ~/.mercury/.env
 mercury model openrouter/openai/gpt-4o-mini      # or openrouter/anthropic/claude-3.5-sonnet, etc.
 ```
 
-Setting `OPENROUTER_API_KEY` also enables the **optional** Jev decision model; since v5.20.0 a key
+Setting `OPENROUTER_API_KEY` also enables the **optional** Jev decision model; a key
 stored with an OpenRouter provider in the LLM panel does the same. OpenRouter is
 auto-enabled whenever the key is present — no config entry required.
 
@@ -121,7 +121,7 @@ development or the test suite:
 MERCURY_ENABLE_MOCK=1 mercury chat "hello"
 ```
 
-## Verifying the decision provider (v5.12.0)
+## Verifying the decision provider
 
 `mercury decisions status` (or `GET /api/decisions/status`, admin) shows the decision chain, whether
 the Jev key variable is set (never its value), the model, the last Jev decision, 24-hour counts by

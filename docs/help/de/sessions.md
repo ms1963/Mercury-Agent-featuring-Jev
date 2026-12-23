@@ -53,7 +53,7 @@ Löscht eine Sitzung und ihre Nachrichten. **Destruktiv, daher ist eine Bestäti
 
 ## Alle löschen — der Knopf in der Weboberfläche
 
-**Sitzungen** hat über der Liste den Knopf **Alle löschen** (v5.22.0). Mercury fragt zuerst und nennt die Zahl der Sitzungen,
+**Sitzungen** hat über der Liste den Knopf **Alle löschen**. Mercury fragt zuerst und nennt die Zahl der Sitzungen,
 die gelöscht werden. **Abbrechen**, die Esc-Taste und ein Klick neben die Frage lassen alles, wie es ist; nur **Alle löschen** in
 der Frage löscht.
 

@@ -1,6 +1,6 @@
 # Optional integrations
 
-v1.8.0 adds **14 optional MCP integration presets** on top of the five core presets
+Mercury ships **14 optional MCP integration presets** on top of the five core presets
 (`filesystem`, `fetch`, `github`, `git`, `sqlite`). Every integration is **disabled by default** —
 nothing connects until you explicitly enable it. Each preset is a ready-made, secret-free
 `mcp.servers` entry: it references `${ENV_VAR}` placeholders that are resolved from the environment

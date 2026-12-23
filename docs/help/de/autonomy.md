@@ -1,6 +1,6 @@
 # Verdiente Autonomie (Belege, Stufen, Rückgängig)
 
-Seit v5.16.0 verdient sich Mercury Vertrauen pro Werkzeug, statt es vorauszusetzen. Drei Teile
+Mercury verdient sich Vertrauen pro Werkzeug, statt es vorauszusetzen. Drei Teile
 wirken zusammen: ein signierter Beleg für jeden Lauf, eine Autonomiestufe pro Werkzeug, die durch
 fehlerfreie Aufrufe verdient wird, und Rückgängig für die Arbeitsbereichsdateien, die ein Lauf
 geändert hat.
@@ -96,7 +96,7 @@ sie sofort.
 
 Dieselben Prüfungen (Stufe 0 fragt, Stufe 2 läuft ohne Rückfrage, ein GELBES Werkzeug fragt auf
 Stufe 1, der Beleg zeigt die Stufe) wurden am 2026-12-18 auf einer Live-Installation mit einem
-echten Modell durchgeführt; die Lauf- und Beleg-IDs stehen in STATUS.md.
+echten Modell durchgeführt; die Ergebnisse stehen in `docs/CHANGELOG_DETAILS.md`.
 
 - Web-Oberfläche: **Einstellungen -> Autonomie** zeigt den Modus und jedes Werkzeug mit seiner
   Stufe. Admins können den Modus umschalten, ein Werkzeug auf eine Stufe festlegen und ein Werkzeug

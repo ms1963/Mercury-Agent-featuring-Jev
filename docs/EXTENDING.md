@@ -95,7 +95,7 @@ run is the **strict intersection** of the base policy and the active profile —
 further-restrict, never escalate privileges. Inspect with `mercury perms list` and
 `mercury perms show <personality>`. Semantics and a worked example: [PERMISSIONS.md](PERMISSIONS.md).
 
-### Code-execution approval policy (v5.5.0)
+### Code-execution approval policy
 
 Code-execution tools (toolsets `code`, `exec`, `process`) are gated by a dedicated policy
 independent of a tool's `risk`:
@@ -140,7 +140,7 @@ export default {
 `registerPattern`, `registerWorkflowTemplate` and `registerAdapter`. `mercury plugins` lists loaded
 plugins and load errors. Use `mercury new plugin <name>` for an exact, up-to-date skeleton.
 
-## Writing a memory provider (v5.18.0)
+## Writing a memory provider
 
 A memory provider mirrors Mercury's facts to an external memory service and adds its hits to
 recall. Mercury ships three as bundled plugins (Mem0, Hindsight, Supermemory; Holographic is not
@@ -228,7 +228,7 @@ export default {
   name: 'memory-acme',
   version: '1.0.0',
   setup(api) {
-    if (typeof api.createHttpClient !== 'function') throw new Error('memory-acme needs Mercury 5.18.0 or newer');
+    if (typeof api.createHttpClient !== 'function') throw new Error('memory-acme needs a newer Mercury version');
     const key = (env.ACME_API_KEY ?? '').trim();
     const http = api.createHttpClient({ name: 'acme', baseUrl: env.ACME_BASE_URL || 'http://localhost:9000',
       headers: key ? { authorization: `Bearer ${key}` } : {} });
@@ -651,7 +651,7 @@ An `LLMProvider` implements `chat()` / streaming for a `provider/model` id; a `D
 answers typed questions (`choice`, `boolean`, `score` …) with confidences. Register both from a plugin.
 The built-in Jev provider (`packages/core/src/decision/jev.ts`) is a compact reference.
 
-### Configuring LLM models at runtime (v5.5.0)
+### Configuring LLM models at runtime
 
 Models and providers can be listed, added and selected without editing `config.yaml` by hand, from the
 LLM panel or the API:
@@ -664,7 +664,7 @@ LLM panel or the API:
   Prefer `apiKeyEnv` so no secret is written to disk; a raw `apiKey`, if supplied, is persisted with
   the config file locked to `0600`. An invalid provider type/baseUrl is rejected before anything is
   persisted.
-- `PUT` / `DELETE /api/llm/models/<id>` and `PUT` / `DELETE /api/llm/providers/<id>` (v5.17.0, auth
+- `PUT` / `DELETE /api/llm/models/<id>` and `PUT` / `DELETE /api/llm/providers/<id>` (auth
   `config.manage`): edit or delete the models and providers a user entered (`llm.models`,
   `llm.providers`); built-in and environment entries are read-only (400). The active model, the
   configured default and fallback/routing models cannot be deleted (409), nor can a provider in use.
@@ -675,16 +675,16 @@ LLM panel or the API:
 Per session, `POST /api/chat` accepts a `model` so a new chat runs on a chosen model, falling back to
 the default/fallback chain when it is unavailable.
 
-### Presentation (.pptx) generation tool (v5.5.0)
+### Presentation (.pptx) generation tool
 
 The built-in `generate_pptx` tool (`packages/tools/src/builtin/presentations.ts`) renders a structured
 outline into a valid PowerPoint deck via python-pptx and validates it by re-parsing the output. It
 pairs with the `skills/pptx-deck/` skill (`SKILL.md` + standalone `gen_pptx.py`), which is the model to
 follow for any tool that shells out to a language runtime and then verifies its own artifact.
 
-## Proactive agent & user profile (v5.0.0)
+## Proactive agent & user profile
 
-Mercury v5.0.0 adds a proactive "companion" agent: a background daemon that reads a user-owned
+Mercury has a proactive "companion" agent: a background daemon that reads a user-owned
 profile, runs profile-driven skills on a schedule, and surfaces suggestions/digests in the Web UI
 (the "Duet" side panel in chat) and over configured notification channels. This section documents the
 profile file, its sensitivity, the Proactive toggle behaviour, the shipped skills, and how to add one.
@@ -750,23 +750,22 @@ presentation of this output: suggestions can be kept, dismissed, or sent into th
 Each is independently toggleable under `config.proactive.skills.*` (all default true):
 
 - `teamNews` - results/fixtures for `preferences.favouriteTeams`.
-- `calendar` - today's meetings with deterministic prep (backed by the calendar adapter, v5.1.0;
-  previously a no-op).
+- `calendar` - today's meetings with deterministic prep (backed by the calendar
+  adapter).
 - `movies` - recommendations matching `preferences.movieGenres`.
 - `productOffers` - price/offer drops for `preferences.watchedProducts`.
 - `mail` - urgent/important unread mail (needs a mail adapter).
 - `interestNews` - news digests for `preferences.interests`.
-- `morningBriefing` (v5.1.0) - a daily digest aggregating top priorities, today's meetings and
+- `morningBriefing` - a daily digest aggregating top priorities, today's meetings and
   pending companion items; see "Morning briefing" below.
 
 Graceful degradation: if a skill's required adapter or credential is not configured, the skill SKIPS
 with a clear log line - it never crashes the daemon or the cycle. (Mercury's own gateway adapters are
 used; there is deliberately no synthetic data.)
 
-### Proactive (companion) skills (v5.3.1)
+### Proactive (companion) skills
 
-As of v5.3.1 proactive skills are NOT code anymore. They are the same text-based AgentSkills.io
-SKILL.md skills as the Skills panel, so there is a single skill model across the product. A proactive
+Proactive skills are not code. They are the same text-based AgentSkills.io SKILL.md skills as the Skills panel, so there is a single skill model across the product. A proactive
 skill is an ordinary SKILL.md whose `metadata` carries the proactive behaviour. Because they are
 normal registry skills, they also appear in the Skills panel (marked with a "Proactive" badge); the
 Proactive panel manages their enablement and the companion's behaviour.
@@ -782,8 +781,8 @@ Proactive metadata fields (in the SKILL.md YAML `metadata` block):
 - `requiresPlatform` - an adapter the skill needs (e.g. `calendar`, `email`); when it is missing the
   skill skips gracefully.
 - `deterministic: true` - the plan is produced without an LLM call.
-- `rerunHours` - minimum hours between two scheduled runs of this skill for the same subject
-  (v5.19.0). Without it the skill uses `proactive.dedup.rerunHours` (20). Use `0` for a skill that
+- `rerunHours` - minimum hours between two scheduled runs of this skill for the same
+  subject. Without it the skill uses `proactive.dedup.rerunHours` (20). Use `0` for a skill that
   must check on every daemon cycle, as `urgent-mail` does.
 
 The body may contain `{{value}}` (the current trigger value, e.g. one team or one interest) and, for
@@ -815,14 +814,14 @@ To add a proactive skill:
 5. Add offline tests in `tests/proactive-daemon.test.ts` (loadProactiveSkills + buildPlans +
    derivation).
 
-### Not repeating yourself: DRY delivery (v5.19.0)
+### Not repeating yourself: DRY delivery
 
 The daemon runs every few minutes and builds one plan per trigger value, so the same skill sees the
-same subject (one interest, one team, one product) many times. Before v5.19.0 nothing remembered
-what had been delivered, and an interest such as "environment-variable-based configuration" could
-produce the same message with the same sources every day. Since v5.19.0 the companion delivers each
-piece of information once. The helpers are pure functions in
-`packages/core/src/proactive/dedup.ts`; the daemon uses them in four places.
+same subject (one interest, one team, one product) many times. The companion remembers
+what it has delivered and sends each piece of information once, so an interest such as
+"environment-variable-based configuration" does not produce the same message with the same sources
+every day. The helpers are pure functions in `packages/core/src/proactive/dedup.ts`; the daemon
+uses them in four places.
 
 1. Subject key. Every plan has a key `skill::subject`, where the subject is the trigger value,
    lowercased and with punctuation collapsed (`subjectKey`). Everything below is per key.
@@ -854,8 +853,8 @@ piece of information once. The helpers are pure functions in
 What gets stored. Each delivered event carries `data.dedup`: the key, a sha256 of the normalised
 text, the normalised URLs, the item headlines (bold lead-ins such as `**Headline**` and Markdown
 headings; labels such as "Why it matters:" are not headlines) and a capped list of content words.
-There is no extra table. Events from before v5.19.0 have no `data.dedup`; they are matched by kind
-and title and fingerprinted from their body.
+There is no extra table. Events without `data.dedup` (written by an old installation) are matched by
+kind and title and fingerprinted from their body.
 
 Writing a skill that works well with this. Start each item with a bold headline on its own line and
 give its source URL in the item, for example:
@@ -869,7 +868,7 @@ by its wording.
 
 Configuration (`proactive.dedup` in `config.yaml`):
 
-- `enabled` (default `true`) - `false` restores the behaviour before v5.19.0.
+- `enabled` (default `true`) - `false` turns the repeat check off.
 - `rerunHours` (default `20`, 0 to 720) - minimum gap between two scheduled runs of one skill for
   one subject; 0 means every daemon cycle.
 - `windowDays` (default `30`, 1 to 365) - how far back deliveries are remembered.
@@ -877,11 +876,10 @@ Configuration (`proactive.dedup` in `config.yaml`):
 The digest of deferred low-priority events (`proactive.digestCron`) lists the same title and lead
 headline once with a count, for example `(x3)`. Offline tests: `tests/proactive-dedup.test.ts`.
 
-### Calendar adapter (v5.1.0)
+### Calendar adapter
 
-Before v5.1.0 the `calendar` proactive skill had no data source and was effectively a no-op. v5.1.0
-adds a working, file-backed calendar so the skill (and the morning briefing) produce real meeting
-prep. There are two pieces:
+The `calendar` proactive skill and the morning briefing read real meetings from a file-backed
+calendar. There are two pieces:
 
 - **Core provider** (`packages/core/src/proactive/calendar.ts`). `FileCalendarProvider` implements the
   `CalendarProvider` contract (`listEvents(opts?)`), reading events from a JSON file. The file is
@@ -916,7 +914,7 @@ Configuration. The file path comes from `config.proactive.calendar.file`, or env
 The daemon reads the provider directly: when a calendar is wired, the `calendar` skill is fulfilled
 deterministically from it (instead of spawning a subagent), so it always produces real meeting prep.
 
-### Morning briefing (v5.1.0)
+### Morning briefing
 
 `buildMorningBriefing` (`packages/core/src/proactive/briefing.ts`) is a pure aggregation that composes
 a single daily digest from three inputs: current companion (Duet) items (ranked by the existing

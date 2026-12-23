@@ -49,7 +49,7 @@ Auto-Muster standardmäßig aus; die Vorlage selbst ist stets über ihren Namen 
 in der Spezifikation überschreiben sie. Die Obergrenze `maxSteps` und die bestehenden Lauf-Budgets
 verhindern Endlosschleifen.
 
-## Bearbeiten und Löschen (v5.12.0)
+## Bearbeiten und Löschen
 
 Selbst angelegte Workflows können von ihrem Autor oder einem Admin bearbeitet (Beschreibung, Typ,
 Agenten; der Name bleibt fest) und gelöscht werden: **Bearbeiten** / **Löschen** im Workflows-Panel,

@@ -8,31 +8,25 @@ layer, a typed decision engine (Jev), RBAC, token budgets and an MCP server.
 This document explains *how the system is put together*. For security details see
 [SECURITY.md](SECURITY.md); for writing extensions see [EXTENDING.md](EXTENDING.md).
 
-> **Covers Mercury up to v5.0.0.** v5.0.0 adds the **proactive companion** subsystem: a
-> sensitive user profile (`~/.mercury/user-profile.json`, 0600, redacted; `packages/core/src/profile/`),
-> session reflection that extends the profile's `learned` section (always on), and a Proactive
-> toggle that gates a scheduled **background daemon** which spawns subagents for profile-driven
-> skills (`packages/core/src/proactive/`), surfaced through a Claude-Duet-style companion side
-> panel in the chat (`packages/server/public/js/duet.js`).
->
-> **Covers Mercury up to v3.0.1.** Relative to the v2.1.x architecture, v2.2.x adds two
-> subsystems documented below: **self-extending tools / dynamic tool synthesis** (§5.25,
-> shipped in v2.2.0, **disabled by default**) and the **hands-free voice mode** in the web
-> chat (§5.26, shipped in v2.2.1, a progressive-enhancement front end over the existing voice
-> subsystem of §5.4/§7). v2.3.0 adds the **`offer_download` file tool**, which returns an
-> agent-produced file (or a whole directory, zipped automatically) as a real download link
-> served through the `AttachmentStore` and `GET /api/attachments/:id`, instead of a fabricated
-> `sandbox:/` path. The headline of **v3.0.0** is a five-phase
-> **web UI front-end overhaul** — grouped collapsible navigation + mobile drawer and a unified
-> Settings panel; an in-chat conversation switcher, per-message actions, richer markdown and an
-> activity trace; accessible focus-trapped modals (replacing all native `prompt()`/`confirm()`)
-> with schema-driven tool-run forms and toast variants; polish/accessibility (skeletons, status
-> badge semantics, skip link, focus management, landmarks, WCAG-AA contrast, reduced-motion,
-> density toggle); and code-health work (lazy-loaded panel modules + a client-side catalog cache).
-> It is a static-asset change only — no server/runtime contract changed (the single addition is
-> `GET /api/tools` now exposing each tool's parameter schema for the run-tool form). All are
-> additive and backward-compatible; nothing in the v2.1.x flows changed. See
-> [CHANGELOG.md](../CHANGELOG.md) for the release notes.
+Subsystems that are easy to overlook:
+
+- **Proactive companion**: a sensitive user profile (`~/.mercury/user-profile.json`, 0600, redacted;
+  `packages/core/src/profile/`), session reflection that extends the profile's `learned` section, and
+  a Proactive toggle that gates a scheduled background daemon. The daemon spawns subagents for
+  profile-driven skills (`packages/core/src/proactive/`) and reports in the companion side panel of the
+  chat (`packages/server/public/js/duet.js`).
+- **Self-extending tools** (§5.25): dynamic tool synthesis, disabled by default.
+- **Hands-free voice mode** in the web chat (§5.26), a front end over the voice subsystem of §5.4 and §7.
+- **Earned autonomy** (§5.27): signed run receipts, a per-tool track record and run undo.
+- **LLM model and provider configuration** (§5.28) in the web UI.
+- **`offer_download`** returns a file the agent produced (or a whole directory, zipped) as a real
+  download link, served through the `AttachmentStore` and `GET /api/attachments/:id`.
+- **Web UI**: grouped collapsible navigation with a mobile drawer, accessible focus-trapped modals,
+  tool-run forms generated from each tool's parameter schema, lazy-loaded panel modules and a
+  client-side catalog cache. See [WEB_UI.md](WEB_UI.md).
+
+This document describes the current release. What changed when is in [CHANGELOG.md](../CHANGELOG.md)
+and, in more detail, in [CHANGELOG_DETAILS.md](CHANGELOG_DETAILS.md).
 
 ---
 
@@ -145,12 +139,12 @@ mercury/
 │  │     types/  config/  db/  events/  logging/  security/  auth/  budgets/
 │  │     llm/  router/  decision/  agent/  agent/patterns/  memory/  skills/ (+composer)
 │  │     learning/  distill/  timetravel/  evals/  bundles/  teams/  reflection/  tools/ (registry+executor)  workflows/  scheduler/
-│  │     synthesis/ (self-extending tools, v2.2.0)  attachments/  voice/  plugins/  checkpoints/  i18n/  help/  extensions/
-│  ├─ tools/       @mercury/tools    — 50+ built-in tools, toolsets, polyglot runner,
+│  │     synthesis/ (self-extending tools)  attachments/  voice/  plugins/  checkpoints/  i18n/  help/  extensions/
+│  ├─ tools/       @mercury/tools    — 123 built-in tools, 25 toolsets, polyglot runner,
 │  │                                    execute_code sandbox, terminal & browser backends,
-│  │                                    synthesis/ (out-of-process compile/test runners for synthesized tools, v2.2.0)
+│  │                                    synthesis/ (out-of-process compile/test runners for synthesized tools)
 │  ├─ mcp/         @mercury/mcp      — MCP client manager + Mercury-as-MCP-server + curated presets
-│  ├─ gateway/     @mercury/gateway  — adapter SDK, gateway runner, 19 adapters
+│  ├─ gateway/     @mercury/gateway  — adapter SDK, gateway runner, 20 adapters
 │  ├─ runtime/     @mercury/runtime  — createMercury(): composition root
 │  ├─ server/      @mercury/server   — Fastify REST/SSE API, webhooks, /mcp, web UI
 │  └─ cli/         @mercury/cli      — `mercury` binary, REPL, subcommands, scaffolding
@@ -313,7 +307,7 @@ over it, which is why "everything is an event" (§1) is a load-bearing principle
 
 All memory is scoped by `userId` (and optional `scope` such as a project or workflow run).
 
-#### External memory providers (v5.18.0, `memory/manager.ts`, `memory/external.ts`)
+#### External memory providers (`memory/manager.ts`, `memory/external.ts`)
 - **Selection.** Plugins may register several providers, but only the one named by `memory.external.provider` (default `none`) receives data, and only if policy-as-code allows it. A provider that is registered but not selected, or selected but not loaded (`missing`), is never contacted. CLI: `mercury memory provider list|status|use <name>|off [--json]`; API: `GET /api/memory` (`providerStatus`) and `GET /api/memory/provider` (status + health of the active provider); Web UI: provider card in the Memory panel. Selection changes made with the CLI apply to a running server after a restart.
 - **Interface.** `remember(userId, content, meta?) → void | string | {id}`, `recall(userId, query, k, opts?)`, optional `forget(userId, id, {match:'id'|'text'})`, `health()`, `syncTurn(userId, sessionId, messages)`. `meta` carries kind, namespace, scope, tags, source, factId and an `AbortSignal`; recall options carry namespace, scope, sessionId and a signal. Legacy two-method providers keep working.
 - **Redaction.** Everything that leaves the host (writes, tags, source, recall queries, prefetch queries, synced turns, text forgets) passes `redactOutbound`: secrets and URL credentials always, PII as well while `memory.external.redactPii` is on (default). Local storage is unchanged. Tool arguments reach providers only through these manager paths.
@@ -360,9 +354,8 @@ the tool (or an explicit caller) is used.
 * **Gated web reader** (`web_read`, toolset `web`): fetches a page through the SSRF-guarded
   `safeFetch` and returns the *readable main content* (title + article text, boilerplate stripped by
   `extractMainContent`), optionally with the page's links. Unlike `web_fetch` (risk `safe`), it is
-  risk-tagged `moderate`, marked `sensitive` and **always requests approval**, so opening an arbitrary
-  URL goes through the same approval/policy/audit path as other sensitive actions; its output is
-  tainted. It has two interchangeable backends behind the one `extractMainContent` pipeline: the
+  risk-tagged `moderate` and marked `sensitive`: unless the tool is GREEN (the default state) it
+  requests approval, and policy-as-code and the audit log apply in every state. Its output is tainted. It has two interchangeable backends behind the one `extractMainContent` pipeline: the
   default **HTTP** backend (one `safeFetch`, no JavaScript) and an opt-in **headless-browser** backend
   (`render=true`, or `tools.web.render`) that renders the live DOM through `tools.browser.backend`
   (playwright/cdp) for client-rendered pages, then extracts from it. The entry URL is SSRF-validated
@@ -482,7 +475,7 @@ event 0..1 (urgent/security/CI-fail signals raise it, newsletters/FYIs lower it)
 digest, delivered on a cron (`proactive.digestCron`) by **reusing the Scheduler** (a sentinel job).
 Wired as `m.proactive`; API `GET /api/proactive`, `POST /api/proactive/events|digest/flush|poll`;
 CLI `mercury proactive`; **Proactive** panel. **Disabled by default.** Config `proactive`.
-The companion daemon (`daemon.ts`) delivers DRY (v5.19.0, GAPS §2bv): `dedup.ts` holds pure helpers
+The companion daemon (`daemon.ts`) avoids repeats: `dedup.ts` holds pure helpers
 that fingerprint each delivered companion event (`data.dedup`: subject key, text hash, source URLs,
 headlines), list earlier deliveries to the subagent, strip already-delivered items and suppress
 repeats; a per-subject rerun gap (`proactive.dedup.rerunHours`, kv `proactive.attempt:<subject>`)
@@ -491,8 +484,8 @@ keeps the schedule from re-running a subject. Config `proactive.dedup`.
 ### 5.17 Learning from runs (`core/src/learning`)
 The agent learns from its own completed runs, driven entirely by the real `runs` table and the
 `EventBus` (no external state). The `LearningService` subscribes to `run.end` and does three things,
-each independently toggleable and all **off at the master switch by default** (`learning.enabled =
-false`):
+each independently toggleable. Learning is **on by default** (`learning.enabled = true`); setting the
+master switch to `false` turns all three off:
 * **1a Experience hints** — `hintFor(task, userId?)` finds the most similar past *successful* run(s)
   by cheap token-overlap (Jaccard) similarity and distils a short "Learned from past runs" hint that
   the agent injects into the run-start context via its system prompt. No sufficiently similar run →
@@ -530,8 +523,9 @@ Mercury distils reusable, parameterized skills from its own winning runs. The `D
 (`distill/distiller.ts`, behind the `DistillStore` port over `distill/store.ts`) subscribes to the
 `EventBus`: on `run.end` with success — and on positive (👍) feedback — it reads the run's tool-call
 sequence and generalizes concrete argument values into named parameters, producing a candidate skill
-(trigger text, params, ordered steps, `source_runs`). **Off at the master switch by default**
-(`skills.distill.enabled = false`): nothing is distilled, matched or recorded until enabled.
+(trigger text, params, ordered steps, `source_runs`). Distilling is **on by default**
+(`skills.distill.enabled = true`), but a candidate does nothing until someone approves it
+(`skills.distill.autoApprove = false`).
 
 * **Dedup & versioning** — a new trace whose trigger is ≥ `dedupMinSimilarity` similar (Jaccard
   token-overlap) to an existing skill updates that skill and bumps its `version` instead of inserting
@@ -681,7 +675,7 @@ A new core module that composes role-specialised agents into one governed run, r
   `mercury team list|create|show|delete|run|runs`, REST `GET/POST /api/teams/*` (auth-gated), and the
   admin **Teams** panel. Config `teams`.
 
-### 5.25 Self-extending tools — dynamic tool synthesis (`core/src/synthesis`, `packages/tools/src/synthesis`) — v2.2.0
+### 5.25 Self-extending tools — dynamic tool synthesis (`core/src/synthesis`, `packages/tools/src/synthesis`)
 When a capability is repeatedly needed but no registered tool provides it, Mercury can **draft, validate
 and register a brand-new tool by itself**. This is the highest-risk subsystem in the platform, so it is
 **disabled by default** behind a single master kill-switch (`selfExtension.enabled = false`); while off,
@@ -722,18 +716,18 @@ Surfaces: CLI `mercury selfextend status|enable|disable|list|gaps|synthesize|app
 `tests/synthesis.test.ts`. **Honesty note:** the infrastructure is implemented and offline-tested
 (stubbed LLM runner + real local compile/test runners); real-LLM draft quality and the full
 polyglot/Docker host-sandbox execution path are **not** CI-verified and are experimental. Config
-`selfExtension`; threat model in [GAPS.md](GAPS.md) §2b and [SECURITY.md](SECURITY.md).
+`selfExtension`; threat model in [CHANGELOG_DETAILS.md](CHANGELOG_DETAILS.md) §2b and [SECURITY.md](SECURITY.md).
 
-### 5.26 Hands-free voice mode in the web chat (`packages/server/public/js/voice.js`) — v2.2.1
+### 5.26 Hands-free voice mode in the web chat (`packages/server/public/js/voice.js`)
 A ChatLLM-style **hands-free layer** added to the browser chat UI. It is purely a front-end augmentation
 of the existing voice subsystem (§5.4 "Voice memo transcription", §7, `core/src/voice`) and the existing
-`POST /api/voice/speak` (piper TTS) and `POST /api/voice/transcribe` (whisper STT) endpoints — **no
-server, agent or protocol change**, which is why it ships as a patch release. Two controls appear in the
+`POST /api/voice/speak` (piper TTS) and `POST /api/voice/transcribe` (whisper STT) endpoints; it needs
+no server, agent or protocol support of its own. Two controls appear in the
 chat header, both persisted in the browser and **OFF by default**: a **read-aloud toggle** (🔊/🔇) that
 speaks each completed assistant reply, and a **hands-free mic** with an optional **auto-send** toggle
 (🗣/🖐) so a spoken command submits itself.
 
-Independent of both, **every answer has a Read aloud button** (since v5.23.0; GAPS §2cd). `readButton(b)` in `chat.js`
+Independent of both, **every answer has a Read aloud button**. `readButton(b)` in `chat.js`
 builds it and gives the bubble a `b.read()` that a press and the automatic reading share. `chat.reading` holds the one
 answer being read; `stopReading()` cancels the speech and resets its button. When the conversation is drawn again while an
 answer is being read, the new button of the same answer takes over, so it can still be stopped; if the answer is gone,
@@ -743,17 +737,17 @@ It is built as **progressive enhancement**. The primary, zero-setup path is the 
 API — `window.speechSynthesis` for output and `SpeechRecognition`/`webkitSpeechRecognition` for input,
 with the voice/recognition language derived from the UI language (`de-DE`/`en-US`). When those APIs are
 absent (notably Firefox, and older Safari), it **degrades gracefully** to the server endpoints above.
-The decision logic is isolated in a new, dependency-free module `packages/server/public/js/voice.js`
+The decision logic is isolated in a dependency-free module `packages/server/public/js/voice.js`
 (pure helpers: markdown→speakable-text, language/voice resolution, capability + fallback-path selection,
 and speaker/listener wrappers) consumed by `chat.js`. That separation is what makes the feature testable:
 `tests/voice-web.test.ts` exercises the helpers with **26 offline unit tests** using fake browser globals
-(no real microphone, speaker or DOM). New EN/DE i18n keys (`chat.readAloud*`, `chat.listening`,
-`chat.autoSend*`) preserve catalog parity. **Known limitation:** the thin DOM wiring in `chat.js` that
+(no real microphone, speaker or DOM). The EN/DE i18n keys are `chat.readAloud*`, `chat.listening` and
+`chat.autoSend*`. **Known limitation:** the thin DOM wiring in `chat.js` that
 binds these helpers to the actual buttons is **not** covered by CI (the pure module is); see
-[GAPS.md](GAPS.md) §2c for that caveat and the browser-support matrix.
+[CHANGELOG_DETAILS.md](CHANGELOG_DETAILS.md) §2c for that caveat and the browser-support matrix.
 
 
-### 5.27 Earned Autonomy (`core/src/autonomy`) - v5.16.0
+### 5.27 Earned Autonomy (`core/src/autonomy`)
 Three parts that share one module: signed run receipts, a per-tool autonomy track record, and undo of
 workspace file changes. Config block `autonomy` (mode `off|track|enforce`, default `track`).
 
@@ -790,14 +784,14 @@ Tests: `receipts`, `autonomy-track`, `undo`, `autonomy-routes`, `gateway-receipt
 (all offline). The receipt, the undo with conflict and force, and enforce mode at level 0 and level 2
 were also checked live on 2026-12-18 (see [STATUS.md](../STATUS.md)).
 
-### 5.28 LLM model and provider configuration (`server/src/routes/llm.ts`) - v5.17.0
+### 5.28 LLM model and provider configuration (`server/src/routes/llm.ts`)
 The routes behind the admin LLM panel (`renderLLM` in `panels-admin-core.js`); the active-model switch
 (`GET`/`POST /api/llm/active`) stays in `routes/manage.ts`.
 
 - `GET /api/llm/models`: every model profile and provider with `userDefined`, `source`, `active`, `inUse`
   (active, default, fallback, routing) and `deletable`; providers report `hasApiKey`, never the key.
-- `POST /api/llm/models` (v5.5.0): add a model and its provider. `PUT`/`DELETE /api/llm/models/<id>`
-  (wildcard route; ids contain `/`) and `PUT`/`DELETE /api/llm/providers/<id>` (v5.17.0) edit and delete
+- `POST /api/llm/models`: add a model and its provider. `PUT`/`DELETE /api/llm/models/<id>`
+  (wildcard route; ids contain `/`) and `PUT`/`DELETE /api/llm/providers/<id>` edit and delete
   **user-entered** entries only, i.e. `llm.models` and `llm.providers` in `config.yaml`; built-in and
   environment entries answer 400. All mutations need scope `config.manage` and are audited
   (`llm.model.add|update|delete`, `llm.provider.update|delete`).
@@ -805,7 +799,7 @@ The routes behind the admin LLM panel (`renderLLM` in `panels-admin-core.js`); t
   (409); a provider in use cannot be deleted or disabled (409); a rename moves those references. Each
   request is validated first (provider instance built with `createProvider`, base URL, env-var name),
   then the `llm` section is written in one validated `setConfigValue('llm', ...)` call (0600 when it holds a raw key),
-  then the change is applied live through `ProviderRegistry` (`register`, `upsertProfile`, and the new
+  then the change is applied live through `ProviderRegistry` (`register`, `upsertProfile`, and its
   `removeProfile`, `removeProvider`, `ensureBuiltinProfiles`, `capabilityOverrides`).
 
 Tests: `llm-models` and `llm-models-edit-delete` (offline).
@@ -849,8 +843,8 @@ sensitive actions, **taint tracking** of untrusted tool output, and a **replayab
 (§5.13). **Verification** (§5.14) adds a human-in-the-loop safety net — low-confidence completions are
 escalated for review instead of passing silently; **chaos** fault injection (§5.15) is **off by
 default** and gated by a tool-glob allowlist so it can only run deliberately. The gated `web_read`
-tool (§5.6) is `sensitive` and always requires approval, so opening an arbitrary web page is subject
-to the same approval/policy/audit path (and its output is tainted) as any other sensitive action.
+tool (§5.6) is `sensitive`: unless it is GREEN (the default state) it asks for approval, policy and
+audit apply in every state, and its output is tainted.
 **Self-extending tools** (§5.25) are the highest-risk capability and are therefore **off by default**;
 when enabled, a drafted tool still clears a deny-by-default capability-manifest check, an
 out-of-process compile+test gate and human approval before it can run, and once registered it executes
@@ -903,7 +897,7 @@ invalidates issued tokens but nothing else.
 
 | Hermes feature | Mercury module | Notes |
 |---|---|---|
-| Toolsets, 40+ tools, enable/disable per platform, `hermes tools` | `packages/tools/src/builtin/*`, `core/src/tools/registry.ts`, `mercury tools` | 55+ tools in 14 toolsets |
+| Toolsets, 40+ tools, enable/disable per platform, `hermes tools` | `packages/tools/src/builtin/*`, `core/src/tools/registry.ts`, `mercury tools` | 123 tools in 25 toolsets |
 | `execute_code` (script calling tools via RPC) | `packages/tools/src/sandbox/execute-code.ts` | child process, JSON-RPC over stdio, timeout, env scrub |
 | Image generation (pluggable) | `packages/tools/src/builtin/media.ts` (`image_generate`) | mock (SVG) default, OpenAI-compatible provider |
 | Skills, progressive disclosure, agentskills.io | `core/src/skills/*` | `skills_list`, `skill_view` |
@@ -921,7 +915,7 @@ invalidates issued tokens but nothing else.
 | Cron scheduler (NL + cron, skills, delivery, pause/resume/edit) | `core/src/scheduler/*` | |
 | Subagent delegation (`delegate_task`, isolated, restricted toolsets, parallel) | `core/src/workflows/spawner.ts`, `packages/tools/src/builtin/agents.ts` | max 3/agent, max depth |
 | MCP client (stdio, HTTP, SSE, filtering, sampling) | `packages/mcp/src/client.ts` | hot reload of `mcp.json` |
-| Voice mode, STT/TTS (whisper, OpenAI, Edge/piper, custom CLI) | `core/src/voice/*`, CLI `/voice`, web mic | wake-word hook interface; **hands-free web voice mode (auto read-aloud + spoken input, v2.2.1, §5.26)** |
+| Voice mode, STT/TTS (whisper, OpenAI, Edge/piper, custom CLI) | `core/src/voice/*`, CLI `/voice`, web mic | wake-word hook interface; **hands-free web voice mode (auto read-aloud + spoken input, §5.26)** |
 | Vision / image input / attachments | `core/src/attachments/*`, `llm` content parts | |
 | Browser automation (local, CDP, cloud) | `packages/tools/src/browser/*` | Playwright if installed; fetch-based fallback |
 | Terminal backends (local, Docker, SSH, plugins) + approvals | `packages/tools/src/terminal/*`, `core/src/security/commands.ts` | |
@@ -940,7 +934,7 @@ invalidates issued tokens but nothing else.
 
 Mercury-only additions: Jev decision engine, reasoning patterns, multi-agent workflow templates
 (including the `planner-executor` template), learning from runs (experience hints, auto-tuned routing,
-failure playbooks), skill composition, curated MCP presets, a gated `web_read` tool,
-**self-extending tools / dynamic tool synthesis (v2.2.0, §5.25)**, RBAC/ABAC + API
+failure playbooks), skill composition, curated MCP presets, the `web_read` tool,
+**self-extending tools / dynamic tool synthesis (§5.25)**, RBAC/ABAC + API
 tokens, token budgets, MCP *server*, hash-chained audit log, debug breakpoints and run replay, web UI
-(with a **hands-free voice mode**, v2.2.1, §5.26), i18n, polyglot tool protocol.
+(with a **hands-free voice mode**, §5.26), i18n, polyglot tool protocol.

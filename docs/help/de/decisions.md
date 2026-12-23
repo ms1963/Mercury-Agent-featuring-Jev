@@ -23,7 +23,7 @@ Kette (der Mock-Anbieter ist immer der letzte).
 
 ## Wo Jev eingesetzt wird
 
-- Guardrails: `classifyInjection` auf Benutzereingaben und seit v5.12.0 auch auf **nicht
+- Guardrails: `classifyInjection` auf Benutzereingaben und auch auf **nicht
   vertrauenswürdige Tool-Ausgaben** (Web, MCP, ...). `security.injection.toolOutput`: `block`
   (Standard) | `warn` | `off`. Ergebnisse werden zwischengespeichert.
 - Freigaben: die intelligente Prüfung für sensible Tools, die nicht GRÜN markiert sind (siehe

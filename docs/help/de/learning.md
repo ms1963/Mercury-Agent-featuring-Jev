@@ -1,7 +1,7 @@
 # Lernen aus Läufen
 
 Mercury kann aus seinen eigenen abgeschlossenen Läufen lernen. Das Lern-Subsystem ist
-**standardmäßig aus** (`learning.enabled: false`) und jeder Teil greift bei zu wenig Daten elegant
+**standardmäßig an** (`learning.enabled: true`; mit `false` schalten Sie es aus) und jeder Teil greift bei zu wenig Daten elegant
 auf Fallbacks zurück.
 
 Es leistet drei Dinge:
@@ -27,7 +27,7 @@ Es leistet drei Dinge:
 
 ```yaml
 learning:
-  enabled: false            # Hauptschalter
+  enabled: true             # Hauptschalter
   hints:    { enabled: true, maxExamples: 1, minSimilarity: 0.15, lookback: 50 }
   routing:  { enabled: true, minSamples: 5, minSuccessRate: 0.5 }
   playbooks:{ enabled: true, minOccurrences: 2, minSimilarity: 0.2 }

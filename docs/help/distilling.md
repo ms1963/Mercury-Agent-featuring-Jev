@@ -6,10 +6,11 @@ parameterised skill (concrete arguments become `{slots}`). Approved skills are t
 new tasks and surfaced to the planner as a "Proven skill" hint, so a path that worked once is reused
 instead of rediscovered.
 
-Distilling is **off by default** (`skills.distill.enabled: false`). Nothing is distilled, matched or
-injected until you turn it on.
+Distilling is **on by default** (`skills.distill.enabled: true`), but a distilled skill is only used after
+you approved it. New skills wait as **pending**, so nothing distilled reaches the planner without your
+consent. You can turn distilling off at any time.
 
-## How to run tasks with distilling enabled
+## Switching distilling on or off
 
 Pick any one of these — they all set the same switch, `skills.distill.enabled`:
 
@@ -18,17 +19,19 @@ Pick any one of these — they all set the same switch, `skills.distill.enabled`
   ```yaml
   skills:
     distill:
-      enabled: true
+      enabled: false          # true = on (the default)
   ```
 
-- **CLI** — `mercury skills distill on` (persists the config; takes effect on the next run).
-  Check it with `mercury skills distill status`, turn it off with `mercury skills distill off`.
+- **CLI** — `mercury skills distill off` or `mercury skills distill on` (saves the config file; a running
+  `mercury serve` picks it up after a restart). Check it with `mercury skills distill status`.
 
-- **Web UI** — open the **Distilled Skills** panel (admin) and click **Enable**. This both persists
-  the config and starts the distiller live, with no restart.
+- **Web UI** — open the **Distilled Skills** panel (admin) and click **Disable** or **Enable**. This saves
+  the config and stops or starts the distiller at once, with no restart.
 
-Once enabled, **just run tasks normally** — `mercury chat`, `mercury "<task>"`, the web chat, a
-schedule or a workflow. The distiller runs in the background when a run ends: an eligible winning run
+While distilling is on, **just use Mercury normally**. The distiller is part of the running server
+(`mercury serve`), so it sees runs from the web chat, chat apps, schedules and workflows. A run started
+with `mercury chat` in the terminal is a separate process without background services and is not
+distilled. The distiller works in the background when a run ends: an eligible winning run
 (at least `minToolCalls` tool calls) produces or versions a skill. Giving a run a 👍 (positive
 feedback) also marks it for distillation.
 
@@ -40,7 +43,7 @@ automatically when `autoApprove: true`).
 ```yaml
 skills:
   distill:
-    enabled: false            # master switch — the one you turn on
+    enabled: true             # master switch (false turns distilling off)
     autoApprove: false        # approve newly distilled skills automatically (else they stay pending)
     minToolCalls: 2           # a run needs at least this many tool calls to be eligible
     matchMinSimilarity: 0.3   # how close a task must be to reuse a skill as a planner hint
@@ -59,7 +62,7 @@ skills:
 The web **Distilled Skills** panel shows status, lets you toggle distilling and auto-approve, and
 lists distilled skills with their approve/retire controls.
 
-## Editing and deleting distilled skills (v5.12.0)
+## Editing and deleting distilled skills
 
 Admins can rename a distilled skill or change its trigger (`PATCH /api/distilled-skills/:id`, Web UI
 **Edit**, `mercury skills distilled edit <id> --name n --trigger t`), and can delete it

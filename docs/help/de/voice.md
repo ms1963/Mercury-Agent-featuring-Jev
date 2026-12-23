@@ -8,7 +8,7 @@ getrennt eingestellt.
 benutzt. Bietet dein Anbieter Stimmen an, kann Mercury sie verwenden. Wenn nicht, nimmt Mercury seine eigene Stimme,
 die auf deinem Computer läuft.
 
-## Mercurys eigene Stimme (seit v5.21.0)
+## Mercurys eigene Stimme
 
 Mercurys eigene Stimme spricht 31 Sprachen, darunter Deutsch und Englisch, mit fünf Frauen- und fünf Männerstimmen,
 und sie schreibt Gesprochenes mit. Sie braucht weder Schlüssel noch Konto. Nach dem Laden funktioniert sie auch ohne
@@ -41,7 +41,7 @@ Gut zu wissen:
 
 ### Eine Antwort vorlesen lassen
 
-Unter jeder Antwort im Chat steht der Knopf **Vorlesen** (seit v5.23.0). Ein Druck, und Mercury liest genau diese Antwort
+Unter jeder Antwort im Chat steht der Knopf **Vorlesen**. Ein Druck, und Mercury liest genau diese Antwort
 vor. Solange vorgelesen wird, heißt der Knopf **Stopp**; ein zweiter Druck beendet das Vorlesen. Das geht bei getippten
 und gesprochenen Fragen, auch in älteren Unterhaltungen, und du musst vorher nichts einschalten.
 

@@ -21,7 +21,7 @@ COPY personalities ./personalities
 COPY tools ./tools
 COPY plugins ./plugins
 ENV NODE_ENV=production MERCURY_HOME=/data
-# v5.14.0 runs shell/execute_code in a Docker container by default and refuses without a daemon.
+# Mercury runs shell/execute_code in a Docker container by default and refuses without a daemon.
 # Inside this image Mercury is already containerised and has no Docker daemon, so the container
 # itself is the isolation boundary: run those tools in-process. Override with -e, for example
 # MERCURY__tools__terminal__backend=docker when you mount a Docker socket.

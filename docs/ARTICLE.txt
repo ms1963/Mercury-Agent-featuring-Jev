@@ -51,16 +51,17 @@ as different responsibilities.
 
 One more thing deserves to be stated plainly and early, because honesty about
 maturity is part of understanding any platform. Mercury carries a
-deterministic, offline test suite that exercises its subsystems against a
-mock provider, and that mock exists for exactly one reason, which is testing.
-In normal operation the mock is disabled and a real model is required. The
-project is young, at version 0.1.0, and while the implemented surface area is
-large, it has not yet been hardened at scale against every real external chat
-platform and voice service. The accompanying status document in the
-repository is the authoritative record of what has and has not been exercised
-against live services, and you should read it before you make production
-commitments. Throughout this article, when something is a design intention
-rather than a battle-tested guarantee, it is described as such.
+deterministic, offline test suite that exercises its subsystems against a mock
+provider, and that mock exists for exactly one reason, which is testing. In
+normal operation the mock is disabled and a real model is required. The
+implemented surface area is large, and part of it has been run against the
+real thing: language models, the decision engine, several chat gateways, voice
+and the Docker isolation. Other parts, among them most of the hosted chat
+platforms, have only been tested offline. The accompanying status document in
+the repository is the authoritative record of what has and has not been
+exercised against live services, and you should read it before you make
+production commitments. Throughout this article, when something is a design
+intention rather than a battle-tested guarantee, it is described as such.
 
 
 ========================================================================
@@ -78,7 +79,7 @@ server; it depends only on two small libraries, the zod schema validator and
 a YAML parser, plus the Node built-ins. Surrounding it are the tools package
 with the built-in and polyglot tool implementations, the mcp package that is
 both a client of other tool servers and a server exposing Mercury's own
-tools, the gateway package with its sixteen chat-platform adapters, and
+tools, the gateway package with its twenty adapters, and
 finally the runtime package whose only job is to build and wire everything
 together. On top of the runtime sit the two front-ends that most users touch,
 namely the server package, which is a Fastify application serving the REST and
@@ -137,8 +138,9 @@ The third pillar is that content is untrusted by default. Anything that did
 not come directly from the authenticated human user, which includes tool
 output, fetched web pages, incoming emails, attachments and results from
 external MCP servers, is tagged as untrusted and visually spotlighted, and it
-can never by itself trigger a sensitive tool without passing through the
-approval and guardrail machinery. This matters enormously for an agent that
+cannot by itself trigger a sensitive tool without passing through the
+approval and guardrail machinery, unless an administrator has marked that
+tool as one that runs without asking. This matters enormously for an agent that
 can read the open web and then act, because it is the structural defence
 against prompt-injection attacks, and it is woven into the type system rather
 than left to the discipline of individual tool authors.
@@ -612,20 +614,22 @@ run it is all that is needed to activate the remote path.
 ========================================================================
 
 Installing the full platform, as opposed to the standalone example above, is
-deliberately mundane, which is a virtue. Mercury requires Node.js version
-22.5 or newer, and the version floor is not arbitrary: Mercury uses the
-SQLite driver that is now built into Node itself, which removes a whole class
-of native-compilation headaches that used to plague self-hosted tools. With a
-suitable Node in place you clone the repository, install the workspace
-dependencies, build the TypeScript project references and run the first-time
-setup, which interactively creates the administrator account and helps you
-choose a provider.
+deliberately mundane, which is a virtue. Mercury requires Node.js version 22.5
+or newer, and the version floor is not arbitrary: Mercury uses the SQLite
+driver that is now built into Node itself, which removes a whole class of
+native-compilation headaches known from other self-hosted tools. With a
+suitable Node in place, npm install -g mercury-agent-jev installs the prebuilt
+package. To work with the source instead, you clone the repository, install
+the workspace dependencies, build the TypeScript project references and run
+the first-time setup, which interactively creates the administrator account
+and helps you choose a provider.
 
     +------------------------------------------------------------------+
     | SHELL   clone, build and first run
     +------------------------------------------------------------------+
     |
-    |      git clone https://github.com/ms1963/mercury_agent mercury
+    |      git clone \
+    |        https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury
     |      cd mercury
     |      npm install
     |      npm run build
@@ -749,10 +753,11 @@ sends a prompt and prints the answer, which is ideal for quick questions and
 for scripting. The same binary starts the server that hosts the web interface
 and the API, manages scheduled tasks, runs workflows, administers users and
 tokens, inspects and installs tools and skills, operates the gateway to chat
-platforms, and runs the self-evaluation harness. The full set of subcommands
-covers chat, config, doctor, eval, gateway, help, mcp, model, plugins, replay,
-schedule, serve, setup, skills, token, tools, update, user and workflow, and
-each is discoverable through the help subcommand and the web Help panel.
+platforms, and runs the self-evaluation harness. The subcommands include
+chat, config, doctor, eval, gateway, help, mcp, memory, model, plugins,
+receipt, replay, schedule, serve, setup, skills, team, token, tools, undo,
+update, user, voice and workflow, and all of them are discoverable through
+the help subcommand and the web Help panel.
 
     +------------------------------------------------------------------+
     | SHELL   everyday command-line usage
@@ -816,16 +821,18 @@ the context when it grows long, or roll back to an earlier checkpoint. For
 problems too large for one agent, Mercury can spawn subagents with restricted
 tool sets, and it can run multi-agent workflows defined declaratively in YAML,
 in shapes such as a pipeline, a round-robin, a coordinator with workers, a
-tree, a map-reduce, a router and a structured debate.
+tree, a map-reduce, a router, a blackboard, a planner with an executor and a
+structured debate.
 
 Two capabilities turn Mercury from a clever console into something that lives
 in your daily environment. The scheduler lets you express recurring work
 either in plain language, such as asking for a task every weekday morning, or
 in cron syntax, and it runs an agent task on that schedule. The gateway
-connects the agent to the chat applications people already use, with sixteen
-adapters spanning Telegram, Discord, Slack, WhatsApp, Signal, Matrix,
-Mattermost, Teams, IRC, email, SMS, Home Assistant, RSS, a generic webhook, a
-web chat widget and the command line itself. The gateway handles the realities
+connects the agent to the chat applications people already use, with twenty
+adapters spanning Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn,
+Signal, Matrix, Mattermost, Teams, IRC, email, SMS, Home Assistant, RSS, a
+calendar file, a generic webhook, a web chat widget and the command line
+itself. The gateway handles the realities
 of messaging, including pairing a direct-message conversation to an account
 with a code, carrying context across platforms, transcribing voice memos and
 triaging messages to a human when appropriate.
@@ -883,11 +890,12 @@ dangerous tool can be gated behind approval, and a tool that produces output
 from the outside world marks that output untrusted so it cannot silently
 trigger further sensitive actions. A tool that acts on the outside world, by
 writing files or sending messages or executing code, is marked sensitive and
-is blocked when the surrounding context is untrusted unless a human approves
-it. The execute function receives, besides its typed arguments, a context
-object carrying the authenticated principal, the working directory inside the
-filesystem jail, an event emitter and a function to request approval, so even
-an ambitious tool interacts with the platform through a small, safe surface.
+needs approval when the surrounding context is untrusted, unless an
+administrator has marked it as a tool that runs without asking. The execute
+function receives, besides its typed arguments, a context object carrying the
+authenticated principal, the working directory inside the filesystem jail, an
+event emitter and a function to request approval, so even an ambitious tool
+interacts with the platform through a small, safe surface.
 
 Not every capability should be written in TypeScript, and Mercury accepts that
 gracefully through polyglot tools. A tool can be implemented in any language,
@@ -926,7 +934,8 @@ access can be granted through scoped tokens that carry only the permissions
 they need. Prompt-injection defence is layered, with heuristics and an
 optional classifier inspecting input and with the untrusted-content tagging
 described earlier preventing externally supplied text from reaching sensitive
-tools unapproved. File and terminal tools operate inside a path jail, outbound
+tools unapproved. File tools operate inside a path jail, terminal commands and
+code run in a Docker container by default, outbound
 requests pass through a guard against server-side request forgery, secrets are
 redacted from output, and every security-relevant action is written to a
 hash-chained audit log whose entries cannot be altered without detection.
@@ -948,16 +957,16 @@ which is the difference between trusting a system and merely hoping it behaves.
 It would be easy to end an article like this on an unqualified high note, but
 that would misrepresent the project, and misrepresentation is the one thing an
 infrastructure tool can least afford. Mercury is feature-rich and carefully
-structured, and its offline test suite exercises its subsystems
-deterministically, but it is an early release and it has not yet been run hard
-against the full range of real external chat platforms and voice services at
-production scale. The mock provider that the tests rely on is, by deliberate
-design, disabled outside of testing, which is consistent with the project's
-stated rule that mocks are for testing and nothing else. If you are evaluating
-Mercury for serious use, the right next step is to read the status document in
-the repository, which records subsystem by subsystem what has been verified
-and what has not, and then to start exactly where the red thread of this
-article began, by pointing Mercury at a local model you fully control,
+structured, its offline test suite exercises its subsystems deterministically,
+and language models, several gateways and voice have been verified live, but
+it has not been run hard against the full range of real external chat
+platforms at production scale. The mock provider that the tests rely on is, by
+deliberate design, disabled outside of testing, which is consistent with the
+project's stated rule that mocks are for testing and nothing else. If you are
+evaluating Mercury for serious use, the right next step is to read the status
+document in the repository, which records subsystem by subsystem what has been
+verified and what has not, and then to start exactly where the red thread of
+this article began, by pointing Mercury at a local model you fully control,
 watching a run unfold through the event stream, and only then widening the
 circle to remote models, chat gateways and schedules as your confidence grows.
 That path, from a private local model outward, is the one the whole

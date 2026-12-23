@@ -137,7 +137,10 @@ Extending Mercury and calling it from your own code.
   subsystems and extension points.
 - [COMPARISON.md](COMPARISON.md), [GAPS.md](GAPS.md) — honest feature comparison and capability gaps.
 - [../CONTRIBUTING.md](../CONTRIBUTING.md), [../CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md),
-  [../STATUS.md](../STATUS.md) (tested-vs-untested status of every subsystem).
+  [../STATUS.md](../STATUS.md) (tested-vs-untested status of every subsystem in the current release).
+- [../CHANGELOG.md](../CHANGELOG.md) (what changed in each release) and
+  [CHANGELOG_DETAILS.md](CHANGELOG_DETAILS.md) (the detailed change history and test records, including
+  every "GAPS §2..." entry). These two are the only documents that describe older versions.
 - Help: [`debugging`](help/debugging.md), [`console`](help/console.md), [`logs`](help/logs.md),
   [`replay`](help/replay.md), [`evals`](help/evals.md), [`prompt-size`](help/prompt-size.md),
   [`migrate`](help/migrate.md), [`completion`](help/completion.md).

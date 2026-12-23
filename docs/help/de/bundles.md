@@ -62,8 +62,9 @@ kompatibel sind — ohne etwas zu ändern.
   Workflows, Persönlichkeit, Gedächtnis) werden direkt angewendet; `policy` und `mcp` werden **zur Freigabe
   eingereiht** statt still angewendet zu werden, sofern nicht `autoApprovePolicy` /
   `autoApproveMcp` ausdrücklich eingeschaltet sind.
-  Die Freigabe wendet an, was das installierte Bundle enthielt. Bei Bundles, die vor 5.21.2 installiert wurden, ist der Inhalt
-  nicht gespeichert: Die Freigabe meldet das, und eine erneute Installation desselben Bundles trägt ihn nach.
+  Die Freigabe wendet an, was das installierte Bundle enthielt. Ist der Inhalt einer
+  alten Installation nicht gespeichert, meldet die Freigabe das, und eine erneute Installation desselben Bundles
+  trägt ihn nach.
 
 ## CLI
 
@@ -84,7 +85,7 @@ Fügen Sie jedem Unterbefehl `--json` für maschinenlesbare Ausgabe hinzu.
 - `POST /api/bundles/inspect` — ein gesendetes Bundle prüfen, ohne es zu installieren.
 - `POST /api/bundles/install {bundle, source?}` — verifizieren und installieren.
 - `POST /api/bundles/:id/approve` — die von einer Installation eingereihten regulierten Abschnitte
-  anwenden; 409, wenn ihr Inhalt nicht gespeichert ist (vor 5.21.2 installiert: dasselbe Bundle erneut installieren).
+  anwenden; 409, wenn ihr Inhalt nicht gespeichert ist (dasselbe Bundle erneut installieren).
 
 Programmatisch wird dasselbe über die Fassade `mercury.bundles` bereitgestellt: `export`,
 `exportToFile`, `read`, `inspect`, `install`, `approvePending`, `list`.

@@ -7,10 +7,11 @@ Destillierer die konkrete Tool-Abfolge zu einem parametrisierten Skill (konkrete
 als „Proven skill“-Hinweis angeboten, sodass ein einmal erfolgreicher Weg wiederverwendet statt neu
 gefunden wird.
 
-Destillieren ist **standardmäßig aus** (`skills.distill.enabled: false`). Es wird nichts destilliert,
-abgeglichen oder eingefügt, bevor du es einschaltest.
+Destillieren ist **standardmäßig an** (`skills.distill.enabled: true`), aber ein destillierter Skill wird
+erst verwendet, wenn du ihn freigegeben hast. Neue Skills warten als **ausstehend** („pending"); ohne deine
+Zustimmung erreicht nichts Destilliertes den Planer. Du kannst das Destillieren jederzeit ausschalten.
 
-## So führst du Aufgaben mit aktiviertem Destillieren aus
+## Destillieren ein- oder ausschalten
 
 Wähle eine der Möglichkeiten — alle setzen denselben Schalter `skills.distill.enabled`:
 
@@ -20,18 +21,20 @@ Wähle eine der Möglichkeiten — alle setzen denselben Schalter `skills.distil
   ```yaml
   skills:
     distill:
-      enabled: true
+      enabled: false          # true = an (die Voreinstellung)
   ```
 
-- **CLI** — `mercury skills distill on` (speichert die Konfiguration; wirkt beim nächsten Lauf).
-  Prüfen mit `mercury skills distill status`, ausschalten mit `mercury skills distill off`.
+- **CLI** — `mercury skills distill off` oder `mercury skills distill on` (speichert die
+  Konfigurationsdatei; ein laufendes `mercury serve` übernimmt sie nach einem Neustart). Prüfen mit
+  `mercury skills distill status`.
 
-- **Web-UI** — das Panel **Distilled Skills** (Admin) öffnen und auf **Enable** klicken. Das
-  speichert die Konfiguration und startet den Destillierer sofort — ohne Neustart.
+- **Web-UI** — das Panel **Distilled Skills** (Admin) öffnen und auf **Disable** oder **Enable** klicken.
+  Das speichert die Konfiguration und stoppt oder startet den Destillierer sofort — ohne Neustart.
 
-Sobald es aktiviert ist, **führe Aufgaben einfach normal aus** — `mercury chat`, `mercury "<Aufgabe>"`,
-der Web-Chat, ein Zeitplan oder ein Workflow. Der Destillierer läuft im Hintergrund, wenn ein Lauf
-endet: Ein geeigneter, erfolgreicher Lauf (mindestens `minToolCalls` Tool-Aufrufe) erzeugt einen
+Solange das Destillieren an ist, **benutze Mercury einfach normal**. Der Destillierer gehört zum laufenden
+Server (`mercury serve`) und sieht deshalb Läufe aus dem Web-Chat, aus Chat-Apps, Zeitplänen und Workflows.
+Ein Lauf, den du im Terminal mit `mercury chat` startest, ist ein eigener Prozess ohne Hintergrunddienste
+und wird nicht destilliert. Der Destillierer arbeitet im Hintergrund, wenn ein Lauf endet: Ein geeigneter, erfolgreicher Lauf (mindestens `minToolCalls` Tool-Aufrufe) erzeugt einen
 Skill oder erhöht dessen Version. Ein 👍 (positives Feedback) für einen Lauf markiert ihn ebenfalls
 zum Destillieren.
 
@@ -43,7 +46,7 @@ Panel Distilled Skills oder automatisch bei `autoApprove: true`).
 ```yaml
 skills:
   distill:
-    enabled: false            # Hauptschalter — den schaltest du ein
+    enabled: true             # Hauptschalter (false schaltet das Destillieren aus)
     autoApprove: false        # neu destillierte Skills automatisch freigeben (sonst bleiben sie pending)
     minToolCalls: 2           # ein Lauf braucht mindestens so viele Tool-Aufrufe, um infrage zu kommen
     matchMinSimilarity: 0.3   # wie ähnlich eine Aufgabe sein muss, um einen Skill als Hinweis zu nutzen
@@ -63,7 +66,7 @@ skills:
 Das Web-Panel **Distilled Skills** zeigt den Status, erlaubt das Umschalten von Destillieren und
 Auto-Freigabe und listet destillierte Skills mit ihren Freigabe-/Ausmusterungs-Steuerungen.
 
-## Destillierte Skills bearbeiten und löschen (v5.12.0)
+## Destillierte Skills bearbeiten und löschen
 
 Admins können einen destillierten Skill umbenennen oder seinen Auslöser ändern
 (`PATCH /api/distilled-skills/:id`, Web UI **Bearbeiten**,

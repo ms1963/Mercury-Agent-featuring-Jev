@@ -120,10 +120,10 @@ backward-compatible — new keys default to safe values).
   each run has a timeout (default 60s, max 600s). Script/program files referenced by `path` are
   resolved inside the jail.
 - **Host execution** (`terminal`, `process_start`, `execute_code`) runs in a Docker container by
-  default since v5.14.0 (see *Terminal backends* below); with an explicit host backend it runs on the
+  default (see *Terminal backends* below); with an explicit host backend it runs on the
   host and bypasses the path jail. These tools count as host access in both cases. For non-admin users every such call needs an **admin's** approval, in every approval
-  mode including `auto` (`tools.hostAccess.nonAdmin`: `approve` (default), `deny`, or `allow` for the
-  old behaviour). Commands run with a scrubbed environment (PATH/HOME/LANG...); provider keys and
+  mode including `auto` (`tools.hostAccess.nonAdmin`: `approve` (default), `deny`, or `allow` for no
+  extra approval). Commands run with a scrubbed environment (PATH/HOME/LANG...); provider keys and
   `MERCURY_*` secrets are not inherited unless listed in `tools.terminal.envPassthrough` (`'*'` =
   everything). On timeout or stop the whole process group is killed (docker: the container is
   removed). Mercury's data directory (database, `secret.key`, `audit.key`, config) is off-limits to
@@ -139,7 +139,7 @@ backward-compatible — new keys default to safe values).
   IPv6 forms that embed IPv4 (`::ffff:`, NAT64 `64:ff9b::`, 6to4 `2002::`) unless
   `tools.web.allowPrivateNetworks` is true. The connection is pinned to the validated address (no
   DNS-rebinding window) and every redirect hop is re-validated. It also caps response size.
-- **Terminal backends** (isolated by default since v5.14.0): `tools.terminal.backend` is `auto`
+- **Terminal backends** (isolated by default): `tools.terminal.backend` is `auto`
   (default), `docker`, `local`, `ssh` or a plugin backend. `auto` probes the Docker daemon
   (`docker version`, 3 s timeout; a success is cached for 60 s, a failure for 10 s) and runs the
   command in a container; **when no daemon is reachable the call fails closed** with an actionable
@@ -276,7 +276,7 @@ live gateway. Treat it as a staging/CI tool.
 
 Please report security issues privately to the maintainers rather than in a public issue.
 
-## GREEN tools and untrusted output (v5.12.0)
+## GREEN tools and untrusted output
 
 A tool an admin marks GREEN runs with no human prompt and no smart gate, even after the turn has seen
 untrusted content. Hard denials still apply: grants, policy deny, permission-mode deny,
@@ -286,14 +286,14 @@ the untrusted-output prompt. The defence is that untrusted tool output is screen
 classifier (`security.injection.toolOutput`: `block` by default, `warn`, `off`). Keep tools YELLOW if you
 want a human in the loop.
 
-**Policy `approve` rules (v5.13.1).** A policy-as-code rule with `effect: approve` is binding for GREEN
+**Policy `approve` rules.** A policy-as-code rule with `effect: approve` is binding for GREEN
 tools too, like `deny`: the single call the rule matches is routed to a human (audit `policy.approve`,
 bus event `policy.approval` with `state: green`); calls the rule does not match still run without a
 prompt. A non-admin host-access call needs an admin's answer. With no approver available,
 `tools.approvals.unattended` applies: `deny` refuses; `gate` fails closed for host, dangerous and
 untrusted-derived calls and otherwise asks the smart gate.
 
-## Earned autonomy (v5.16.0)
+## Earned autonomy
 
 **Receipts.** At the end of a run Mercury writes a receipt: every tool call with its approval decision,
 cost and a short evidence excerpt (`autonomy.evidenceChars`, default 200 characters; the full output is
