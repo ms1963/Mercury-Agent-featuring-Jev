@@ -7,6 +7,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.23.0] - 2026-12-23
+
+### Added
+- **A "Read aloud" button on every answer** (GAPS §2cd). It is in the row below the answer, for typed and spoken questions and
+  for older conversations. Press it to hear the answer, press it again to stop; while it reads, the button says **Stop**.
+  Before, the button appeared only when the loudspeaker at the top right was on and the question had been spoken.
+- An answer that consists only of code gives a message that there is nothing to read.
+
+### Changed
+- The loudspeaker at the top right only decides whether new answers are read by themselves. When it does, the button of that
+  answer shows **Stop** as well.
+- An answer you stopped halfway gets its buttons (read aloud, copy, regenerate, edit).
+- Handbook, guide, web UI guide, architecture, the help on voice (English and German) and the web UI cheat sheet describe the
+  button.
+
 ## [5.22.0] - 2026-12-23
 
 ### Added

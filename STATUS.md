@@ -1,13 +1,20 @@
-# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.22.0)
+# Mercury — Build Status (honest snapshot, 2026-12-23, through v5.23.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is quoted here.
 
-Gates for v5.22.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 140 files, 2532 tests, 2528 passed, 1 failed, 3 skipped
-(one full run, in which the version check of this file also failed because its title was not raised yet; that file was run again after).
+Gates for v5.23.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 140 files, 2532 tests, 2528 passed, 1 failed, 3 skipped
+(one full run).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
+
+**v5.23.0 (2026-12-23): a "Read aloud" button on every answer (GAPS §2cd).** Operated in a real browser against a separate
+instance with Mercury's own voice: Chromium in English with the light theme, WebKit with an iPad profile in German with the
+dark theme. A typed question was answered with the loudspeaker at the top right off, and its button read the answer. Also
+operated: change to another answer, stop by a second press, the end of the reading, another panel and back, a reload with
+older answers, reading by itself with the loudspeaker on, New session, an answer that is only code, and an answer stopped
+halfway. **Not checked:** a real iPad, the sound by ear, and a paid speech service (no paid press was made for this).
 
 **v5.22.0 (2026-12-23): "Delete all" in the Sessions panel (GAPS §2cc).** Operated in a real browser against a separate
 instance, in Chromium and in WebKit with an iPad profile, as an ordinary user in German and as an admin in English. Cancel, Esc

@@ -7,7 +7,7 @@ import { applyTheme, settings } from './settings.js';
 import { isAdmin } from './panels-common.js';
 import { confirmDialog } from './modal.js';
 import { autonomyIncidentText, autonomyProgressText, pinChoices, trackedTools } from './receipt-format.js';
-import { createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, loadVoices, rankVoices, resolveSpeechLang, serverCan, speechRequest, supportsSpeechRecognition, supportsSpeechSynthesis } from './voice.js?v=5.21.0';
+import { createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, loadVoices, rankVoices, resolveSpeechLang, serverCan, speechRequest, supportsSpeechRecognition, supportsSpeechSynthesis } from './voice.js?v=5.23.0';
 import { fetchUpdateStatus, formatUpdateMessage } from './update-check.js?v=5.21.0';
 // Versioned (§2bj): static imports don't inherit app.js's ?v, and the CDN caches JS for hours — a stale
 // self-update.js lacking the new exports would break this whole panel after an update.

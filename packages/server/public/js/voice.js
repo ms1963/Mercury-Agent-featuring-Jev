@@ -190,17 +190,6 @@ export function speechRequest(text, prefs, server) {
     : { text, voice: prefs?.serverVoice || undefined };
 }
 
-/**
- * Gate for the per-answer "read aloud" (loudspeaker) button under an agent reply.
- * The button is eligible ONLY when BOTH hold:
- *   (a) the global top-right loudspeaker voice setting is ON, and
- *   (b) the answer was produced in response to a VOICE (microphone) input.
- * Pure + injectable so the gating can be unit-tested without a DOM.
- */
-export function replyPlaybackEligible(globalVoiceOn, fromVoice) {
-  return !!globalVoiceOn && !!fromVoice;
-}
-
 // ---- capability detection ---------------------------------------------------
 
 export function supportsSpeechSynthesis(win = globalThis) {

@@ -739,8 +739,8 @@ a **grouped, collapsible sidebar** (Workspace / Build / Operate / Insights / Adm
 loads), so startup stays light.
 
 - **Chat**: streaming markdown (tables, code blocks with copy), tool chips, inline approvals, usage
-  and feedback, a **conversation switcher**, per-message actions (copy, regenerate, edit & resend),
-  and an activity trace. Since v5.16.0 a **receipt card** appears under every answer whose run used
+  and feedback, a **conversation switcher**, per-message actions (read aloud, copy, regenerate, edit &
+  resend), and an activity trace. Since v5.16.0 a **receipt card** appears under every answer whose run used
   tools: expand it to see the actions (tool, risk, outcome, approval, autonomy level), then
   **Verify** the signature and audit anchor or **Undo file changes** (with **Overwrite anyway** when a
   file was changed again since). Past sessions show the same card.
@@ -1067,7 +1067,8 @@ and `MERCURY_VOICE_MODELS` point the download at a mirror.
 There is **no mock voice provider**: without a key and without the own voice the call fails with a `MercuryError`
 (`stt_unconfigured` / `tts_unconfigured`), and the Web UI uses the voices and the recognition of the browser. Settings
 → Voice selects the engine, the voice, the speed and the microphone mode; `GET /api/voice/options` lists what the
-server offers. The gateway transcribes inbound voice memos. `voice.wakeWord.command` sets an optional wake-word hook.
+server offers. In the chat every answer has a **Read aloud** button (press again to stop); the loudspeaker at the top
+right only decides whether new answers are read by themselves. The gateway transcribes inbound voice memos. `voice.wakeWord.command` sets an optional wake-word hook.
 
 > **Status:** OpenRouter speech and transcription were run live (v5.20.0), and the Web UI recording path with a
 > fake microphone in headless Chromium. The browsers' own speech recognition, the OpenAI audio endpoints and the
@@ -1754,11 +1755,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update a git checkout: `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.22.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.23.0`). | — |
 
-> **Version note.** This guide documents the **5.22.0** release (every workspace `package.json` is `5.22.0`).
+> **Version note.** This guide documents the **5.23.0** release (every workspace `package.json` is `5.23.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.22.0` and tracks the release automatically.
+> package.json, so it reports `mercury 5.23.0` and tracks the release automatically.
 
 > Honest-status note: `import-agent`, `update`, and `install.sh` have been exercised only against the
 > offline/mock setup in this repository; they have not been validated against a real Hermes install, a

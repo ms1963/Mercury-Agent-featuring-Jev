@@ -39,6 +39,19 @@ Gut zu wissen:
 
 ## Sprache in der Weboberfläche
 
+### Eine Antwort vorlesen lassen
+
+Unter jeder Antwort im Chat steht der Knopf **Vorlesen** (seit v5.23.0). Ein Druck, und Mercury liest genau diese Antwort
+vor. Solange vorgelesen wird, heißt der Knopf **Stopp**; ein zweiter Druck beendet das Vorlesen. Das geht bei getippten
+und gesprochenen Fragen, auch in älteren Unterhaltungen, und du musst vorher nichts einschalten.
+
+- Es wird immer nur eine Antwort vorgelesen. Drückst du den Knopf einer anderen, wechselt Mercury zu ihr.
+- Code wird ausgelassen. Besteht eine Antwort nur aus Code, sagt dir Mercury, dass es nichts vorzulesen gibt.
+- Der **Lautsprecher oben rechts** im Chat hat eine andere Aufgabe: Ist er an, liest Mercury jede neue Antwort von selbst
+  vor. Anfangs ist er aus. Schaltest du ihn aus, endet auch das laufende Vorlesen; die Knöpfe unter den Antworten bleiben.
+
+### Einstellungen
+
 Unter **Einstellungen → Sprache (Stimme)** steht alles, was Benutzer brauchen:
 
 - **Vorlesen mit.** *Automatisch* nimmt die beste vorhandene Stimme: den Sprachdienst, wenn Mercury einen Schlüssel
@@ -47,6 +60,8 @@ Unter **Einstellungen → Sprache (Stimme)** steht alles, was Benutzer brauchen:
 - **Mikrofon.** *Automatisch* nutzt Mercurys eigene Stimme, wenn sie auf dem Server zuhört. Sonst nutzt es die
   Spracherkennung deines Browsers, und wenn der keine hat oder sie nicht erreicht, nimmt Mercury auf und der
   Sprachdienst schreibt mit. Auch hier kannst du selbst wählen.
+
+### Diktieren
 
 Zum Diktieren im Chat auf das Mikrofon drücken, sprechen und zum Beenden noch einmal drücken. Der Browser fragt
 einmal nach der Mikrofonfreigabe. Browser erlauben das Mikrofon nur über `https://` und auf `localhost`.

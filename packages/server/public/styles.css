@@ -734,9 +734,9 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 button.ghost.active { background: var(--accent-grad); color: #fff; }
 button.listening { background: var(--danger); color: #fff; animation: mic-pulse 1.2s ease-in-out infinite; }
 @keyframes mic-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
-/* Per-answer read-aloud (loudspeaker) button: only shown for voice-origin answers while global
-   voice is ON (see replyPlaybackEligible). Pulses while actively speaking. */
-button.voice-reply-btn.speaking { color: var(--accent); animation: mic-pulse 1.2s ease-in-out infinite; }
+/* Read-aloud button under every answer: filled while this answer is being read. */
+.msg-action.voice-reply-btn.speaking,
+html[data-theme="dark"] .msg-action.voice-reply-btn.speaking { color: #fff; background: var(--accent); border-color: var(--accent); }
 
 /* Live agent-status strip (traffic light + pulsing status text).
    FIXED, reserved slot (commit 9f8e6d4): the pill never grows/shrinks with the status text, so the

@@ -320,52 +320,59 @@ describe('chat.js wiring (source-level guards for DOM-bound code)', () => {
   });
 });
 
-describe('chat.js — per-answer voice output (read answer aloud) wiring', () => {
+describe('chat.js — read-aloud button on every answer (v5.23.0)', () => {
   const chatJs = readFileSync(join(publicJs, 'chat.js'), 'utf8');
 
-  it('imports the pure gate helper from voice.js', () => {
-    expect(chatJs).toContain('replyPlaybackEligible');
-    expect(chatJs).toMatch(/replyPlaybackEligible[\s\S]*from '\.\/voice\.js(\?v=[\d.]+)?'/);
+  it('puts the button first under every answer, however it got into the chat', () => {
+    expect(chatJs).toContain('b.actions.replaceChildren(readButton(b), copy, regen, edit)');
+    const inside = (name: string, next: string) => {
+      const from = chatJs.indexOf(name);
+      expect(from).toBeGreaterThan(-1);
+      return chatJs.slice(from, chatJs.indexOf(next, from));
+    };
+    expect(inside('async function send(ui', '\nfunction attachToSession')).toContain('fillAssistantActions(b, ui)');
+    expect(inside('function attachToSession(ui', '\nasync function loadHistory')).toContain('fillAssistantActions(bb, ui)');
+    expect(inside('async function loadHistory(ui', '\nfunction submit')).toContain('fillAssistantActions(b, ui)');
   });
 
-  it('gates the per-answer loudspeaker on global voice AND voice-origin', () => {
-    // The button hidden-flag is computed from replyPlaybackEligible(autospeak, fromVoice).
-    expect(chatJs).toMatch(/replyPlaybackEligible\(voicePrefs\.autospeak,\s*fromVoice\)/);
-    expect(chatJs).toContain('voice-reply-btn');
-    expect(chatJs).toContain('dataset.fromVoice');
+  it('does not depend on the top loudspeaker or on how the question was asked', () => {
+    expect(chatJs).not.toMatch(/replyPlaybackEligible|fromVoice|voiceComposed/);
+    const button = chatJs.slice(chatJs.indexOf('function readButton'), chatJs.indexOf('function feedbackButtons'));
+    expect(button).not.toMatch(/autospeak|\.hidden/);
   });
 
-  it('threads the voice-origin flag from the user turn into the rendered answer', () => {
-    expect(chatJs).toMatch(/function send\(ui,\s*text,\s*fromVoice/);
-    expect(chatJs).toContain('playButton(b.raw, fromVoice)');
-    // Auto-send of a transcription is voice-origin; dropping a transcript into the composer marks it too.
-    expect(chatJs).toContain('submit(ui, clean, true)');
-    expect(chatJs).toContain('chat.voiceComposed = true');
-    // Manual typing clears the voice-origin flag.
-    expect(chatJs).toContain('chat.voiceComposed = false');
+  it('reads new answers through the same button, so that automatic reading can be stopped there', () => {
+    expect(chatJs).toContain('if (voicePrefs.autospeak) b.read();');
+    expect(chatJs.match(/speaker\.speak\(/g)).toHaveLength(1);
   });
 
-  it('makes the per-answer button a play/stop toggle and reacts to the global toggle', () => {
-    expect(chatJs).toContain('function stopReplyPlayback');
-    expect(chatJs).toContain('chat.speakingBtn');
-    expect(chatJs).toContain('onEnd:');
-    expect(chatJs).toContain('refreshReplyPlaybackButtons');
+  it('is a play/stop toggle that is told apart by icon, label and accessible name', () => {
+    expect(chatJs).toContain('if (chat.reading?.btn === btn) stopReading();');
+    expect(chatJs).toContain('onEnd: () => { if (chat.reading === reading) stopReading(); }');
+    expect(chatJs).toContain("btn.setAttribute('aria-label', btn.title)");
+    expect(chatJs).toContain("toast(t('chat.nothingToRead'), true)");
   });
 
-  it('labels the button via the i18n key chat.playReply', () => {
-    expect(chatJs).toContain("t('chat.playReply')");
+  it('stops when the answer being read is no longer in the chat', () => {
+    // loadHistory (done and failed) and the empty chat.
+    expect(chatJs.match(/^\s+stopReadingIfGone\(\);$/gm)).toHaveLength(3);
+  });
+
+  it('loads the same voice.js as the settings panel', () => {
+    const version = (js: string) => /from '\.\/voice\.js\?v=([\d.]+)'/.exec(js)?.[1];
+    expect(version(chatJs)).toBeTruthy();
+    expect(version(readFileSync(join(publicJs, 'panels-settings.js'), 'utf8'))).toBe(version(chatJs));
   });
 });
 
-describe('locales — chat.playReply EN/DE parity', () => {
+describe('locales — read-aloud button EN/DE parity', () => {
   const root = join(publicJs, '..', '..', '..', '..', 'locales');
   const en = JSON.parse(readFileSync(join(root, 'en.json'), 'utf8'));
   const de = JSON.parse(readFileSync(join(root, 'de.json'), 'utf8'));
-  it('defines chat.playReply in both locales', () => {
-    expect(typeof en.chat.playReply).toBe('string');
-    expect(en.chat.playReply.length).toBeGreaterThan(0);
-    expect(typeof de.chat.playReply).toBe('string');
-    expect(de.chat.playReply.length).toBeGreaterThan(0);
+  it.each(['playReply', 'playReplyShort', 'stopReading', 'stopReadingShort', 'nothingToRead'])('defines chat.%s in both locales', (key) => {
+    expect(en.chat[key]).toMatch(/\S/);
+    expect(de.chat[key]).toMatch(/\S/);
+    expect(de.chat[key]).not.toBe(en.chat[key]);
   });
 });
 

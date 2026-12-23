@@ -17,7 +17,6 @@ import {
   chooseListenPath,
   createSpeaker,
   createRecognitionListener,
-  replyPlaybackEligible,
   // @ts-expect-error — plain ES module (not a typed package), imported by relative path.
 } from '../packages/server/public/js/voice.js';
 
@@ -155,26 +154,6 @@ describe('createSpeaker', () => {
     const speaker = createSpeaker({ win: f.win as never });
     speaker.cancel();
     expect(f.cancelledCount()).toBe(1);
-  });
-});
-
-describe('replyPlaybackEligible (per-answer loudspeaker gate)', () => {
-  it('is eligible ONLY when global voice is ON *and* the answer came from voice input', () => {
-    expect(replyPlaybackEligible(true, true)).toBe(true);
-  });
-  it('is NOT eligible when global voice is OFF (even for a voice-origin answer)', () => {
-    expect(replyPlaybackEligible(false, true)).toBe(false);
-  });
-  it('is NOT eligible when the answer did not come from voice input (even with voice ON)', () => {
-    expect(replyPlaybackEligible(true, false)).toBe(false);
-  });
-  it('is NOT eligible when both conditions are off', () => {
-    expect(replyPlaybackEligible(false, false)).toBe(false);
-  });
-  it('coerces falsy/nullish inputs to a boolean false', () => {
-    expect(replyPlaybackEligible(undefined, undefined)).toBe(false);
-    expect(replyPlaybackEligible(null, 1)).toBe(false);
-    expect(replyPlaybackEligible(1, 0)).toBe(false);
   });
 });
 

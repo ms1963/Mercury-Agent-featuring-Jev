@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.22.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.23.0
 
 ---
 
@@ -19,9 +19,11 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ---
 
-## What's new in v5.22.0
+## What's new in v5.23.0
 
-This edition of the handbook documents **Mercury Agent v5.22.0**, the current release (GAPS §2cc): **the Sessions panel has a "Delete all" button.** It asks first and says how many sessions will go; nothing is deleted unless you approve. An admin's **Delete all** covers the sessions of all users, because that is what an admin's list shows. Runs, receipts, memory and workspace files are kept. See §3.4 and `/help sessions`.
+This edition of the handbook documents **Mercury Agent v5.23.0**, the current release (GAPS §2cd): **every answer in the chat has a "Read aloud" button.** Press it and Mercury reads that answer; press it again to stop. The button is there for typed and spoken questions, for older answers, and also when the loudspeaker at the top right is off. That loudspeaker now only decides whether new answers are read without a press. Code is left out. See §3.7 and `/help voice`.
+
+**Previously, v5.22.0** (GAPS §2cc): **the Sessions panel has a "Delete all" button.** It asks first and says how many sessions will go; nothing is deleted unless you approve. An admin's **Delete all** covers the sessions of all users, because that is what an admin's list shows. Runs, receipts, memory and workspace files are kept. See §3.4 and `/help sessions`.
 
 **Previously, v5.21.2** (GAPS §2cb): **a bundle file can be chosen and inspected on every device, and approving a bundle really applies it.**
 
@@ -879,19 +881,28 @@ Runs are **first-class and fully recorded**. You don't need to think about them 
 
 ## 3.7 Hands-free voice mode in the web chat *(new in v2.2.1)*
 
-Mercury's web **Chat** panel can **talk and listen**. Voice mode is a ChatLLM-style layer on top of the ordinary text chat: it never changes what the agent does, only how you give it input and receive its answer. It is built as **progressive enhancement** — three independent toggles, **all off by default**, that light up only when your browser (or the server fallback) can support them. Nothing about voice is required, and turning every switch off returns you to the exact text experience of §3.1.
+Mercury's web **Chat** panel can **talk and listen**. Voice mode is a ChatLLM-style layer on top of the ordinary text chat: it never changes what the agent does, only how you give it input and receive its answer. It has two parts: a **Read aloud** button below every answer, which is always there and does nothing until you press it, and three independent controls in the header, **all off by default**, for speaking and for having every new answer read by itself. What your browser cannot do, Mercury does on its server (see *How it picks an engine*). Nothing about voice is required: as long as you press nothing, the chat stays the text experience of §3.1.
 
-> **👤 For users — the one-paragraph version.** Open the Chat panel and look at the header. The **🔊 / 🔇** button makes Mercury *read its answers aloud*. The **microphone** button lets you *speak instead of type*; while it listens the mic pulses red and a "listening…" hint appears. The **🗣 / 🖐** button decides whether what you dictate is *sent automatically* or just dropped into the input box for you to edit first. All three remember your choice in the browser, and all three start **off** — you opt in.
+> **👤 For users — the one-paragraph version.** Every answer has a **🔊 Read aloud** button below it: press it to hear that answer, press it again to stop. This works at once, without switching anything on. The controls in the header of the Chat panel are for more: the **🔊 / 🔇** button makes Mercury read *every new answer* by itself. The **microphone** button lets you *speak instead of type*; while it listens the mic pulses red and a "listening…" hint appears. The **🗣 / 🖐** button decides whether what you dictate is *sent automatically* or just dropped into the input box for you to edit first. The two switches remember your choice in the browser, and all three controls start **off** — you opt in.
 
-### The three controls
+### Read one answer aloud
+
+*(on every answer since v5.23.0)* Below every answer, next to **Copy**, is the button **🔊 Read aloud**. It is there for typed and spoken questions, for the answers of older conversations, and for an answer you stopped halfway.
+
+- **Start.** Press **Read aloud**. While Mercury reads, the button is filled and says **⏹ Stop**.
+- **Stop.** Press the same button again. When Mercury reaches the end, the button goes back by itself.
+- **Another answer.** Press the button of another answer: the first one stops, only one answer is read at a time.
+- **Code is left out.** If an answer consists only of code, Mercury says that there is nothing to read.
+
+The button does not depend on the switches below. Starting the microphone or a new session stops the reading. If a paid speech service speaks, each press is billed there; Mercury's own voice and the voices of your device cost nothing (see *How it picks an engine*).
+
+### The three controls in the header
 
 | Control | Header button | What it does | Default | Remembered as |
 |---|---|---|---|---|
-| **Read-aloud** | 🔊 (on) / 🔇 (off) | Speaks each *completed* assistant reply out loud; toggling it off immediately cancels any speech in progress | **off** | `localStorage` key `mercury.voice.autospeak` |
+| **Read-aloud** | 🔊 (on) / 🔇 (off) | Reads each *new* answer by itself as soon as it is complete; switching it off stops the reading at once. It has no influence on the **Read aloud** button of an answer | **off** | `localStorage` key `mercury.voice.autospeak` |
 | **Hands-free mic** | 🎙 (idle) / pulsing red mic + "listening…" (active) | Captures your speech and turns it into text in the input box | **off** (press to start a turn) | — (press-to-talk) |
 | **Auto-send** | 🗣 (auto-send on) / 🖐 (hold, off) | When on, a finished spoken utterance submits itself; when off, the transcript lands in the input box so you can edit and press enter | **off** | `localStorage` key `mercury.voice.autosend` |
-
-A manual, per-message **🔊 button stays on every assistant message** regardless of the toggles, so you can replay a single answer aloud without turning on blanket read-aloud.
 
 ### How it picks an engine
 
@@ -904,9 +915,9 @@ Settings → Voice decides; the default for both directions is *Automatic*:
 
 Before the assistant's markdown is spoken it is run through a **"speakable text" filter** that strips code fences, URLs, markdown punctuation and other things that sound like noise when read aloud, so the voice reads the prose, not the syntax.
 
-> **🧑‍💻 For developers — where it lives and how it's tested.** The voice logic is isolated in a new, dependency-free module **`packages/server/public/js/voice.js`** — pure helpers for the markdown→speech stripper (`speakableText`), language resolution (`resolveSpeechLang`), voice selection (`pickVoice`), and capability/fallback selection, plus thin speaker/listener wrappers. `packages/server/public/js/chat.js` consumes it to wire the header buttons; styling (the pulsing-mic animation and toggle states) is in `packages/server/public/styles.css`. The server side is `POST /api/voice/transcribe` and `POST /api/voice/speak`; Mercury's own voice lives in `packages/core/src/voice/local/` and is covered by `tests/voice-local.test.ts`. New EN/DE i18n keys — `chat.readAloud*`, `chat.listening`, `chat.autoSend*` — keep both locale catalogs at full parity. The pure helpers are covered by **23 offline unit tests** in `tests/voice-web.test.ts`, which inject *fake* browser globals (no real microphone, speaker or DOM).
+> **🧑‍💻 For developers — where it lives and how it's tested.** The voice logic is isolated in a new, dependency-free module **`packages/server/public/js/voice.js`** — pure helpers for the markdown→speech stripper (`speakableText`), language resolution (`resolveSpeechLang`), voice selection (`pickVoice`), and capability/fallback selection, plus thin speaker/listener wrappers. `packages/server/public/js/chat.js` consumes it to wire the header buttons and the button of each answer (`readButton`; `chat.reading` holds the answer being read, `stopReading` ends it); styling (the pulsing-mic animation, the toggle states and the filled button) is in `packages/server/public/styles.css`. The server side is `POST /api/voice/transcribe` and `POST /api/voice/speak`; Mercury's own voice lives in `packages/core/src/voice/local/` and is covered by `tests/voice-local.test.ts`. New EN/DE i18n keys — `chat.readAloud*`, `chat.listening`, `chat.autoSend*` — keep both locale catalogs at full parity. The pure helpers are covered by **26 offline unit tests** in `tests/voice-web.test.ts`, which inject *fake* browser globals (no real microphone, speaker or DOM); `tests/webui-chat.test.ts` checks the wiring of the button in the source.
 
-> **A note on honesty (voice).** The browser-native path depends on APIs that **vary by browser**: Firefox and older Safari have no `SpeechRecognition` (there Mercury records and writes it down on the server), and `speechSynthesis` voice availability differs per OS/browser. The pure helpers are unit-tested offline, but the **DOM wiring in `chat.js` — the actual button clicks, the live mic stream and real `speechSynthesis` playback — is not exercised in CI** (there is no headless browser with a microphone in the suite). Treat voice mode as a tested *core* with a hand-verified *edge*. See [`docs/GAPS.md`](./GAPS.md) §2c for the precise caveat.
+> **A note on honesty (voice).** The browser-native path depends on APIs that **vary by browser**: Firefox and older Safari have no `SpeechRecognition` (there Mercury records and writes it down on the server), and `speechSynthesis` voice availability differs per OS/browser. The pure helpers are unit-tested offline, but the **DOM wiring in `chat.js` — the actual button clicks, the live mic stream and real `speechSynthesis` playback — is not exercised in CI** (there is no headless browser with a microphone in the suite). The **Read aloud** button was operated by hand-run scripts in Chromium and in WebKit with an iPad profile for v5.23.0, not on a real iPad. Treat voice mode as a tested *core* with a hand-verified *edge*. See [`docs/GAPS.md`](./GAPS.md) §2c for the precise caveat and §2cd for the button.
 
 ## 3.8 Live agentic status & the traffic light *(new)*
 
@@ -2255,11 +2266,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.22.0**) | — |
+| `version`, `-v` | Print the version (**mercury 5.23.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.22.0** release (every workspace
-> `package.json` is `5.22.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.22.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.23.0** release (every workspace
+> `package.json` is `5.23.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.23.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

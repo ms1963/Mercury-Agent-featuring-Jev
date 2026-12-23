@@ -1894,6 +1894,8 @@ touched (EN/DE parity unaffected). No secret values written.
 
 ### §2aj — Voice output: read an answer aloud (per-answer loudspeaker, gated to voice turns)
 
+**Superseded in v5.23.0 (§2cd):** the gate described here was removed; every answer has the button.
+
 The web UI already had voice **input** (click the mic, speak, Web Speech recognition transcribes it) and
 a global top-right loudspeaker toggle (`chat.readAloud` → `settings.autospeak`) that auto-speaks *every*
 reply when ON. What was missing was an explicit, per-answer voice **output** control: a loudspeaker the
@@ -3065,6 +3067,25 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2cd — Release v5.23.0: a read-aloud button on every answer
+
+- **Gap:** the per-answer button of §2aj was shown only when the loudspeaker at the top right was on and the question had been
+  spoken. Typed questions and every answer of a reloaded conversation had none, although the handbook promised one on every
+  answer.
+- **Closed:** the gate and the tracking of spoken questions are removed (`replyPlaybackEligible`, `voiceComposed`,
+  `fromVoice`). `fillAssistantActions` in `chat.js` puts `readButton(b)` first in the row under every answer: new, queued,
+  picked up again after a reload, from the history, and stopped halfway. The button has a text label and `aria-label` in
+  English and German and changes to **Stop** while it reads. A press and the automatic reading use the same `b.read()`, so the
+  button always shows what is being read. The loudspeaker at the top right only decides about automatic reading.
+- **Kept on purpose:** code blocks are not read; an answer with nothing else gives a message. Error messages have no button.
+  Reading goes on when another panel is opened, and the button in the chat can still stop it.
+- **Checked:** Chromium (English, light) and WebKit with an iPad profile (German, dark), against a separate instance with
+  Mercury's own voice: loudspeaker off, start, change to another answer, stop, the end by itself, another panel and back,
+  reload, automatic reading, New session, an answer of code only, an answer stopped halfway. **Not checked:** a real iPad, and
+  the sound by ear. With a paid speech service each press is billed there; no such press was made for this release.
+- **Tests:** a block in `tests/webui-chat.test.ts` (wiring and label parity); the tests of the removed gate are gone from
+  `tests/voice-web.test.ts`. The next free anchor is §2ce.
+
 ### §2cc — Release v5.22.0: "Delete all" in the Sessions panel
 
 - **Gap:** sessions could be deleted in the web UI only one by one; the CLI had `mercury sessions prune`.
@@ -3079,7 +3100,7 @@ cache token → `v5.11.1`.
   button was not pressed on the live instance, because that would delete real conversations.
 - **Known and unchanged:** the delete button of a single row does nothing for an admin on another user's session although the
   route answers `ok`, and a single delete leaves the text of the session in the search index (**Delete all** clears it).
-- **Tests:** `tests/sessions-delete-all.test.ts` (7). The next free anchor is §2cd.
+- **Tests:** `tests/sessions-delete-all.test.ts` (7). The next free anchor was §2cd.
 
 ### §2cb — Release v5.21.2: bundle files, and an Approve that applies
 

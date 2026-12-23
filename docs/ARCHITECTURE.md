@@ -731,7 +731,13 @@ of the existing voice subsystem (§5.4 "Voice memo transcription", §7, `core/sr
 server, agent or protocol change**, which is why it ships as a patch release. Two controls appear in the
 chat header, both persisted in the browser and **OFF by default**: a **read-aloud toggle** (🔊/🔇) that
 speaks each completed assistant reply, and a **hands-free mic** with an optional **auto-send** toggle
-(🗣/🖐) so a spoken command submits itself; the existing manual per-message 🔊 button is unchanged.
+(🗣/🖐) so a spoken command submits itself.
+
+Independent of both, **every answer has a Read aloud button** (since v5.23.0; GAPS §2cd). `readButton(b)` in `chat.js`
+builds it and gives the bubble a `b.read()` that a press and the automatic reading share. `chat.reading` holds the one
+answer being read; `stopReading()` cancels the speech and resets its button. When the conversation is drawn again while an
+answer is being read, the new button of the same answer takes over, so it can still be stopped; if the answer is gone,
+`stopReadingIfGone()` ends the reading.
 
 It is built as **progressive enhancement**. The primary, zero-setup path is the browser's own Web Speech
 API — `window.speechSynthesis` for output and `SpeechRecognition`/`webkitSpeechRecognition` for input,
@@ -740,7 +746,7 @@ absent (notably Firefox, and older Safari), it **degrades gracefully** to the se
 The decision logic is isolated in a new, dependency-free module `packages/server/public/js/voice.js`
 (pure helpers: markdown→speakable-text, language/voice resolution, capability + fallback-path selection,
 and speaker/listener wrappers) consumed by `chat.js`. That separation is what makes the feature testable:
-`tests/voice-web.test.ts` exercises the helpers with **23 offline unit tests** using fake browser globals
+`tests/voice-web.test.ts` exercises the helpers with **26 offline unit tests** using fake browser globals
 (no real microphone, speaker or DOM). New EN/DE i18n keys (`chat.readAloud*`, `chat.listening`,
 `chat.autoSend*`) preserve catalog parity. **Known limitation:** the thin DOM wiring in `chat.js` that
 binds these helpers to the actual buttons is **not** covered by CI (the pure module is); see

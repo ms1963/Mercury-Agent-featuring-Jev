@@ -38,6 +38,19 @@ Good to know:
 
 ## Voice in the Web UI
 
+### Have an answer read aloud
+
+Below every answer in the chat is the button **Read aloud** (since v5.23.0). Press it and Mercury reads that answer. While
+it reads, the button says **Stop**: press it again to end the reading. It works for typed and spoken questions, for older
+conversations, and without switching anything on first.
+
+- Only one answer is read at a time. Pressing the button of another answer changes to that one.
+- Code is left out. If an answer is nothing but code, Mercury tells you that there is nothing to read.
+- The **loudspeaker at the top right** of the chat is something else: when it is on, Mercury reads every new answer by
+  itself. It is off at first. Switching it off also stops the reading, and the buttons below the answers stay.
+
+### Settings
+
 **Settings → Voice** has everything a user needs:
 
 - **Read aloud with.** *Automatic* takes the best voice there is: the speech service if Mercury has a key for one,
@@ -46,6 +59,8 @@ Good to know:
 - **Microphone.** *Automatic* uses Mercury's own voice if it is the one that listens on the server. Otherwise it uses
   the speech recognition of your browser, and if the browser has none or cannot reach it, Mercury records you and
   the speech service writes it down. You can also choose one of them yourself.
+
+### Dictate
 
 To dictate a prompt, press the microphone in the chat, speak, and press it again to stop. The browser asks for
 microphone permission once. Browsers allow the microphone only on `https://` addresses and on `localhost`.

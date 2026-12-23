@@ -3,7 +3,7 @@
 import { api, esc, h, markdown, safe, state, stream, t, toast, when , apiCached} from './core.js';
 import { confirmDialog, promptDialog } from './modal.js';
 // Versioned: static imports don't inherit app.js's ?v (see panels-settings.js), and this file needs the new exports.
-import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, listenErrorKey, recognitionNeedsServer, replyPlaybackEligible, serverCan, speechRequest, supportsSpeechRecognition, toWav } from './voice.js?v=5.21.0';
+import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, listenErrorKey, recognitionNeedsServer, serverCan, speakableText, speechRequest, supportsSpeechRecognition, toWav } from './voice.js?v=5.23.0';
 import { settings } from './settings.js';
 import { buildCompanionAside, isCompanionCollapsed, setCompanionCollapsed } from './companion.js';
 import {
@@ -36,7 +36,7 @@ import {
   verifyText,
 } from './receipt-format.js';
 
-const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, attach: null, recorder: null, listener: null, lastUser: '', voiceComposed: false, speakingBtn: null, turnSeq: 0 };
+const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, attach: null, recorder: null, listener: null, lastUser: '', reading: null, turnSeq: 0 };
 
 // Hands-free voice state, persisted via the shared settings store so the Settings panel and the
 // chat voice toggles read/write the SAME localStorage keys (no duplicated state).
@@ -178,45 +178,57 @@ function bubble(role, text) {
   return { el, body, meta, extra, activity, actions, events: [], raw: text };
 }
 
-/** Stop the per-answer read-aloud (if any) and reset the speaking button's icon/state. */
-function stopReplyPlayback() {
+/** Stop reading aloud; the button of the answer that was being read shows the loudspeaker again. */
+function stopReading() {
+  const { reading } = chat;
+  chat.reading = null;
   speaker.cancel();
-  if (chat.speakingBtn) {
-    chat.speakingBtn.textContent = '🔊';
-    chat.speakingBtn.classList.remove('speaking');
-    chat.speakingBtn = null;
-  }
+  reading?.show(false);
+}
+
+/** After the messages were replaced: go on only if the answer being read is still there to be stopped. */
+function stopReadingIfGone() {
+  if (chat.reading && !chat.reading.btn.isConnected) stopReading();
 }
 
 /**
- * Per-answer loudspeaker button, placed under the answer text (in the message meta row).
- * GATED: visible/active ONLY when the global top-right voice setting is ON *and* the answer
- * came from a VOICE (microphone) request — see replyPlaybackEligible(). When ineligible the
- * button is HIDDEN (chosen over "disabled" to match the existing UI, which hides irrelevant
- * voice affordances rather than greying them out). Clicking toggles play ↔ stop.
+ * The button under every answer that reads it aloud; a second press stops. It does not depend on the
+ * loudspeaker at the top right, which only decides whether new answers are read without a press.
  */
-function playButton(text, fromVoice = false) {
-  const btn = h('button.ghost.voice-reply-btn', { title: t('chat.playReply') }, '🔊');
-  btn.dataset.fromVoice = fromVoice ? '1' : '0';
-  btn.hidden = !replyPlaybackEligible(voicePrefs.autospeak, fromVoice);
+function readButton(b) {
+  const ico = h('span.msg-action-ico');
+  const txt = h('span.msg-action-label');
+  const btn = h('button.ghost.msg-action.voice-reply-btn', { type: 'button' }, ico, txt);
+  const show = (on) => {
+    btn.classList.toggle('speaking', on);
+    ico.textContent = on ? '⏹' : '🔊';
+    txt.textContent = on ? t('chat.stopReadingShort') : t('chat.playReplyShort');
+    btn.title = on ? t('chat.stopReading') : t('chat.playReply');
+    btn.setAttribute('aria-label', btn.title);
+  };
+  show(false);
+  b.read = () => {
+    stopReading();
+    const text = speakableText(b.raw);
+    if (!text) return false;
+    const reading = { btn, show, text };
+    chat.reading = reading;
+    show(true);
+    speaker.speak(b.raw, { onEnd: () => { if (chat.reading === reading) stopReading(); } });
+    return true;
+  };
   btn.onclick = safe(() => {
     serverVoice.unlock();
-    if (chat.speakingBtn === btn) { stopReplyPlayback(); return; }
-    stopReplyPlayback();
-    chat.speakingBtn = btn;
-    btn.textContent = '⏹';
-    btn.classList.add('speaking');
-    speaker.speak(text, { onEnd: () => { if (chat.speakingBtn === btn) stopReplyPlayback(); } });
+    if (chat.reading?.btn === btn) stopReading();
+    else if (!b.read()) toast(t('chat.nothingToRead'), true);
   });
+  // The conversation was drawn again while this answer is being read: its new button can stop it.
+  if (chat.reading && !chat.reading.btn.isConnected && chat.reading.text === speakableText(b.raw)) {
+    chat.reading.show(false);
+    Object.assign(chat.reading, { btn, show });
+    show(true);
+  }
   return btn;
-}
-
-/** Re-evaluate every rendered per-answer loudspeaker's visibility when the global voice toggle flips. */
-function refreshReplyPlaybackButtons() {
-  document.querySelectorAll('.voice-reply-btn').forEach((btn) => {
-    btn.hidden = !replyPlaybackEligible(voicePrefs.autospeak, btn.dataset.fromVoice === '1');
-  });
-  if (!voicePrefs.autospeak) stopReplyPlayback();
 }
 
 function feedbackButtons(runId) {
@@ -341,12 +353,12 @@ function attachReceipt(b, brief) {
   b.el.insertBefore(receiptCard(brief), b.actions);
 }
 
-/** Per-reply hover actions: copy the reply, regenerate (resend last user turn), edit-and-resend. */
+/** Actions under every answer: read aloud, copy, regenerate (resend last user turn), edit-and-resend. */
 function fillAssistantActions(b, ui) {
   const copy = copyButton(() => b.raw);
   const regen = h('button.ghost.msg-action', { title: t('chat.regenerate'), onclick: () => regenerate(ui) }, '↻');
   const edit = h('button.ghost.msg-action', { title: t('chat.editResend'), onclick: () => editResend(ui) }, '✎');
-  b.actions.replaceChildren(copy, regen, edit);
+  b.actions.replaceChildren(readButton(b), copy, regen, edit);
 }
 
 /** Per-message hover action for user messages: a single copy button (mirrors assistant copy). */
@@ -514,7 +526,7 @@ async function surfaceQueued(ui, b, sessionId, myTurn) {
   }
 }
 
-async function send(ui, text, fromVoice = false) {
+async function send(ui, text) {
   if (!text.trim() || chat.running) return;
   // Monotonic turn token: lets stream callbacks below (run.start persist, done handler, queue
   // poller) detect that the user has since switched/created a session and skip re-pointing
@@ -524,7 +536,6 @@ async function send(ui, text, fromVoice = false) {
   const setSessionIfCurrent = (id) => { if (id && chat.turnSeq === myTurn) setSession(id); };
   ui.clearEmpty();
   chat.lastUser = text;
-  chat.voiceComposed = false;
   const opts = Object.fromEntries(['model', 'pattern', 'personality'].map((k) => [k, ui[k].value || undefined]));
   const userB = bubble('user', text);
   if (chat.attachments.length) userB.meta.append(...chat.attachments.map((a) => h('span.chip', {}, `📎 ${a.name}`)));
@@ -569,16 +580,16 @@ async function send(ui, text, fromVoice = false) {
         b.body.innerHTML = isCmd ? renderCommand(b.raw) : renderBody(b.raw);
         hydrateAttachments(b.body);
         if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
-        b.meta.append(playButton(b.raw, fromVoice));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));
         if (d.receipt) attachReceipt(b, d.receipt);
         fillAssistantActions(b, ui);
-        if (voicePrefs.autospeak) safe(() => speaker.speak(b.raw))();
+        if (voicePrefs.autospeak) b.read();
       } else if (type === 'error') b.body.innerHTML = `<span class="error">${esc(t('common.error'))}: ${esc(d.error)}</span>`;
       ui.messages.scrollTop = ui.messages.scrollHeight;
     }, controller.signal);
   } catch (err) {
     if (err.name !== 'AbortError') b.body.innerHTML = `<span class="error">${esc(err.message)}</span>`;
+    else if (out.trim()) fillAssistantActions(b, ui); // stopped halfway: what is there can be read and copied
   } finally {
     chat.running = null;
     ui.setBusy(false);
@@ -662,7 +673,6 @@ function attachToSession(ui, sessionId) {
           bb.body.innerHTML = isCmd ? renderCommand(bb.raw) : renderBody(bb.raw);
           hydrateAttachments(bb.body);
           if (d.usage) bb.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
-          bb.meta.append(playButton(bb.raw));
           if (d.runId) bb.meta.append(...feedbackButtons(d.runId));
           if (d.receipt) attachReceipt(bb, d.receipt);
           fillAssistantActions(bb, ui);
@@ -694,6 +704,7 @@ async function loadHistory(ui) {
     // and show a non-fatal toast. Never drop a still-existing conversation on a transient failure.
     if (err && err.status === 404) { setSession(undefined); return ui.showEmpty(); }
     toast(t('chat.historyLoadFailed'), 'error');
+    stopReadingIfGone();
     return;
   }
   if (!r || !r.messages) { setSession(undefined); return ui.showEmpty(); }
@@ -712,7 +723,6 @@ async function loadHistory(ui) {
     const b = bubble(m.role, m.content);
     hydrateAttachments(b.body); // media in restored history needs the authenticated blob swap too
     if (m.role === 'assistant') {
-      b.meta.append(playButton(m.content));
       if (m.run_id && lastOfRun.get(m.run_id) === i) attachReceipt(b, receipts[m.run_id]);
       fillAssistantActions(b, ui);
     } else if (m.role === 'user') {
@@ -720,6 +730,7 @@ async function loadHistory(ui) {
     }
     ui.messages.append(b.el);
   }
+  stopReadingIfGone();
   chat.lastUser = lastUserText(r.messages);
   if (!r.messages.length && !r.running) ui.showEmpty();
   ui.messages.scrollTop = ui.messages.scrollHeight;
@@ -729,12 +740,12 @@ async function loadHistory(ui) {
 }
 
 /** Submit a message through the same path the Send button uses (so auto-send is identical to a click). */
-function submit(ui, text, fromVoice = false) {
+function submit(ui, text) {
   if (!text || !text.trim() || chat.running) return;
   ui.input.value = '';
   autoGrow(ui.input);
   updateCharHint(ui);
-  send(ui, text, fromVoice);
+  send(ui, text);
 }
 
 /** Handle a finished transcription: drop into the input, and auto-send hands-free when enabled. */
@@ -742,12 +753,9 @@ function onTranscript(ui, text) {
   const clean = (text || '').trim();
   if (!clean) return;
   if (voicePrefs.autosend) {
-    submit(ui, clean, true);
+    submit(ui, clean);
   } else {
-    // Transcript dropped into the composer: mark this turn as voice-composed so the answer
-    // stays eligible for read-aloud when the user later presses Send/Enter manually.
     ui.input.value = (ui.input.value ? ui.input.value + ' ' : '') + clean;
-    chat.voiceComposed = true;
     autoGrow(ui.input);
     updateCharHint(ui);
     ui.input.focus();
@@ -835,8 +843,7 @@ async function micClick(ui) {
   if (chat.micStarting) return;
   chat.micStarting = true;
   try {
-    stopReplyPlayback(); // otherwise the microphone hears the answer
-    speaker.cancel();
+    stopReading(); // otherwise the microphone hears the answer
     const wish = voiceChoice.listen;
     const server = await voiceServer();
     const canRecord = serverCan('stt', wish, server);
@@ -980,6 +987,7 @@ export async function renderChat(view) {
       h('div.empty-title', {}, t('chat.emptyTitle')),
       h('div.empty-sub.muted', {}, t('chat.emptySub')),
       h('div.examples', {}, ...examples)));
+    stopReadingIfGone();
   };
   ui.clearEmpty = () => { ui.messages.querySelector('.empty-state')?.remove(); };
 
@@ -1047,10 +1055,8 @@ export async function renderChat(view) {
   ui.readAloud.onclick = () => {
     voicePrefs.autospeak = !voicePrefs.autospeak;
     if (voicePrefs.autospeak) serverVoice.unlock();
-    if (!voicePrefs.autospeak) speaker.cancel();
+    else stopReading();
     ui.renderReadAloud();
-    // Flipping the global voice setting shows/hides every rendered per-answer loudspeaker.
-    refreshReplyPlaybackButtons();
   };
   ui.renderReadAloud();
   ui.renderAutoSend = () => {
@@ -1082,14 +1088,13 @@ export async function renderChat(view) {
   // ---- Composer wiring -----------------------------------------------------
   ui.mic.onclick = safe(() => micClick(ui));
   voiceServer(); // asked now, so that the first click on the microphone starts at once
-  ui.input.oninput = () => { chat.voiceComposed = false; autoGrow(ui.input); updateCharHint(ui); };
+  ui.input.oninput = () => { autoGrow(ui.input); updateCharHint(ui); };
   ui.sendBtn.onclick = () => {
     const text = ui.input.value;
-    const fromVoice = chat.voiceComposed;
     ui.input.value = '';
     autoGrow(ui.input);
     updateCharHint(ui);
-    send(ui, text, fromVoice);
+    send(ui, text);
   };
   ui.stopBtn.onclick = safe(async () => {
     const r = chat.running;
