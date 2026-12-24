@@ -23,6 +23,11 @@ connects an MCP client to Mercury, connects Mercury to an MCP server over HTTP, 
 MCP handshakes reported `0.1.0`; now all three report the installed release. Build and lint are clean, and of 2,706 tests
 2,702 passed, 3 were skipped and SC-24 failed as documented in STATUS. Both cheat sheet PDFs were rebuilt for the version number.
 **Not checked:** a real editor or a third-party MCP product; the partners in the test use the official MCP library.
+*After the release:* npm `latest` is 5.23.2 (published 2026-12-24 14:58 UTC, run 51609265229). CI and CodeQL passed. The
+install smoke run on the published package (51609758478) passed at the first attempt: the upgrade from npm on Ubuntu, macOS
+and Windows, and the update button in Settings on Ubuntu and in both macOS setups. The packed program was also installed in
+an empty folder, where its MCP and ACP servers both answered 5.23.2. The live server runs 5.23.2 and gave the same answer to
+an MCP client over its public address.
 
 **v5.23.1 (2026-12-24): documents describe only the current release (GAPS §2ce).** A documentation release; the program is
 unchanged apart from its version number. The new test `tests/docs-current-version.test.ts` was run against the published
