@@ -1,11 +1,11 @@
-# Mercury — Build Status (honest snapshot, 2026-12-24, through v5.23.1)
+# Mercury — Build Status (honest snapshot, 2026-12-24, through v5.23.2)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is
 recorded in [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) or quoted here.
 
-Gates for v5.23.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 141 files, 2701 tests, 2697 passed, 1 failed, 3 skipped
+Gates for v5.23.2: `npx eslint .` exits 0; `npm run build` passes; vitest: 142 files, 2706 tests, 2702 passed, 1 failed, 3 skipped
 (one full run).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.

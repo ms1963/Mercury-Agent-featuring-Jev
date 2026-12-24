@@ -1,4 +1,5 @@
 /** Public API of @mercury/core (barrel). */
+export * from './version.js';
 export * from './agent/agent.js';
 export * from './agent/commands.js';
 export * from './agent/compression.js';

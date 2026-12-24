@@ -22,7 +22,7 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { errorMessage, type JsonSchema, type Principal, type ToolSpec } from '@mercury/core';
+import { MERCURY_VERSION, errorMessage, type JsonSchema, type Principal, type ToolSpec } from '@mercury/core';
 
 /** What the MCP server needs from Mercury. Implemented by the runtime. */
 export interface McpBackend {
@@ -145,7 +145,7 @@ const TOOL_PREFIX = 'mercury_';
 
 /** Build an MCP Server bound to one authenticated principal. */
 export function createMcpServer(backend: McpBackend, principal: Principal): Server {
-  const server = new Server({ name: 'mercury', version: '0.1.0' }, { capabilities: { tools: {}, resources: {}, prompts: {} } });
+  const server = new Server({ name: 'mercury', version: MERCURY_VERSION }, { capabilities: { tools: {}, resources: {}, prompts: {} } });
   const allowed = (scope: string) => hasScope(principal, 'mcp') && hasScope(principal, scope);
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {

@@ -90,7 +90,8 @@ verarbeitet (kein JSON-RPC-Batching).
     "promptCapabilities": { "image": false, "audio": false, "embeddedContext": true },
     "sessionCapabilities": { "list": true }
   },
-  "authMethods": []
+  "authMethods": [],
+  "agentInfo": { "name": "mercury", "version": "<Mercury-Version>" }
 }
 ```
 

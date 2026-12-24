@@ -7,6 +7,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.23.2] - 2026-12-24
+
+### Fixed
+- **Mercury tells its partners the right version** (GAPS §2cf). To MCP clients and MCP servers it had introduced itself as
+  version `0.1.0`, and to editors connected through ACP as version `1`, whatever release was installed. All three now get the
+  installed release.
+
+### Added
+- `tests/partner-version.test.ts` checks this with real handshakes and fails when a version number is typed into the code there.
+
 ## [5.23.1] - 2026-12-24
 
 A documentation release. The program is unchanged apart from its version number.

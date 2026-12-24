@@ -50,6 +50,7 @@
 import type { Readable, Writable } from 'node:stream';
 import { errorMessage } from '../types/common.js';
 import type { ToolSpec } from '../types/messages.js';
+import { MERCURY_VERSION } from '../version.js';
 
 /** The integer ACP protocol version this server implements. */
 export const ACP_PROTOCOL_VERSION = 1;
@@ -306,7 +307,7 @@ export async function handleAcpMessage(
           },
           // No auth: an empty authMethods array means auth/login must not be called.
           authMethods: [],
-          agentInfo: { name: 'mercury', version: '1' },
+          agentInfo: { name: 'mercury', version: MERCURY_VERSION },
         });
       }
 

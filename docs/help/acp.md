@@ -86,7 +86,8 @@ JSON-RPC batching).
     "promptCapabilities": { "image": false, "audio": false, "embeddedContext": true },
     "sessionCapabilities": { "list": true }
   },
-  "authMethods": []
+  "authMethods": [],
+  "agentInfo": { "name": "mercury", "version": "<Mercury version>" }
 }
 ```
 

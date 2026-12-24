@@ -18,6 +18,12 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v5.23.2 (2026-12-24): Mercury tells its partners the right version (GAPS §2cf).** The new test `tests/partner-version.test.ts`
+connects an MCP client to Mercury, connects Mercury to an MCP server over HTTP, and opens an ACP session. Before the fix the two
+MCP handshakes reported `0.1.0`; now all three report the installed release. Build and lint are clean, and of 2,706 tests
+2,702 passed, 3 were skipped and SC-24 failed as documented in STATUS. Both cheat sheet PDFs were rebuilt for the version number.
+**Not checked:** a real editor or a third-party MCP product; the partners in the test use the official MCP library.
+
 **v5.23.1 (2026-12-24): documents describe only the current release (GAPS §2ce).** A documentation release; the program is
 unchanged apart from its version number. The new test `tests/docs-current-version.test.ts` was run against the published
 documents of v5.23.0 and reported 739 places in 59 files, among them v2.0.0 in `SECURITY.md`; on this release it reports none.
@@ -608,6 +614,11 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v5.23.2
+
+Mercury introduces itself with the installed release to MCP clients, MCP servers and ACP editors (GAPS §2cf). Before, it gave
+fixed numbers: `0.1.0` over MCP and `1` over ACP.
 
 ### What's new in v5.23.1
 
@@ -3844,6 +3855,18 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cf — Release v5.23.2: the installed version in every handshake
+
+- **Gap:** `createMcpServer` (`packages/mcp/src/server.ts`) and `McpClientManager.connect` (`packages/mcp/src/client.ts`) sent
+  `version: '0.1.0'`, and the ACP `initialize` answer (`packages/core/src/acp/acp.ts`) sent `version: '1'` in `agentInfo`. A
+  partner that shows or logs the version showed a wrong one. LSP was right already: the CLI passes its own version.
+- **Closed:** `packages/core/src/version.ts` exports `MERCURY_VERSION`, read once from the manifest of `@mercury/core`, which is
+  also part of the npm package. All three places use it. Nothing else in the handshakes changed: names, capabilities and
+  protocol versions are the same.
+- **Not touched:** the `0.1.0` in the plugin and add-in templates is the version of the user's new plugin, not of Mercury.
+- **Tests:** `tests/partner-version.test.ts`, five tests: the constant, three handshakes, and a search of the source for
+  `name: 'mercury'` with a typed-in version. All five failed on the code of v5.23.1. The next free anchor is §2cg.
 
 ### §2ce — Release v5.23.1: documents that describe only the current release
 

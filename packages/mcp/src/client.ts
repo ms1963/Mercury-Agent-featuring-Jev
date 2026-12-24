@@ -14,6 +14,7 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
   errorMessage,
   globMatch,
+  MERCURY_VERSION,
   SYSTEM_PRINCIPAL,
   type AnyTool,
   type JsonSchema,
@@ -72,7 +73,7 @@ export class McpClientManager {
   async connect(name: string, cfg: McpServerConfig): Promise<McpServerStatus> {
     await this.disconnect(name);
     const status: McpServerStatus = { name, transport: cfg.transport, connected: false, tools: [] };
-    const client = new Client({ name: 'mercury', version: '0.1.0' }, { capabilities: cfg.allowSampling ? { sampling: {} } : {} });
+    const client = new Client({ name: 'mercury', version: MERCURY_VERSION }, { capabilities: cfg.allowSampling ? { sampling: {} } : {} });
     if (cfg.allowSampling && this.llm) {
       const llm = this.llm;
       client.setRequestHandler(CreateMessageRequestSchema, async (req) => {
