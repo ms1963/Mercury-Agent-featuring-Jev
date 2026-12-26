@@ -3,7 +3,8 @@
  *
  *  1. Input layer  — heuristic injection scan on every inbound message; content from
  *     untrusted sources (mail, webhooks, unknown chat users) or heuristically suspicious
- *     text is additionally classified by the decision engine (Jev/LLM/mock).
+ *     text is additionally classified by the decision engine (Jev/LLM/mock). Untrusted content that
+ *     could not be classified is blocked.
  *  2. Context layer — untrusted content is spotlighted (see security/injection.ts) and
  *     the instruction hierarchy is stated in the system prompt.
  *  3. Action layer — ToolExecutor gates sensitive tool calls derived from untrusted input.
@@ -15,6 +16,7 @@ import type { Judgment } from '../decision/judgment.js';
 import type { EventBus } from '../events/bus.js';
 import { redactPii, redactSecrets } from '../security/redact.js';
 import { scanForInjection } from '../security/injection.js';
+import { errorMessage } from '../types/common.js';
 import type { TrustLevel } from '../types/messages.js';
 
 export interface InputVerdict {
@@ -22,6 +24,8 @@ export interface InputVerdict {
   suspicious: boolean;
   heuristicScore: number;
   classifierScore?: number;
+  /** The classifier should have judged this text, but no decision provider gave a usable answer. */
+  unverified?: boolean;
   reasons: string[];
 }
 
@@ -41,15 +45,20 @@ export class Guardrails {
     const scan = scanForInjection(text);
     const verdict: InputVerdict = { blocked: false, suspicious: scan.suspicious, heuristicScore: scan.score, reasons: scan.matches };
     if (trust === 'untrusted' || scan.suspicious) {
-      const p = await this.judgment?.classifyInjection(text, runId);
-      if (p !== undefined) {
-        verdict.classifierScore = p;
-        verdict.suspicious = verdict.suspicious || p >= this.config.decision.thresholds.injection;
+      try {
+        const p = await this.judgment?.classifyInjection(text, runId);
+        if (p !== undefined) {
+          verdict.classifierScore = p;
+          verdict.suspicious = verdict.suspicious || p >= this.config.decision.thresholds.injection;
+        }
+      } catch (err) {
+        verdict.unverified = true;
+        verdict.reasons = [...verdict.reasons, `not checked: ${errorMessage(err).slice(0, 300)}`];
       }
     }
     // Only untrusted content (or explicit config) is blocked; the authenticated user is warned, not censored.
-    verdict.blocked = verdict.suspicious && (trust === 'untrusted' ? true : cfg.blockInput);
-    if (verdict.suspicious) this.bus.emit({ type: 'guardrail', runId, data: { layer: 'input', trust, ...verdict } });
+    verdict.blocked = trust === 'untrusted' ? verdict.suspicious || verdict.unverified === true : verdict.suspicious && cfg.blockInput;
+    if (verdict.suspicious || verdict.unverified) this.bus.emit({ type: 'guardrail', runId, data: { layer: 'input', trust, ...verdict } });
     return verdict;
   }
 

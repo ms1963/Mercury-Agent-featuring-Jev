@@ -55,12 +55,14 @@ router:
 # ---------------------------------------------------------------------------
 # Jev decision engine — forced to run via OpenRouter.
 # 'jev' forces Jev (vs 'auto', which only uses Jev when OPENROUTER_API_KEY is set).
+# With 'jev' nothing takes over when Jev fails: untrusted tool output that could not be
+# checked is then withheld. 'auto' asks your LLM instead.
 # The key is read from the env var named below — put OPENROUTER_API_KEY in .env.
 # ---------------------------------------------------------------------------
 decision:
   provider: jev
   jev:
-    model: typesafe/jev-1.13                   # the Jev model id (default)
-    baseUrl: https://openrouter.ai/api/alpha   # OpenRouter alpha endpoint
+    model: typesafe/jev-1.16                   # the Jev model id (default)
+    baseUrl: https://openrouter.ai/api/v1      # OpenRouter address (default)
     apiKeyEnv: OPENROUTER_API_KEY
     timeoutMs: 20000

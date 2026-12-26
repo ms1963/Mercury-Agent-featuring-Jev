@@ -81,7 +81,7 @@ describe('mercury.example.yaml', () => {
       },
       decision: {
         provider: 'auto',
-        jev: { model: 'typesafe/jev-1.13', baseUrl: 'https://openrouter.ai/api/alpha', apiKeyEnv: 'OPENROUTER_API_KEY', timeoutMs: 20000 },
+        jev: { model: 'typesafe/jev-1.16', baseUrl: 'https://openrouter.ai/api/v1', apiKeyEnv: 'OPENROUTER_API_KEY', timeoutMs: 20000 },
         llmModel: 'auto',
       },
     };

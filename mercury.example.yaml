@@ -95,14 +95,16 @@ router:
 # routing, injection classification, tool-approval, triage, retry and reflection.
 # 'auto' uses Jev only when OPENROUTER_API_KEY is set, else your LLM, else a safe
 # heuristic. Set 'llm' to never use Jev, 'jev' to force it, 'mock' for tests.
+# With 'jev' nothing takes over when Jev fails: untrusted tool output that could not be
+# checked is then withheld (security.injection.toolOutput: block). 'auto' asks your LLM.
 # ---------------------------------------------------------------------------
 decision:
   provider: auto           # auto | jev | llm | mock
   # Jev provider/model wiring. Jev runs via OpenRouter; the key is read from the
   # env var named below (put OPENROUTER_API_KEY in ~/.mercury/.env — never here).
   # jev:
-  #   model: typesafe/jev-1.13                 # the Jev model id (default)
-  #   baseUrl: https://openrouter.ai/api/alpha # OpenRouter alpha endpoint (default)
+  #   model: typesafe/jev-1.16                 # the Jev model id (default)
+  #   baseUrl: https://openrouter.ai/api/v1    # OpenRouter address (default)
   #   apiKeyEnv: OPENROUTER_API_KEY           # env var holding the key (default)
   #   timeoutMs: 20000
   # When provider is 'llm', this model makes the decisions instead of Jev:

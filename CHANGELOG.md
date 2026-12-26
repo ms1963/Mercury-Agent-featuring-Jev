@@ -7,6 +7,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.24.0] - 2026-12-26
+
+Safer checks of web pages, files and other outside text for hidden instructions (prompt injection), and a newer Jev.
+
+### Changed
+- **Jev 1.16 is the default**, on OpenRouter's v1 address (`https://openrouter.ai/api/v1`). A config file that names
+  `typesafe/jev-1.13` or `https://openrouter.ai/api/alpha` keeps its values: change both lines under `decision.jev`, then run
+  `mercury decisions check`. The thresholds stay as they are; they were tested again with both versions.
+- **Text that could not be checked is withheld.** If neither Jev nor the chat model gives a usable verdict, the agent gets a
+  note instead of the tool output, and an untrusted incoming message is refused. Before, both passed. With
+  `decision.provider: jev` there is no second model to ask, so a Jev outage withholds such content; `auto` asks the chat model.
+
+### Fixed
+- **Long tool output is checked completely** (GAPS §2cg). Only the first 6,000 characters had been classified, while up to
+  20,000 reach the model. The text is now checked in overlapping pieces and the highest score counts. The same holds for
+  untrusted incoming messages. A 20,000-character page takes up to four short requests instead of one, sent together.
+- **A refusal is no longer taken for an answer** (GAPS §2cg). A refusal, a missing answer, an unknown option and a value outside
+  its range now count as a failure of that provider, and the next one is asked. The chat model's fallback no longer replaces
+  a missing answer with 0.5 or with the first option.
+- The PDF of the web UI cheat sheet had left out "Agent Bundles" and "Teams". Both are in it again.
+
+### Added
+- `tests/jev-screening.test.ts`: 62 tests for the pieces, the refusals, the fallback and the withheld content.
+
 ## [5.23.2] - 2026-12-24
 
 ### Fixed

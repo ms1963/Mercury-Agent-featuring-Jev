@@ -106,11 +106,16 @@ It is **entirely optional**:
 - `decision.provider: auto` (default) — use Jev **only** when an OpenRouter key is available
   (`OPENROUTER_API_KEY`, or the key of an OpenRouter provider entered in the LLM panel);
   otherwise use your configured LLM; otherwise fall back to a safe built-in heuristic.
-- `decision.provider: jev` — force Jev (requires the OpenRouter key).
+- `decision.provider: jev` — force Jev (requires the OpenRouter key). Nothing takes over when Jev fails.
 - `decision.provider: llm` — use your normal LLM for decisions, never Jev.
 - `decision.provider: mock` — deterministic heuristic only (no network; used in tests).
 
 Mercury runs fully without Jev — every decision degrades to the configured LLM or the heuristic.
+
+A refusal, a missing answer or one that does not fit the question counts as a failure, like a timeout or an
+HTTP error, and the next provider in the chain is asked. If no provider gives a usable answer, untrusted
+content is not treated as harmless: it is withheld (`security.injection.toolOutput: block`, the default) or
+marked with a warning (`warn`).
 
 ## Testing / offline development
 

@@ -215,7 +215,9 @@ export class Agent {
       // ---- input guardrail ---------------------------------------------------------
       const verdict = await d.guardrails.checkInput(opts.input, opts.trust ?? 'user', runId);
       if (verdict.blocked) {
-        const output = 'This message was blocked by Mercury\'s prompt-injection guard. (help: security)';
+        const output = verdict.unverified && !verdict.suspicious
+          ? 'This message could not be checked for prompt injection, so Mercury did not process it. (help: decisions)'
+          : 'This message was blocked by Mercury\'s prompt-injection guard. (help: security)';
         return this.finish(run, opts, { output, status: 'blocked', pattern: 'none', userMsg: { role: 'user', content: opts.input, untrusted: true } });
       }
 

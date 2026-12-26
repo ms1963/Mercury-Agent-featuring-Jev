@@ -1,16 +1,17 @@
 /**
  * Jev decision provider — OpenRouter Decisions API.
  *
- *   POST https://openrouter.ai/api/alpha/decisions
- *   { "model": "typesafe/jev-1.13", "state": <string|object>, "questions": { id: Question } }
+ *   POST https://openrouter.ai/api/v1/decisions
+ *   { "model": "typesafe/jev-1.16", "state": <string|object>, "questions": { id: Question } }
  *   → { "model": "...", "answers": { id: Answer }, "usage": { input_tokens, output_tokens, cost }, "id": "...", "provider": "TypeSafe" }
  *
  * Retries 429, 5xx and the transient in-flight-budget 402 (honouring Retry-After);
- * other errors fail immediately so the engine can fall back to the LLM provider.
+ * other errors fail immediately so the engine can fall back to the LLM provider. A refusal
+ * (`"type": "refusal"`), a missing answer and a malformed value are errors too.
  */
 import { sleep } from '../types/common.js';
 import type { Answer, DecisionProvider, DecisionRequest, DecisionResult } from './types.js';
-import { validateQuestions } from './types.js';
+import { validateAnswers, validateQuestions } from './types.js';
 
 export interface JevOptions {
   /**
@@ -33,8 +34,8 @@ export class JevDecisionProvider implements DecisionProvider {
   private fetchImpl: typeof fetch;
 
   constructor(private opts: JevOptions) {
-    this.model = opts.model ?? 'typesafe/jev-1.13';
-    this.baseUrl = (opts.baseUrl ?? 'https://openrouter.ai/api/alpha').replace(/\/$/, '');
+    this.model = opts.model ?? 'typesafe/jev-1.16';
+    this.baseUrl = (opts.baseUrl ?? 'https://openrouter.ai/api/v1').replace(/\/$/, '');
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
 
@@ -60,7 +61,7 @@ export class JevDecisionProvider implements DecisionProvider {
         signal: AbortSignal.timeout(this.opts.timeoutMs ?? 20_000),
       });
       const text = await res.text();
-      if (res.ok) return this.parse(text, started);
+      if (res.ok) return this.parse(text, started, req);
       const transient = res.status === 429 || res.status >= 500 || (res.status === 402 && text.includes('openrouter_in_flight_budget'));
       if (!transient || attempt >= attempts) throw new Error(`Jev decisions ${res.status}: ${text.slice(0, 300)}`);
       const retryAfter = Number(res.headers.get('retry-after')) * 1000;
@@ -68,14 +69,10 @@ export class JevDecisionProvider implements DecisionProvider {
     }
   }
 
-  private parse(text: string, started: number): DecisionResult {
+  private parse(text: string, started: number, req: DecisionRequest): DecisionResult {
     const json = JSON.parse(text) as { model?: string; answers?: Record<string, Answer>; usage?: { cost?: number } };
     if (!json.answers || typeof json.answers !== 'object') throw new Error('Jev response missing answers');
-    for (const [id, a] of Object.entries(json.answers)) {
-      if (a.type === 'noul' && (typeof a.noul !== 'number' || a.noul < 0 || a.noul > 1)) throw new Error(`Jev answer ${id}: invalid noul`);
-      if (a.type === 'choice' && typeof a.choice !== 'string') throw new Error(`Jev answer ${id}: invalid choice`);
-      if (a.type === 'score' && typeof a.score !== 'number') throw new Error(`Jev answer ${id}: invalid score`);
-    }
+    validateAnswers(req.questions, json.answers);
     return { answers: json.answers, provider: this.name, model: json.model ?? this.model, latencyMs: Date.now() - started, cost: json.usage?.cost };
   }
 }

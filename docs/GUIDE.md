@@ -132,7 +132,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.23.2"
+node packages/cli/dist/bin.js version      # → "mercury 5.24.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1170,7 +1170,7 @@ stdin and reads the result from stdout (a non-zero exit is reported as an error)
 
 # Part VII — The decision engine (Jev)
 
-Jev is a typed decision/judgment model (`typesafe/jev-1.13`, served via the OpenRouter
+Jev is a typed decision/judgment model (`typesafe/jev-1.16`, served via the OpenRouter
 Decisions API). Mercury uses it as a calibrated decision-maker in two families:
 
 - **Routing / judgment:** model selection, pattern/workflow selection, tool-approval gating,
@@ -1183,7 +1183,7 @@ Decisions API). Mercury uses it as a calibrated decision-maker in two families:
 | Mode | Behaviour |
 |---|---|
 | `auto` (default) | Use Jev **only** when an OpenRouter key is available (`OPENROUTER_API_KEY`, or the key of an OpenRouter provider entered in the LLM panel); else your configured LLM; else a built-in heuristic. |
-| `jev` | Force Jev (requires the OpenRouter key). |
+| `jev` | Force Jev (requires the OpenRouter key). Nothing takes over when Jev fails. |
 | `llm` | Use your normal LLM for decisions, never Jev. |
 
 A deterministic mock decision provider is appended **only** when `MERCURY_ENABLE_MOCK=1` is set, for tests and
@@ -1191,8 +1191,13 @@ offline work, never in production.
 
 Mercury runs fully without Jev — every decision degrades to the LLM or the built-in heuristic.
 
-**Configuration** (`decision.*`): `jev.model` (`typesafe/jev-1.13`), `jev.baseUrl`
-(`https://openrouter.ai/api/alpha`), `jev.apiKeyEnv` (`OPENROUTER_API_KEY`), `jev.timeoutMs` (20 s);
+A refusal, a missing answer or one that does not fit the question counts as a failure, like a timeout or an
+HTTP error, and the next provider in the chain is asked. The injection check has no built-in replacement:
+if no provider gives a usable answer, untrusted content is withheld or marked with a warning (Part X,
+"Prompt-injection defence").
+
+**Configuration** (`decision.*`): `jev.model` (`typesafe/jev-1.16`), `jev.baseUrl`
+(`https://openrouter.ai/api/v1`), `jev.apiKeyEnv` (`OPENROUTER_API_KEY`), `jev.timeoutMs` (20 s);
 `llmModel` (which model answers when in `llm` mode); the confidence **thresholds** — `injection` 0.7,
 `toolApproval` 0.8, `triageReview` 0.8, `retry` 0.6, `answerQuality` 0.5; and `use.*` switches to turn
 each decision type on/off individually (`routing`, `patternSelection`, `toolGate`, `injection`,
@@ -1201,7 +1206,7 @@ each decision type on/off individually (`routing`, `patternSelection`, `toolGate
 The three decision shapes are also exposed as tools (`decide_choice`, `decide_noul`, `decide_score`)
 and over the API (`GET /api/decisions`, `POST /api/decisions/try`).
 
-> **Status:** `mercury decisions check` ran against the real OpenRouter Decisions API on 2026-12-16. Request and
+> **Status:** `mercury decisions check` ran against the real OpenRouter Decisions API on 2026-12-26. Request and
 > answer parsing, the retry on transient errors, fail-fast on 4xx and the fallback chain are tested with mocked HTTP.
 
 ---
@@ -1383,7 +1388,9 @@ rate limiting (`server.rateLimit`). Adapter webhooks verify platform signatures 
 
 **Prompt-injection defence (layered).** (1) **Input** — a heuristic scanner scores every message;
 untrusted sources and suspicious text are additionally classified by the decision engine, and scores
-above `decision.thresholds.injection` (0.7) are blocked. (2) **Context** — untrusted content is
+at or above `decision.thresholds.injection` (0.7) are blocked. Untrusted tool output is classified before the
+model sees it (`security.injection.toolOutput`). The whole text is judged, in overlapping pieces of 6,000
+characters, and the highest score counts. Untrusted text that no provider could check is blocked too. (2) **Context** — untrusted content is
 *spotlighted* inside `<untrusted_content>` markers with an explicit "data, not instructions" notice,
 and the system prompt states the instruction hierarchy (`system > user > trusted_tool > untrusted`).
 (3) **Action** — when untrusted content is in context, sensitive (write/send/execute) tools need
@@ -1753,11 +1760,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.23.2`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.24.0`). | — |
 
-> **Version note.** This guide documents the **5.23.2** release (every workspace `package.json` is `5.23.2`).
+> **Version note.** This guide documents the **5.24.0** release (every workspace `package.json` is `5.24.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.23.2` and tracks the release automatically.
+> package.json, so it reports `mercury 5.24.0` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been
@@ -1862,12 +1869,12 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | Key | Default | Notes |
 | --- | --- | --- |
 | `decision.provider` | `'auto'` | `auto`, `jev`, or `llm`. (`mock` removed from the enum; a mock provider is appended only under `MERCURY_ENABLE_MOCK=1`.) |
-| `decision.jev.model` | `'typesafe/jev-1.13'` | Jev model id. |
-| `decision.jev.baseUrl` | `'https://openrouter.ai/api/alpha'` | Jev endpoint. |
+| `decision.jev.model` | `'typesafe/jev-1.16'` | Jev model id. |
+| `decision.jev.baseUrl` | `'https://openrouter.ai/api/v1'` | Jev endpoint. |
 | `decision.jev.apiKeyEnv` | `'OPENROUTER_API_KEY'` | Env var holding the key. Without it, the key of an enabled OpenRouter provider is used. |
 | `decision.jev.timeoutMs` | `20000` | Jev call timeout. |
 | `decision.llmModel` | `'auto'` | Model used when provider falls back to LLM. |
-| `decision.thresholds.injection` | `0.7` | Prompt-injection block threshold. |
+| `decision.thresholds.injection` | `0.7` | Prompt-injection block threshold, compared with the highest score of all pieces of the text. |
 | `decision.thresholds.toolApproval` | `0.8` | Auto-approve confidence threshold. |
 | `decision.thresholds.triageReview` | `0.8` | Gateway triage review threshold. |
 | `decision.thresholds.retry` | `0.6` | Retry-decision threshold. |
@@ -2125,6 +2132,7 @@ missed. The whole subsystem is a hard no-op while `enabled` is false. Manage wit
 | --- | --- | --- |
 | `security.injection.enabled` | `true` | Prompt-injection detection. |
 | `security.injection.blockInput` | `false` | Block (vs. flag) suspicious input. |
+| `security.injection.toolOutput` | `'block'` | Untrusted tool output that reaches the injection threshold or could not be checked: `block` withholds it, `warn` passes it on with a warning, `off` skips the check. |
 | `security.redactSecrets` | `true` | Redact secrets from output. |
 | `security.redactPiiInOutput` | `false` | Redact PII from output. |
 | `security.audit` | `true` | Enable the hash-chained audit log. |
@@ -2450,7 +2458,7 @@ and `execute_code` tools (warning when they run on the host), and reports what i
 
 | Term | Meaning |
 | --- | --- |
-| **Jev** | A typed decision/judgment model (`typesafe/jev-1.13`) used by the decision engine to make small structured choices (routing, tool gating, triage, reflection) instead of a general LLM. |
+| **Jev** | A typed decision/judgment model (`typesafe/jev-1.16`) used by the decision engine to make small structured choices (routing, tool gating, triage, reflection) instead of a general LLM. |
 | **Pattern** | A reasoning strategy for a turn: `react`, `cot`, `plan-execute`, `reflexion`, `tot`, `self-consistency`, `critic`. |
 | **Toolset** | A named group of tools that can be enabled/disabled together, including per gateway platform. |
 | **Skill** | Procedural memory: a reusable, progressively disclosed how-to distilled from successful runs or installed manually. |

@@ -1,17 +1,25 @@
 /**
  * Fallback decision provider backed by any chat LLM. The model returns structured
  * JSON with a value and a self-reported confidence per question. Less calibrated and
- * slower than Jev, but works with every provider (including local models).
+ * slower than Jev, but works with every provider (including local models). A reply without a
+ * usable value for every question is an error, never a made-up middle value.
  */
 import { extractJson } from '../types/common.js';
 import type { ChatMessage } from '../types/messages.js';
 import type { Answer, DecisionProvider, DecisionRequest, DecisionResult, Question } from './types.js';
-import { validateQuestions } from './types.js';
+import { validateAnswers, validateQuestions } from './types.js';
 
 /** Minimal completion function so this module does not depend on the LLM service. */
 export type JsonCompleter = (messages: ChatMessage[]) => Promise<{ content: string; model: string }>;
 
-const clamp = (n: unknown, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, Number.isFinite(Number(n)) ? Number(n) : (lo + hi) / 2));
+/** A self-reported confidence; 0.5 when the model gave none. */
+const clamp = (n: unknown) => Math.max(0, Math.min(1, Number.isFinite(Number(n)) ? Number(n) : 0.5));
+
+/** The number a model meant: 0.8, "0.8", true/false. Anything else (null, "", prose) is NaN. */
+function numeric(v: unknown): number {
+  if (typeof v === 'number' || typeof v === 'boolean') return Number(v);
+  return typeof v === 'string' && v.trim() ? Number(v) : Number.NaN;
+}
 
 function describe(id: string, q: Question): Record<string, unknown> {
   if (q.type === 'choice') return { id, type: 'choice', instructions: q.instructions, options: q.criteria, answer_format: '{"value": "<option key>", "confidence": 0..1}' };
@@ -46,26 +54,24 @@ export class LlmDecisionProvider implements DecisionProvider {
       { role: 'user', content: `STATE:\n${typeof req.state === 'string' ? req.state : JSON.stringify(req.state, null, 2)}\n\nQUESTIONS:\n${JSON.stringify(questions, null, 2)}` },
     ];
     const res = await this.complete(messages);
-    const parsed = extractJson<{ answers?: Record<string, { value?: unknown; confidence?: unknown }> }>(res.content);
+    const parsed = extractJson<{ answers?: Record<string, unknown> }>(res.content);
     const answers: Record<string, Answer> = {};
     for (const [id, q] of Object.entries(req.questions)) {
-      const a = parsed?.answers?.[id];
-      if (q.type === 'noul') answers[id] = { type: 'noul', noul: clamp(a?.value) };
-      else if (q.type === 'choice') {
-        const keys = Object.keys(q.criteria);
-        const choice = keys.includes(String(a?.value)) ? String(a?.value) : keys[0]!;
-        const confidence = keys.includes(String(a?.value)) ? clamp(a?.confidence) : 0.2;
-        answers[id] = { type: 'choice', choice, confidence };
-      } else {
-        const level = Math.round(clamp(a?.value, 0, q.criteria.length - 1));
+      // Some models answer {"q": 0.4} instead of {"q": {"value": 0.4}}.
+      const raw = parsed?.answers?.[id];
+      const { value, confidence } = (raw && typeof raw === 'object' ? raw : { value: raw }) as { value?: unknown; confidence?: unknown };
+      if (q.type === 'noul') answers[id] = { type: 'noul', noul: numeric(value) };
+      else if (q.type === 'choice') answers[id] = { type: 'choice', choice: String(value), confidence: clamp(confidence) };
+      else {
         answers[id] = {
           type: 'score',
-          score: level,
-          confidence: clamp(a?.confidence),
+          score: Math.round(numeric(value)),
+          confidence: clamp(confidence),
           legend: Object.fromEntries(q.criteria.map((c, i) => [String(i), c])),
         };
       }
     }
+    validateAnswers(req.questions, answers);
     return { answers, provider: this.name, model: res.model, latencyMs: Date.now() - started };
   }
 }

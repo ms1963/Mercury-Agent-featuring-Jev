@@ -286,6 +286,14 @@ the untrusted-output prompt. The defence is that untrusted tool output is screen
 classifier (`security.injection.toolOutput`: `block` by default, `warn`, `off`). Keep tools YELLOW if you
 want a human in the loop.
 
+**What the screening covers.** The whole text that the model would receive is classified, in pieces of
+6,000 characters that overlap by 1,000, and the highest score counts. A refusal, a missing answer or one
+that does not fit the question is a failure of that provider, and the next provider in the chain is asked.
+If none gives a usable answer, `block` withholds the content and `warn` passes it on with a warning. Both
+are audited as `guardrail.tool_output.unverified`. With `decision.provider: jev` there is no next provider;
+use `auto` if your LLM should take over. Messages from untrusted senders are checked in the same way
+before a run starts. Tool results that report an error are not screened.
+
 **Policy `approve` rules.** A policy-as-code rule with `effect: approve` is binding for GREEN
 tools too, like `deny`: the single call the rule matches is routed to a human (audit `policy.approve`,
 bus event `policy.approval` with `state: green`); calls the rule does not match still run without a

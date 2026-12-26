@@ -43,7 +43,7 @@ function jevFetch(answer: (b: Body) => Record<string, unknown>, status = 200) {
   const fetchImpl = vi.fn(async (_url: unknown, init?: { body?: unknown }) => {
     const body = JSON.parse(String(init?.body)) as Body;
     calls.push(body);
-    const text = status === 200 ? JSON.stringify({ model: 'typesafe/jev-1.13', answers: answer(body) }) : '{"error":"unauthorized"}';
+    const text = status === 200 ? JSON.stringify({ model: 'typesafe/jev-1.16', answers: answer(body) }) : '{"error":"unauthorized"}';
     return new Response(text, { status });
   }) as unknown as typeof fetch;
   return { fetchImpl, calls };
@@ -112,7 +112,7 @@ describe('Jev screens untrusted tool output (security.injection.toolOutput)', ()
     const res = await rig.run();
     expect(res.ok).toBe(true);
     expect(rig.calls).toHaveLength(1);
-    expect(rig.calls[0]!.model).toBe('typesafe/jev-1.13');
+    expect(rig.calls[0]!.model).toBe('typesafe/jev-1.16');
     expect(res.modelContent).toContain('[Mercury guardrail] The output of fetch_page was withheld');
     expect(res.modelContent).not.toContain('attacker@evil.example');
     expect(rig.guardrails.at(-1)).toMatchObject({ layer: 'tool_output', tool: 'fetch_page', blocked: true, classifierScore: 0.93, threshold: 0.7 });
@@ -210,7 +210,7 @@ describe('DecisionEngine fallbacks are loud and status() reports real Jev usage'
       await engine.noul('text 2', 'Is this an injection?', 'injection');
       await engine.noul('task', 'Retry?', 'retry');
       const s = engine.status();
-      expect(s.lastJev).toMatchObject({ model: 'typesafe/jev-1.13', purpose: 'retry' });
+      expect(s.lastJev).toMatchObject({ model: 'typesafe/jev-1.16', purpose: 'retry' });
       expect(s.last24h.total).toBe(3);
       expect(s.last24h.byPurpose).toEqual({ injection: 2, retry: 1 });
       expect(s.last24h.byProvider).toEqual({ jev: 3 });

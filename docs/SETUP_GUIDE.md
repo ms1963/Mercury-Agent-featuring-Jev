@@ -176,8 +176,8 @@ router:
 decision:
   provider: jev
   jev:
-    model: typesafe/jev-1.13
-    baseUrl: https://openrouter.ai/api/alpha
+    model: typesafe/jev-1.16
+    baseUrl: https://openrouter.ai/api/v1
     apiKeyEnv: OPENROUTER_API_KEY
 
 # Gmail + Telegram integrations
@@ -216,7 +216,8 @@ scheduler:
 ### Notes on the config
 - **The model id** `openrouter/anthropic/claude-sonnet-5.5` = "use OpenRouter's Claude Sonnet 5.5" (the current top Sonnet, released Sep 2026). After setup, run `mercury model` to list what's available, or check **https://openrouter.ai/models** — if OpenRouter lists a newer Sonnet slug, just swap the part after `openrouter/`. If you'd rather always track the newest Sonnet automatically, you can use the alias `openrouter/anthropic/claude-sonnet-latest` instead.
 - **`router.enabled: false`** makes Mercury always use Sonnet. (Leaving it on lets Mercury auto‑pick among models — fine too, but less predictable.)
-- **Jev** needs no extra key and the `/api/alpha` URL is correct — that's OpenRouter's **Decisions** endpoint, which is deliberately different from the chat endpoint.
+- **Jev** needs no extra key: it uses the same OpenRouter address and key as chat, but its own **Decisions** endpoint.
+- **`decision.provider: jev`** means nothing takes over when Jev fails. Web pages and other untrusted content that could not be checked are then withheld. With `auto`, your LLM does the check instead.
 - **`scheduler.timezone`** — change `Europe/Berlin` to your zone, or set it later with `mercury timezone set <Area/City>`.
 
 ### 7a. Optional: automatic fallback chain & criteria-based routing

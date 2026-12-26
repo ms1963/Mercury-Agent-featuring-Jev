@@ -263,8 +263,8 @@ export const ConfigSchema = z.object({
       provider: z.enum(['auto', 'jev', 'llm']).default('auto'),
       jev: z
         .object({
-          model: z.string().default('typesafe/jev-1.13'),
-          baseUrl: z.string().default('https://openrouter.ai/api/alpha'),
+          model: z.string().default('typesafe/jev-1.16'),
+          baseUrl: z.string().default('https://openrouter.ai/api/v1'),
           apiKeyEnv: z.string().default('OPENROUTER_API_KEY'),
           timeoutMs: z.number().default(20_000),
         })
@@ -744,9 +744,11 @@ export const ConfigSchema = z.object({
           blockInput: z.boolean().default(false),
           /**
            * Screening of UNTRUSTED tool output (web_read, web_search, web_fetch, untrusted MCP results…)
-           * by the decision engine's injection classifier (Jev when configured), v5.12.0. A score at or
-           * above decision.thresholds.injection is 'block' = withheld from the model (default),
-           * 'warn' = passed on with a warning, 'off' = not classified (heuristic scan + spotlighting only).
+           * by the decision engine's injection classifier (Jev when configured), v5.12.0. The whole output is
+           * screened, in overlapping pieces, and the highest score counts. Content that scores at or above
+           * decision.thresholds.injection, or that could not be checked, is 'block' = withheld from the
+           * model (default), 'warn' = passed on with a warning, 'off' = not classified (heuristic scan +
+           * spotlighting only).
            */
           toolOutput: z.enum(['block', 'warn', 'off']).default('block'),
         })

@@ -117,7 +117,8 @@ Unter **Tools & MCP** markiert ein Admin jedes Tool GRÜN, GELB oder ROT:
 
 - **GRÜN** läuft ohne Rückfrage und ohne intelligente Prüfung, auch wenn der Zug schon nicht
   vertrauenswürdige Inhalte gesehen hat (Websuche, MCP-Ausgaben). Stattdessen prüft der
-  Jev-Injection-Klassifikator nicht vertrauenswürdige Tool-Ausgaben (`security.injection.toolOutput`).
+  Jev-Injection-Klassifikator nicht vertrauenswürdige Tool-Ausgaben. Was nicht geprüft werden konnte,
+  wird zurückgehalten (`security.injection.toolOutput`, siehe `/help decisions`).
   Ein Aufruf, der sonst geprüft worden wäre, wird als `tool.green.override` protokolliert.
 - **GELB** fragt bei jedem Aufruf einen Menschen.
 - **ROT** ist immer gesperrt.

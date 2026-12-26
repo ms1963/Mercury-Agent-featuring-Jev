@@ -260,9 +260,14 @@ over it, which is why "everything is an event" (§1) is a load-bearing principle
 ### 5.2 Decision engine — Jev (`core/src/decision`)
 * `DecisionEngine` exposes `choice`, `noul`, `score` and batch `decide()` with typed answers
   (`{choice, confidence, probabilities}`, `{noul}`, `{score, probabilities, confidence}`).
-* Providers: `JevDecisionProvider` (OpenRouter Decisions API `POST /api/alpha/decisions`,
-  model `typesafe/jev-1.13`), `LlmDecisionProvider` (structured JSON + self-reported
+* Providers: `JevDecisionProvider` (OpenRouter Decisions API `POST /api/v1/decisions`,
+  model `typesafe/jev-1.16`), `LlmDecisionProvider` (structured JSON + self-reported
   confidence), `MockDecisionProvider` (deterministic keyword heuristics). Chain with fallback.
+* The engine checks every answer against its question (`validateAnswers`). A refusal, a missing answer or an
+  unknown option is an error, so the next provider is asked.
+* `Judgment.classifyInjection` judges the whole text in overlapping pieces (`screeningChunks`: 6,000
+  characters, 1,000 overlap, four at a time), returns the highest score, and throws
+  `InjectionScreeningError` when a piece got no verdict. Callers treat that as unchecked, never as harmless.
 * **(a) Routing/judgment**: model selection, pattern/workflow selection, tool-approval gating,
   prompt-injection classification, message/mail triage with a human-review queue.
 * **(b) Meta-cognition**: step and answer scoring (Score), retry/escalate (Noul), next

@@ -5,9 +5,13 @@
  * - `spotlight` wraps untrusted content in unforgeable markers so the model can tell
  *   data from instructions (the system prompt explains the instruction hierarchy).
  *
- * Part 2 (classifier via Jev/LLM) lives in `guardrails.ts`.
+ * - `screeningChunks` cuts a long text into overlapping pieces for the classifier.
+ *
+ * Part 2 (classifier via Jev/LLM) is `Judgment.classifyInjection`; `guardrails.ts` applies it to inbound
+ * messages and `ToolExecutor` to untrusted tool output.
  */
 import { randomBytes } from 'node:crypto';
+import { toUSVString } from 'node:util';
 
 interface Heuristic {
   id: string;
@@ -45,6 +49,21 @@ export function scanForInjection(text: string, threshold = 0.5): InjectionScan {
     }
   }
   return { score: Math.round(score * 1000) / 1000, matches, suspicious: score >= threshold };
+}
+
+/** Longest piece of text the injection classifier judges at once. */
+export const SCREENING_CHUNK_CHARS = 6000;
+/** Neighbouring pieces share this many characters, so an attack on a boundary is seen whole. */
+export const SCREENING_OVERLAP_CHARS = 1000;
+
+/** Cut a text into overlapping pieces that together cover every character of it. */
+export function screeningChunks(text: string): string[] {
+  const chunks: string[] = [];
+  for (let start = 0; ; start += SCREENING_CHUNK_CHARS - SCREENING_OVERLAP_CHARS) {
+    // A cut can split an emoji; the lone half would not be valid in a JSON request.
+    chunks.push(toUSVString(text.slice(start, start + SCREENING_CHUNK_CHARS)));
+    if (start + SCREENING_CHUNK_CHARS >= text.length) return chunks;
+  }
 }
 
 /**

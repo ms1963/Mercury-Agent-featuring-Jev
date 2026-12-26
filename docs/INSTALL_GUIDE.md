@@ -224,6 +224,10 @@ Want to be explicit about it? You can set the behavior:
 | Always use Jev | `mercury config set decision.provider jev` |
 | Never use Jev, just use my main AI | `mercury config set decision.provider llm` |
 
+With "Always use Jev", your main AI does not step in when Jev can't be reached. Mercury then holds back web
+pages and other outside content, because nobody could check them for hidden instructions. The automatic
+setting avoids that.
+
 > 💡 Jev and your main AI are separate hats. Your main AI (Step 2) writes the answers; Jev (this step)
 > just helps Mercury make smart choices. You can have one, both, or just the first.
 

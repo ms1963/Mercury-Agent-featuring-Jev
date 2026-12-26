@@ -2,9 +2,15 @@
 
 Die Entscheidungsschicht von Mercury beantwortet während eines Laufs kleine, strukturierte Fragen:
 Ist diese Eingabe eine Prompt-Injection, soll dieser sensible Aufruf geprüft werden, welches Modell
-passt zur Aufgabe, soll ein fehlgeschlagener Schritt wiederholt werden. Die Anbieterkette legt
-`decision.provider` fest (`jev`, `llm` oder `mock`). Fällt ein Anbieter aus, antwortet der nächste in der
-Kette (der Mock-Anbieter ist immer der letzte).
+passt zur Aufgabe, soll ein fehlgeschlagener Schritt wiederholt werden. `decision.provider` legt fest,
+wer antwortet:
+
+- `auto` (Standard): Jev, wenn Mercury einen OpenRouter-Schlüssel hat. Fällt Jev aus, antwortet Ihr LLM.
+- `jev`: nur Jev. Fällt Jev aus, antwortet niemand sonst.
+- `llm`: nur Ihr LLM.
+
+Als Ausfall zählen eine Zeitüberschreitung und ein Fehler, aber auch eine Antwort, die die Frage
+ablehnt, fehlt oder nicht zur Frage passt.
 
 ## Wird Jev wirklich benutzt?
 
@@ -23,14 +29,32 @@ Kette (der Mock-Anbieter ist immer der letzte).
 
 ## Wo Jev eingesetzt wird
 
-- Guardrails: `classifyInjection` auf Benutzereingaben und auch auf **nicht
-  vertrauenswürdige Tool-Ausgaben** (Web, MCP, ...). `security.injection.toolOutput`: `block`
-  (Standard) | `warn` | `off`. Ergebnisse werden zwischengespeichert.
+- Guardrails: verdächtige oder nicht vertrauenswürdige Nachrichten und **nicht vertrauenswürdige
+  Tool-Ausgaben** (Web, MCP, ...) werden auf Prompt-Injection geprüft. Siehe den nächsten Abschnitt.
 - Freigaben: die intelligente Prüfung für sensible Tools, die nicht GRÜN markiert sind (siehe
   `/help tools`).
 - Router: Jev wählt das Modell nur bei `router.enabled: true`, `router.useDecisions: true` und
   mindestens zwei echten (Nicht-Mock-)Kandidatenmodellen.
 - Reflexion: `shouldRetry` entscheidet, ob ein fehlgeschlagener Schritt wiederholt wird
   (Ereignis `reflexion.retry`).
+
+## So werden nicht vertrauenswürdige Inhalte geprüft
+
+- Der ganze Text wird geprüft. Langer Text wird in Stücke von 6.000 Zeichen geteilt, die sich um 1.000
+  Zeichen überlappen. Bis zu vier Stücke werden gleichzeitig geprüft, und der höchste Wert zählt. Eine
+  Tool-Ausgabe von 20.000 Zeichen braucht vier Entscheidungsaufrufe.
+- `security.injection.toolOutput` legt fest, was geschieht, wenn der Wert
+  `decision.thresholds.injection` (0,7) erreicht oder kein Anbieter eine brauchbare Antwort gab:
+  - `block` (Standard): Das Modell bekommt den Inhalt nicht, und die Antwort nennt den Grund.
+  - `warn`: Das Modell bekommt den Inhalt mit einer Warnung.
+  - `off`: Die Entscheidungsschicht prüft Tool-Ausgaben nicht.
+- Eine nicht vertrauenswürdige Nachricht, zum Beispiel von einer Chat-Plattform, wird nicht verarbeitet,
+  wenn sie nicht geprüft werden konnte.
+- Die Werte gelten für den Rest des Laufs. Eine fehlgeschlagene Prüfung wird beim nächsten Mal wiederholt.
+
+**Ein harmloser Inhalt wird zurückgehalten?** Steht in der Meldung, dass er nicht geprüft werden konnte
+("could not be checked"), hat die Entscheidungsschicht ein Problem. `mercury decisions check` zeigt es.
+Bei `decision.provider: jev` stellen Sie auf `auto` um, damit Ihr LLM einspringt, wenn Jev nicht
+erreichbar ist.
 
 Siehe auch: `docs/PROVIDERS.md`, `/help models`, `/help security`.

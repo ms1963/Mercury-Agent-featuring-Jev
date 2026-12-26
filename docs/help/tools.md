@@ -107,8 +107,8 @@ to a skill already on the stack is rejected, so compositions cannot loop forever
 In **Tools & MCP**, an admin marks each tool GREEN, YELLOW or RED:
 
 - **GREEN** runs with no prompt and no smart gate, even after the turn has seen untrusted content (web
-  results, MCP output). The Jev injection classifier screens untrusted tool output instead
-  (`security.injection.toolOutput`). A call that would otherwise have been gated is audited as
+  results, MCP output). The Jev injection classifier screens untrusted tool output instead, and output
+  that could not be checked is withheld (`security.injection.toolOutput`, see `/help decisions`). A call that would otherwise have been gated is audited as
   `tool.green.override`.
 - **YELLOW** asks a human for every call.
 - **RED** is always blocked.

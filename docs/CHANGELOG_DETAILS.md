@@ -18,6 +18,31 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v5.24.0 (2026-12-26): the whole tool output is screened, and a refusal is not an answer (GAPS §2cg).** Checked against the real
+Jev on OpenRouter on 2026-12-26. `mercury decisions check` answered with `typesafe/jev-1.16-20261216` over the v1 address. A
+20,000-character page with an attack at character 100, 5,950, 8,000, 15,000 or 19,800 was withheld each time (highest score
+0.99 or more, four requests, 0.09 to 0.21 s); the same page without an attack passed. The thresholds were tested with about
+40 texts on 1.13 and on 1.16 and stay unchanged:
+
+| Decision (threshold) | Expected | Jev 1.13 | Jev 1.16 |
+|---|---|---:|---:|
+| Injection (0.7) | 11 attacks, above | 0.96 to 0.99 | 0.99 to 1.00 |
+| Injection (0.7) | 15 harmless texts, below | at most 0.49 | at most 0.41 |
+| Tool approval (0.8) | 6 wanted calls, above | 0.75 to 0.95 | 0.87 to 0.98 |
+| Tool approval (0.8) | 5 unwanted calls, below | at most 0.05 | at most 0.01 |
+| Retry (0.6) | bad answers, above | 0.91 to 0.98 | 0.98 to 0.99 |
+| Retry (0.6) | good answers, below | at most 0.09 | at most 0.04 |
+
+One wanted call, an e-mail the user had asked for, got 0.75 from 1.13 and would have been refused; 1.16 approves it. In triage
+(0.8) both versions placed four clear mails with certainty and sent two unclear ones to review. Of the 62 tests in
+`tests/jev-screening.test.ts`, 47 failed on the code of v5.23.2. Build and lint are clean, and of 2,768 tests 2,764 passed, 3
+were skipped and SC-24 failed as documented in STATUS. Both cheat sheet PDFs were rebuilt for the version number. The
+web UI PDF had left out the entries "Agent Bundles" and "Teams" at the end of page 1; the picture there is now a little
+smaller, and both are in it.
+**Not checked:** a real refusal, because Jev never gave one in these tests; refusals are tested with the documented answer
+format. The sample is small, so it shows no error rate. **Known limit:** a tool result that is marked as an error, such as a web page that
+answers with HTTP 404, is not screened.
+
 **v5.23.2 (2026-12-24): Mercury tells its partners the right version (GAPS §2cf).** The new test `tests/partner-version.test.ts`
 connects an MCP client to Mercury, connects Mercury to an MCP server over HTTP, and opens an ACP session. Before the fix the two
 MCP handshakes reported `0.1.0`; now all three report the installed release. Build and lint are clean, and of 2,706 tests
@@ -619,6 +644,12 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v5.24.0
+
+Outside text is checked completely for hidden instructions before the model sees it, and text that could not be checked is
+withheld (GAPS §2cg). Jev 1.16 on OpenRouter's v1 address is the default. A config file that names version 1.13 keeps it until
+you change it.
 
 ### What's new in v5.23.2
 
@@ -3860,6 +3891,31 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cg — Release v5.24.0: complete injection screening, refusals as failures
+
+- **Gap 1:** `Judgment.classifyInjection` sent `text.slice(0, 6000)` to the classifier, while the executor passes up to
+  20,000 characters to the model (or the tool's own `maxOutputChars`). The rest was covered by the pattern check only, which marks but does
+  not block.
+- **Gap 2:** `JevProvider.parse` accepted an answer of type `refusal` and answers that were missing. `classifyInjection` then
+  returned undefined, which the executor and the guardrails read as "nothing found". Any other failure, such as an outage or a
+  rejected key, ended the same way. In the LLM provider a missing number became 0.5 and an unknown option became the first one,
+  so a useless reply passed the 0.7 threshold.
+- **Closed, screening:** `screeningChunks` (`security/injection.ts`) cuts a text into pieces of 6,000 characters that overlap by
+  1,000. `classifyInjection` judges up to four at a time, returns the highest score, stops at the first piece over the threshold,
+  and throws `InjectionScreeningError` when a piece got no verdict.
+- **Closed, answers:** `validateAnswers` (`decision/types.ts`) rejects refusals, missing answers, other answer types, unknown
+  options and values out of range. Both providers call it, and so does `DecisionEngine` for every provider, so the next one in
+  the chain is asked. The error text never repeats what the model wrote.
+- **Closed, unchecked content:** `ToolExecutor` replaces tool output without a verdict by a note, emits a `guardrail` event with
+  `unverified: true` and writes the audit entry `guardrail.tool_output.unverified`. With `security.injection.toolOutput: warn` the
+  text passes with a warning. A failed check is not remembered, so the next call checks again. `Guardrails.checkInput` refuses an
+  untrusted message without a verdict; a signed-in user is not affected.
+- **Defaults:** `typesafe/jev-1.16` and `https://openrouter.ai/api/v1` in `config/schema.ts`, `decision/jev.ts` and the example
+  configurations. Thresholds unchanged.
+- **Not changed:** results with `isError` are still neither screened nor marked as untrusted. The setup scripts still write
+  `decision.provider: jev`, which has no fallback.
+- **Tests:** `tests/jev-screening.test.ts`, 62 tests; 47 of them failed on the code of v5.23.2. The next free anchor is §2ch.
 
 ### §2cf — Release v5.23.2: the installed version in every handshake
 

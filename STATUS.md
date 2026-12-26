@@ -1,11 +1,11 @@
-# Mercury — Build Status (honest snapshot, 2026-12-24, through v5.23.2)
+# Mercury — Build Status (honest snapshot, 2026-12-26, through v5.24.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is
 recorded in [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) or quoted here.
 
-Gates for v5.23.2: `npx eslint .` exits 0; `npm run build` passes; vitest: 142 files, 2706 tests, 2702 passed, 1 failed, 3 skipped
+Gates for v5.24.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 143 files, 2768 tests, 2764 passed, 1 failed, 3 skipped
 (one full run).
 The single failing test is SC-24 in `tests/security-gaps-residual.test.ts`, a known residual-gap
 marker that is deliberately left failing.
@@ -20,7 +20,7 @@ This file describes the current release only. What earlier releases changed and 
 | Area | Verified against the real thing | Date | Not verified |
 |---|---|---|---|
 | LLM providers | Abacus RouteLLM; OpenRouter with a real key, including connection tests, criteria routing and failover | 2026-12-23 | direct Anthropic, direct OpenAI, Ollama, LM Studio |
-| Jev decisions | `mercury decisions check` against OpenRouter | 2026-12-16 | other decision providers |
+| Jev decisions | `mercury decisions check` with Jev 1.16 on OpenRouter; injection screening of 20,000-character pages; all thresholds with about 40 texts | 2026-12-26 | a real refusal, other decision providers |
 | Gateways | webhook, email, IRC and Matrix against real local servers; Telegram with a real bot | 2026-12-18 | Slack, WhatsApp, Signal, Mattermost, Teams, Facebook, X, LinkedIn, SMS/Twilio, Home Assistant |
 | Discord | endpoint verification and registration of `/ask` accepted by Discord | 2026-12-18 | a complete `/ask` round trip |
 | Voice | Mercury's own voice in Chromium and on Linux x64, macOS Apple silicon and Windows x64; Piper and Whisper; speech and transcription through OpenRouter | 2026-12-23 | the sound by ear, a real Mac microphone, Intel Mac, ARM Linux and Windows, edge-tts, direct OpenAI speech |
@@ -84,8 +84,8 @@ Tested here means covered by the vitest suite (`tests/`) and/or run by hand in t
 | Workflows & skills | tests: bundled specs/templates load, pipeline workflow with subagents, debate workflow, list/create skills |
 | Auth & RBAC | tests: first user admin, JWT login, bad password rejected, role policies, scoped API tokens + revocation |
 | Audit log (auth/authz events) | tests (`tests/audit.test.ts`, 20): successful login (`auth.login`) and each failure branch (`auth.login_failed` with reason `unknown_user` / `bad_password` / `account_disabled`, attempted password never stored), token issue/revoke (`token.issue` / `token.revoke`, no double-log on repeat revoke), pairing approve/reject (`pairing.approve` / `pairing.reject`), filtered+paginated `AuditLog.query` (exact + dotted-prefix action match, actor filter, `since` window, `total`, limit clamping), and tamper-evident chain `verify()`; user lifecycle (`user.register` / `user.update` / `user.delete`) audited at the service layer so CLI admin ops are captured too, each with the operating principal. Server test: `GET /api/audit` is admin-only (403 for a plain user) and honours `?action=` filters |
-| Guardrails / prompt injection | tests: heuristic detection vs benign text, untrusted input blocked (authenticated user only warned), spotlight markers, secret redaction + canary leak detection, dangerous shell commands, path jail, webhook HMAC |
-| Jev decision provider | tests with **mocked HTTP**: request/answer parsing, retry on transient errors, fail fast on 4xx, fallback chain to next provider |
+| Guardrails / prompt injection | tests: heuristic detection vs benign text, untrusted input blocked (authenticated user only warned), tool output screened completely in overlapping pieces and withheld when it could not be checked, spotlight markers, secret redaction + canary leak detection, dangerous shell commands, path jail, webhook HMAC |
+| Jev decision provider | tests with **mocked HTTP**: request/answer parsing, retry on transient errors, fail fast on 4xx, a refusal, a missing answer or an unknown option counts as a failure, fallback chain to next provider |
 | MCP | tests: in-memory client↔server roundtrip (list + call `mercury_calculator`), HTTP `/mcp` initialize only with `mcp` scope |
 | Gateway | tests: webhook signature rejection, pairing code for unknown user → admin approval → identity linked → conversation continues; Telegram adapter (MockTransport) polls, transcribes a voice memo (mock STT), replies; Slack bad signature rejected |
 | HTTP server | tests: health + UI, first user admin/second user, auth + admin-only routes, chat JSON + SSE, attachment upload, management lists, `/metrics` |

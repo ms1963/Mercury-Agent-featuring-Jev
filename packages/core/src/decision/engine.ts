@@ -6,6 +6,7 @@ import { fromJson, toJson } from '../db/db.js';
 import type { EventBus } from '../events/bus.js';
 import { errorMessage, newId, nowIso } from '../types/common.js';
 import type { ChoiceAnswer, DecisionProvider, DecisionRequest, DecisionResult, NoulAnswer, Question, ScoreAnswer } from './types.js';
+import { validateAnswers } from './types.js';
 
 export interface CalibrationBin {
   bin: string;
@@ -82,6 +83,8 @@ export class DecisionEngine {
       if (!p.available()) continue;
       try {
         const result = await p.decide(req);
+        // A refusal or a missing answer is a failure of this provider, so the next one is asked.
+        validateAnswers(req.questions, result.answers);
         result.id = this.log(req, result);
         // A later provider answered because an earlier one (e.g. Jev) failed: make it loud (v5.12.0).
         if (failed.length) this.recordFallback(req, failed, result.provider, errors.join('; '));

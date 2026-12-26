@@ -88,6 +88,31 @@ export function validateQuestions(questions: Record<string, Question>): void {
   }
 }
 
+/**
+ * Check that every question got a usable answer. Throws on a refusal (`type: "refusal"`), a missing
+ * answer, another answer type and a value outside the question's range, so that a caller never mistakes
+ * "not answered" for a harmless or negative verdict. Answers to questions that were not asked are ignored.
+ * The error never repeats what the model wrote: it was reading untrusted text.
+ */
+export function validateAnswers(questions: Record<string, Question>, answers: Record<string, unknown>, provider?: string): void {
+  for (const [id, q] of Object.entries(questions)) {
+    const problem = answerProblem(q, Object.hasOwn(answers, id) ? answers[id] : undefined);
+    if (problem) throw new Error(`${provider ? `${provider}: ` : ''}no usable answer to "${id}" (${problem})`);
+  }
+}
+
+function answerProblem(q: Question, answer: unknown): string | undefined {
+  if (!answer || typeof answer !== 'object') return 'missing';
+  const a = answer as Record<string, unknown>;
+  if (a.type === 'refusal') return 'the model refused to answer';
+  if (a.type !== q.type) return `expected a ${q.type} answer`;
+  const within = (v: unknown, max: number) => typeof v === 'number' && v >= 0 && v <= max;
+  if (q.type === 'noul') return within(a.noul, 1) ? undefined : 'the probability is not a number from 0 to 1';
+  if (q.type === 'choice') return typeof a.choice === 'string' && Object.hasOwn(q.criteria, a.choice) ? undefined : 'the choice is not one of the options';
+  const top = q.criteria.length - 1;
+  return within(a.score, top) ? undefined : `the score is not a number from 0 to ${top}`;
+}
+
 /** Normalised 0..1 position of a score answer on its scale. */
 export function scoreFraction(a: ScoreAnswer, levels: number): number {
   return levels > 1 ? Math.max(0, Math.min(1, a.score / (levels - 1))) : 0;

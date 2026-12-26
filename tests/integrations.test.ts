@@ -22,14 +22,14 @@ function fakeFetch(responses: Array<{ status: number; body: unknown; headers?: R
 
 describe('Jev decision provider', () => {
   it('posts questions to the decisions API and parses answers', async () => {
-    const f = fakeFetch([{ status: 200, body: { model: 'typesafe/jev-1.13', answers: { route: { type: 'choice', choice: 'large', confidence: 0.91 } }, usage: { cost: 0.0001 } } }]);
+    const f = fakeFetch([{ status: 200, body: { model: 'typesafe/jev-1.16', answers: { route: { type: 'choice', choice: 'large', confidence: 0.91 } }, usage: { cost: 0.0001 } } }]);
     const jev = new JevDecisionProvider({ apiKey: 'k', fetchImpl: f.impl });
     const r = await jev.decide({ state: 'Prove the Riemann hypothesis', questions: QUESTIONS });
     expect(r.answers.route).toMatchObject({ choice: 'large' });
     expect(r.provider).toBe('jev');
-    expect(f.calls[0]!.url).toBe('https://openrouter.ai/api/alpha/decisions');
+    expect(f.calls[0]!.url).toBe('https://openrouter.ai/api/v1/decisions');
     expect(f.calls[0]!.auth).toBe('Bearer k');
-    expect(f.calls[0]!.body).toMatchObject({ model: 'typesafe/jev-1.13', questions: QUESTIONS });
+    expect(f.calls[0]!.body).toMatchObject({ model: 'typesafe/jev-1.16', questions: QUESTIONS });
   });
 
   it('retries transient errors and fails fast on client errors', async () => {
