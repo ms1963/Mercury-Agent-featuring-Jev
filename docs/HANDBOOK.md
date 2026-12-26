@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.24.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.25.0
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v5.24.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v5.25.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -216,7 +216,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.24.0"
+node packages/cli/dist/bin.js version      # → "mercury 5.25.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -603,7 +603,7 @@ Jev (`typesafe/jev-1.16`, via the OpenRouter Decisions API) is a **typed decisio
 
 So the simplest way to "turn on" Jev is to set `OPENROUTER_API_KEY`, or to add an OpenRouter model with its key in the LLM panel (the same key serves chat and Jev). The confidence thresholds that gate each decision (injection 0.7, tool-approval 0.8, triage 0.8, retry 0.6, answer-quality 0.5) and per-decision on/off switches live under `decision.*` (Appendix B). Part 8 and Part 9 show where Jev actually shows up.
 
-When Jev refuses a question, leaves an answer out or can't be reached, the next provider is asked; with `auto` that is your LLM. Web pages and other untrusted content are checked completely, in overlapping pieces, and the highest score counts. If nobody could check them, Mercury holds them back and says so (`security.injection.toolOutput: block`, the default).
+When Jev refuses a question, leaves an answer out or can't be reached, the next provider is asked; with `auto` that is your LLM. Web pages and other untrusted content are checked completely, in overlapping pieces, and the highest score counts. That includes the text of errors, such as a 404 page or the error message of an MCP server. If nobody could check them, Mercury holds them back and says so (`security.injection.toolOutput: block`, the default).
 
 > **Status.** The Jev provider is covered by tests with **mocked HTTP** (parsing, retry, fail-fast,
 > fallback) and was checked against the real OpenRouter Decisions API with `mercury decisions check`.
@@ -788,7 +788,7 @@ Every tool carries a **risk level**, and this single concept drives the whole ap
 
 > **The traffic light decides.** On top of its risk level every tool carries an admin-set approval light: **GREEN** (the default) runs without a prompt — even a `dangerous` tool, and even after untrusted content; **YELLOW** asks a human on every call; **RED** can never be called. The `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file` default to RED. GREEN never overrides the hard denials (a policy hard-deny, an admin rule `deny`, `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny`), and a call that a policy `approve` rule matches still asks a human. Full evaluation order in [§8.2](#82-permissions--approvals-the-leash).
 
-Separately, any tool whose output comes from **outside** (the web, files, an MCP server) is tagged **untrusted** — its content is treated as data, never as instructions, so a malicious web page can never quietly make the agent delete your files. Keep these two ideas in mind; Part 8 shows exactly how they combine.
+Separately, any tool whose output comes from **outside** (the web, files, an MCP server) is tagged **untrusted** — its content, error messages included, is treated as data, never as instructions, so a malicious web page can never quietly make the agent delete your files. Keep these two ideas in mind; Part 8 shows exactly how they combine.
 
 ## 4.2 Managing which tools exist
 
@@ -2103,11 +2103,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.24.0**) | — |
+| `version`, `-v` | Print the version (**mercury 5.25.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.24.0** release (every workspace
-> `package.json` is `5.24.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.24.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.25.0** release (every workspace
+> `package.json` is `5.25.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.25.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

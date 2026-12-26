@@ -238,12 +238,11 @@ if ($LASTEXITCODE -ne 0) { Write-Error "ERROR: 'mercury setup' failed."; exit 1 
 $hasKey = (Test-Path $EnvFile) -and (Select-String -Path $EnvFile -Pattern '^OPENROUTER_API_KEY=' -Quiet)
 if ($jevChoice -eq 'yes') {
   if ($Provider -eq 'ollama' -and -not $hasKey -and -not $env:OPENROUTER_API_KEY) {
-    Write-Host "  WARNING: Jev needs OPENROUTER_API_KEY (not set with Ollama). Falling back to decision.provider=auto."
-    Merc config set decision.provider auto
-  } else {
-    Merc config set decision.provider jev
-    Write-Host "  decision.provider = jev"
+    Write-Host "  WARNING: Jev needs OPENROUTER_API_KEY (not set with Ollama). Your model decides until it is."
   }
+  # 'auto' uses Jev and asks the chat model when Jev fails; 'jev' would leave nothing to take over.
+  Merc config set decision.provider auto
+  Write-Host "  decision.provider = auto (Jev first, your model when Jev fails)"
 } else {
   Merc config set decision.provider llm
   Write-Host "  decision.provider = llm"
@@ -296,7 +295,7 @@ Write-Host " Done."
 Write-Host "   install dir : $Dir"
 Write-Host "   config home : $ConfigHome  (config.yaml, .env)"
 Write-Host "   provider    : $Provider   model: $Model"
-Write-Host "   decision    : $(if ($jevChoice -eq 'yes') { 'jev' } else { 'llm' })"
+Write-Host "   decision    : $(if ($jevChoice -eq 'yes') { 'auto (Jev first)' } else { 'llm' })"
 Write-Host "   voice       : $voiceChoice"
 Write-Host "   Next: '$Mercury chat' for terminal chat; web UI at http://localhost:3000"
 Write-Host "============================================================"

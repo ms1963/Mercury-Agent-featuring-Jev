@@ -250,7 +250,7 @@ export const speechToText = defineTool<{ attachment_id: string }>({
   parameters: params({ attachment_id: str('Attachment id') }, ['attachment_id']),
   async execute(a, ctx) {
     const att = ctx.services.attachments.get(a.attachment_id);
-    if (!att?.path || (ctx.services.attachments.owner(att.id) !== ctx.principal.userId && ctx.principal.role !== 'admin')) return { content: 'Attachment not found.', isError: true };
+    if (!att?.path || (ctx.services.attachments.owner(att.id) !== ctx.principal.userId && ctx.principal.role !== 'admin')) return { content: 'Attachment not found.', isError: true, untrusted: false };
     return ctx.services.voice.transcribe(att.path, att.mime);
   },
 });
@@ -264,7 +264,7 @@ export const describeImage = defineTool<{ attachment_id: string; question?: stri
   parameters: params({ attachment_id: str('Attachment id'), question: str('What to look for') }, ['attachment_id']),
   async execute(a, ctx) {
     const att = ctx.services.attachments.get(a.attachment_id);
-    if (!att || (ctx.services.attachments.owner(att.id) !== ctx.principal.userId && ctx.principal.role !== 'admin')) return { content: 'Attachment not found.', isError: true };
+    if (!att || (ctx.services.attachments.owner(att.id) !== ctx.principal.userId && ctx.principal.role !== 'admin')) return { content: 'Attachment not found.', isError: true, untrusted: false };
     const processed = await ctx.services.attachments.process(att);
     const res = await ctx.services.llm.chat({
       principal: ctx.principal,
@@ -321,10 +321,10 @@ export const showMolecule = defineTool<{ name: string; dimension?: string }>({
   parameters: params({ name: str('Compound name, e.g. "caffeine"'), dimension: strEnum(['2d', '3d'], 'Structure view (default 2d)') }, ['name']),
   async execute(a, ctx) {
     const name = a.name.trim();
-    if (!name) return { content: 'No compound name given.', isError: true };
+    if (!name) return { content: 'No compound name given.', isError: true, untrusted: false };
     // Confirm the compound exists first (clear error for typos instead of a broken image).
     const cidRes = await safeFetch(pubchemCidUrl(name)).catch(() => null);
-    if (!cidRes || !cidRes.ok) return { content: `PubChem has no compound named "${name}".`, isError: true };
+    if (!cidRes || !cidRes.ok) return { content: `PubChem has no compound named "${name}".`, isError: true, untrusted: false };
     const is3d = a.dimension === '3d';
     const { attUrl } = await proxyImage(ctx, pubchemImageUrl(name, is3d), `molecule-${name.replace(/[^a-z0-9]+/gi, '_')}.png`);
     const description = await pubchemDescription(name);
@@ -347,9 +347,9 @@ export const showImage = defineTool<{ query: string; animated?: boolean }>({
   parameters: params({ query: str('What to show, e.g. "red panda"'), animated: bool('Prefer an animated GIF') }, ['query']),
   async execute(a, ctx) {
     const query = a.query.trim();
-    if (!query) return { content: 'No image query given.', isError: true };
+    if (!query) return { content: 'No image query given.', isError: true, untrusted: false };
     const hit = await braveImage(a.animated ? `${query} animated gif` : query);
-    if (!hit) return { content: `No image found for "${query}".`, isError: true };
+    if (!hit) return { content: `No image found for "${query}".`, isError: true, untrusted: false };
     const { attUrl } = await proxyImage(ctx, hit.url, `image-${query.replace(/[^a-z0-9]+/gi, '_').slice(0, 40)}`);
     const ref: MediaRef = { kind: a.animated ? 'animation' : 'image', url: attUrl, title: hit.title || query, source: 'Web image search' };
     return { content: mediaBlock(ref, `Here is an image of **${query}**.`), data: ref };
@@ -367,9 +367,9 @@ export const playVideo = defineTool<{ query: string }>({
   parameters: params({ query: str('What to play, e.g. "latest Matthew Berman video"') }, ['query']),
   async execute(a, ctx) {
     const query = a.query.trim();
-    if (!query) return { content: 'No video query given.', isError: true };
+    if (!query) return { content: 'No video query given.', isError: true, untrusted: false };
     const vid = await resolveYouTube(ctx, query);
-    if (!vid) return { content: `No video found for "${query}".`, isError: true };
+    if (!vid) return { content: `No video found for "${query}".`, isError: true, untrusted: false };
     const ref: MediaRef = { kind: 'video', embedUrl: youtubeEmbedUrl(vid.id), title: vid.title, source: 'YouTube' };
     return { content: mediaBlock(ref, `Playing **${vid.title}**.`), data: ref };
   },
@@ -388,9 +388,9 @@ export const playAudio = defineTool<{ query: string; start_seconds?: number }>({
   parameters: params({ query: str('What to play, e.g. "Satisfaction Rolling Stones"'), start_seconds: num('Start offset in seconds') }, ['query']),
   async execute(a, ctx) {
     const query = a.query.trim();
-    if (!query) return { content: 'No audio query given.', isError: true };
+    if (!query) return { content: 'No audio query given.', isError: true, untrusted: false };
     const vid = await resolveYouTube(ctx, `${query} official audio`);
-    if (!vid) return { content: `No playable source found for "${query}".`, isError: true };
+    if (!vid) return { content: `No playable source found for "${query}".`, isError: true, untrusted: false };
     const ref: MediaRef = { kind: 'audio', embedUrl: youtubeEmbedUrl(vid.id, a.start_seconds), title: vid.title, source: 'YouTube' };
     const at = a.start_seconds && a.start_seconds > 0 ? ` (from ${Math.floor(a.start_seconds)}s)` : '';
     return { content: mediaBlock(ref, `Play **${vid.title}**${at}. Press play in the embedded player below.`), data: ref };

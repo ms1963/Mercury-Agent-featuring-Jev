@@ -44,6 +44,9 @@ does not fit the question.
   - `block` (default): the content is withheld from the model, and the answer says why.
   - `warn`: the model gets the content with a warning.
   - `off`: tool output is not checked by the decision layer.
+- Error texts are checked as well, for example a 404 page or the error message of an MCP server. If one is
+  withheld, the model still learns that the call failed and, where known, the HTTP status, the exit code
+  or the error code. Texts that Mercury wrote itself, such as "No such file", are not checked.
 - An untrusted message, for example from a chat platform, that could not be checked is not processed.
 - Scores are kept for the rest of the run. A failed check is repeated the next time.
 

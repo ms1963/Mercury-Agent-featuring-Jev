@@ -98,7 +98,7 @@ export const processOutput = defineTool<{ id: string; tail?: number }>({
   parameters: params({ id: str('Process id'), tail: num('Characters from the end (default 4000)') }, ['id']),
   async execute(a, ctx) {
     const p = processesOf(ctx).get(a.id, ctx.principal.userId);
-    if (!p) return { content: `No process ${a.id}`, isError: true };
+    if (!p) return { content: `No process ${a.id}`, isError: true, untrusted: false };
     return `[${p.running ? 'running' : `exited ${p.exitCode}`}]\n${p.output.slice(-(a.tail ?? 4000))}`;
   },
 });

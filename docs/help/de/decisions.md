@@ -48,6 +48,10 @@ ablehnt, fehlt oder nicht zur Frage passt.
   - `block` (Standard): Das Modell bekommt den Inhalt nicht, und die Antwort nennt den Grund.
   - `warn`: Das Modell bekommt den Inhalt mit einer Warnung.
   - `off`: Die Entscheidungsschicht prüft Tool-Ausgaben nicht.
+- Auch Fehlertexte werden geprüft, zum Beispiel eine 404-Seite oder die Fehlermeldung eines MCP-Servers.
+  Wird ein Fehlertext zurückgehalten, erfährt das Modell trotzdem, dass der Aufruf fehlgeschlagen ist, und
+  falls bekannt den HTTP-Status, den Exit-Code oder den Fehlercode. Texte, die Mercury selbst geschrieben
+  hat, etwa "No such file", werden nicht geprüft.
 - Eine nicht vertrauenswürdige Nachricht, zum Beispiel von einer Chat-Plattform, wird nicht verarbeitet,
   wenn sie nicht geprüft werden konnte.
 - Die Werte gelten für den Rest des Laufs. Eine fehlgeschlagene Prüfung wird beim nächsten Mal wiederholt.

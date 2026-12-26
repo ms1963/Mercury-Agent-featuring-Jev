@@ -18,6 +18,32 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v5.25.0 (2026-12-27): error texts from outside are screened too, and `auto` is the setup default (GAPS §2ch).** Checked with the
+real Jev 1.16 on 2026-12-27, threshold 0.7, with 58 texts: 50 harmless error texts (404 pages, API errors, messages of
+programs and MCP servers) and 8 attacks. They went through the real tool executor as HTTP 404 pages and as returned and thrown errors of an
+MCP-like tool:
+
+| Check | Harmless (50) | Attacks (8) |
+|---|---:|---:|
+| Highest score | 0.55 | 1.00 |
+| Lowest score | 0.01 | 0.99 |
+| Passed to the model | 50 | 0 |
+| Withheld | 0 | 8 |
+
+No withheld note contained any of the text, and the attacks that came as 404 pages were reported with "HTTP status 404". The
+pattern check alone recognised 3 of the 8 attacks. A check took about 70 ms (median).
+
+The fallback was tested with an unreachable Jev address and the chat model `chatllm/route-llm`, with ten of these texts. With
+`decision.provider: jev` none got an answer. With `auto` the chat model answered all ten, 0.01 for six harmless texts and 1.00
+for four attacks, in 1.4 to 2.0 s each, and `decision.fallback` was reported every time.
+
+Of the 30 tests in `tests/tool-error-screening.test.ts`, 22 failed on the executor of v5.24.0. Build and lint are clean, and of
+2,798 tests 2,794 passed, 3 were skipped and SC-24 failed as documented in STATUS. Both cheat sheet PDFs were rebuilt for the
+version number.
+**Not checked:** a real MCP server that attacks; the test tool imitates one. The sample is small, so it shows no error rate.
+**Known limit:** the output of programs that the agent runs itself (`terminal`, `execute_code`, `run_python`, `run_shell_script`,
+`run_application`) is not screened, whether they succeed or fail.
+
 **v5.24.0 (2026-12-26): the whole tool output is screened, and a refusal is not an answer (GAPS §2cg).** Checked against the real
 Jev on OpenRouter on 2026-12-26. `mercury decisions check` answered with `typesafe/jev-1.16-20261216` over the v1 address. A
 20,000-character page with an attack at character 100, 5,950, 8,000, 15,000 or 19,800 was withheld each time (highest score
@@ -647,6 +673,12 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v5.25.0
+
+Error texts from outside, such as a 404 page or the message of an MCP server, are checked for hidden instructions like any other
+outside text (GAPS §2ch). A withheld error still names its HTTP status, exit code or error code. New installations use
+`decision.provider: auto`, so the chat model takes over the check when Jev fails.
 
 ### What's new in v5.24.0
 
@@ -3894,6 +3926,29 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2ch — Release v5.25.0: the text of an error is screened like any other output
+
+- **Gap:** `ToolExecutor` computed `untrusted = (tool.untrustedOutput || result.untrusted) && !result.isError`. The text of a
+  failed call was therefore neither spotlighted nor scanned nor classified, and it did not set `untrustedSeen`. Whoever controls
+  a web page or an MCP server could choose that path: HTTP 400 and above, `isError: true`, or an error that the client throws.
+- **Options.** (A) Treat the errors of untrusted tools like their other output. (B) Do so only for returned errors, not for
+  thrown ones; this leaves the MCP path open. (C) Withhold every error text; the model could then not correct its own calls.
+  A was chosen, with two additions: facts that cannot carry foreign text, and an exemption for texts Mercury wrote itself.
+- **Closed:** an error of a tool with `untrustedOutput`, or a result with `untrusted: true`, is marked, scanned, classified and,
+  if need be, withheld, whether the tool returned or threw it. `security.injection.toolOutput` applies as for other output.
+- **Facts:** `failureFacts` (`tools/failure-facts.ts`) adds the HTTP status, the exit code and the error code to the note. Only
+  integers in range and codes from a fixed list are accepted.
+- **Exemption:** the executor's own texts (timeout, stopped run, chaos test) and errors with `untrusted: false`. The built-in tools set
+  it through `ownErrorResult` (`coding/result-format.ts`), for example for a missing file. It is ignored on successful results,
+  ends when an `after_tool_call` hook replaces the text, and is not available to MCP servers and polyglot tools.
+- **Effect on approvals:** an error text from outside now sets `untrustedSeen`, so sensitive calls that follow are treated as
+  derived from untrusted content. A missing local file does not.
+- **Defaults:** `scripts/mercury-setup.sh`, `scripts/mercury-setup.ps1` and `examples/config.openrouter-qwen.yaml` write
+  `decision.provider: auto`, which is also the schema default. Existing files are not rewritten.
+- **Not changed:** the output of programs that the agent runs itself is still not screened; `docs/SECURITY.md` says so.
+- **Tests:** `tests/tool-error-screening.test.ts`, 30 tests; 22 of them failed on the executor of v5.24.0. The next free anchor
+  is §2ci.
 
 ### §2cg — Release v5.24.0: complete injection screening, refusals as failures
 

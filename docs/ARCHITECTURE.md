@@ -346,13 +346,14 @@ the tool (or an explicit caller) is used.
 
 ### 5.6 Tools (`core/src/tools`, `packages/tools`, `packages/mcp`)
 * `Tool` = name, toolset, description, zod/JSON schema, `risk` (`safe|moderate|dangerous`),
-  `untrustedOutput` flag, `execute(args, ctx)`.
+  `untrustedOutput` flag, `execute(args, ctx)`. A tool sets `untrusted: false` on an error whose text Mercury
+  wrote itself; every other error of an `untrustedOutput` tool is treated as foreign text.
 * `ToolExecutor` pipeline: policy (RBAC/ABAC) → **policy-as-code** (`PolicyCodeEngine`:
   `allow`/`deny`/`approve`, strictest wins) → **grant check** (`GrantBroker`: least-privilege,
   time-limited, no standing keys) → trust check (untrusted-derived calls) → Jev/LLM gate →
-  approval → `before_tool_call` hooks → checkpoint → execute with timeout → redaction →
-  spotlighting → **taint tracking** of untrusted output (`TaintTracker`) → `after_tool_call`
-  hooks → audit (replayable via `buildTrace`). See 5.13 and [SECURITY.md](SECURITY.md).
+  approval → `before_tool_call` hooks → checkpoint → execute with timeout → `after_tool_call`
+  hooks → redaction → **taint tracking** (`TaintTracker`), injection screening and spotlighting of
+  untrusted output, errors included → audit (replayable via `buildTrace`). See 5.13 and [SECURITY.md](SECURITY.md).
 * Toolsets can be enabled/disabled globally and per platform (`cli`, `web`, `telegram`, …).
 * Polyglot tools: any executable with a `tool.json` manifest speaking JSON over stdio.
 * MCP client tools are namespaced `mcp_<server>_<tool>` and filtered per server.

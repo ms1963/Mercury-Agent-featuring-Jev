@@ -155,7 +155,7 @@ export const httpRequest = defineTool<{ url: string; method?: string; headers?: 
     const lines: string[] = [];
     res.headers.forEach((v, k) => lines.push(`${k}: ${v}`));
     const headers = lines.slice(0, 20).join('\n');
-    return { content: truncate(`HTTP ${res.status}\n${headers}\n\n${body}`), isError: res.status >= 400 };
+    return { content: truncate(`HTTP ${res.status}\n${headers}\n\n${body}`), isError: res.status >= 400, data: { status: res.status } };
   },
 });
 
@@ -198,7 +198,7 @@ export const weather = defineTool<{ location: string }>({
   async execute(a, _ctx) {
     const geo = (await (await safeFetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&name=${encodeURIComponent(a.location)}`)).json()) as { results?: Array<{ latitude: number; longitude: number; name: string; country?: string }> };
     const place = geo.results?.[0];
-    if (!place) return { content: `Unknown location "${a.location}"`, isError: true };
+    if (!place) return { content: `Unknown location "${a.location}"`, isError: true, untrusted: false };
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&forecast_days=3&timezone=auto`;
     const w = (await (await safeFetch(url)).json()) as { current?: Record<string, number>; daily?: Record<string, Array<number | string>> };
     const days = (w.daily?.time ?? []).map((d, i) => `${d}: ${w.daily!.temperature_2m_min![i]}–${w.daily!.temperature_2m_max![i]}°C, rain ${w.daily!.precipitation_sum![i]}mm`);
@@ -257,7 +257,7 @@ export const webRead = defineTool<{ url: string; include_links?: boolean; max_ch
     const body = await readCapped(res, web.maxBytes);
     const type = res.headers.get('content-type') ?? '';
     if (!type.includes('html')) {
-      return { content: truncate(`HTTP ${res.status} ${type}\n\n${htmlToText(body)}`, cap), isError: res.status >= 400 };
+      return { content: truncate(`HTTP ${res.status} ${type}\n\n${htmlToText(body)}`, cap), isError: res.status >= 400, data: { url: a.url, status: res.status, backend: 'http' } };
     }
     const { title, text } = extractMainContent(body);
     const links = a.include_links ? extractLinks(body, a.url).slice(0, 50) : [];

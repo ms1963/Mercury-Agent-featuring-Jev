@@ -292,7 +292,18 @@ that does not fit the question is a failure of that provider, and the next provi
 If none gives a usable answer, `block` withholds the content and `warn` passes it on with a warning. Both
 are audited as `guardrail.tool_output.unverified`. With `decision.provider: jev` there is no next provider;
 use `auto` if your LLM should take over. Messages from untrusted senders are checked in the same way
-before a run starts. Tool results that report an error are not screened.
+before a run starts.
+
+**Errors are screened too.** The text of a failed call can come from outside just like a normal result: a
+404 page, the message of an MCP server, the error output of a program. It is checked and marked as untrusted in the
+same way, whether the tool returned the error or threw it. If it is withheld, the agent still learns that the call
+failed and, where known, the HTTP status, the exit code or the error code. Texts that Mercury wrote itself, such as
+"No such file" or a timeout, are exempt. A plugin tool can mark such a text of its own with `untrusted: false`; the
+tools of an MCP server and tools in other languages can't.
+
+**What it does not cover.** The output of programs that the agent runs itself (`terminal`, `execute_code`,
+`run_python`, `run_shell_script`, `run_application`) is not screened. A script that prints a page it fetched
+therefore passes that text on unchecked.
 
 **Policy `approve` rules.** A policy-as-code rule with `effect: approve` is binding for GREEN
 tools too, like `deny`: the single call the rule matches is routed to a human (audit `policy.approve`,

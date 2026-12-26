@@ -176,7 +176,7 @@ export function manifestToTool(dir: string, m: ToolManifest, opts: PolyglotLoadO
     async execute(args, ctx) {
       if (pinned !== undefined) {
         if (fingerprintDir(dir) !== pinned)
-          return { content: `Refused: the files of tool ${m.name} changed since it was loaded (its folder is writable by the file tools). Restart Mercury to reload it after reviewing the change.`, isError: true };
+          return { content: `Refused: the files of tool ${m.name} changed since it was loaded (its folder is writable by the file tools). Restart Mercury to reload it after reviewing the change.`, isError: true, untrusted: false };
         const wasBuilt = builtDirs.has(dir);
         await ensureBuilt(dir, m);
         if (!wasBuilt) pinned = fingerprintDir(dir);
@@ -184,7 +184,7 @@ export function manifestToTool(dir: string, m: ToolManifest, opts: PolyglotLoadO
         await ensureBuilt(dir, m);
       }
       const backend = resolvePolyglotBackend(ctx.services.config, m);
-      if (typeof backend === 'object') return { content: backend.error, isError: true };
+      if (typeof backend === 'object') return { content: backend.error, isError: true, untrusted: false };
       if (backend === 'docker') {
         const name = `mercury-tool-${randomBytes(6).toString('hex')}`;
         const env = dockerCliEnv();
@@ -198,8 +198,8 @@ export function manifestToTool(dir: string, m: ToolManifest, opts: PolyglotLoadO
           // Killing the docker CLI does not stop the container: remove it explicitly.
           onKill: () => spawn('docker', ['rm', '-f', name], { stdio: 'ignore', env: safeEnv(env) }).on('error', () => undefined).unref(),
         });
-        if (r.timedOut) return { content: `Tool timed out after ${m.timeoutMs} ms`, isError: true };
-        if (r.exitCode !== 0) return { content: truncate(`exit ${r.exitCode}\n${r.stderr || r.stdout}`), isError: true };
+        if (r.timedOut) return { content: `Tool timed out after ${m.timeoutMs} ms`, isError: true, untrusted: false };
+        if (r.exitCode !== 0) return { content: truncate(`exit ${r.exitCode}\n${r.stderr || r.stdout}`), isError: true, data: { exitCode: r.exitCode } };
         return parseToolOutput(r.stdout);
       }
       const argv = m.command.map((c, i) => (i === 0 && c.startsWith('./') ? join(dir, c) : c));
@@ -211,8 +211,8 @@ export function manifestToTool(dir: string, m: ToolManifest, opts: PolyglotLoadO
         // No bytecode caches inside the tool folder (they would also break the pinned fingerprint).
         env: { MERCURY_WORKDIR: ctx.workdir, MERCURY_USER: ctx.principal.username, PYTHONDONTWRITEBYTECODE: '1' },
       });
-      if (r.timedOut) return { content: `Tool timed out after ${m.timeoutMs} ms`, isError: true };
-      if (r.exitCode !== 0) return { content: truncate(`exit ${r.exitCode}\n${r.stderr || r.stdout}`), isError: true };
+      if (r.timedOut) return { content: `Tool timed out after ${m.timeoutMs} ms`, isError: true, untrusted: false };
+      if (r.exitCode !== 0) return { content: truncate(`exit ${r.exitCode}\n${r.stderr || r.stdout}`), isError: true, data: { exitCode: r.exitCode } };
       return parseToolOutput(r.stdout);
     },
   };

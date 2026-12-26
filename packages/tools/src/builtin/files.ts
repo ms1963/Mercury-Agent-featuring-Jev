@@ -19,6 +19,7 @@ import {
   ok,
   partial,
   errorResult,
+  ownErrorResult,
   stripLineNumberPrefixes,
   findMatches,
   diagnoseMiss,
@@ -141,13 +142,15 @@ export const readFile = defineTool<{ path: string; offset?: number; limit?: numb
     try {
       loc = confine(ctx, a.path);
     } catch (e) {
-      return errorResult(errMsg(e));
+      return ownErrorResult(errMsg(e));
     }
     let raw: string;
     try {
       raw = await readText(ctx, loc.abs);
     } catch (e) {
-      return errorResult(`cannot read ${loc.rel}: ${errMsg(e)}`);
+      // On the local disk the text comes from Node ("ENOENT: no such file…"), with a bridge from the front-end.
+      const own = !fsBridgeOf(ctx)?.readText;
+      return (own ? ownErrorResult : errorResult)(`cannot read ${loc.rel}: ${errMsg(e)}`);
     }
     // Record the read so a later edit/overwrite in this session passes the read-before-write guard.
     recordRead(ctx, loc.abs);

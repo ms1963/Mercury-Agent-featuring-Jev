@@ -30,6 +30,14 @@ export function errorResult(reason: string): ToolResult {
   return { content: `ERROR: ${reason}`, isError: true };
 }
 
+/**
+ * Failure whose text Mercury wrote itself, at most with the arguments of the call. It is not screened and does not
+ * mark the run as untrusted. Use `errorResult` as soon as the text contains anything that came from outside.
+ */
+export function ownErrorResult(reason: string): ToolResult {
+  return { ...errorResult(reason), untrusted: false };
+}
+
 /** Prefix an existing body with a status tag without the `: detail` form (for raw bodies like file content). */
 export function withStatus(tag: StatusTag, body: string): string {
   return `${tag}\n${body}`;

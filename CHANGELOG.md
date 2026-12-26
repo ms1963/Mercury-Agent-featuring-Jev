@@ -7,6 +7,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.25.0] - 2026-12-27
+
+Error messages from outside are now checked for hidden instructions too, and new installations have a second model for the check.
+
+### Changed
+- **The text of a failed tool call is checked like any other outside text** (GAPS §2ch). A web page that answers with HTTP 404,
+  the error message of an MCP server or the error output of a program can carry hidden instructions (prompt injection). Until
+  now such texts reached the model unmarked and unchecked. They are now marked as untrusted, checked, and withheld if they
+  look like an attack or could not be checked.
+- **The agent still learns what went wrong.** When an error text is withheld, the note names the HTTP status, the exit code or
+  the error code. Mercury's own messages, such as "file not found" or a timeout, are not checked and stay as they are.
+- **An error text from outside counts as untrusted content for the run**, so sensitive calls that follow may need approval.
+- **The setup scripts and the OpenRouter example set `decision.provider: auto`**: Jev decides, and the chat model answers when
+  Jev fails. An existing configuration keeps its value. To switch, run `mercury config set decision.provider auto` and restart.
+
+### Added
+- Plugin tools can mark an error text that they wrote themselves with `untrusted: false`, so that it is not checked. MCP servers
+  and tools in other languages cannot do this.
+- `tests/tool-error-screening.test.ts`: 30 tests for returned and thrown errors, the facts in the note, and the exemption.
+
 ## [5.24.0] - 2026-12-26
 
 Safer checks of web pages, files and other outside text for hidden instructions (prompt injection), and a newer Jev.

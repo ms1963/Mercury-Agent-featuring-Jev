@@ -331,7 +331,7 @@ export const documentRead = defineTool<{ path: string; analyze?: boolean; max_ch
   ),
   async execute(a, ctx) {
     const p = resolvePath(ctx, a.path);
-    if (!existsSync(p)) return { content: `No such file: ${a.path}`, isError: true };
+    if (!existsSync(p)) return { content: `No such file: ${a.path}`, isError: true, untrusted: false };
     let text: string;
     try {
       text = await extractText(p, sniffMime(readFileSync(p).subarray(0, 64), p));

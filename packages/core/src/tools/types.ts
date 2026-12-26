@@ -15,7 +15,12 @@ export interface ToolResult {
   data?: unknown;
   attachments?: Attachment[];
   isError?: boolean;
-  /** Force untrusted tagging even if the tool is not flagged `untrustedOutput`. */
+  /**
+   * `true`: treat this result as untrusted even if the tool is not flagged `untrustedOutput`.
+   * `false` on an error: Mercury wrote this text itself and it holds nothing from outside ("No such file: a.txt"),
+   * so it is neither screened nor marked as untrusted. Never set it on a text that contains a server's answer, a
+   * page, the output of a program or a caught error that may carry one. Ignored on results that are not errors.
+   */
   untrusted?: boolean;
 }
 
@@ -73,7 +78,7 @@ export interface Tool<A = Record<string, unknown>> {
   /** Optional zod schema for strict validation of arguments. */
   schema?: ZodType<A>;
   risk: ToolRisk;
-  /** Output comes from outside (web, files, mail, MCP) → spotlighted as untrusted. */
+  /** Output comes from outside (web, files, mail, MCP) → screened and spotlighted as untrusted, errors included. */
   untrustedOutput?: boolean;
   /** Acts on the outside world (writes, sends, executes). Gated when context is untrusted. */
   sensitive?: boolean;

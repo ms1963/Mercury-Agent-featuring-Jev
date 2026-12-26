@@ -15,7 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
 import { runArgv, type CommandResult } from '../terminal/backends.js';
 import { num, params, resolvePath, snapshot, str, strEnum } from '../util.js';
-import { assertAllowed, toWorkspaceRelative, assertReadBeforeWrite, recordWrite, limitOutput, ok, errorResult } from '../coding/index.js';
+import { assertAllowed, toWorkspaceRelative, assertReadBeforeWrite, recordWrite, limitOutput, ok, errorResult, ownErrorResult } from '../coding/index.js';
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -224,8 +224,8 @@ export const notebookRun = defineTool<{ path: string; cell_index?: number; timeo
     } catch (e) {
       return errorResult(errMsg(e));
     }
-    if (!existsSync(abs)) return errorResult(`notebook not found: ${rel} — check the path`);
-    if (!/\.ipynb$/i.test(abs)) return errorResult(`not a .ipynb file: ${rel}`);
+    if (!existsSync(abs)) return ownErrorResult(`notebook not found: ${rel} — check the path`);
+    if (!/\.ipynb$/i.test(abs)) return ownErrorResult(`not a .ipynb file: ${rel}`);
 
     const perCell = Math.max(1, a.timeout_s ?? 60);
     const argv = [
@@ -249,9 +249,9 @@ export const notebookRun = defineTool<{ path: string; cell_index?: number; timeo
       return errorResult(`notebook_run failed to start jupyter: ${errMsg(e)}`);
     }
     if (binaryMissing(r)) {
-      return errorResult('the "jupyter" CLI is not installed/on PATH — install Jupyter (pip install jupyter nbconvert) to run notebooks');
+      return ownErrorResult('the "jupyter" CLI is not installed/on PATH — install Jupyter (pip install jupyter nbconvert) to run notebooks');
     }
-    if (r.timedOut) return errorResult(`notebook_run timed out (per-cell timeout ${perCell}s) — raise timeout_s or reduce work`);
+    if (r.timedOut) return ownErrorResult(`notebook_run timed out (per-cell timeout ${perCell}s) — raise timeout_s or reduce work`);
     if (r.exitCode !== 0) {
       const detail = (r.stderr || r.stdout).trim() || `jupyter exited ${r.exitCode}`;
       return errorResult(`notebook execution failed: ${limitOutput(detail, 4000)}`);

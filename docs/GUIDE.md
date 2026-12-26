@@ -132,7 +132,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.24.0"
+node packages/cli/dist/bin.js version      # → "mercury 5.25.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1390,7 +1390,8 @@ rate limiting (`server.rateLimit`). Adapter webhooks verify platform signatures 
 untrusted sources and suspicious text are additionally classified by the decision engine, and scores
 at or above `decision.thresholds.injection` (0.7) are blocked. Untrusted tool output is classified before the
 model sees it (`security.injection.toolOutput`). The whole text is judged, in overlapping pieces of 6,000
-characters, and the highest score counts. Untrusted text that no provider could check is blocked too. (2) **Context** — untrusted content is
+characters, and the highest score counts. The text of a failed call is judged as well, unless Mercury wrote it
+itself. Untrusted text that no provider could check is blocked too. (2) **Context** — untrusted content is
 *spotlighted* inside `<untrusted_content>` markers with an explicit "data, not instructions" notice,
 and the system prompt states the instruction hierarchy (`system > user > trusted_tool > untrusted`).
 (3) **Action** — when untrusted content is in context, sensitive (write/send/execute) tools need
@@ -1760,11 +1761,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.24.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.25.0`). | — |
 
-> **Version note.** This guide documents the **5.24.0** release (every workspace `package.json` is `5.24.0`).
+> **Version note.** This guide documents the **5.25.0** release (every workspace `package.json` is `5.25.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.24.0` and tracks the release automatically.
+> package.json, so it reports `mercury 5.25.0` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been

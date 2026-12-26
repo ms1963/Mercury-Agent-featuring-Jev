@@ -40,8 +40,8 @@ describe('examples/config.openrouter-qwen.yaml', () => {
     expect(cfg.llm.fallback.some((f) => f.provider === 'ollama' && !!f.model)).toBe(true);
   });
 
-  it('forces the Jev decision engine over OpenRouter (env-keyed)', () => {
-    expect(cfg.decision.provider).toBe('jev');
+  it('uses Jev over OpenRouter (env-keyed) with the LLM as fallback', () => {
+    expect(cfg.decision.provider).toBe('auto');
     expect(cfg.decision.jev.baseUrl).toMatch(/openrouter\.ai/);
     expect(cfg.decision.jev.apiKeyEnv).toBe('OPENROUTER_API_KEY');
   });

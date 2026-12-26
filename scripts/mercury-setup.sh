@@ -289,12 +289,11 @@ $MERCURY setup --username "$ADMIN_USER" --password "$ADMIN_PASS" --provider "$PR
 # Jev decision engine
 if [ "$JEV" = yes ]; then
   if [ "$PROVIDER" = ollama ] && [ -z "${OPENROUTER_API_KEY:-}" ] && ! grep -q '^OPENROUTER_API_KEY=' "$ENV_FILE" 2>/dev/null; then
-    echo "  WARNING: Jev needs OPENROUTER_API_KEY, which is not set (Ollama chosen). Falling back to decision.provider=auto."
-    $MERCURY config set decision.provider auto || true
-  else
-    $MERCURY config set decision.provider jev || true
-    echo "  decision.provider = jev"
+    echo "  WARNING: Jev needs OPENROUTER_API_KEY, which is not set (Ollama chosen). Your model decides until it is."
   fi
+  # 'auto' uses Jev and asks the chat model when Jev fails; 'jev' would leave nothing to take over.
+  $MERCURY config set decision.provider auto || true
+  echo "  decision.provider = auto (Jev first, your model when Jev fails)"
 else
   $MERCURY config set decision.provider llm || true
   echo "  decision.provider = llm"
@@ -426,7 +425,7 @@ echo " Done."
 echo "   install dir : $INSTALL_DIR"
 echo "   config home : $MERCURY_CONFIG_HOME  (config.yaml, .env)"
 echo "   provider    : $PROVIDER   model: $MODEL"
-echo "   decision    : $( [ "$JEV" = yes ] && echo jev || echo llm )"
+echo "   decision    : $( [ "$JEV" = yes ] && echo "auto (Jev first)" || echo llm )"
 echo "   voice       : $VOICE"
 echo "   CLI runner  : $MERCURY"
 echo "   Next: '$MERCURY chat' for terminal chat; web UI at http://localhost:3000"

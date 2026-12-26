@@ -18,7 +18,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
 import { runArgv, type CommandResult } from '../terminal/backends.js';
 import { num, params, resolvePath, str, strEnum } from '../util.js';
-import { assertAllowed, toWorkspaceRelative, limitOutput, ok, errorResult } from '../coding/index.js';
+import { assertAllowed, toWorkspaceRelative, limitOutput, ok, errorResult, ownErrorResult } from '../coding/index.js';
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -230,11 +230,11 @@ export const dbQuery = defineTool<{ connection: string; sql: string; read_only?:
   async execute(a, ctx: ToolContext) {
     const connection = (a.connection ?? '').trim();
     const sql = (a.sql ?? '').trim();
-    if (!connection) return errorResult('db_query requires a connection (SQLite file path or postgres:// URL)');
-    if (!sql) return errorResult('db_query requires a non-empty sql statement');
+    if (!connection) return ownErrorResult('db_query requires a connection (SQLite file path or postgres:// URL)');
+    if (!sql) return ownErrorResult('db_query requires a non-empty sql statement');
     const readOnly = a.read_only !== false; // default true
     if (readOnly && isMutatingSql(sql)) {
-      return errorResult('read_only query rejected a mutating statement (INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/TRUNCATE/…) — set read_only=false to allow writes');
+      return ownErrorResult('read_only query rejected a mutating statement (INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/TRUNCATE/…) — set read_only=false to allow writes');
     }
     const backend = detectDbBackend(connection);
     const finalSql = readOnly ? applyRowLimit(sql, a.limit) : sql;
@@ -258,9 +258,9 @@ export const dbQuery = defineTool<{ connection: string; sql: string; read_only?:
       return errorResult(`db_query failed to run ${cli}: ${errMsg(e)}`);
     }
     if (binaryMissing(r)) {
-      return errorResult(`the "${cli}" CLI is not installed/on PATH — install it to query ${backend} databases (Mercury bundles no DB driver)`);
+      return ownErrorResult(`the "${cli}" CLI is not installed/on PATH — install it to query ${backend} databases (Mercury bundles no DB driver)`);
     }
-    if (r.timedOut) return errorResult(`db_query timed out after ${timeoutMs / 1000}s`);
+    if (r.timedOut) return ownErrorResult(`db_query timed out after ${timeoutMs / 1000}s`);
     if (r.exitCode !== 0) {
       const detail = (r.stderr || r.stdout).trim() || `${cli} exited ${r.exitCode}`;
       return errorResult(`db_query (${backend}) failed: ${limitOutput(detail, 2000)}`);
@@ -450,8 +450,8 @@ export const packageInfo = defineTool<{ ecosystem: Ecosystem; name: string; vers
   async execute(a, _ctx) {
     const ecosystem = a.ecosystem;
     const name = (a.name ?? '').trim();
-    if (!['npm', 'pypi', 'cargo'].includes(ecosystem)) return errorResult('ecosystem must be one of: npm, pypi, cargo');
-    if (!name) return errorResult('package_info requires a package name');
+    if (!['npm', 'pypi', 'cargo'].includes(ecosystem)) return ownErrorResult('ecosystem must be one of: npm, pypi, cargo');
+    if (!name) return ownErrorResult('package_info requires a package name');
     const requested = a.version?.trim() || undefined;
     let res: Response;
     try {
@@ -463,8 +463,8 @@ export const packageInfo = defineTool<{ ecosystem: Ecosystem; name: string; vers
       }
       return errorResult(`package_info failed: ${msg}`);
     }
-    if (res.status === 404) return errorResult(`package "${name}" not found on the ${ecosystem} registry`);
-    if (!res.ok) return errorResult(`${ecosystem} registry returned HTTP ${res.status}`);
+    if (res.status === 404) return ownErrorResult(`package "${name}" not found on the ${ecosystem} registry`);
+    if (!res.ok) return ownErrorResult(`${ecosystem} registry returned HTTP ${res.status}`);
     let data: unknown;
     try {
       data = await res.json();

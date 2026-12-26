@@ -3,7 +3,7 @@
  * archives and document text extraction; plus "system" info.
  */
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { cpus, freemem, hostname, platform, release, totalmem, uptime } from 'node:os';
 import YAML from 'yaml';
 import { defineTool, extractText, sniffMime, type AnyTool } from '@mercury/core';
@@ -142,6 +142,7 @@ export const documentText = defineTool<{ path: string }>({
   parameters: params({ path: str('File path') }, ['path']),
   async execute(a, ctx) {
     const p = resolvePath(ctx, a.path);
+    if (!existsSync(p)) return { content: `No such file: ${a.path}`, isError: true, untrusted: false };
     return truncate(await extractText(p, sniffMime(readFileSync(p).subarray(0, 64), p)));
   },
 });

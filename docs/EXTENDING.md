@@ -140,6 +140,22 @@ export default {
 `registerPattern`, `registerWorkflowTemplate` and `registerAdapter`. `mercury plugins` lists loaded
 plugins and load errors. Use `mercury new plugin <name>` for an exact, up-to-date skeleton.
 
+Set `untrustedOutput: true` on a tool that returns text from outside, such as a web page or the answer
+of a service. Mercury then checks this text for hidden instructions before the model sees it, and
+marks it as untrusted. That includes errors, returned or thrown. If you wrote an error text yourself
+and it holds nothing from outside, return it with `untrusted: false`, and it is passed on as it is:
+
+```js
+async execute(args) {
+  if (!args.city) return { content: 'Name a city.', isError: true, untrusted: false };
+  const res = await fetch(`https://weather.example/${encodeURIComponent(args.city)}`);
+  return { content: await res.text(), isError: !res.ok, data: { status: res.status } };
+},
+```
+
+An HTTP status in `data.status` or an exit code in `data.exitCode` still reaches the model when the
+error text itself is withheld.
+
 ## Writing a memory provider
 
 A memory provider mirrors Mercury's facts to an external memory service and adds its hits to
