@@ -40,8 +40,11 @@ were skipped and SC-24 failed as documented in STATUS. Both cheat sheet PDFs wer
 web UI PDF had left out the entries "Agent Bundles" and "Teams" at the end of page 1; the picture there is now a little
 smaller, and both are in it.
 **Not checked:** a real refusal, because Jev never gave one in these tests; refusals are tested with the documented answer
-format. The sample is small, so it shows no error rate. **Known limit:** a tool result that is marked as an error, such as a web page that
-answers with HTTP 404, is not screened.
+format. The sample is small, so it shows no error rate. **Known limit:** a tool result that is marked as an error, such as a web
+page that answers with HTTP 404, is not screened.
+*After the release:* npm `latest` is 5.24.0 (published 2026-12-26 22:58 UTC, run 52021253797). CI and CodeQL passed, and so did
+the install smoke run on the published package (52021593166), at the first attempt. The live server runs 5.24.0 with Jev 1.16
+on the v1 address; `mercury decisions check` with its configuration got real answers from Jev and from the chat model.
 
 **v5.23.2 (2026-12-24): Mercury tells its partners the right version (GAPS §2cf).** The new test `tests/partner-version.test.ts`
 connects an MCP client to Mercury, connects Mercury to an MCP server over HTTP, and opens an ACP session. Before the fix the two
