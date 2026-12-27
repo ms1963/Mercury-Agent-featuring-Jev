@@ -33,6 +33,11 @@ answer. A fourth request was a question ("how can I ...") and was answered witho
 (4,182 failed calls), collecting sources for a newsletter (200 runs) and running programs in several languages (5 requests).
 Of the 18 old skills 15 were retired and 3 rewritten, in 52 s. The most frequent tool errors were empty results of
 `web_search` (3,901), refused pages in `web_read` (226) and `write_file` on a file that had not been read (139).
+Of 2,884 tests 2,880 passed, 3 were skipped and SC-24 failed as documented in STATUS. Build and lint are clean.
+*After the release:* npm `latest` is 6.0.0 (published 2026-12-27, run 52129844871). CI, CodeQL and the install test of the
+release commit passed, and so did the install test of the published package (52130279991). The live server runs 6.0.0. Its look
+back over the past 90 days finished with 8 gaps: 5 of configuration (one already solved), 2 missing tools and 1 slow way of
+working. No tool had been built there yet when this was written: the server builds after the next finished request.
 
 **v5.26.0 (2026-12-27): the wiki takes part in every answer and loses nothing on ingest (GAPS §2ci).** Measured on 2026-12-27
 with GPT-5.6 Luna, Claude Haiku 5.5, Qwen4 35B (OpenRouter) and `chatllm/route-llm`, in throwaway homes with invented facts:
