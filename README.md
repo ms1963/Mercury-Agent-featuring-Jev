@@ -1,3 +1,8 @@
+https://github.com/user-attachments/assets/8a0f27d5-b8c1-49c1-a3ba-30384555d74d
+
+Press play for a 5-minute introduction to Mercury. GitHub starts videos without sound: click the
+speaker icon in the player to hear the narration.
+
 ![Mercury Agent](assets/mercury_agent.png)
 
 # Mercury Agent
