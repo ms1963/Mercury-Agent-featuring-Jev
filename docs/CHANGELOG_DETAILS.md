@@ -43,6 +43,12 @@ version number.
 **Not checked:** a real MCP server that attacks; the test tool imitates one. The sample is small, so it shows no error rate.
 **Known limit:** the output of programs that the agent runs itself (`terminal`, `execute_code`, `run_python`, `run_shell_script`,
 `run_application`) is not screened, whether they succeed or fail.
+*After the release:* npm `latest` is 5.25.0 (published 2026-12-26 23:44 UTC, run 52026460541). CI, CodeQL and the install test
+of the release commit passed. The install smoke run on the published package (52026851676) passed at the second attempt: in one
+of the two macOS setups the Settings page had not offered the update at first; the likely cause, GitHub's hourly request limit,
+is not proven. The live server runs 5.25.0 with `decision.provider: auto`, and its chain is Jev, then the chat model;
+`mercury decisions check` got real answers from both. In a separate instance with the same settings the agent fetched a page
+that does not exist. The 404 text was marked as untrusted and rated 0.01, and the agent reported the error correctly.
 
 **v5.24.0 (2026-12-26): the whole tool output is screened, and a refusal is not an answer (GAPS §2cg).** Checked against the real
 Jev on OpenRouter on 2026-12-26. `mercury decisions check` answered with `typesafe/jev-1.16-20261216` over the v1 address. A
