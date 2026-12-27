@@ -40,6 +40,7 @@ import { buildSystemPrompt } from './prompt.js';
 import { expandReferences } from './references.js';
 import { RunState, type RunUsage } from './run-state.js';
 import { withBudgetOwner } from '../budgets/attribution.js';
+import { wikiContext } from './wiki-context.js';
 
 export interface AgentDeps {
   config: MercuryConfig;
@@ -231,7 +232,8 @@ export class Agent {
 
       // ---- prompt ----------------------------------------------------------------------
       const history = opts.ephemeral ? [] : d.memory.episodic.messages(sessionId, 200).map(stripStored);
-      const system = await this.systemPrompt(opts, run, workdir, history.length);
+      const wiki = opts.trust === 'untrusted' ? '' : wikiContext(d, toolCtx, security, opts.input, history);
+      const system = await this.systemPrompt(opts, run, workdir, history.length, wiki);
       const messages: ChatMessage[] = [{ role: 'system', content: system }, ...history, userMsg];
 
       // ---- pattern -----------------------------------------------------------------------
@@ -314,7 +316,7 @@ export class Agent {
     return result;
   }
 
-  private async systemPrompt(opts: RunOptions, run: RunState, workdir: string, historyLength: number): Promise<string> {
+  private async systemPrompt(opts: RunOptions, run: RunState, workdir: string, historyLength: number, wiki: string | Promise<string>): Promise<string> {
     const d = this.deps;
     const ctxFiles = run.depth === 0 ? renderContextFiles(discoverContextFiles(workdir, 6, d.config.dataDir || mercuryHome())) : { instructions: '' };
     const persona = ctxFiles.soul ?? d.personalities.get(opts.personality ?? d.config.agent.personality).prompt;
@@ -355,6 +357,7 @@ export class Agent {
       contextFiles: ctxFiles.instructions,
       skillsIndex: d.skills.index(run.platform),
       memory,
+      wiki: await wiki,
       extra: [opts.systemExtra, learnedHint, skillHint, nudge].filter(Boolean).join('\n\n'),
       depth: run.depth,
       textOnlyPlatform: !['cli', 'web'].includes(run.platform),

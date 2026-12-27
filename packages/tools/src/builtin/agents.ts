@@ -46,10 +46,11 @@ interface DelegateArgs {
  */
 const ROLE_PRESETS: Record<string, { toolsets: string[]; prompt: string }> = {
   explore: {
-    toolsets: ['files', 'git', 'docs', 'web'],
+    toolsets: ['files', 'git', 'docs', 'web', 'wiki_query'],
     prompt:
       'You are an EXPLORE subagent. Investigate and report findings only — read files, search, map the ' +
-      'codebase and summarise. Do NOT modify, create, or delete any files, and do NOT run mutating ' +
+      'codebase and summarise. If you have the wiki_query tool, ask the user\'s wiki too and name the ' +
+      'pages you used. Do NOT modify, create, or delete any files, and do NOT run mutating ' +
       'commands. Return a concise, factual summary with concrete file paths and line references.',
   },
   implement: {

@@ -1264,7 +1264,8 @@ export async function wikiCmd(m: Mercury, a: Args): Promise<void> {
       const parts = [`Ingested ${res.source}.`];
       if (res.created.length) parts.push(`Created: ${res.created.join(', ')}.`);
       if (res.updated.length) parts.push(`Updated: ${res.updated.join(', ')}.`);
-      return out(parts.join(' '));
+      const missing = (res.warnings ?? []).map((w) => `\n  Not taken over: ${w}`).join('');
+      return out(parts.join(' ') + missing);
     }
     case 'query': {
       const q = need(arg, 'mercury wiki query "<question>"');

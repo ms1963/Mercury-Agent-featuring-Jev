@@ -25,6 +25,7 @@ export type EventType =
   | 'memory.read'
   | 'memory.delete'
   | 'memory.provider.error'
+  | 'wiki.context'
   | 'decision'
   | 'guardrail'
   | 'reflection'

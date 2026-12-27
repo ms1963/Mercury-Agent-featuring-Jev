@@ -20,9 +20,11 @@ function wikiOf(ctx: ToolContext) {
 export const wikiIngest = defineTool<{ text?: string; path?: string; name?: string; instruction?: string }>({
   name: 'wiki_ingest',
   description:
-    'Ingest a source into the LLM Wiki: the source is stored immutably under raw/, then the LLM synthesises or updates cross-linked markdown pages and the index. Provide either text (literal content) or path (a file to read). Optionally name the stored source and give synthesis guidance.',
+    'Ingest a source into the LLM Wiki: the source is stored immutably under raw/, then the LLM synthesises new cross-linked markdown pages or adds what is new to existing ones, and the index is updated. A long source is read in parts to its end. Nothing is removed from a page: a changed statement keeps its former wording in brackets. Provide either text (literal content) or path (a text file to read). Optionally name the stored source and give synthesis guidance.',
   toolset: 'wiki',
   risk: 'moderate',
+  // A long source takes one model call per part.
+  timeoutMs: 60 * 60_000,
   parameters: params(
     { text: str('Literal source text to ingest'), path: str('Path to a source file to ingest (inside the path jail)'), name: str('Filename to store the source under in raw/'), instruction: str('Optional guidance for how to synthesise the page(s)') },
     [],
@@ -31,9 +33,9 @@ export const wikiIngest = defineTool<{ text?: string; path?: string; name?: stri
     const wiki = wikiOf(ctx);
     let res;
     if (a.text != null && a.text.length) {
-      res = await wiki.ingest(a.text, { asText: true, name: a.name, instruction: a.instruction });
+      res = await wiki.ingest(a.text, { asText: true, name: a.name, instruction: a.instruction, signal: ctx.signal });
     } else if (a.path) {
-      res = await wiki.ingest(resolvePath(ctx, a.path), { name: a.name, instruction: a.instruction });
+      res = await wiki.ingest(resolvePath(ctx, a.path), { name: a.name, instruction: a.instruction, signal: ctx.signal });
     } else {
       return { content: 'Provide either text or path to ingest.', isError: true };
     }
@@ -41,13 +43,14 @@ export const wikiIngest = defineTool<{ text?: string; path?: string; name?: stri
     const parts = [`Ingested ${res.source}.`];
     if (res.created.length) parts.push(`Created: ${res.created.join(', ')}.`);
     if (res.updated.length) parts.push(`Updated: ${res.updated.join(', ')}.`);
+    if (res.warnings?.length) parts.push(`Not taken over: ${res.warnings.join('; ')}.`);
     return { content: parts.join(' '), data: res };
   },
 });
 
 export const wikiQuery = defineTool<{ question: string; k?: number }>({
   name: 'wiki_query',
-  description: 'Answer a question from the LLM Wiki: consults the index, reads the most relevant pages and answers, citing the underlying raw source files.',
+  description: 'Answer a question from the LLM Wiki: finds the pages that belong to it, in any language, and answers from them, citing the underlying raw source files.',
   toolset: 'wiki',
   risk: 'safe',
   untrustedOutput: true,

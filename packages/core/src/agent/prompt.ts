@@ -1,7 +1,7 @@
 /**
  * System prompt assembly. Order matters (most stable first, to maximise provider
  * prompt caching): persona → instruction hierarchy → environment → project context
- * files → skills index → memory context → per-run extras.
+ * files → skills index → memory context → matching wiki pages → per-run extras.
  */
 import { INSTRUCTION_HIERARCHY } from '../security/injection.js';
 
@@ -14,6 +14,7 @@ export interface PromptParts {
   contextFiles?: string;
   skillsIndex?: string;
   memory?: string;
+  wiki?: string;
   extra?: string;
   depth: number;
   textOnlyPlatform?: boolean;
@@ -45,6 +46,7 @@ export function buildSystemPrompt(p: PromptParts): string {
     p.contextFiles ? `## Project instructions\n${p.contextFiles}` : '',
     p.skillsIndex ? `## Skills (load one with skill_view before using it)\n${p.skillsIndex}` : '',
     p.memory ? `## Memory\n${p.memory}` : '',
+    p.wiki ? `## Wiki\n${p.wiki}` : '',
     p.extra ?? '',
   ];
   return sections.filter((s) => s && s.trim()).join('\n\n');

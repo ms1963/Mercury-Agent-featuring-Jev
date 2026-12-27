@@ -136,6 +136,10 @@ export { LocalVoice, type LocalVoiceJob, type LocalVoiceOptions, type LocalVoice
 export { LOCAL_VOICES, VOICE_MANIFEST, type VoiceManifest } from './voice/local/manifest.js';
 export * from './voice/providers/openrouter.js';
 export * from './wiki/service.js';
+export { createWikiLlm, type WikiAsk } from './wiki/llm.js';
+export { applyEdit, mergeAppend, mergeContent } from './wiki/merge.js';
+export { WikiSearch, excerptOf, type WikiHit } from './wiki/search.js';
+export { splitSource } from './wiki/source.js';
 export * from './workflows/engine.js';
 export * from './workflows/spawner.js';
 export * from './workflows/templates/collaborative.js';

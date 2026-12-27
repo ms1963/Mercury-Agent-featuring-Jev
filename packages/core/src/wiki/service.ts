@@ -6,38 +6,59 @@
  *
  *   raw/        immutable original sources (read-only; read, never modified)
  *   wiki/       LLM-authored markdown pages with YAML frontmatter, cross-linked
+ *   history/    previous versions of changed pages
  *   index.md    table of contents / entry points (maintained deterministically)
  *   log.md      append-only log of ingest/lint operations
  *   SCHEMA.md   page conventions / schema
  *   .wiki-state.json  small state file (last-lint marker)
  *
- * Three operations: ingest, query, lint (with delta-lint). All LLM work is injected
- * as a `WikiLlm` so the runtime wires the real LLMService (inheriting its
- * circuit-breaker + retry) while tests inject a deterministic implementation — no
- * mock provider ever runs in production paths.
+ * Operations: ingest, query, lint (with delta-lint), and contextFor, which finds the pages
+ * that belong to a text without a model. All LLM work is injected as a `WikiLlm` so the
+ * runtime wires the real LLMService (inheriting its circuit-breaker + retry) while tests
+ * inject a deterministic implementation — no mock provider ever runs in production paths.
+ *
+ * The model proposes changes to pages; this service carries them out so that a page never
+ * loses what it says (see merge.ts).
  */
 import { constants as FS } from 'node:fs';
-import { chmod, copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import YAML from 'yaml';
-import { SingleFlight, TtlCache } from '../reliability/index.js';
+import { SingleFlight } from '../reliability/index.js';
+import { errorMessage } from '../types/common.js';
+import { WikiError, WikiFormatError } from './errors.js';
+import { withWikiLock } from './lock.js';
+import { applyEdit, cleanModelText, mergeAppend, mergeContent } from './merge.js';
+import { WikiPages, exists, extractBodyLinks, parseIndex, renderIndex, slugFor, writeFileAtomic, type WikiIndexEntry, type WikiPage } from './pages.js';
+import { WikiSearch, excerptOf, fairShares, foldText, hasTopic, questionTerms, relevantHits, wikiTokens, type WikiHit, type WikiTerms } from './search.js';
+import { MAX_PARTS, MIN_PART_CHARS, OVERLAP_CHARS, looksBinary, splitSource } from './source.js';
+
+export { WikiError, WikiFormatError } from './errors.js';
+export { extractBodyLinks, normalizeSlug, parseIndex, parsePage, type WikiPage } from './pages.js';
 
 /** Input handed to the LLM to synthesise/update wiki pages for one new source. */
 export interface WikiSynthesisInput {
   /** Path of the source relative to the wiki dir, e.g. "raw/notes.txt". */
   sourceRef: string;
   sourceText: string;
-  /** Existing wiki pages, so the model can update them and add cross-links. */
+  /** Existing wiki pages, the most relevant ones first, so the model can extend them and add cross-links. */
   existingPages: WikiPageView[];
   /** Optional caller guidance. */
   instruction?: string;
+  /** Set when a long source is read in parts. `before` is the end of the previous part. */
+  part?: { index: number; total: number; before: string };
 }
 
-/** A page the LLM asks the service to write/update. Body is markdown (no frontmatter). */
+/**
+ * What the LLM wants to write to a page. For an existing page `append` adds text, `edits` change
+ * statements, and `content` is a complete new version. For a new page `content` is its body
+ * (markdown, no frontmatter).
+ */
 export interface WikiSynthesizedPage {
   slug: string;
-  title: string;
-  content: string;
+  title?: string;
+  content?: string;
+  append?: string;
+  edits?: Array<{ find: string; replace: string }>;
   /** Outgoing links (slugs of other pages). */
   links?: string[];
 }
@@ -62,6 +83,8 @@ export interface WikiLlm {
   synthesize(input: WikiSynthesisInput): Promise<WikiSynthesizedPage[]>;
   answer(input: WikiAnswerInput): Promise<string>;
   detectContradictions(input: WikiContradictionInput): Promise<WikiContradiction[]>;
+  /** Slugs of the pages that could answer a question whose words do not lead to them, best first. */
+  selectPages?(input: WikiAnswerInput): Promise<string[]>;
 }
 
 export interface WikiServiceOptions {
@@ -77,24 +100,6 @@ export interface WikiServiceOptions {
   clock?: () => Date;
 }
 
-/** A parsed wiki page. */
-export interface WikiPage {
-  slug: string;
-  title: string;
-  /** Source refs recorded in frontmatter, relative to the wiki dir. */
-  sources: string[];
-  /** ISO timestamp of the last synthesis. */
-  synthesized: string;
-  /** Declared outgoing links (slugs). */
-  links: string[];
-  /** Markdown body (frontmatter stripped). */
-  body: string;
-  /** Absolute path of the page file. */
-  path: string;
-  /** File mtime in ms (used by delta-lint). */
-  mtimeMs: number;
-}
-
 /** A lighter view passed to the LLM (no fs metadata). */
 export interface WikiPageView {
   slug: string;
@@ -108,6 +113,8 @@ export interface WikiIngestResult {
   pages: string[];
   created: string[];
   updated: string[];
+  /** Parts of the source or changes to a page that could not be taken over. */
+  warnings?: string[];
 }
 
 export interface WikiQueryResult {
@@ -116,6 +123,26 @@ export interface WikiQueryResult {
   pages: string[];
   /** Underlying raw source files cited. */
   sources: string[];
+}
+
+/** A page that belongs to a text, with the passages that belong to it. */
+export interface WikiContextPage {
+  slug: string;
+  title: string;
+  sources: string[];
+  /** The whole page, or an excerpt with [...] for left-out text. */
+  text: string;
+  full: boolean;
+  /** The whole page. */
+  content: string;
+}
+
+export interface WikiContext {
+  /** Number of pages in the wiki. */
+  total: number;
+  /** False when the text holds nothing to search for (a greeting, "go on"). */
+  searched: boolean;
+  pages: WikiContextPage[];
 }
 
 export type WikiIssueType = 'orphan' | 'broken-link' | 'stub' | 'stale' | 'contradiction';
@@ -157,12 +184,24 @@ interface WikiState {
 }
 
 const STATE_FILE = '.wiki-state.json';
+const NO_PAGES = 'The wiki has no pages yet; nothing to answer from.';
+const DEFAULT_K = 6;
+const MAX_K = 50;
+/** Page text given to the model for one answer. */
+const ANSWER_CHARS = 60_000;
+/** Below this size an excerpt says too little to be worth its place. */
+const MIN_EXCERPT_CHARS = 400;
+/** Pieces of a source that may fail before an ingest gives up. */
+const MAX_FAILED_PARTS = 5;
 
-export class WikiError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'WikiError';
-  }
+/** What one ingest has done so far. */
+interface IngestRun {
+  ref: string;
+  created: Set<string>;
+  updated: Set<string>;
+  /** Pages whose previous version is already kept. */
+  kept: Set<string>;
+  warnings: string[];
 }
 
 export class WikiService {
@@ -177,11 +216,11 @@ export class WikiService {
   private readonly stubMinChars: number;
   private readonly llm?: WikiLlm;
   private readonly now: () => Date;
+  private readonly files: WikiPages;
   private initialized = false;
+  private search?: WikiSearch<WikiPage>;
   /** Coalesces identical concurrent queries. */
   private readonly queryFlight = new SingleFlight<string, WikiQueryResult>();
-  /** Caches the parsed index keyed by its mtime, so repeated queries skip re-parsing. */
-  private readonly indexCache = new TtlCache<string, WikiIndexEntry[]>({ ttlMs: 30_000, maxSize: 4 });
 
   constructor(options: WikiServiceOptions) {
     this.dir = options.dir;
@@ -195,57 +234,146 @@ export class WikiService {
     this.stubMinChars = options.stubMinChars ?? 200;
     this.llm = options.llm;
     this.now = options.clock ?? (() => new Date());
+    this.files = new WikiPages(this.wikiDir, join(this.dir, 'history'));
   }
 
   /** Lazily create the directory structure and seed schema/index/log if absent. */
   async init(): Promise<void> {
-    if (this.initialized) return;
+    if (this.initialized && (await exists(this.wikiDir))) return;
     await mkdir(this.rawDir, { recursive: true });
     await mkdir(this.wikiDir, { recursive: true });
-    if (!(await exists(this.schemaPath))) await writeFile(this.schemaPath, DEFAULT_SCHEMA, 'utf8');
-    if (!(await exists(this.indexPath))) await writeFile(this.indexPath, SEED_INDEX, 'utf8');
-    if (!(await exists(this.logPath))) await writeFile(this.logPath, SEED_LOG, 'utf8');
+    await seed(this.schemaPath, DEFAULT_SCHEMA);
+    await seed(this.indexPath, SEED_INDEX);
+    await seed(this.logPath, SEED_LOG);
     this.initialized = true;
   }
 
   /**
-   * Ingest a new source: copy/write it immutably into raw/, synthesise or update
-   * wiki pages via the LLM, maintain cross-links + index.md, and append to log.md.
+   * Ingest a new source: copy/write it immutably into raw/, have the LLM say what is new in it,
+   * add that to the wiki pages without removing anything from them, maintain cross-links +
+   * index.md, and append to log.md. A long source is read in parts.
    *
    * @param sourcePathOrText a filesystem path, or (with opts.asText) the literal text.
    */
-  async ingest(sourcePathOrText: string, opts: { asText?: boolean; name?: string; instruction?: string } = {}): Promise<WikiIngestResult> {
+  async ingest(sourcePathOrText: string, opts: { asText?: boolean; name?: string; instruction?: string; signal?: AbortSignal } = {}): Promise<WikiIngestResult> {
     await this.init();
     if (!this.llm) throw new WikiError('ingest requires an LLM backend (no provider configured)');
 
     const { ref, text } = await this.importSource(sourcePathOrText, opts);
-    const existingPages = (await this.readPages()).map(toView);
-    const synthesized = await this.llm.synthesize({ sourceRef: ref, sourceText: text, existingPages, instruction: opts.instruction });
-    if (!synthesized.length) throw new WikiError('synthesis produced no pages');
+    const run: IngestRun = { ref, created: new Set(), updated: new Set(), kept: new Set(), warnings: [] };
+    const failure = await this.readSource(run, text, opts);
+    const pages = [...run.created, ...run.updated];
+    if (!pages.length) throw failure ?? new WikiError('synthesis produced no pages');
 
-    const existingSlugs = new Set(existingPages.map((p) => p.slug));
-    const created: string[] = [];
-    const updated: string[] = [];
-    for (const page of synthesized) {
-      const slug = normalizeSlug(page.slug);
-      if (!slug) throw new WikiError(`synthesised page has an invalid slug: ${JSON.stringify(page.slug)}`);
-      const prior = existingSlugs.has(slug) ? await this.readPage(slug) : undefined;
-      // A page carries every source that contributed to it: prior sources + this one.
-      const sources = unique([...(prior?.sources ?? []), ref]);
-      const links = unique((page.links ?? []).map(normalizeSlug).filter(Boolean));
-      await this.writePage({ slug, title: page.title || slug, sources, synthesized: this.nowIso(), links, body: page.content.trim() });
-      (prior ? updated : created).push(slug);
+    await this.locked(async () => {
+      await this.rebuildIndex();
+      await this.appendLog('ingest', `source=${ref} pages=${pages.join(',')} created=${run.created.size} updated=${run.updated.size}`);
+      await this.patchState({ lastIngestAt: this.nowIso() });
+    });
+    if (failure) throw new WikiError(`${ref} was read only in part: ${errorMessage(failure)}. Already written: ${pages.join(', ')}. Ingest the source again to complete it.`);
+    return { source: ref, pages, created: [...run.created], updated: [...run.updated], ...(run.warnings.length ? { warnings: run.warnings } : {}) };
+  }
+
+  /** Read the source part by part and write what each part adds. Returns the error that ended it early. */
+  private async readSource(run: IngestRun, text: string, opts: { instruction?: string; signal?: AbortSignal }): Promise<Error | undefined> {
+    const work = splitSource(text).map((part) => ({ part, repeated: false }));
+    const written = (): boolean => run.created.size + run.updated.size > 0;
+    let before = '';
+    let done = 0;
+    let failed = 0;
+    while (work.length) {
+      if (opts.signal?.aborted) return new WikiError('the ingest was stopped');
+      const piece = work.shift()!;
+      const total = done + 1 + work.length;
+      const label = `part ${done + 1} of ${total}`;
+      try {
+        const existingPages = await this.pagesFor(piece.part, run);
+        const pages = await this.llm!.synthesize({
+          sourceRef: run.ref,
+          sourceText: piece.part,
+          existingPages,
+          instruction: opts.instruction,
+          ...(total > 1 ? { part: { index: done + 1, total, before } } : {}),
+        });
+        if (pages.length) await this.locked(() => this.writePages(run, pages));
+        else if (total > 1) run.warnings.push(`${label} of the source added nothing to the wiki`);
+      } catch (err) {
+        if (!(err instanceof WikiFormatError)) return err instanceof Error ? err : new WikiError(errorMessage(err));
+        // A shorter text needs a shorter reply.
+        if (piece.part.length >= 2 * MIN_PART_CHARS) {
+          work.unshift(...splitSource(piece.part, Math.ceil(piece.part.length * 0.6)).map((part) => ({ part, repeated: false })));
+          continue;
+        }
+        if (!piece.repeated) {
+          work.unshift({ ...piece, repeated: true });
+          continue;
+        }
+        failed++;
+        if (!written() || failed >= MAX_FAILED_PARTS) return new WikiError(written() ? errorMessage(err) : `synthesis produced no pages: ${errorMessage(err)}`);
+        run.warnings.push(`${label} of the source is not in the wiki (${errorMessage(err)}). It begins with: ${piece.part.trim().replace(/\s+/g, ' ').slice(0, 80)}`);
+      }
+      before = piece.part.slice(-OVERLAP_CHARS);
+      done++;
     }
+    return undefined;
+  }
 
-    await this.rebuildIndex();
-    await this.appendLog('ingest', `source=${ref} pages=${synthesized.map((p) => normalizeSlug(p.slug)).join(',')} created=${created.length} updated=${updated.length}`);
-    await this.patchState({ lastIngestAt: this.nowIso() });
-    return { source: ref, pages: synthesized.map((p) => normalizeSlug(p.slug)), created, updated };
+  /** The wiki as shown to the model for a part of a source: the pages it probably belongs to come first. */
+  private async pagesFor(part: string, run: IngestRun): Promise<WikiPageView[]> {
+    const pages = await this.readPages();
+    const score = new Map(this.searchOver(pages).search(part, { maxTerms: 200 }).map((h) => [h.page.slug, h.score]));
+    const rank = (p: WikiPage): number => (score.get(p.slug) ?? 0) + (run.created.has(p.slug) || run.updated.has(p.slug) ? 0.5 : 0);
+    return pages
+      .map((p) => ({ p, r: rank(p) }))
+      .sort((a, b) => b.r - a.r)
+      .map(({ p }) => toView(p));
+  }
+
+  /** Carry out what the model proposed. The pages are read from disk again: they may have changed while it was working. */
+  private async writePages(run: IngestRun, proposed: WikiSynthesizedPage[]): Promise<void> {
+    for (const p of proposed) {
+      const slug = slugFor(p.slug) || slugFor(p.title ?? '');
+      if (!slug) throw new WikiError(`synthesised page has an invalid slug: ${JSON.stringify(p.slug)}`);
+      const links = (p.links ?? []).map(slugFor).filter((l) => l && l !== slug);
+      const title = p.title?.replace(/\s+/g, ' ').trim();
+      const prior = await this.files.get(slug);
+      if (!prior) {
+        const body = [p.content, p.append, ...(p.edits ?? []).map((e) => e.replace)].map((t) => cleanModelText(t ?? '').trim()).filter(Boolean).join('\n\n');
+        if (!body) {
+          run.warnings.push(`the model named a new page "${slug}" without any text for it`);
+          continue;
+        }
+        await this.files.write({ slug, title: title || slug, sources: [run.ref], synthesized: this.nowIso(), links: unique(links), body });
+        run.created.add(slug);
+        run.kept.add(slug);
+        continue;
+      }
+      const titles = [prior.title, title ?? ''];
+      let body = prior.body;
+      if (p.content) body = mergeContent(body, p.content, titles).body;
+      for (const e of p.edits ?? []) {
+        const r = applyEdit(body, e.find, e.replace, titles);
+        if (r.outcome === 'ignored' && !(e.replace.trim() && body.includes(e.replace.trim()))) run.warnings.push(`a change to "${slug}" was not carried out: ${snippet(e.find)} -> ${snippet(e.replace)}`);
+        body = r.body;
+      }
+      if (p.append) body = mergeAppend(body, p.append, titles).body;
+      if (body !== prior.body && !run.kept.has(slug)) {
+        await this.files.keepVersion(prior, this.nowIso());
+        run.kept.add(slug);
+      }
+      // A page carries every source that contributed to it: prior sources + this one.
+      await this.files.write(
+        { ...prior, title: betterTitle(prior, title), sources: unique([...prior.sources, run.ref]), synthesized: this.nowIso(), links: unique([...prior.links, ...links]), body },
+        prior,
+      );
+      if (!run.created.has(slug)) run.updated.add(slug);
+    }
   }
 
   /**
-   * Answer a question grounded in the wiki: consult index.md to locate candidate
-   * pages, read them, and have the LLM answer citing the underlying raw sources.
+   * Answer a question grounded in the wiki: find the pages that belong to it, and have the LLM
+   * answer from them citing the underlying raw sources. When the words of the question do not
+   * lead to a page (another language, other terms), the LLM chooses from the list of pages.
    * Identical concurrent queries are coalesced via SingleFlight.
    */
   async query(question: string, opts: { k?: number } = {}): Promise<WikiQueryResult> {
@@ -253,17 +381,56 @@ export class WikiService {
     if (!this.llm) throw new WikiError('query requires an LLM backend (no provider configured)');
     const q = question.trim();
     if (!q) throw new WikiError('query requires a non-empty question');
-    const key = `${opts.k ?? 6}::${q}`;
-    return this.queryFlight.run(key, async () => {
-      const index = await this.loadIndex();
-      const candidates = await this.selectCandidates(index, q, opts.k ?? 6);
-      if (!candidates.length) {
-        return { answer: 'The wiki has no pages yet; nothing to answer from.', pages: [], sources: [] };
-      }
-      const answer = await this.llm!.answer({ question: q, pages: candidates.map(toView) });
-      const sources = unique(candidates.flatMap((p) => p.sources));
-      return { answer, pages: candidates.map((p) => p.slug), sources };
+    const k = Math.min(MAX_K, Math.max(1, Number.isFinite(opts.k) ? Math.floor(opts.k!) : DEFAULT_K));
+    return this.queryFlight.run(`${k}::${q}`, async () => {
+      const all = await this.readPages();
+      if (!all.length) return { answer: NO_PAGES, pages: [], sources: [] };
+      const { pages, terms } = await this.choosePages(all, q, k);
+      if (!pages.length) return { answer: `The wiki has no page on this (${all.length} pages searched).`, pages: [], sources: [] };
+      const share = fairShares(pages.map((p) => p.body.length), ANSWER_CHARS);
+      const views = pages.map((p, i) => ({ ...toView(p), content: excerptOf(p.body, terms, Math.max(MIN_EXCERPT_CHARS, share[i]!)).text }));
+      const answer = (await this.llm!.answer({ question: q, pages: views })).trim();
+      return { answer: answer || 'The model gave no answer from the pages found.', pages: pages.map((p) => p.slug), sources: unique(pages.flatMap((p) => p.sources)) };
     });
+  }
+
+  private async choosePages(all: WikiPage[], question: string, k: number): Promise<{ pages: WikiPage[]; terms: WikiTerms }> {
+    const { hits, terms } = this.searchOver(all).rank(question, { maxTerms: 100 });
+    // A small wiki is read as a whole: that also answers a question in another language.
+    if (all.length <= k) return { pages: unique([...hits.map((h) => h.page), ...all]), terms };
+    const strong = relevantHits(hits).map((h) => h.page);
+    if (strong.length && relevantHits(hits)[0]!.coverage >= 0.6) return { pages: strong.slice(0, k), terms };
+    const bySlug = new Map(all.map((p) => [p.slug, p]));
+    const picked = this.llm!.selectPages
+      ? (await this.llm!.selectPages({ question, pages: all.map(toView) }).catch(() => [])).map((s) => bySlug.get(slugFor(s))).filter((p): p is WikiPage => !!p)
+      : [];
+    const mixed: WikiPage[] = [];
+    for (let i = 0; i < Math.max(picked.length, strong.length); i++) for (const p of [picked[i], strong[i]]) if (p) mixed.push(p);
+    const pages = mixed.length ? unique(mixed) : hits.map((h: WikiHit<WikiPage>) => h.page);
+    return { pages: pages.slice(0, k), terms };
+  }
+
+  /**
+   * The pages that belong to a text, found without a model, with the passages that belong to it.
+   * `previous` is the message before it: "And the deadline?" only makes sense together with it.
+   * Reads the wiki, never creates or changes anything.
+   */
+  async contextFor(text: string, opts: { maxPages: number; maxChars: number; previous?: string }): Promise<WikiContext> {
+    const all = await this.readPages();
+    const max = Math.min(opts.maxPages, Math.floor(opts.maxChars / MIN_EXCERPT_CHARS));
+    if (!all.length || max < 1) return { total: all.length, searched: false, pages: [] };
+    const search = this.searchOver(all);
+    const query = ends(text);
+    let ranked = search.rank(query, { maxTerms: 60 });
+    let found = relevantHits(ranked.hits);
+    if (!found.length && opts.previous?.trim() && questionTerms(query).length) {
+      ranked = search.rank(`${ends(opts.previous)}\n${query}`, { maxTerms: 60 });
+      found = relevantHits(ranked.hits);
+    }
+    const chosen = found.slice(0, max).map((h) => h.page);
+    const share = fairShares(chosen.map((p) => p.body.trim().length), opts.maxChars);
+    const pages = chosen.map((p, i) => ({ slug: p.slug, title: p.title, sources: p.sources, ...excerptOf(p.body, ranked.terms, share[i]!), content: p.body.trim() }));
+    return { total: all.length, searched: pages.length > 0 || hasTopic(query), pages };
   }
 
   /**
@@ -316,8 +483,10 @@ export class WikiService {
       for (const c of found) issues.push({ type: 'contradiction', severity: 'error', page: c.pages[0], detail: c.detail, related: c.pages });
     }
 
-    await this.appendLog('lint', `delta=${!!opts.delta} checked=${targetPages.length}/${allPages.length} issues=${issues.length} llm=${llmUsed}`);
-    await this.patchState({ lastLintAt: ranAt });
+    await this.locked(async () => {
+      await this.appendLog('lint', `delta=${!!opts.delta} checked=${targetPages.length}/${allPages.length} issues=${issues.length} llm=${llmUsed}`);
+      await this.patchState({ lastLintAt: ranAt });
+    });
     return { issues, checkedPages: targetPages.length, totalPages: allPages.length, delta: !!opts.delta, llmUsed, ranAt, previousLintAt };
   }
 
@@ -333,60 +502,55 @@ export class WikiService {
 
   // ---- internals -----------------------------------------------------------
 
-  /** Copy a file (or write literal text) into raw/ under a unique, immutable name. */
+  /** Read a source, check that it is text, and keep it in raw/ under a unique, immutable name. */
   private async importSource(sourcePathOrText: string, opts: { asText?: boolean; name?: string }): Promise<{ ref: string; text: string }> {
-    if (opts.asText) {
-      const name = await this.uniqueRawName(opts.name ?? 'note.md');
+    let text = sourcePathOrText;
+    if (!opts.asText) {
+      const st = await stat(sourcePathOrText).catch(() => undefined);
+      if (!st) throw new WikiError(`source file not found: ${sourcePathOrText}`);
+      if (!st.isFile()) throw new WikiError(`the source is not a file: ${sourcePathOrText}`);
+      text = await readFile(sourcePathOrText, 'utf8');
+    }
+    if (!text.trim()) throw new WikiError('the source is empty');
+    if (looksBinary(text)) throw new WikiError('the source is not a text file in UTF-8; convert it to text first');
+    const parts = splitSource(text).length;
+    if (parts > MAX_PARTS) throw new WikiError(`the source is too long to be read at once (${text.length} characters); split it into ${Math.ceil(parts / MAX_PARTS)} files`);
+
+    const desired = opts.name ?? (opts.asText ? 'note.md' : basename(sourcePathOrText));
+    const safe = desired.normalize('NFC').replace(/[^\p{L}\p{N}\p{M}_.\- ]+/gu, '_').trim() || 'source';
+    const ext = extname(safe).slice(0, 20);
+    const stem = (ext ? safe.slice(0, -extname(safe).length) : safe).slice(0, 80);
+    for (let i = 0; ; i++) {
+      const name = `${stem}${i ? `-${i}` : ''}${ext}`;
       const dest = join(this.rawDir, name);
-      await writeFile(dest, sourcePathOrText, 'utf8');
+      try {
+        // Creating the file decides who gets the name when two sources arrive at once.
+        if (opts.asText) await writeFile(dest, text, { encoding: 'utf8', flag: 'wx' });
+        else await copyFile(sourcePathOrText, dest, FS.COPYFILE_EXCL);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'EEXIST' && i < 100_000) continue;
+        throw err;
+      }
       await chmod(dest, 0o444).catch(() => undefined);
-      return { ref: `raw/${name}`, text: sourcePathOrText };
+      return { ref: `raw/${name}`, text };
     }
-    if (!(await exists(sourcePathOrText))) throw new WikiError(`source file not found: ${sourcePathOrText}`);
-    const text = await readFile(sourcePathOrText, 'utf8');
-    const name = await this.uniqueRawName(opts.name ?? basename(sourcePathOrText));
-    const dest = join(this.rawDir, name);
-    await copyFile(sourcePathOrText, dest);
-    await chmod(dest, 0o444).catch(() => undefined);
-    return { ref: `raw/${name}`, text };
-  }
-
-  /** Pick a raw/ filename that does not collide with an existing (immutable) source. */
-  private async uniqueRawName(desired: string): Promise<string> {
-    const safe = desired.replace(/[^\w.\- ]+/g, '_').trim() || 'source';
-    if (!(await exists(join(this.rawDir, safe)))) return safe;
-    const ext = extname(safe);
-    const stem = ext ? safe.slice(0, -ext.length) : safe;
-    for (let i = 1; ; i++) {
-      const candidate = `${stem}-${i}${ext}`;
-      if (!(await exists(join(this.rawDir, candidate)))) return candidate;
-    }
-  }
-
-  private async writePage(page: Omit<WikiPage, 'path' | 'mtimeMs'>): Promise<void> {
-    const frontmatter = YAML.stringify({ title: page.title, slug: page.slug, sources: page.sources, synthesized: page.synthesized, links: page.links }).trimEnd();
-    const content = `---\n${frontmatter}\n---\n\n${page.body}\n`;
-    await writeFile(join(this.wikiDir, `${page.slug}.md`), content, 'utf8');
   }
 
   async readPage(slug: string): Promise<WikiPage | undefined> {
-    const path = join(this.wikiDir, `${normalizeSlug(slug)}.md`);
-    if (!(await exists(path))) return undefined;
-    const raw = await readFile(path, 'utf8');
-    const st = await stat(path);
-    return parsePage(normalizeSlug(slug), raw, path, st.mtimeMs);
+    return this.files.get(slug);
   }
 
   async readPages(): Promise<WikiPage[]> {
-    if (!(await exists(this.wikiDir))) return [];
-    const files = (await readdir(this.wikiDir)).filter((f) => f.endsWith('.md')).sort();
-    const pages: WikiPage[] = [];
-    for (const f of files) {
-      const slug = f.slice(0, -3);
-      const page = await this.readPage(slug);
-      if (page) pages.push(page);
-    }
-    return pages;
+    return this.files.list();
+  }
+
+  private searchOver(pages: WikiPage[]): WikiSearch<WikiPage> {
+    if (!this.search?.covers(pages)) this.search = new WikiSearch(pages);
+    return this.search;
+  }
+
+  private async locked<T>(fn: () => Promise<T>): Promise<T> {
+    return withWikiLock(this.dir, fn);
   }
 
   private async listRaw(): Promise<string[]> {
@@ -396,44 +560,12 @@ export class WikiService {
 
   /** Regenerate index.md as a deterministic, parseable table of contents. */
   private async rebuildIndex(): Promise<void> {
-    const pages = await this.readPages();
-    const lines = ['# Wiki Index', '', `_${pages.length} page${pages.length === 1 ? '' : 's'}. Maintained automatically on ingest._`, ''];
-    for (const p of pages) lines.push(`- [${p.title}](wiki/${p.slug}.md)`);
-    lines.push('');
-    await writeFile(this.indexPath, lines.join('\n'), 'utf8');
-    this.indexCache.clear();
+    await writeFileAtomic(this.indexPath, renderIndex(await this.readPages()));
   }
 
-  /** Parse index.md into entries, cached by index-file mtime. */
   private async loadIndex(): Promise<WikiIndexEntry[]> {
     if (!(await exists(this.indexPath))) return [];
-    const st = await stat(this.indexPath);
-    const cacheKey = String(st.mtimeMs);
-    const cached = this.indexCache.get(cacheKey);
-    if (cached) return cached;
-    const raw = await readFile(this.indexPath, 'utf8');
-    const entries = parseIndex(raw);
-    this.indexCache.set(cacheKey, entries);
-    return entries;
-  }
-
-  /** Rank pages against the question (keyword overlap on title+slug+body) and read the top K. */
-  private async selectCandidates(index: WikiIndexEntry[], question: string, k: number): Promise<WikiPage[]> {
-    const pages = await this.readPages();
-    if (!pages.length) return [];
-    const indexed = new Set(index.map((e) => e.slug));
-    const terms = tokenize(question);
-    const scored = pages.map((p) => {
-      const hay = tokenize(`${p.title} ${p.slug} ${p.body}`);
-      let score = 0;
-      for (const t of terms) if (hay.has(t)) score++;
-      // Prefer pages reachable from the index (true entry points).
-      if (indexed.has(p.slug)) score += 0.5;
-      return { page: p, score };
-    });
-    const matched = scored.filter((s) => s.score > 0).sort((a, b) => b.score - a.score);
-    const chosen = (matched.length ? matched : scored).slice(0, Math.max(1, k));
-    return chosen.map((s) => s.page);
+    return parseIndex(await readFile(this.indexPath, 'utf8'));
   }
 
   /** Map slug -> set of slugs/sources that link to it (index entries + page links). */
@@ -444,7 +576,8 @@ export class WikiService {
       set.add(from);
       inbound.set(target, set);
     };
-    for (const e of index) add(e.slug, 'index');
+    const byFile = new Map(pages.map((p) => [basename(p.path), p.slug]));
+    for (const e of index) add(byFile.get(e.file) ?? e.slug, 'index');
     for (const p of pages) for (const target of this.outboundLinks(p)) add(target, p.slug);
     return inbound;
   }
@@ -478,9 +611,9 @@ export class WikiService {
   }
 
   private async appendLog(op: string, detail: string): Promise<void> {
-    const line = `- ${this.nowIso()} **${op}** ${detail}\n`;
-    const prev = (await exists(this.logPath)) ? await readFile(this.logPath, 'utf8') : SEED_LOG;
-    await writeFile(this.logPath, prev.endsWith('\n') ? prev + line : `${prev}\n${line}`, 'utf8');
+    await seed(this.logPath, SEED_LOG);
+    const text = await readFile(this.logPath, 'utf8');
+    await appendFile(this.logPath, `${text && !text.endsWith('\n') ? '\n' : ''}- ${this.nowIso()} **${op}** ${detail}\n`, 'utf8');
   }
 
   private async readState(): Promise<WikiState> {
@@ -494,17 +627,12 @@ export class WikiService {
 
   private async patchState(patch: Partial<WikiState>): Promise<void> {
     const next = { ...(await this.readState()), ...patch };
-    await writeFile(this.statePath, JSON.stringify(next, null, 2), 'utf8');
+    await writeFileAtomic(this.statePath, JSON.stringify(next, null, 2));
   }
 
   private nowIso(): string {
     return this.now().toISOString();
   }
-}
-
-interface WikiIndexEntry {
-  title: string;
-  slug: string;
 }
 
 // ---- pure helpers ----------------------------------------------------------
@@ -513,99 +641,33 @@ function toView(p: WikiPage): WikiPageView {
   return { slug: p.slug, title: p.title, sources: p.sources, content: p.body };
 }
 
-export function normalizeSlug(slug: string): string {
-  return String(slug ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/\.md$/i, '')
-    .replace(/^.*\//, '')
-    .replace(/[^\w\- ]+/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
-}
-
 function unique<T>(items: T[]): T[] {
   return [...new Set(items)];
 }
 
-async function exists(path: string): Promise<boolean> {
+/** The beginning and the end of a long message: that is where it says what it wants. */
+function ends(text: string): string {
+  return text.length > 3_000 ? `${text.slice(0, 1_500)}\n${text.slice(-1_500)}` : text;
+}
+
+const snippet = (s: string): string => JSON.stringify(s.trim().length > 60 ? `${s.trim().slice(0, 57)}...` : s.trim());
+
+/** The title of a page stays, unless the new one says the same and more ("Budget" -> "Budget 2026"). */
+function betterTitle(prior: WikiPage, title: string | undefined): string {
+  if (!title || foldText(title) === foldText(prior.title)) return prior.title;
+  if (prior.title === prior.slug) return title;
+  const words = new Set(wikiTokens(title));
+  const old = wikiTokens(prior.title);
+  return old.length && old.every((w) => words.has(w)) ? title : prior.title;
+}
+
+/** Create a file that does not exist yet. */
+async function seed(path: string, text: string): Promise<void> {
   try {
-    const { access } = await import('node:fs/promises');
-    await access(path, FS.F_OK);
-    return true;
-  } catch {
-    return false;
+    await writeFile(path, text, { encoding: 'utf8', flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
   }
-}
-
-/** Split a frontmatter+body markdown file into a WikiPage. */
-export function parsePage(slug: string, raw: string, path: string, mtimeMs: number): WikiPage {
-  let data: Record<string, unknown> = {};
-  let body = raw;
-  const m = /^---\n([\s\S]*?)\n---\n?/.exec(raw);
-  if (m) {
-    try {
-      data = (YAML.parse(m[1]!) as Record<string, unknown>) ?? {};
-    } catch {
-      data = {};
-    }
-    body = raw.slice(m[0].length);
-  }
-  const sources = Array.isArray(data.sources) ? (data.sources as unknown[]).map(String) : [];
-  const links = Array.isArray(data.links) ? (data.links as unknown[]).map((l) => normalizeSlug(String(l))).filter(Boolean) : [];
-  return {
-    slug,
-    title: typeof data.title === 'string' && data.title ? data.title : slug,
-    sources,
-    synthesized: typeof data.synthesized === 'string' ? data.synthesized : '',
-    links,
-    body: body.replace(/^\n+/, ''),
-    path,
-    mtimeMs,
-  };
-}
-
-/** Parse index.md markdown links to `wiki/<slug>.md` (or `<slug>.md`) into entries. */
-export function parseIndex(raw: string): WikiIndexEntry[] {
-  const entries: WikiIndexEntry[] = [];
-  const seen = new Set<string>();
-  for (const m of raw.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
-    const href = m[2]!.trim();
-    const fileMatch = /(?:^|\/)([\w\- ]+)\.md$/i.exec(href);
-    if (!fileMatch) continue;
-    const slug = normalizeSlug(fileMatch[1]!);
-    if (!slug || seen.has(slug)) continue;
-    seen.add(slug);
-    entries.push({ title: m[1]!, slug });
-  }
-  return entries;
-}
-
-/** Extract internal links from a page body: `[t](slug.md)`, `[t](wiki/slug.md)` and `[[slug]]`. */
-export function extractBodyLinks(body: string): string[] {
-  const out = new Set<string>();
-  for (const m of body.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
-    const href = m[1]!.trim();
-    if (/^[a-z]+:\/\//i.test(href) || href.startsWith('#')) continue; // external / anchor
-    const fileMatch = /(?:^|\/)([\w\- ]+)\.md(?:#.*)?$/i.exec(href);
-    if (fileMatch) out.add(normalizeSlug(fileMatch[1]!));
-  }
-  for (const m of body.matchAll(/\[\[([^\]]+)\]\]/g)) {
-    const slug = normalizeSlug(m[1]!);
-    if (slug) out.add(slug);
-  }
-  return [...out];
-}
-
-function tokenize(text: string): Set<string> {
-  return new Set(
-    text
-      .toLowerCase()
-      .replace(/[^\w\s]+/g, ' ')
-      .split(/\s+/)
-      .filter((w) => w.length > 2),
-  );
 }
 
 const DEFAULT_SCHEMA = `# Wiki Schema & Conventions
@@ -616,6 +678,7 @@ reads sources and writes human-readable, cross-linked knowledge pages.
 ## Layout
 - \`raw/\`   — immutable original sources. Read, never modified.
 - \`wiki/\`  — LLM-authored markdown pages (one topic per file, \`<slug>.md\`).
+- \`history/\` — previous versions of changed pages (\`history/<slug>/<time>.md\`).
 - \`index.md\` — table of contents (regenerated automatically on ingest).
 - \`log.md\` — append-only record of ingest and lint operations.
 

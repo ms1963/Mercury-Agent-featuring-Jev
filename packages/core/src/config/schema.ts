@@ -1021,6 +1021,15 @@ export const ConfigSchema = z.object({
       schemaFile: z.string().default('SCHEMA.md'),
       /** Pages whose body is shorter than this (chars) are flagged as stubs by lint. */
       stubMinChars: z.number().int().positive().default(200),
+      /**
+       * Add the wiki pages that belong to a message to the context of its answer. The model then knows them
+       * without having to call `wiki_query`. Only for users who may use that tool, never for untrusted messages.
+       */
+      autoContext: z.boolean().default(true),
+      /** At most this many pages per answer. */
+      autoContextPages: z.number().int().min(1).max(20).default(3),
+      /** At most this many characters of page text per answer; longer pages are shortened to the matching passages. */
+      autoContextChars: z.number().int().min(400).max(100_000).default(6000),
     })
     .prefault({}),
 
