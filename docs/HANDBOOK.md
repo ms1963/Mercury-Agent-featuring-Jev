@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.25.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.26.0
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v5.25.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v5.26.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -216,7 +216,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.25.0"
+node packages/cli/dist/bin.js version      # → "mercury 5.26.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -834,6 +834,8 @@ Counted from the registered built-ins (`BUILTIN_TOOLS` in `@mercury/tools`): **8
 | **vector** (2) | `vector_index` (safe), `vector_search` (safe) |
 | **web** (6) | `web_search` (safe), `web_fetch` (safe), `http_request` (moderate), `rss_read` (safe), `weather` (safe), `web_read` (moderate) |
 | **wiki** (3) | `wiki_ingest` (moderate), `wiki_query` (safe), `wiki_lint` (safe) |
+
+> **The wiki also works without a tool call.** Mercury adds the wiki pages that match a message to the context of the answer. Turn it off with `wiki.autoContext: false`; see [`WIKI.md`](WIKI.md).
 
 > **Two image generators.** `image_generate` is provider-pluggable (`tools.image.provider`, §4.4); `generate_image` always uses OpenAI's `gpt-image-1` and reads its key from `${SECRET:openai_api_key}` or `OPENAI_API_KEY`.
 
@@ -2103,11 +2105,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.25.0**) | — |
+| `version`, `-v` | Print the version (**mercury 5.26.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.25.0** release (every workspace
-> `package.json` is `5.25.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.25.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v5.26.0** release (every workspace
+> `package.json` is `5.26.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 5.26.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

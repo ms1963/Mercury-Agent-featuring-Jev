@@ -6,8 +6,10 @@ RAG), the LLM synthesises knowledge into a human-readable, cross-linked markdown
 at **ingestion** time. Queries then read the finished pages, and a dedicated **lint**
 pass keeps the wiki healthy as it grows.
 
-The subsystem is available three ways:
+The subsystem is available four ways:
 
+- by itself, in every answer: Mercury adds the pages that belong to a message to the context of the model
+  (see [Matching pages in every answer](#matching-pages-in-every-answer)),
 - a `WikiService` class (`@mercury/core`) you can embed,
 - three built-in agent tools (`wiki_ingest`, `wiki_query`, `wiki_lint`),
 - a `mercury wiki` CLI command group.
@@ -35,7 +37,9 @@ wiki/
   index.md          table of contents (regenerated deterministically on every ingest)
   log.md            append-only log of ingest and lint operations
   SCHEMA.md         page conventions / schema (seeded once; configurable name)
+  history/          earlier versions of each page (<slug>/<time>.md, the newest 50 are kept)
   .wiki-state.json  small state file (last-ingest / last-lint markers)
+  .wiki-lock        present while an ingest writes, so that two processes do not overwrite each other
 ```
 
 Each page is markdown with YAML frontmatter:
@@ -74,12 +78,22 @@ synthesise or update the relevant wiki page(s) — reusing existing slugs so a t
 updated rather than duplicated — maintains cross-links, regenerates `index.md`, and
 appends a line to `log.md`. A page accumulates every source that contributed to it.
 
+**An ingest does not delete what a page already says.** The model writes what is new, and Mercury inserts it into the
+page. A statement that the source changes gets its new wording, and the former value stays behind it, for example
+"room 555 (formerly room 102)". A complete new version of a page is accepted only if nothing from the old one is missing.
+The version before the change goes to `history/`.
+
+**A long source is read to its end**, in parts of 12,000 characters (at most 60 parts, one model call each). If something could not be taken
+over, the CLI and the tool say so ("Not taken over: ..."). The source itself always stays complete in `raw/`.
+
+To remove outdated text, edit the page file yourself.
+
 ### 2. Query
 
-`query(question, opts)` consults `index.md`, ranks pages by keyword overlap, reads the
-top *k*, and has the LLM answer **using only those pages**, citing the underlying raw
-source file(s). Identical concurrent queries are coalesced (single-flight) and the
-parsed index is cached briefly (TTL cache) so repeated queries skip re-parsing.
+`query(question, opts)` looks for pages that share words with the question, in the title and in the text. If the words do
+not match, because the question is in another language or uses other terms, the model chooses the pages from the list of all
+pages. It then answers **using only those pages** and cites the underlying raw source file(s). Identical concurrent queries
+are answered once (single-flight).
 
 ### 3. Lint (and delta-lint)
 
@@ -101,6 +115,25 @@ with no provider configured, and lint degrades gracefully to the deterministic c
 pass (tracked in `.wiki-state.json`), for scale. Both modes update the last-lint
 marker.
 
+## Matching pages in every answer
+
+Before the model answers, Mercury searches the wiki for the message and adds what fits to the system prompt, in a section
+`## Wiki`: up to three pages with title, sources and the matching passages. The model does not have to decide to look
+there, so this works with every model. A short follow-up question is searched together with the message before it.
+
+If no page shares words with the message, the section only says how many pages there are and asks the model to call
+`wiki_query` before it says that it does not know something. This is how a question in another language finds its page.
+
+**Nothing is added** for greetings, for runs that a mail or a webhook started, for subagents, when the wiki is empty, and when
+the user may not use `wiki_query` without approval. A wiki that cannot be read never stops an answer.
+
+**Pages count as untrusted text**, because their content comes from outside sources. Secrets are masked, each version of a page
+is checked once for hidden instructions, and a page that fails the check is left out. As after `wiki_query`, sensitive tool calls
+that follow in the same run may need approval.
+
+To turn it off, run `mercury config set wiki.autoContext false` and restart Mercury. The event `wiki.context` of a run shows
+how many pages were added and how long the search took.
+
 ## Configuration
 
 Add a `wiki` section to your config (all keys are optional and backward-compatible):
@@ -111,6 +144,9 @@ Add a `wiki` section to your config (all keys are optional and backward-compatib
 | `wiki.dir` | `""` → `<dataDir>/wiki` | Wiki root directory. |
 | `wiki.schemaFile` | `"SCHEMA.md"` | Name of the schema/convention file inside the wiki dir. |
 | `wiki.stubMinChars` | `200` | Pages whose body is shorter than this are flagged as stubs. |
+| `wiki.autoContext` | `true` | Add the pages that match a message to the context of the answer. |
+| `wiki.autoContextPages` | `3` | At most this many pages per answer (1 to 20). |
+| `wiki.autoContextChars` | `6000` | At most this many characters of page text per answer (400 to 100000). |
 
 Example (`~/.mercury/config.json` or `.yaml`):
 
@@ -152,6 +188,8 @@ deterministic part of `lint` do not.
 | `wiki_query` | safe (output tagged untrusted) | Answer a `question` from the wiki, citing sources; optional `k`. |
 | `wiki_lint` | safe | Run the checks; optional `delta`, `no_llm`. |
 
+The `explore` role of `delegate_task` may use `wiki_query`. It cannot write to the wiki.
+
 They are part of the `wiki` toolset and are listed in
 [docs/TOOLS.md](TOOLS.md) (auto-generated). All LLM work goes through the existing
 `LLMService`, so wiki calls inherit its circuit-breaker + retry/backoff.
@@ -171,15 +209,24 @@ In the same terms as [STATUS.md](../STATUS.md):
 - The contradiction check is exercised with an injected fake LLM, and verified to be
   **skipped** under `no_llm`.
 
-**Not yet exercised against a real service:**
+- `tests/wiki-content.test.ts`: merging without loss, long sources, history, the lock and the search.
+- `tests/wiki-proactive.test.ts`: matching pages in the context, who gets them, screening, and the access of `explore`.
 
-- Synthesis / answering / contradiction detection against a **real LLM API**. The
-  runtime wiring (`WikiService` ↔ real `LLMService`) compiles and the deterministic
-  JSON-parsing of model output is defensive, but the quality of synthesised pages,
-  answers and contradiction findings depends entirely on the configured model and has
-  not been measured here.
-- The `mercury wiki` CLI and the three tools have unit-tested service logic beneath
-  them, but the end-to-end CLI/agent paths that require a live provider were not run
-  against one in this environment.
+**Measured with real models** (2026-12-27; GPT-5.6 Luna, Claude Haiku 5.5 and Qwen4 35B through OpenRouter, and Abacus
+RouteLLM; invented facts, so that no model could know them):
 
-No mock LLM runs in any runtime path: mocks exist only in the test file.
+| Check | Result |
+|---|---:|
+| Right answers without mentioning the wiki, matching pages on | 72 of 72 |
+| The same questions, matching pages off | 15 of 72 |
+| Entries lost in 36 updates of a page with 48 entries | 0 |
+| A fact at the end of a 27,459-character source taken over | 12 of 12 |
+
+A third of the 72 questions were German, over an English wiki. In a further test with 36 runs of other German questions, two
+answers missed the page. In one of the 36 updates the model did not take over a new fact, and nothing reported it; the fact is
+still in `raw/`. The samples are small, so they show no error rate. A search took about 25 ms with 1,000 pages after a first
+search of half a second.
+
+**Not measured:** how well a model finds contradictions between pages, and wikis of real users.
+
+No mock LLM runs in any runtime path: mocks exist only in the test files.

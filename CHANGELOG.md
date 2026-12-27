@@ -7,6 +7,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [5.26.0] - 2026-12-27
+
+The wiki now takes part in every answer, and adding a source no longer removes anything from a page.
+
+### Added
+- **Matching wiki pages are part of every answer** (GAPS §2ci). Mercury searches the wiki for each message and gives the model
+  the pages that fit, so it no longer depends on the model whether the wiki is used. With four real models, 72 of 72 questions
+  that did not mention the wiki were answered correctly, against 15 of 72 without this. To turn it off, run
+  `mercury config set wiki.autoContext false` and restart. `wiki.autoContextPages` and `wiki.autoContextChars` set the limits.
+- **The `explore` role can read the wiki** with `wiki_query`. It cannot write to it.
+- Earlier versions of a page are kept in the folder `history` of the wiki, up to 50 per page.
+- `tests/wiki-content.test.ts` (29 tests) and `tests/wiki-proactive.test.ts` (20 tests).
+
+### Fixed
+- **Adding a source no longer removes entries from a page** (GAPS §2ci). The model used to rewrite the whole page, and in 4 of 9
+  test updates 13 to 24 of 48 entries were gone. New text is now inserted, and a changed statement keeps its former value,
+  "(formerly ...)". No entry was lost in 36 updates with four models.
+- **Long sources are read to the end.** Everything after 12,000 characters had been ignored.
+- **The search finds pages in another language or with other words.** If the words do not match, the model chooses the pages.
+
+### Changed
+- Wiki pages in the context count as untrusted text, as after `wiki_query`: sensitive calls that follow may need approval.
+
 ## [5.25.0] - 2026-12-27
 
 Error messages from outside are now checked for hidden instructions too, and new installations have a second model for the check.

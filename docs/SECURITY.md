@@ -176,6 +176,10 @@ backward-compatible — new keys default to safe values).
   (`tools.hostAccess.nonAdmin` applies) and is pinned: its folder is fingerprinted at load and a
   call is refused once any file in it changed (restart Mercury to reload a reviewed change). Keep
   `tools.polyglotDirs` outside the jail roots for tools that should behave like ordinary tools.
+- **Wiki pages in the context** (`wiki.autoContext`): pages that match a message are treated like the output of `wiki_query`.
+  Secrets are masked, each page version is checked for hidden instructions, a page that fails is withheld, the rest is marked as
+  untrusted, and the run counts as having seen untrusted content. Runs started by a mail or a webhook get no pages, nor
+  do users who may not call `wiki_query` without approval.
 - **Budgets**: per-user/model token and cost limits (`budgets.rules`) stop runaway loops. Auxiliary
   calls made as the system principal (wiki, team synthesis, critic, classifiers, MCP sampling)
   *inside a user's agent run or team run* are checked against and charged to that user's budget

@@ -132,7 +132,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.25.0"
+node packages/cli/dist/bin.js version      # → "mercury 5.26.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -434,7 +434,7 @@ The complete, every-key-with-default reference is **Appendix B**. The top-level 
 | `voice` | STT/TTS/wake-word providers |
 | `security` | injection toggles, secret/PII redaction, audit |
 | `observability` | event recording, OTLP endpoint, Prometheus metrics |
-| `wiki` | LLM Wiki — enable, directory, schema file, stub threshold |
+| `wiki` | LLM Wiki — enable, directory, schema file, stub threshold, matching pages in every answer |
 | `addins` | declarative Add-In discovery — enable, directory |
 | `permissions` | per-agent/personality permission-profile directory |
 | `autonomy` | Earned Autonomy: mode off/track/enforce, default and maximum level, promotion threshold, pins, undo retention, receipt evidence length |
@@ -1761,11 +1761,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.25.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 5.26.0`). | — |
 
-> **Version note.** This guide documents the **5.25.0** release (every workspace `package.json` is `5.25.0`).
+> **Version note.** This guide documents the **5.26.0** release (every workspace `package.json` is `5.26.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.25.0` and tracks the release automatically.
+> package.json, so it reports `mercury 5.26.0` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been
@@ -2156,6 +2156,9 @@ The LLM-Wiki subsystem (`wiki_*` tools + `mercury wiki` CLI). See [WIKI.md](WIKI
 | `wiki.dir` | `''` | Wiki root directory; empty → `<dataDir>/wiki`. |
 | `wiki.schemaFile` | `'SCHEMA.md'` | Schema/convention file inside the wiki dir. |
 | `wiki.stubMinChars` | `200` | Pages shorter than this (chars) are flagged as stubs by lint. |
+| `wiki.autoContext` | `true` | Add the wiki pages that match a message to the context of the answer. |
+| `wiki.autoContextPages` | `3` | At most this many pages per answer (1 to 20). |
+| `wiki.autoContextChars` | `6000` | At most this many characters of page text per answer (400 to 100000). |
 
 ### `addins`
 

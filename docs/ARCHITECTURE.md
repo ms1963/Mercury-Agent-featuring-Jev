@@ -415,8 +415,9 @@ under `raw/`, the LLM synthesises/updates cross-linked markdown pages under `wik
 `log.md` track the corpus. Operations: **ingest** (store raw + synthesise), **query** (consult index,
 read relevant pages, answer with citations) and **lint** (orphans, broken links, stubs, staleness,
 LLM-assisted contradictions, plus a delta-lint of recently touched pages). Exposed as the `wiki_*`
-tools and `mercury wiki …`. The synthesis/query/contradiction quality is **untested against a real
-LLM** — only against a test-local fake. See [WIKI.md](WIKI.md).
+tools and `mercury wiki ...`. An ingest merges into a page and never drops a line of it (`wiki/merge.ts`); earlier
+versions go to `history/`. Before each answer `agent/wiki-context.ts` adds the pages that match the message to the
+system prompt, screened and marked as untrusted (`wiki.autoContext`). Measured results are in [WIKI.md](WIKI.md).
 
 ### 5.12 Add-Ins & permission profiles (`core/src/addins`, `core/src/auth/policy.ts`)
 A unified declarative Add-In loader discovers tools, personalities and permission profiles dropped

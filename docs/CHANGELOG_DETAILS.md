@@ -18,6 +18,24 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v5.26.0 (2026-12-27): the wiki takes part in every answer and loses nothing on ingest (GAPS §2ci).** Measured on 2026-12-27
+with GPT-5.6 Luna, Claude Haiku 5.5, Qwen4 35B (OpenRouter) and `chatllm/route-llm`, in throwaway homes with invented facts:
+
+| Check | v5.25.0 behaviour | v5.26.0 |
+|---|---:|---:|
+| Right answers to English questions that do not mention the wiki | 8 of 48 | 48 of 48 |
+| The same for German questions over the English wiki | 7 of 24 | 24 of 24 |
+| Updates that lost entries of a 48-entry page | 4 of 9 | 0 of 36 |
+| Fact at the end of a 27,459-character source taken over | 0 (cut at 12,000) | 12 of 12 |
+
+The first two rows compare `wiki.autoContext` off and on in the new code. Three other German questions were right in 34 of 36
+runs; Luna and route-llm missed the page once each. Questions that have nothing to do with the wiki were answered as before.
+In one of the 36 updates route-llm did not take over a new fact, without a warning. An ingest of the long source took 14 to
+49 s. The search needs 22 to 27 ms with 1,000 pages and 60 to 85 ms with 5,000, after a first search of 0.5 and 1.9 s.
+More than 600,000 random merges lost no line.
+**Not checked:** contradiction detection with a real model, wikis of real users. The samples are small.
+**Known limits:** all users of an installation share one wiki, and `SCHEMA.md` is not sent to the model.
+
 **v5.25.0 (2026-12-27): error texts from outside are screened too, and `auto` is the setup default (GAPS §2ch).** Checked with the
 real Jev 1.16 on 2026-12-27, threshold 0.7, with 58 texts: 50 harmless error texts (404 pages, API errors, messages of
 programs and MCP servers) and 8 attacks. They went through the real tool executor as HTTP 404 pages and as returned and thrown errors of an
@@ -679,6 +697,12 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v5.26.0
+
+Mercury adds the wiki pages that match a message to the context of the answer, so every model uses the wiki without being asked
+(GAPS §2ci). Adding a source no longer removes anything from a page, long sources are read to the end, the search works across
+languages, and the `explore` role can read the wiki. `wiki.autoContext: false` turns the matching pages off.
 
 ### What's new in v5.25.0
 
@@ -3932,6 +3956,24 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2ci — Release v5.26.0: matching wiki pages in every answer, ingest without loss
+
+- **Gap 1:** the wiki was only used when the model called `wiki_query`, which depended on the model (3 to 12 of 12 runs).
+- **Gap 2:** `WikiService.ingest` let the model return the whole page and wrote it. What the model left out was gone. Sources were cut
+  at 12,000 characters without a message.
+- **Gap 3:** the search counted shared words only, so a question in another language found nothing.
+- **Closed, context:** `agent/wiki-context.ts` adds a `## Wiki` section to the system prompt after the memory. If no page matches it
+  adds a hint to call `wiki_query`. It is skipped for untrusted runs, subagents, limited toolsets, greetings, an empty wiki, and
+  when `wiki_query` would be refused or need approval. Pages are redacted and screened once per version, and they set
+  `untrustedSeen`. Errors and a check that takes over 10 s never fail the answer. Event: `wiki.context`.
+- **Closed, ingest:** `wiki/merge.ts` inserts new text and keeps the former value of a changed statement. A full new version is
+  taken only if no line is missing. `history/` keeps 50 versions per page, and `.wiki-lock` protects against a second process.
+  `wiki/source.ts` splits long sources into parts of 12,000 characters, at most 60. What was not taken over is reported.
+- **Closed, search:** `wiki/search.ts` ranks by how much of the question a page covers. Without a match the model selects from the page list.
+- **`explore`:** its toolsets now include `wiki_query`, not `wiki_ingest` or `wiki_lint`, because the role only reads.
+- **Not changed:** one wiki per installation, `SCHEMA.md` is not sent to the model, lint checks.
+- **Tests:** `tests/wiki-content.test.ts` (29) and `tests/wiki-proactive.test.ts` (20). The next free anchor is §2cj.
 
 ### §2ch — Release v5.25.0: the text of an error is screened like any other output
 

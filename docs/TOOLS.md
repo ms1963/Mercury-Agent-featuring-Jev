@@ -287,7 +287,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
-| `wiki_ingest` | Ingest a source into the LLM Wiki: the source is stored immutably under raw/, then the LLM synthesises or updates cross-linked markdown pages and the index. Provide either text (literal content) or path (a file to read). Optionally name the stored source and give synthesis guidance. |
+| `wiki_ingest` | Ingest a source into the LLM Wiki: the source is stored immutably under raw/, then the LLM synthesises new cross-linked markdown pages or adds what is new to existing ones, and the index is updated. A long source is read in parts to its end. Nothing is removed from a page: a changed statement keeps its former wording in brackets. Provide either text (literal content) or path (a text file to read). Optionally name the stored source and give synthesis guidance. |
 | `wiki_lint` | Run quality checks over the LLM Wiki: orphan pages, broken internal links, stub/gap pages, stale pages (a raw source newer than the page) and (LLM-assisted) contradictions. delta only checks pages touched since the last lint; no_llm skips the contradiction check. |
-| `wiki_query` | Answer a question from the LLM Wiki: consults the index, reads the most relevant pages and answers, citing the underlying raw source files. |
+| `wiki_query` | Answer a question from the LLM Wiki: finds the pages that belong to it, in any language, and answers from them, citing the underlying raw source files. |
 
