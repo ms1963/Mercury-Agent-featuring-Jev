@@ -35,6 +35,10 @@ In one of the 36 updates route-llm did not take over a new fact, without a warni
 More than 600,000 random merges lost no line.
 **Not checked:** contradiction detection with a real model, wikis of real users. The samples are small.
 **Known limits:** all users of an installation share one wiki, and `SCHEMA.md` is not sent to the model.
+Of 2,847 tests 2,843 passed, 3 were skipped and SC-24 failed as documented in STATUS. Build and lint are clean.
+*After the release:* npm `latest` is 5.26.0 (published 2026-12-27 13:26 UTC, run 52115032293). CI, CodeQL and the install test of
+the release commit passed, and so did the install test of the published package on Linux, macOS and Windows (52115414437, first
+attempt). The live server runs 5.26.0. Its wiki is empty, so the matching pages were not seen in use there.
 
 **v5.25.0 (2026-12-27): error texts from outside are screened too, and `auto` is the setup default (GAPS §2ch).** Checked with the
 real Jev 1.16 on 2026-12-27, threshold 0.7, with 58 texts: 50 harmless error texts (404 pages, API errors, messages of
