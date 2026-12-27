@@ -32,6 +32,8 @@ export const ManifestSchema = z.object({
   timeoutMs: z.number().default(30_000),
   requires: z.array(z.string()).default([]),
   untrustedOutput: z.boolean().default(false),
+  /** Longest result passed to the model (default: the general limit). */
+  maxOutputChars: z.number().int().positive().optional(),
   /** Container image for the docker backend (default: inferred for python/node commands). */
   image: z.string().optional(),
   /** Docker backend: allow network access (default: none). */
@@ -171,6 +173,7 @@ export function manifestToTool(dir: string, m: ToolManifest, opts: PolyglotLoadO
     untrustedOutput: m.untrustedOutput,
     sensitive: m.risk !== 'safe',
     timeoutMs: m.timeoutMs + 5000,
+    ...(m.maxOutputChars ? { maxOutputChars: m.maxOutputChars } : {}),
     source: `polyglot:${dir}`,
     ...(writable ? { hostAccess: true } : {}),
     async execute(args, ctx) {

@@ -18,10 +18,12 @@
  */
 import type { MercuryConfig } from '../config/schema.js';
 import type { Db } from '../db/db.js';
+import { fromJson } from '../db/db.js';
 import type { EventBus, MercuryEvent } from '../events/bus.js';
 import type { RouteLearner, RouteSuggestion } from '../router/router.js';
 import { inferDifficulty, routeBucket } from '../router/router.js';
 import { newId, nowIso } from '../types/common.js';
+import { compactArgs, loadRunTrace, type LearningTrace } from './trace.js';
 
 /** Observed routing statistics for a (difficulty bucket, model) pair. */
 export interface RouteStat {
@@ -111,8 +113,53 @@ export function errorSignature(text: string): string {
   );
 }
 
+/** A recurring failure of one tool and what the agent did right before the same tool worked again. */
+export interface ToolLesson {
+  tool: string;
+  error: string;
+  occurrences: number;
+  recovered: number;
+  /** The most frequent remedy, when there is one that says something. */
+  remedy?: string;
+}
+
+/** Runs from before this feature that are examined after each finished run. */
+const BACKFILL = 100;
+/** A failure needs this many cases, and a remedy this many, before it is mentioned in a prompt. */
+const MIN_ERRORS = 3;
+const MIN_REMEDIES = 2;
+
+/** The other side refused, throttled or had nothing: the same call again does not help, another way may. */
+const OUTSIDE = /rate.?limit|too many requests|block(?:ed|ing)|no results|access denied|just a moment|captcha|security checkpoint|not found|timed? ?out|unavailable|forbidden|\b(?:403|404|429|5\d\d)\b/i;
+
+/** One name for the same failure: without paths, quoted parts, asides in brackets and explanations after a dash. */
+function toolErrorKey(tool: string, error: string): string {
+  const s = errorSignature(error.replace(/\([^)]*\)?/g, ' ').split(/ \u2014 | \\ /)[0]!.replace(/\S*\/\S+/g, 'PATH'));
+  return (s.startsWith(`${tool}: `) ? s.slice(tool.length + 2) : s).replace(/(?:\.{3}|\u2026)[\s\S]*$/, '...').replace(/\s+/g, ' ').trim().slice(0, 90) || 'failed';
+}
+
+/** Successful calls of a run as short lines; without calls the start of the answer. */
+function approachOf(trace: LearningTrace | undefined, output: string): string {
+  const lines: string[] = [];
+  let left = 500;
+  let last = '';
+  for (const [i, s] of (trace?.steps ?? []).entries()) {
+    if (!s.ok) continue;
+    const args = JSON.stringify(compactArgs(s.args, i >= trace!.taintedFrom));
+    const line = `${s.tool} ${args.length > 160 ? `${args.slice(0, 160)}...` : args}`;
+    if (line === last) continue;
+    if (line.length > left) break;
+    last = line;
+    left -= line.length;
+    lines.push(line);
+  }
+  if (lines.length) return lines.join(' -> ');
+  return `no tool was needed; the answer began: "${output.slice(0, 150).replace(/\s+/g, ' ').trim()}"`;
+}
+
 export class LearningService implements RouteLearner {
   private off?: () => void;
+  private offReflection?: () => void;
 
   constructor(
     private config: MercuryConfig,
@@ -123,6 +170,13 @@ export class LearningService implements RouteLearner {
   /** Subscribe to run.end so outcomes are recorded automatically. Idempotent. */
   start(): void {
     if (this.off || !this.bus) return;
+    this.offReflection = this.bus.on('reflection', (e) => {
+      try {
+        if ((e.data as { verdict?: string } | undefined)?.verdict === 'needs_improvement' && e.runId) this.recordPoorResult(e.runId);
+      } catch {
+        /* learning must never break a run */
+      }
+    });
     this.off = this.bus.on('run.end', (e) => {
       try {
         this.recordOutcome(e);
@@ -135,6 +189,8 @@ export class LearningService implements RouteLearner {
   stop(): void {
     this.off?.();
     this.off = undefined;
+    this.offReflection?.();
+    this.offReflection = undefined;
   }
 
   get enabled(): boolean {
@@ -160,10 +216,79 @@ export class LearningService implements RouteLearner {
       this.upsertRouteStat(bucketForTask(input), row.model, cost, tokens, completed);
     }
 
+    this.learnToolErrors(e.runId);
+
     if (this.config.learning.playbooks.enabled && input) {
       if (!completed && (output || data.error)) this.recordFailure(input, output || data.error || '');
-      else if (completed) this.recordRemediationFromSuccess(row.user_id, input, output, row.pattern, row.started_at);
+      else if (completed) this.recordRemediationFromSuccess(row.user_id, input, approachOf(loadRunTrace(this.db, row.id), output), row.pattern, row.started_at);
     }
+  }
+
+  /** A run that finished but was rated poor is not a success of its model: take the credit back. */
+  private recordPoorResult(runId: string): void {
+    if (!this.config.learning.enabled || !this.config.learning.routing.enabled) return;
+    const row = this.db.get<RunRow>("SELECT * FROM runs WHERE id = ? AND status = 'completed'", runId);
+    if (!row?.model) return;
+    this.db.run('UPDATE learning_route_stats SET successes = MAX(0, successes - 1), updated_at = ? WHERE bucket = ? AND model = ?', nowIso(), bucketForTask(row.input ?? ''), row.model);
+  }
+
+  // ---- tool errors ------------------------------------------------------------------------
+
+  private state(key: string): string | undefined {
+    return this.db.get<{ value: string }>('SELECT value FROM learning_state WHERE key = ?', key)?.value;
+  }
+
+  private setState(key: string, value: string): void {
+    this.db.run('INSERT INTO learning_state (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at', key, value, nowIso());
+  }
+
+  /** Learn from the failed calls of a finished run, and from a batch of the runs before this feature. */
+  private learnToolErrors(runId: string): void {
+    this.countToolErrors(loadRunTrace(this.db, runId));
+    let back = this.state('tool_errors.back');
+    if (back === undefined) back = this.db.get<{ started_at: string }>('SELECT started_at FROM runs WHERE id = ?', runId)?.started_at ?? nowIso();
+    if (back === 'done') return;
+    const rows = this.db.all<{ id: string; started_at: string }>("SELECT id, started_at FROM runs WHERE started_at < ? AND status <> 'running' ORDER BY started_at DESC LIMIT ?", back, BACKFILL);
+    for (const r of rows) this.countToolErrors(loadRunTrace(this.db, r.id));
+    this.setState('tool_errors.back', rows.length < BACKFILL ? 'done' : rows.at(-1)!.started_at);
+  }
+
+  private countToolErrors(trace: LearningTrace | undefined): void {
+    if (!trace) return;
+    trace.steps.forEach((s, i) => {
+      if (s.ok || s.denied || !s.tool) return;
+      const signature = toolErrorKey(s.tool, s.error ?? 'failed');
+      const next = trace.steps.findIndex((x, k) => k > i && k <= i + 8 && x.tool === s.tool && x.ok);
+      let remedy: string | undefined;
+      if (OUTSIDE.test(s.error ?? '')) {
+        const other = trace.steps.slice(i + 1, i + 9).find((x) => x.ok && x.tool !== s.tool)?.tool;
+        if (other) remedy = `do not repeat the call, go on with ${other}`;
+      } else if (next > 0) {
+        const between = [...new Set(trace.steps.slice(i + 1, next).filter((x) => x.ok && x.tool !== s.tool).map((x) => x.tool))];
+        const added = Object.keys(trace.steps[next]!.args).filter((k) => !(k in s.args));
+        remedy = between.length ? `call ${between.at(-1)} first` : added.length ? `also pass ${added.map((k) => `"${k}"`).join(', ')}` : 'other values';
+      }
+      const row = this.db.get<{ remedies: string }>('SELECT remedies FROM learning_tool_errors WHERE tool = ? AND signature = ?', s.tool, signature);
+      const remedies = fromJson<Record<string, number>>(row?.remedies ?? '{}', {});
+      if (remedy) remedies[remedy] = (remedies[remedy] ?? 0) + 1;
+      this.db.run(
+        `INSERT INTO learning_tool_errors (tool, signature, sample, occurrences, recovered, remedies, updated_at) VALUES (?,?,?,1,?,?,?)
+         ON CONFLICT(tool, signature) DO UPDATE SET occurrences = occurrences + 1, recovered = recovered + excluded.recovered, remedies = excluded.remedies, updated_at = excluded.updated_at`,
+        s.tool, signature, signature, next > 0 ? 1 : 0, JSON.stringify(remedies), nowIso(),
+      );
+    });
+  }
+
+  /** Recurring tool failures, most frequent first. */
+  toolLessons(limit = 50): ToolLesson[] {
+    return this.db
+      .all<{ tool: string; sample: string; occurrences: number; recovered: number; remedies: string }>('SELECT tool, sample, occurrences, recovered, remedies FROM learning_tool_errors ORDER BY occurrences DESC LIMIT ?', limit)
+      .map((r) => {
+        const best = Object.entries(fromJson<Record<string, number>>(r.remedies, {}))
+          .filter(([k, n]) => k !== 'other values' && n >= MIN_REMEDIES)
+          .sort((a, b) => b[1] - a[1])[0];
+        return { tool: r.tool, error: r.sample, occurrences: Number(r.occurrences), recovered: Number(r.recovered), ...(best ? { remedy: best[0] } : {}) };
+      });
   }
 
   private upsertRouteStat(bucket: string, model: string, cost: number, tokens: number, success: boolean): void {
@@ -234,7 +359,7 @@ export class LearningService implements RouteLearner {
       if (sim >= minSim && (!best || sim > best.sim)) best = { row, sim };
     }
     if (!best) return;
-    const remediation = `A similar task previously failed. A later attempt succeeded using the "${pattern ?? 'react'}" pattern. What worked: ${output.slice(0, 400).trim()}`;
+    const remediation = `A similar task previously failed. A later attempt succeeded using the "${pattern ?? 'react'}" pattern. What worked: ${output.slice(0, 520).trim()}`;
     // The remediation quotes this user's output: record the owner so it is never surfaced to other users.
     this.db.run('UPDATE learning_playbooks SET remediation = ?, user_id = ?, successes = successes + 1, updated_at = ? WHERE id = ?', remediation, userId, nowIso(), best.row.id);
   }
@@ -282,8 +407,8 @@ export class LearningService implements RouteLearner {
     if (this.config.learning.hints.enabled) {
       const { lookback, minSimilarity, maxExamples } = this.config.learning.hints;
       const rows = userId
-        ? this.db.all<RunRow>("SELECT id, input, output, pattern FROM runs WHERE status = 'completed' AND user_id = ? AND input IS NOT NULL AND output IS NOT NULL ORDER BY started_at DESC LIMIT ?", userId, lookback)
-        : this.db.all<RunRow>("SELECT id, input, output, pattern FROM runs WHERE status = 'completed' AND input IS NOT NULL AND output IS NOT NULL ORDER BY started_at DESC LIMIT ?", lookback);
+        ? this.db.all<RunRow>("SELECT id, input, output, pattern FROM runs WHERE status = 'completed' AND user_id = ? AND input IS NOT NULL AND output IS NOT NULL AND id NOT IN (SELECT run_id FROM reflections WHERE verdict = 'needs_improvement' AND run_id IS NOT NULL) ORDER BY started_at DESC LIMIT ?", userId, lookback)
+        : this.db.all<RunRow>("SELECT id, input, output, pattern FROM runs WHERE status = 'completed' AND input IS NOT NULL AND output IS NOT NULL AND id NOT IN (SELECT run_id FROM reflections WHERE verdict = 'needs_improvement' AND run_id IS NOT NULL) ORDER BY started_at DESC LIMIT ?", lookback);
       const taskTok = tokens(task);
       const scored = rows
         .map((r) => ({ r, sim: jaccard(taskTok, tokens(r.input ?? '')) }))
@@ -291,13 +416,19 @@ export class LearningService implements RouteLearner {
         .sort((a, b) => b.sim - a.sim)
         .slice(0, maxExamples);
       for (const { r, sim } of scored) {
-        parts.push(`Similar past task (handled successfully): "${(r.input ?? '').slice(0, 160).trim()}"\n  Approach that worked: ${(r.output ?? '').slice(0, 300).trim()}`);
+        parts.push(`Similar past task (handled successfully): "${(r.input ?? '').slice(0, 160).trim()}"\n  Approach that worked: ${approachOf(loadRunTrace(this.db, r.id), r.output ?? '')}`);
         sources.push({ runId: r.id, similarity: Math.round(sim * 1000) / 1000 });
       }
     }
 
     const pb = this.playbookForTask(task, userId);
     if (pb?.remediation) parts.push(`Known pitfall for similar tasks: ${pb.remediation}`);
+
+    if (this.config.learning.hints.enabled) {
+      const seen = new Set<string>();
+      const lessons = this.toolLessons().filter((l) => l.remedy && l.occurrences >= MIN_ERRORS && !seen.has(l.tool) && seen.add(l.tool)).slice(0, 4);
+      if (lessons.length) parts.push(`Tool errors seen repeatedly, and what helped:\n${lessons.map((l) => `  - ${l.tool} failed ${l.occurrences} times with "${l.error}": ${l.remedy}`).join('\n')}`);
+    }
 
     if (!parts.length) return undefined;
     return { text: `## Learned from past runs\n${parts.join('\n\n')}`, sources };

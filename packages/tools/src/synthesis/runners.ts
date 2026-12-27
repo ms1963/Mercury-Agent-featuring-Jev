@@ -16,10 +16,10 @@
  * through the stronger polyglot sandbox (docker/scrubbed-env, network-off-unless-declared) at use time.
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { RunnerOutput, SynthCompileRunner, SynthesizedToolDraft, SynthTestRunner } from '@mercury/core';
+import { delimiter, dirname, join, resolve, sep } from 'node:path';
+import type { RunnerOutput, SynthCompileRunner, SynthesizedToolDraft, SynthProtocolRunner, SynthTestRunner } from '@mercury/core';
 import { safeEnv } from '../terminal/backends.js';
 
 /** Options for the synthesis runners (mostly for tests). */
@@ -43,22 +43,32 @@ function runChild(
   cwd: string,
   timeoutMs: number,
   maxOutputChars: number,
-): Promise<RunnerOutput> {
+  stdin?: string,
+): Promise<RunnerOutput & { stdout: string }> {
   return new Promise((resolve) => {
     const group = process.platform !== 'win32';
     const child = spawn(argv[0]!, argv.slice(1), {
       cwd,
       // No secrets: generated code and its test see only a minimal PATH/HOME/LANG.
-      env: { ...safeEnv(), HOME: cwd, LANG: 'C.UTF-8' },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      // MERCURY_WORKDIR is set as in a real call, so a tool that works on files can be tested.
+      env: { ...safeEnv(), HOME: cwd, LANG: 'C.UTF-8', MERCURY_WORKDIR: cwd, PYTHONDONTWRITEBYTECODE: '1' },
+      stdio: [stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       detached: group,
     });
+    if (stdin !== undefined && child.stdin) {
+      child.stdin.on('error', () => undefined);
+      child.stdin.end(stdin);
+    }
     let out = '';
+    let stdout = '';
     let timedOut = false;
     const append = (d: Buffer) => {
       out = (out + d.toString()).slice(-maxOutputChars);
     };
-    child.stdout?.on('data', append);
+    child.stdout?.on('data', (d: Buffer) => {
+      append(d);
+      if (stdout.length < 200_000) stdout += d.toString();
+    });
     child.stderr?.on('data', append);
     const killTree = () => {
       try {
@@ -74,12 +84,12 @@ function runChild(
     }, timeoutMs);
     child.on('error', (err) => {
       clearTimeout(timer);
-      resolve({ ok: false, output: `failed to spawn ${argv[0]}: ${err instanceof Error ? err.message : String(err)}` });
+      resolve({ ok: false, stdout: '', output: `failed to spawn ${argv[0]}: ${err instanceof Error ? err.message : String(err)}` });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (timedOut) resolve({ ok: false, output: `${out}\n[timed out after ${timeoutMs}ms]`.trim() });
-      else resolve({ ok: code === 0, output: out.trim() || `(exit ${code})` });
+      if (timedOut) resolve({ ok: false, stdout, output: `${out}\n[timed out after ${timeoutMs}ms]`.trim() });
+      else resolve({ ok: code === 0, stdout, output: out.trim() || `(exit ${code})` });
     });
   });
 }
@@ -136,6 +146,81 @@ export function makeTestRunner(opts: SynthRunnerOptions = {}): SynthTestRunner {
       rmSync(dir, { recursive: true, force: true });
     }
   };
+}
+
+/**
+ * Build a real {@link SynthProtocolRunner}: starts the finished program the way Mercury will start it
+ * later (arguments as JSON on stdin, MERCURY_WORKDIR set) with the draft's example arguments, and checks
+ * that it answers with one JSON object {"content": ..., "isError": false}. A unit test only calls run(),
+ * so a missing or broken main guard would otherwise be noticed in the first real use.
+ */
+export function makeProtocolRunner(opts: SynthRunnerOptions = {}): SynthProtocolRunner {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT;
+  const maxOutputChars = opts.maxOutputChars ?? DEFAULT_MAX_OUTPUT;
+  const python = opts.pythonBin ?? 'python3';
+  const node = opts.nodeBin ?? process.execPath;
+  return async (draft: SynthesizedToolDraft): Promise<RunnerOutput> => {
+    const required = Array.isArray(draft.parameters.required) ? (draft.parameters.required as unknown[]) : [];
+    if (!draft.example && required.length) return { ok: false, output: 'the field "example" is missing: give the arguments of one harmless real call' };
+    const tool = mkdtempSync(join(tmpdir(), 'mercury-synth-tool-'));
+    const work = mkdtempSync(join(tmpdir(), 'mercury-synth-work-'));
+    try {
+      writeFileSync(join(tool, implFile(draft)), draft.code);
+      for (const [rel, text] of Object.entries(draft.exampleFiles ?? {}).slice(0, 20)) {
+        const target = resolve(work, rel);
+        if (!target.startsWith(work + sep)) return { ok: false, output: `exampleFiles: "${rel}" is outside the working folder` };
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, text);
+      }
+      // Absolute program path; the working folder differs from the tool folder as in a real call.
+      const file = join(tool, implFile(draft));
+      const r = await runChild(draft.runtime === 'python' ? [python, file] : [node, file], work, timeoutMs, maxOutputChars, JSON.stringify(draft.example ?? {}));
+      if (!r.ok) return { ok: false, output: r.output };
+      const text = r.stdout.trim();
+      let answer: { content?: unknown; isError?: unknown } | undefined;
+      try {
+        answer = JSON.parse(text) as { content?: unknown; isError?: unknown };
+      } catch {
+        return { ok: false, output: `STDOUT is not one JSON object {"content": "...", "isError": false}. It was: ${text.slice(0, 1500) || '(empty)'}` };
+      }
+      if (!answer || typeof answer !== 'object' || !('content' in answer)) return { ok: false, output: `the answer has no "content" field: ${text.slice(0, 1500)}` };
+      if (answer.isError === true) return { ok: false, output: `the example call ended with an error: ${JSON.stringify(answer.content).slice(0, 1500)}` };
+      const content = typeof answer.content === 'string' ? answer.content : JSON.stringify(answer.content ?? '');
+      if (!content.trim() || content === '""') return { ok: false, output: 'the example call returned an empty "content"' };
+      return { ok: true, output: content.slice(0, 2000) };
+    } finally {
+      rmSync(tool, { recursive: true, force: true });
+      rmSync(work, { recursive: true, force: true });
+    }
+  };
+}
+
+const PROGRAMS = [
+  'python3', 'node', 'gcc', 'g++', 'clang', 'rustc', 'cargo', 'go', 'java', 'javac', 'tsc', 'ruby', 'perl', 'php', 'swift', 'bash', 'git', 'curl', 'jq',
+  'ffmpeg', 'convert', 'pandoc', 'pdftotext', 'tesseract', 'dot', 'pdflatex', 'sqlite3', 'psql', 'docker',
+];
+const PY_MODULES = ['requests', 'bs4', 'lxml', 'numpy', 'pandas', 'matplotlib', 'PIL', 'yaml', 'openpyxl', 'docx', 'pypdf', 'fitz', 'reportlab', 'scipy', 'sympy'];
+
+/**
+ * Programs and Python modules present on this computer, as one line for the author of a tool. Without
+ * it the author guesses, and a tool that needs a compiler or module that is not there fails in use.
+ */
+export async function describeToolEnvironment(opts: SynthRunnerOptions = {}): Promise<string> {
+  const dirs = (safeEnv().PATH ?? '').split(delimiter).filter(Boolean);
+  const programs = PROGRAMS.filter((p) => dirs.some((d) => existsSync(join(d, p))));
+  const dir = mkdtempSync(join(tmpdir(), 'mercury-synth-env-'));
+  try {
+    const probe = `import importlib.util as u, sys\nprint(sys.version.split()[0]); print(",".join(m for m in ${JSON.stringify(PY_MODULES)} if u.find_spec(m)))`;
+    const r = await runChild([opts.pythonBin ?? 'python3', '-c', probe], dir, 10_000, 4000);
+    const [version, modules] = r.ok ? r.stdout.trim().split('\n') : [undefined, undefined];
+    return [
+      `programs ${programs.join(', ') || 'none of the usual ones'}`,
+      `node ${process.versions.node} with its standard modules only`,
+      ...(version ? [`python ${version} with ${modules ? `the modules ${modules}` : 'its standard library only'}`] : []),
+    ].join('; ');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** Convenience: both real runners sharing one set of options, for wiring a ValidatorDeps. */

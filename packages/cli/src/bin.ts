@@ -115,7 +115,7 @@ Usage: mercury <command> [options]
                             Chronological timeline of memory/skill/run/learn events
   hooks <list|events|add|remove|run> [...]
                             Shell-script lifecycle hooks (approval-gated). See: mercury hooks
-  selfextend <status|enable|disable|list|gaps|synthesize|approve|deny|edit|delete> [...]
+  selfextend <status|enable|disable|list|gaps|reflect|build|dismiss|hosts|synthesize|approve|deny|edit|delete> [...]
                             Self-extending tools (dynamic tool synthesis). DISABLED by default. See: mercury selfextend
   decisions <status|check> [--json]
                             Decision layer (Jev): status = chain, key present, last Jev call, 24 h counts,

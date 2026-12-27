@@ -18,6 +18,22 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.0.0 (2026-12-27): Mercury recognises missing tools and builds them (GAPS §2cj).** Measured on 2026-12-27 with real models
+(`chatllm/route-llm`) in throwaway homes and on copies of the database of an installation in daily use:
+
+| Check | v5.26.0 behaviour | v6.0.0 |
+|---|---:|---:|
+| Different requests for a tool that led to a working tool | 0 of 3 | 3 of 3 |
+| Gaps found in the past runs | 0 of 1,447 runs | 9 in 1,426 runs |
+| Distilled skills with a usable procedure | 0 of 18 | 3 of 3 |
+
+The answers took 36, 95 and 101 s including the build, each at the first attempt; one tool was used on a C file in the same
+answer. A fourth request was a question ("how can I ...") and was answered without a build. The look back took
+109 s in three passes: 52 requests were shown to the model. The most frequent gaps were the web search without a key
+(4,182 failed calls), collecting sources for a newsletter (200 runs) and running programs in several languages (5 requests).
+Of the 18 old skills 15 were retired and 3 rewritten, in 52 s. The most frequent tool errors were empty results of
+`web_search` (3,901), refused pages in `web_read` (226) and `write_file` on a file that had not been read (139).
+
 **v5.26.0 (2026-12-27): the wiki takes part in every answer and loses nothing on ingest (GAPS §2ci).** Measured on 2026-12-27
 with GPT-5.6 Luna, Claude Haiku 5.5, Qwen4 35B (OpenRouter) and `chatllm/route-llm`, in throwaway homes with invented facts:
 
@@ -701,6 +717,13 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v6.0.0
+
+Mercury recognises in current and past requests which tools it lacks and builds them if self-extension is on (GAPS §2cj). Ask for
+a tool in the chat and it is built, tested and used in the same answer. Self-written skills are procedures with inputs, steps,
+pitfalls and a check. Failed tool calls are counted by cause, and what helped goes into the prompt. Self-extension stays off by
+default, and distilled skills still wait for approval.
 
 ### What's new in v5.26.0
 
@@ -3960,6 +3983,33 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cj — Release v6.0.0: missing tools are recognised and built, skills are procedures
+
+- **Gap 1:** the only sign of a missing tool was a call of an unregistered name (`tool.miss`). Current models know their tools and
+  work around a missing one, so 1,447 runs produced no sign. Nothing called `synthesize()` when the threshold was reached, and
+  the agent had no tool for it, so explicit requests failed as well.
+- **Gap 2:** `autoApprove` stored a tool without registering it, hot registration replaced the other polyglot tools, an empty
+  `allowedHosts` refused every networked draft without naming the host, and a failed draft was thrown away.
+- **Gap 3:** the distiller stored the names of the tools and guessed parameters. 18 skills were never used.
+- **Gap 4:** lessons were mostly platitudes, every completed run counted as a success, a playbook took any later text as the
+  remedy, and repeated tool errors were not evaluated.
+- **Closed, recognition:** `synthesis/gap-signals.ts` finds signs without a model, `gap-service.ts` lets a model name the gap and
+  merges it with the known ones, `gap-store.ts` keeps them (migration #20). It runs after each run and every `lookBackHours`.
+- **Closed, building:** the tool `extend_yourself` builds during an answer; noticed gaps are built after `missThreshold` runs.
+  `synthesizer.ts` repairs a failed draft up to `maxRepairs` times. A blocked gap names the right it needs.
+- **Safety:** nothing happens while self-extension is off. Runs with a request from outside are ignored, and outside text is not
+  shown to the model. Unasked builds need runs of an administrator. A tool with file or command access that was derived from
+  runs with outside content waits for approval even with `autoApprove`. No right is ever widened. A deleted or denied tool is not
+  built again by itself.
+- **Closed, skills:** `distill/authoring.ts` lets the model write the procedure and compares it with the calls of the run.
+- **Closed, learning:** `learning/trace.ts` reads the calls of a run, `learning_tool_errors` counts errors by cause with the remedy,
+  and poorly rated runs do not count as a success. `reflection/reflector.ts` drops lessons that name nothing concrete.
+- **Options for the recognition.** (A) Lower the threshold for `tool.miss`; there is nothing to count. (B) Ask a model about every
+  run; too many calls without a finding. (C) Signs first, then a model. C was chosen.
+- **Not changed:** self-extension is off by default. Only Docker blocks the network of a self-built tool while it runs.
+- **Tests:** `tests/capability-gaps.test.ts` (23), `tests/learning-concrete.test.ts` (10), `tests/web-batch.test.ts` (4). The next
+  free anchor is §2ck.
 
 ### §2ci — Release v5.26.0: matching wiki pages in every answer, ingest without loss
 

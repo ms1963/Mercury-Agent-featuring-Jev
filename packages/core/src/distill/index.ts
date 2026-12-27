@@ -4,6 +4,7 @@
  * approved matching skill to run proven paths. See {@link DistillerService}.
  */
 export * from './ports.js';
+export { parseSkill as parseDistilledSkill, renderDetails, skillPrompt, type AuthoredSkill } from './authoring.js';
 export * from './generalize.js';
 export * from './store.js';
 export * from './distiller.js';

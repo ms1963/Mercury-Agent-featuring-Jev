@@ -10,6 +10,7 @@ import { newId, nowIso } from '../types/common.js';
 import type {
   DistilledSkill,
   NewDistilledSkill,
+  SkillDetails,
   SkillParam,
   SkillStatus,
   SkillStep,
@@ -22,6 +23,7 @@ interface SkillRow {
   trigger: string;
   params: string;
   steps: string;
+  details?: string | null;
   version: number;
   status: string;
   source_runs: string;
@@ -48,6 +50,7 @@ function rowToSkill(r: SkillRow): DistilledSkill {
     trigger: r.trigger,
     params: fromJson<SkillParam[]>(r.params, []),
     steps: fromJson<SkillStep[]>(r.steps, []),
+    ...(r.details ? { details: fromJson<SkillDetails | undefined>(r.details, undefined) } : {}),
     version: Number(r.version) || 1,
     status: r.status as SkillStatus,
     sourceRuns: fromJson<string[]>(r.source_runs, []),
@@ -75,8 +78,8 @@ export class SqliteSkillStore implements SkillStore {
     this.db.run(
       `INSERT INTO distilled_skills
          (id, name, trigger, params, steps, version, status, source_runs,
-          uses, successes, failures, cost_sum, tokens_sum, last_used, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,0,0,0,0,0,NULL,?,?)`,
+          uses, successes, failures, cost_sum, tokens_sum, last_used, created_at, updated_at, details)
+       VALUES (?,?,?,?,?,?,?,?,0,0,0,0,0,NULL,?,?,?)`,
       id,
       skill.name,
       skill.trigger,
@@ -87,6 +90,7 @@ export class SqliteSkillStore implements SkillStore {
       toJson(sourceRuns),
       now,
       now,
+      skill.details ? toJson(skill.details) : null,
     );
     return this.get(id)!;
   }
@@ -113,7 +117,7 @@ export class SqliteSkillStore implements SkillStore {
     this.db.run(
       `UPDATE distilled_skills SET
          name = ?, trigger = ?, params = ?, steps = ?, version = ?, status = ?, source_runs = ?,
-         uses = ?, successes = ?, failures = ?, cost_sum = ?, tokens_sum = ?, last_used = ?, updated_at = ?
+         uses = ?, successes = ?, failures = ?, cost_sum = ?, tokens_sum = ?, last_used = ?, updated_at = ?, details = ?
        WHERE id = ?`,
       skill.name,
       skill.trigger,
@@ -130,6 +134,7 @@ export class SqliteSkillStore implements SkillStore {
       Math.round(skill.stats.avgTokens * skill.stats.uses),
       skill.stats.lastUsed ?? null,
       now,
+      skill.details ? toJson(skill.details) : null,
       skill.id,
     );
     return this.get(skill.id)!;

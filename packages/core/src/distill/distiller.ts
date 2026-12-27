@@ -16,7 +16,9 @@ import type { Db } from '../db/db.js';
 import { fromJson } from '../db/db.js';
 import { safeJsonParse } from '../types/common.js';
 import type { EventBus } from '../events/bus.js';
+import { loadRunTrace, type LearningTrace } from '../learning/trace.js';
 import type { RecordedToolCall } from '../reliability/regression.js';
+import { parseSkill, renderDetails, skillPrompt } from './authoring.js';
 import { deriveSkillName, generalizeToolCalls, triggerSimilarity } from './generalize.js';
 import type { DistilledSkill, SkillStatus, SkillStore } from './ports.js';
 
@@ -43,6 +45,11 @@ interface RunRow {
 
 export class DistillerService {
   private off?: () => void;
+  private complete?: (prompt: string) => Promise<string>;
+  private modelUsable: () => boolean = () => false;
+  private settleMs = 20_000;
+  private timer?: NodeJS.Timeout;
+  private busy = false;
 
   constructor(
     private config: MercuryConfig,
@@ -53,6 +60,16 @@ export class DistillerService {
 
   get enabled(): boolean {
     return this.config.skills.distill.enabled;
+  }
+
+  /**
+   * Let a model write the skills. `usable` says whether there is a real model right now; without one the
+   * tool calls are generalized as before. `settleMs` is the pause after a run in which its answer is scored.
+   */
+  useModel(complete: (prompt: string) => Promise<string>, usable: () => boolean = () => true, settleMs = 20_000): void {
+    this.complete = complete;
+    this.modelUsable = usable;
+    this.settleMs = settleMs;
   }
 
   /** Subscribe to run.end so outcomes are recorded / new skills distilled automatically. Idempotent. */
@@ -70,6 +87,8 @@ export class DistillerService {
   stop(): void {
     this.off?.();
     this.off = undefined;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
   }
 
   // ---- governance / CRUD ------------------------------------------------------------------
@@ -147,7 +166,7 @@ export class DistillerService {
     const min = this.config.skills.distill.matchMinSimilarity;
     let best: { skill: DistilledSkill; sim: number } | undefined;
     for (const skill of this.store.list('approved')) {
-      const sim = triggerSimilarity(task, skill.trigger);
+      const sim = Math.max(...[skill.trigger, ...(skill.details?.examples ?? [])].map((t) => triggerSimilarity(task, t)));
       if (sim >= min && (!best || sim > best.sim)) best = { skill, sim };
     }
     if (!best) return undefined;
@@ -170,6 +189,13 @@ export class DistillerService {
       ? `\nParameters: ${skill.params.map((p) => `${p.name}:${p.type}`).join(', ')}`
       : '';
     const rate = skill.stats.uses > 0 ? ` (proven over ${skill.stats.uses} use(s), ${Math.round(skill.stats.successRate * 100)}% success)` : '';
+    if (skill.details) {
+      return (
+        `## Proven skill: ${skill.name}${rate}\n` +
+        `A past run solved this kind of task (match ${Math.round(sim * 100)}%). Follow it unless the request clearly differs; a step that does not apply is left out.\n` +
+        renderDetails(skill.details)
+      );
+    }
     return (
       `## Proven skill: ${skill.name}${rate}\n` +
       `A past run handled a very similar request (match ${Math.round(sim * 100)}%) with this tool sequence. ` +
@@ -304,10 +330,129 @@ export class DistillerService {
     // auto-retire). Otherwise, a successful novel run is a candidate to distil a new skill.
     const matched = this.match(input);
     if (matched) {
+      // A similar request is not a use: the skill only counts when the run went its way.
+      if (!this.followed(runId, matched.skill)) return;
       this.recordOutcome(matched.skill.id, { success: completed, cost, tokens });
       return;
     }
+    if (this.complete && this.modelUsable()) {
+      this.schedule();
+      return;
+    }
     if (completed) this.distillFromRun(runId);
+  }
+
+  /** The run called at least half of the tools the skill names. A run without records counts as before. */
+  private followed(runId: string, skill: DistilledSkill): boolean {
+    const wanted = new Set(skill.steps.map((s) => s.tool).filter(Boolean));
+    const called = new Set((loadRunTrace(this.db, runId)?.steps ?? []).map((s) => s.tool));
+    if (!wanted.size || (!called.size && !skill.details)) return true;
+    return [...wanted].filter((t) => called.has(t)).length * 2 >= wanted.size;
+  }
+
+  // ---- skills written by a model ------------------------------------------------------------
+
+  private schedule(): void {
+    if (this.timer) return;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.catchUp().catch(() => undefined);
+    }, this.settleMs);
+    this.timer.unref?.();
+  }
+
+  /**
+   * Examine finished runs that were not looked at yet (oldest first), then rewrite a few old skills that
+   * only list tool names. What a short-lived process leaves behind is done by the next one.
+   */
+  async catchUp(limits: { runs?: number; weak?: number } = {}): Promise<{ examined: number; distilled: number; retired: number }> {
+    const done = { examined: 0, distilled: 0, retired: 0 };
+    if (!this.enabled || !this.complete || this.busy) return done;
+    this.busy = true;
+    try {
+      const mark = this.db.get<{ value: string }>("SELECT value FROM learning_state WHERE key = 'distill.watermark'")?.value ?? new Date(Date.now() - 3_600_000).toISOString();
+      const rows = this.db.all<{ id: string; started_at: string }>(
+        "SELECT id, started_at FROM runs WHERE started_at > ? AND status = 'completed' AND depth = 0 AND kind = 'chat' ORDER BY started_at LIMIT ?",
+        mark, limits.runs ?? 5,
+      );
+      for (const r of rows) {
+        done.examined += 1;
+        const res = await this.distillWithModel(r.id);
+        if (res.skill) done.distilled += 1;
+        this.db.run("INSERT INTO learning_state (key, value, updated_at) VALUES ('distill.watermark', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at", r.started_at, new Date().toISOString());
+      }
+      const weak = this.store.list().filter((s) => !s.details && s.status !== 'retired' && s.sourceRuns.length).slice(0, limits.weak ?? 2);
+      for (const s of weak) {
+        const res = await this.distillWithModel(s.sourceRuns[0]!, s);
+        if (res.skill) done.distilled += 1;
+        // Never used, never approved, and the run holds nothing worth keeping.
+        else if (res.decided && s.status === 'pending' && !s.stats.uses) {
+          this.retire(s.id, 'nothing worth keeping');
+          done.retired += 1;
+        }
+      }
+    } finally {
+      this.busy = false;
+    }
+    return done;
+  }
+
+  /**
+   * Write a skill for one run. `decided` is false when the model could not be asked or its answer was
+   * unusable; the tool calls are then generalized without it.
+   */
+  async distillWithModel(runId: string, weak?: DistilledSkill): Promise<{ skill?: DistilledSkill; decided: boolean }> {
+    const trace = loadRunTrace(this.db, runId);
+    if (!trace || !this.complete || !this.worthwhile(trace)) return { decided: Boolean(weak) };
+    const others = this.store.list().filter((s) => s.id !== weak?.id && s.status !== 'retired');
+    let prompt = skillPrompt(trace, others);
+    let answer: ReturnType<typeof parseSkill> | undefined;
+    try {
+      answer = parseSkill(await this.complete(prompt), trace);
+      if (answer.problems.length) {
+        prompt += `\n\nYour last answer had these problems, correct them:\n${answer.problems.map((p) => `- ${p}`).join('\n')}`;
+        answer = parseSkill(await this.complete(prompt), trace);
+      }
+    } catch {
+      answer = undefined;
+    }
+    if (!answer || answer.problems.length) return { skill: weak ? undefined : this.distillFromRun(runId), decided: false };
+    if (!answer.skill) return { decided: true };
+    const a = answer.skill;
+
+    // Text from outside may have reached the run: such a skill always waits for a person.
+    const outside = trace.taintedFrom < trace.steps.length;
+    const min = this.config.skills.distill.dedupMinSimilarity;
+    const twin = others.find((s) => s.name === a.name || triggerSimilarity(a.trigger, s.trigger) >= min);
+    // The old list of calls says nothing that a detailed skill does not say already.
+    if (weak && twin?.details && weak.status === 'pending') return { decided: true };
+    const same = weak ?? twin ?? others.find((s) => !s.details && s.sourceRuns.includes(runId));
+    if (same) {
+      same.sourceRuns = [runId, ...same.sourceRuns.filter((r) => r !== runId)].slice(0, 20);
+      // An approved skill keeps what was approved; only a bare list of calls is filled in.
+      if (same.status === 'approved' && (same.details || outside)) return { skill: this.store.save(same), decided: true };
+      const clash = this.store.getByName(a.name);
+      if (same.status !== 'approved' && (!clash || clash.id === same.id)) same.name = a.name;
+      Object.assign(same, { trigger: a.trigger, steps: a.steps, params: a.params, details: a.details, version: same.version + 1 });
+      const saved = this.store.save(same);
+      this.bus?.emit({ type: 'skill.versioned', runId, data: { id: saved.id, name: saved.name, version: saved.version } });
+      return { skill: saved, decided: true };
+    }
+    const status: SkillStatus = this.config.skills.distill.autoApprove && !outside ? 'approved' : 'pending';
+    const skill = this.store.insert({ name: this.uniqueName(a.name), trigger: a.trigger, params: a.params, steps: a.steps, details: a.details, status, sourceRun: runId });
+    this.bus?.emit({ type: 'skill.distilled', runId, data: { id: skill.id, name: skill.name, status } });
+    try {
+      this.store.pruneRetired(this.config.skills.distill.maxSkills);
+    } catch {
+      /* pruning is best-effort */
+    }
+    return { skill, decided: true };
+  }
+
+  private worthwhile(trace: LearningTrace): boolean {
+    if (trace.status !== 'completed' || trace.depth !== 0 || trace.kind !== 'chat' || !trace.input.trim()) return false;
+    if (trace.steps.filter((s) => s.ok).length < this.config.skills.distill.minToolCalls) return false;
+    return !this.db.get("SELECT 1 AS x FROM reflections WHERE run_id = ? AND verdict = 'needs_improvement'", trace.runId);
   }
 }
 

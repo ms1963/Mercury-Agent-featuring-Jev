@@ -621,7 +621,12 @@
     "learnedValue": "Learned",
     "learnedConfidence": "Confidence",
     "learnedSource": "Source",
-    "learnedEmpty": "Nothing learned yet. Chat with Mercury a few times — after each exchange it reflects and records durable facts here."
+    "learnedEmpty": "Nothing learned yet. Chat with Mercury a few times — after each exchange it reflects and records durable facts here.",
+    "toolErrors": "Recurring tool errors",
+    "toolErrorsIntro": "Failed tool calls that keep coming back, and what helped or was used instead. The most frequent ones go into the prompt.",
+    "tool": "Tool",
+    "cases": "Cases",
+    "helped": "What helped"
   },
   "distill": {
     "title": "Distilled Skills",
@@ -654,7 +659,13 @@
     "editName": "Skill name (lowercase, digits, -)",
     "editTrigger": "Trigger (when should this skill be reused?)",
     "confirmDelete": "Delete this distilled skill? This cannot be undone.",
-    "deleted": "Distilled skill deleted"
+    "deleted": "Distilled skill deleted",
+    "whenToUse": "When to use it",
+    "inputs": "Take from the request",
+    "pitfalls": "Avoid",
+    "check": "Check",
+    "result": "Result",
+    "more": "Show the procedure"
   },
   "replay": {
     "title": "Run Replay",
@@ -957,18 +968,20 @@
       "enabledNow": "Self-extending tools enabled (saved to {file}).",
       "disabledNow": "Self-extending tools disabled (saved to {file}).",
       "noTools": "No synthesized tools yet.",
-      "noGaps": "No capability gaps tracked yet.",
+      "noGaps": "No gaps recognised yet.",
       "created": "Synthesized tool \"{name}\" created ({id}); status: {state}.",
       "rejected": "Synthesis rejected: {reason}",
       "approved": "Approved \"{name}\" ({id}); it can now run.",
       "denied": "Denied {id}.",
-      "failed": "{reason}"
+      "failed": "{reason}",
+      "reflected": "Examined {runs} past requests, {analysed} of them in detail. Known gaps: {n}",
+      "dismissed": "Gap {id} dismissed. No tool will be built for it."
     }
   },
   "selfextend": {
     "title": "Self-Extending Tools",
     "unavailable": "self-extending tools subsystem unavailable",
-    "intro": "When a capability is repeatedly needed but no registered tool provides it, Mercury can DRAFT a new tool: an LLM authors it with a least-privilege capability manifest, the draft must compile and pass a generated unit test and stay within the granted capabilities, and a human must approve it before its first run. Approved tools run out-of-process behind the sandbox boundary. HIGH-RISK — disabled by default.",
+    "intro": "Mercury looks at finished requests and notes which tool was missing or was replaced by a slow detour. A gap that shows up often enough, or that an administrator asked for, becomes a tool: a model writes it with a short list of rights, it has to compile and pass its own test, and it stays within the rights granted below. With auto-approve off you approve every tool before its first run. HIGH-RISK, off by default.",
     "status": "Status",
     "on": "self-extension ON",
     "off": "off (safe)",
@@ -979,24 +992,48 @@
     "disable": "Disable",
     "disabledNote": "Self-extending tools are disabled. Enabling lets Mercury draft new tools — every draft is still gated by validation (compile + generated test), a deny-by-default capability policy, and your approval before first run.",
     "tools": "Synthesized tools",
-    "gaps": "Capability gaps",
+    "gaps": "Recognised gaps",
     "id": "ID",
     "name": "Name",
     "runtime": "Runtime",
     "state": "State",
     "validation": "Validation",
     "capabilities": "Capabilities",
-    "capability": "Capability",
-    "count": "Misses",
+    "capability": "What was missing",
+    "count": "Cases",
     "approve": "Approve",
     "deny": "Deny",
     "approved": "Tool approved",
     "denied": "Tool denied",
     "toggled": "Setting saved",
     "emptyTools": "No synthesized tools yet.",
-    "emptyGaps": "No capability gaps tracked yet.",
+    "emptyGaps": "No gaps recognised yet.",
     "confirmDelete": "Delete this synthesized tool? Its code and registration are removed.",
-    "deleted": "Synthesized tool deleted"
+    "deleted": "Synthesized tool deleted",
+    "reflect": "Look through past requests",
+    "reflecting": "Started. The list fills up while Mercury reads the past requests.",
+    "build": "Build the tool",
+    "building": "Building. This can take a minute or two.",
+    "built": "Tool built",
+    "dismiss": "Dismiss",
+    "dismissed": "Gap dismissed",
+    "hosts": "Hosts for self-built tools",
+    "kind": {
+      "missing": "tool missing",
+      "inefficient": "slow detour",
+      "configuration": "needs a setting"
+    },
+    "st": {
+      "open": "open",
+      "building": "being built",
+      "draft": "waiting for approval",
+      "built": "built",
+      "blocked": "needs your decision",
+      "failed": "build failed",
+      "solved": "solved",
+      "dismissed": "dismissed"
+    },
+    "requested": "asked for"
   },
   "a11y": {
     "skipToContent": "Skip to content",

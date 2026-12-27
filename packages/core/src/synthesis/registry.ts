@@ -96,7 +96,7 @@ export function runtimeCommand(draft: SynthesizedToolDraft): { command: string[]
  */
 export function buildToolManifest(
   draft: SynthesizedToolDraft,
-  limits: { timeoutMs: number },
+  limits: { timeoutMs: number; maxOutputChars?: number },
 ): Record<string, unknown> {
   const { command } = runtimeCommand(draft);
   const cap = draft.capabilities;
@@ -109,6 +109,7 @@ export function buildToolManifest(
     parameters: draft.parameters,
     command,
     timeoutMs: limits.timeoutMs,
+    ...(limits.maxOutputChars ? { maxOutputChars: limits.maxOutputChars } : {}),
     untrustedOutput: true,
     network: cap.network === 'allow',
     workdir: cap.filesystem ? 'rw' : 'none',
@@ -122,7 +123,7 @@ export function buildToolManifest(
  * `.synth.json` sidecar with the full provenance/validation metadata. Returns the folder path.
  * Refuses to write a non-approved record.
  */
-export function persistToolFolder(baseDir: string, record: SynthesizedToolRecord, limits: { timeoutMs: number }): string {
+export function persistToolFolder(baseDir: string, record: SynthesizedToolRecord, limits: { timeoutMs: number; maxOutputChars?: number }): string {
   if (record.approval !== 'approved') throw new Error(`refusing to persist non-approved tool "${record.draft.name}" (${record.approval})`);
   const dir = join(baseDir, record.draft.name);
   mkdirSync(dir, { recursive: true });

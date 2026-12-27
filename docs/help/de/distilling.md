@@ -1,11 +1,15 @@
 # Skills destillieren
 
-Beim Destillieren („Distilling“) macht Mercury aus eigenen erfolgreichen Läufen wiederverwendbare
-**Skills**. Nach einem Lauf, der zwei oder mehr Tools verwendet hat und gut lief, verallgemeinert der
-Destillierer die konkrete Tool-Abfolge zu einem parametrisierten Skill (konkrete Argumente werden zu
-`{Platzhaltern}`). Freigegebene Skills werden danach mit neuen Aufgaben abgeglichen und dem Planer
-als „Proven skill“-Hinweis angeboten, sodass ein einmal erfolgreicher Weg wiederverwendet statt neu
-gefunden wird.
+Beim Destillieren („Distilling") macht Mercury aus eigenen erfolgreichen Läufen wiederverwendbare
+**Skills**. Nach einem Lauf, der zwei oder mehr Tools verwendet hat und gut lief, schreibt das Modell auf,
+wie es ging: wann das Verfahren passt und wann nicht, was aus der Anfrage zu nehmen ist (mit Beispiel), die
+Schritte mit Argumenten und Begründung, was zu vermeiden ist und wie man das Ergebnis prüft. Mercury vergleicht
+den Text mit den Aufrufen des Laufs. Tools oder Argumente, die nicht vorkamen, werden abgelehnt, und Werte, die
+nur zu dieser Anfrage gehören, werden zu Eingaben wie `{path}`.
+
+Freigegebene Skills werden danach mit neuen Aufgaben abgeglichen und dem Modell als „Proven skill" gegeben, sodass
+ein einmal erfolgreicher Weg wiederverwendet statt neu gefunden wird. Das Destillieren kostet einen
+Modellaufruf je geeignetem Lauf.
 
 Destillieren ist **standardmäßig an** (`skills.distill.enabled: true`), aber ein destillierter Skill wird
 erst verwendet, wenn du ihn freigegeben hast. Neue Skills warten als **ausstehend** („pending"); ohne deine
@@ -31,11 +35,11 @@ Wähle eine der Möglichkeiten — alle setzen denselben Schalter `skills.distil
 - **Web-UI** — das Panel **Distilled Skills** (Admin) öffnen und auf **Disable** oder **Enable** klicken.
   Das speichert die Konfiguration und stoppt oder startet den Destillierer sofort — ohne Neustart.
 
-Solange das Destillieren an ist, **benutze Mercury einfach normal**. Der Destillierer gehört zum laufenden
-Server (`mercury serve`) und sieht deshalb Läufe aus dem Web-Chat, aus Chat-Apps, Zeitplänen und Workflows.
-Ein Lauf, den du im Terminal mit `mercury chat` startest, ist ein eigener Prozess ohne Hintergrunddienste
-und wird nicht destilliert. Der Destillierer arbeitet im Hintergrund, wenn ein Lauf endet: Ein geeigneter, erfolgreicher Lauf (mindestens `minToolCalls` Tool-Aufrufe) erzeugt einen
-Skill oder erhöht dessen Version. Ein 👍 (positives Feedback) für einen Lauf markiert ihn ebenfalls
+Solange das Destillieren an ist, **benutze Mercury einfach normal**. Der Destillierer arbeitet im Hintergrund des
+laufenden Servers (`mercury serve`), wenn ein Lauf endet: Ein geeigneter, erfolgreicher Lauf (mindestens
+`minToolCalls` Tool-Aufrufe) erzeugt einen Skill oder erhöht dessen Version. Läufe aus `mercury chat` im
+Terminal prüft der Server später. Alte Skills, die nur Tool-Namen auflisten, werden nach und nach aus ihren
+Läufen neu geschrieben oder ausgemustert. Ein 👍 (positives Feedback) für einen Lauf markiert ihn ebenfalls
 zum Destillieren.
 
 Neue Skills sind zunächst **ausstehend** („pending“) und werden erst nach Freigabe abgeglichen (im

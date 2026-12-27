@@ -73,7 +73,7 @@ ESM, an npm-workspaces monorepo). In one process it provides:
 - a **web UI** (a no-build single-page app) and a **REST + SSE HTTP API**,
 - **chat-platform gateways** (20 adapters: Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix,
   Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, webhook, webchat, CLI, plus a read-only calendar source),
-- **multi-agent workflows**, **persistent memory**, **skills**, **123 built-in tools** plus
+- **multi-agent workflows**, **persistent memory**, **skills**, **124 built-in tools** plus
   polyglot (any-language) tools,
 - an **MCP** client *and* server,
 - a **scheduler**, **voice** (STT/TTS), and a full **security** stack (RBAC, API tokens, budgets,
@@ -132,7 +132,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.26.0"
+node packages/cli/dist/bin.js version      # → "mercury 6.0.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1077,7 +1077,7 @@ right only decides whether new answers are read by themselves. The gateway trans
 
 # Part VI — Tools reference
 
-Mercury ships **123 built-in tools** in **25 toolsets** (the generated catalogue is [TOOLS.md](TOOLS.md)). Every tool has a **risk** level — `safe`
+Mercury ships **124 built-in tools** in **25 toolsets** (the generated catalogue is [TOOLS.md](TOOLS.md)). Every tool has a **risk** level — `safe`
 (runs freely), `moderate` (gated by the approval policy when derived from untrusted content), or
 `dangerous` (needs approval). The traffic light of a tool decides first: a GREEN tool, the default, runs without a
 prompt at every risk level. Tools whose output comes from outside (web, files, MCP) are
@@ -1565,9 +1565,10 @@ Beyond the hand-written skills of §5.6, Mercury can **distil its own** reusable
 from runs that went well. The subsystem is **on by default** (`skills.distill.enabled: true`); a new skill stays
 inert until an admin approves it.
 
-- **Distillation** — after a successful run, or when you 👍 a run, the proven tool sequence is captured
-  and its concrete values are generalized into named parameters. A winning run needs at least
-  `minToolCalls` tool calls to be eligible. A new trace that is ≥ `dedupMinSimilarity` similar to an
+- **Distillation** — after a successful run, or when you 👍 a run, the model writes a procedure from the
+  calls of that run: when to use it, what to take from the request, the steps with their arguments and
+  reasons, what to avoid and how to check the result. Mercury compares it with the calls and rejects steps
+  that did not happen. A winning run needs at least `minToolCalls` tool calls to be eligible. A new trace that is ≥ `dedupMinSimilarity` similar to an
   existing skill updates it and bumps its version instead of creating a duplicate.
 - **Governance** — new skills start as `pending` and are inert until approved, unless `autoApprove`
   promotes them immediately. Approve or retire from the **Distilled Skills** panel or over HTTP.
@@ -1577,7 +1578,7 @@ inert until an admin approves it.
 - **Reuse** — when an incoming task matches an approved skill ≥ `matchMinSimilarity`, the proven path
   is injected into the agent's system prompt as a strong "proven skill" plan hint.
 
-State is stored by DB **migration #7** (`distilled_skills`). Over HTTP: `GET /api/distilled-skills`
+State is stored by DB **migrations #7 and #20** (`distilled_skills`). Over HTTP: `GET /api/distilled-skills`
 (list), `POST /api/distilled-skills/:id/approve`, `POST /api/distilled-skills/:id/retire` (auth-gated).
 Configure under `skills.distill` (see Appendix B) and the [`skills` help](help/skills.md).
 
@@ -1761,11 +1762,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 5.26.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 6.0.0`). | — |
 
-> **Version note.** This guide documents the **5.26.0** release (every workspace `package.json` is `5.26.0`).
+> **Version note.** This guide documents the **6.0.0** release (every workspace `package.json` is `6.0.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 5.26.0` and tracks the release automatically.
+> package.json, so it reports `mercury 6.0.0` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been
@@ -1827,14 +1828,19 @@ shown is the default applied when the key is omitted. Keys are grouped by their 
 
 ### `selfExtension` — self-extending tools / dynamic tool synthesis
 
-**HIGH-RISK; disabled by default.** Lets Mercury draft a new tool when a capability is repeatedly
-missed. The whole subsystem is a hard no-op while `enabled` is false. Manage with `mercury selfextend`.
+**HIGH-RISK; disabled by default.** Lets Mercury look for missing tools in current and past requests and
+build them. The whole subsystem is a hard no-op while `enabled` is false. Manage with `mercury selfextend`.
 
 | Key | Default | Notes |
 | --- | --- | --- |
 | `selfExtension.enabled` | `false` | Master kill-switch. Everything is a no-op while false. |
-| `selfExtension.missThreshold` | `3` | Misses of the same capability before a gap is actionable. |
+| `selfExtension.missThreshold` | `3` | How many runs must have missed a tool before Mercury builds it unasked. A tool that was asked for is built at once. |
 | `selfExtension.autoApprove` | `false` | If true, validated tools are approved automatically (NOT recommended). |
+| `selfExtension.reflect` | `true` | Look for missing tools after each run and in past runs. |
+| `selfExtension.autoBuild` | `true` | Build recognised missing tools unasked. With false, gaps are only listed. |
+| `selfExtension.maxBuildsPerDay` | `3` | Upper limit of unasked builds in 24 hours. |
+| `selfExtension.maxRepairs` | `2` | How often a draft that fails its checks goes back to the author with the error (0 to 5). |
+| `selfExtension.lookBackHours` | `24` | Interval at which past requests are examined. `0`: only with `mercury selfextend reflect`. |
 | `selfExtension.allowFilesystem` | `false` | Allow drafts to declare filesystem access (deny-by-default). |
 | `selfExtension.allowNetwork` | `false` | Allow drafts to declare network access (deny-by-default). |
 | `selfExtension.allowedHosts` | `[]` | Exact hosts or `*.suffix` wildcards a networked draft may reach. |

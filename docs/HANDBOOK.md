@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v5.26.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.0.0
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v5.26.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v6.0.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -73,7 +73,7 @@ Everything in this handbook hangs off one story. Mercury is not a chatbot you ty
 1. **Give it a home** *(Install)* — one Node process and one SQLite file on your machine.
 2. **Give it a brain** *(LLM providers)* — Mercury ships with no model; you point it at one.
 3. **Give it a voice** *(Chats, Sessions, Runs)* — you talk; it answers; every exchange is recorded.
-4. **Give it hands** *(Tools)* — 123 built-in tools let it read files, run code, search the web, act.
+4. **Give it hands** *(Tools)* — 124 built-in tools let it read files, run code, search the web, act.
 5. **Give it a memory and teach it** *(Memory, Skills, Reflection, Lessons)* — it remembers you, distils reusable skills, and learns a lesson from every run.
 6. **Let it work on its own** *(Scheduler, Workflows)* — scheduled agents and multi-agent teams.
 7. **Connect it to the world** *(Integrations & MCP)* — chat platforms, email, and the Model Context Protocol as both client and server.
@@ -124,8 +124,8 @@ What you get, at a glance:
 | **20 gateway adapters** | Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix, Teams, Email, SMS, ... — 19 chat/messaging channels plus a read-only calendar adapter |
 | **Multi-agent workflows** | Nine templates — pipeline, debate, map-reduce, coordinator-worker, … |
 | **Persistent memory** | Six kinds, from working scratch to curated long-term facts |
-| **123 built-in tools** in 25 toolsets | Files, shell, web, code, git, data, media, scheduling, memory, … |
-| **Self-extending tools** | Mercury can draft, validate and — after approval — register brand-new tools when it keeps hitting a capability gap (§10.8) |
+| **124 built-in tools** in 25 toolsets | Files, shell, web, code, git, data, media, scheduling, memory, … |
+| **Self-extending tools** | Mercury recognises in current and past requests which tools it lacks, and can write, test and, after approval, use them (§10.8) |
 | **MCP client *and* server** | Consume external tool servers; expose Mercury's own tools to others |
 | A typed **decision engine (Jev)** | Optional; routes models, judges risk, triages, drives reflection |
 
@@ -216,7 +216,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 5.26.0"
+node packages/cli/dist/bin.js version      # → "mercury 6.0.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -774,7 +774,7 @@ In the **CLI** the status is a single live line with a spinner, the coloured `�
 
 # Part 4 — The hands: tools (the fourth movement: doing, not just talking)
 
-A chatbot talks. An **agent** acts. Tools are the hands that turn Mercury from a text generator into something that reads your files, runs commands, searches the web, generates images and edits code. Mercury ships **123 built-in tools** organised into **25 toolsets** — including `offer_download`, which returns an agent-produced file (or a whole folder, zipped automatically) as a real, clickable download link.
+A chatbot talks. An **agent** acts. Tools are the hands that turn Mercury from a text generator into something that reads your files, runs commands, searches the web, generates images and edits code. Mercury ships **124 built-in tools** organised into **25 toolsets** — including `offer_download`, which returns an agent-produced file (or a whole folder, zipped automatically) as a real, clickable download link.
 
 ## 4.1 The safety idea you need first: risk levels & "untrusted"
 
@@ -803,9 +803,9 @@ mercury tools state <tool> <green|yellow|red>   # set it (admin override in tool
 
 You can also disable tools globally with `tools.disabled[]`, toggle whole toolsets with `tools.toolsets{}`, and disable toolsets **per platform** (e.g. forbid the `terminal` toolset on `telegram` only) with `tools.platforms.<name>.disabledToolsets`. In chat, `/tools` shows what's available right now. Over HTTP: `GET /api/tools` (each tool carries `state` and `stateExplicit`), `POST /api/tools/:name/run`, `POST /api/tools/toggle`, `POST /api/tools/state` (`tools.manage`). In the Web UI the **Tools & MCP** panel shows a three-segment red/yellow/green control on every tool row (admin-only; read-only for others) plus a per-category "set all". The generated, always-current list of every tool with its toolset, risk and description is [`docs/TOOLS.md`](./TOOLS.md) (`node scripts/gen-tools-doc.mjs`).
 
-## 4.3 The complete catalogue (123 tools in 25 toolsets)
+## 4.3 The complete catalogue (124 tools in 25 toolsets)
 
-Counted from the registered built-ins (`BUILTIN_TOOLS` in `@mercury/tools`): **82 safe, 35 moderate, 6 dangerous**. The default approval light is GREEN for every tool except the `exec` toolset and `delete_file` (RED). [`docs/TOOLS.md`](./TOOLS.md) is generated from the same registry and adds each tool's description; `mercury tools list` shows the live state of your install, including MCP and self-extended tools.
+Counted from the registered built-ins (`BUILTIN_TOOLS` in `@mercury/tools`): **82 safe, 36 moderate, 6 dangerous**. The default approval light is GREEN for every tool except the `exec` toolset and `delete_file` (RED). [`docs/TOOLS.md`](./TOOLS.md) is generated from the same registry and adds each tool's description; `mercury tools list` shows the live state of your install, including MCP and self-extended tools.
 
 | Toolset | Tools (risk) |
 |---|---|
@@ -827,7 +827,7 @@ Counted from the registered built-ins (`BUILTIN_TOOLS` in `@mercury/tools`): **8
 | **notebook** (2) | `notebook_edit` (moderate), `notebook_run` (dangerous) |
 | **process** (4) | `process_start` (moderate), `process_list` (safe), `process_output` (safe), `process_kill` (moderate) |
 | **schedule** (3) | `schedule_create` (moderate), `schedule_list` (safe), `schedule_manage` (moderate) |
-| **skills** (5) | `skills_list` (safe), `skill_view` (safe), `skill_manage` (safe), `skill_install` (dangerous), `skill_compose` (moderate) |
+| **skills** (6) | `skills_list` (safe), `skill_view` (safe), `skill_manage` (safe), `skill_install` (dangerous), `skill_compose` (moderate), `extend_yourself` (moderate) |
 | **system** (1) | `system_info` (safe) |
 | **terminal** (1) | `terminal` (moderate) |
 | **utility** (11) | `calculator`, `current_time`, `date_calc`, `unit_convert`, `regex_extract`, `text_diff`, `text_stats`, `hash_text`, `base64`, `uuid`, `todo` (all safe) |
@@ -946,13 +946,17 @@ Reflection (5.5) distils *lessons*; **learning** goes a step further and lets Me
 external state, and it is **on by default** (`learning.enabled: true`): it only analyses finished runs, without
 a model call and without network traffic. Every part degrades gracefully when there isn't enough data.
 
-It does three things, each independently toggleable:
+It does four things. The first three have a switch of their own; the tool errors belong to `learning.hints`:
 
 | Capability | What it does | Config sub-key |
 |---|---|---|
 | **Experience hints** | At the start of a run, finds the most similar *past successful* run and injects a short hint into the agent's context. No similar run → no hint. | `learning.hints` |
 | **Auto-tuned routing** | Records success rate per (difficulty bucket, model) and feeds it back to the model router, which prefers a learned model only once there are enough samples above a minimum success rate — otherwise it falls back to economics. A learning-adjusted route is flagged `adjustedByLearning`. | `learning.routing` |
 | **Failure playbooks** | Recurring error signatures and the remediation that later worked are persisted, so a known pitfall is surfaced on the next matching task. | `learning.playbooks` |
+| **Tool errors** | Counts failed calls per tool and cause and records what helped, for example "`write_file` failed with *file not read*: call `read_file` first". The four most frequent ones go into the prompt. | `learning.hints` |
+
+A run that was rated poorly does not count as a success, neither for the hints nor for the routing. A lesson
+from reflection (5.5) is kept only if it names a tool, an error or a source, and only once.
 
 Inspect what it has learned from the CLI:
 
@@ -962,8 +966,8 @@ mercury learn hints "<task>"     # preview the hint that would be injected for a
 mercury learn playbooks          # recorded failure playbooks and their remediations
 ```
 
-Admins get the same view in the web **Learning** panel (status, the auto-tuned routing table and the
-failure playbooks), and over the API at `GET /api/learning[/stats|/playbooks|/hint]` (scope
+Admins get the same view in the web **Learning** panel (status, recurring tool errors, the auto-tuned
+routing table and the failure playbooks), and over the API at `GET /api/learning[/stats|/playbooks|/hint]` (scope
 `audit.read`). The full config block, with its defaults:
 
 ```yaml
@@ -980,22 +984,28 @@ Set `learning.enabled: false` to switch the whole subsystem off; the sub-switche
 
 Where learning (5.6) tunes *behaviour*, **self-distilling skills** turn a winning run into a reusable,
 parameterized **skill** you can review, approve and let Mercury reuse automatically. When a run succeeds
-— or you mark it `/feedback good` (👍) — Mercury distils its tool-call sequence into a candidate skill,
-parameterizing the task-specific values. It is **on by default** (`skills.distill.enabled: true`): the analysis runs locally without a model call, and a
-candidate changes nothing until an admin approves it.
+— or you mark it `/feedback good` (👍) — the model writes a procedure from the calls of that run: when to use
+it and when not, what to take from the request (with an example), the steps with their arguments and the
+reason for each, what to avoid and how to check the result. It is **on by default**
+(`skills.distill.enabled: true`) and costs one model call per eligible run. A candidate changes nothing until
+an admin approves it.
+
+Mercury checks the text against the run. A skill with a tool or an argument that was not used is rejected, and
+values that belong to the one request become inputs such as `{path}`. Skills that only list tool names are
+rewritten from their runs, a few at a time, or retired if nothing useful can be said about them.
 
 Candidates are not trusted blindly — they go through **governance**:
 
 | Stage | What happens |
 |---|---|
-| **Distil** | On run success or a 👍, a trace with at least `minToolCalls` (**2**) tool calls becomes a candidate (near-duplicates of an existing skill version it instead, by `dedupMinSimilarity`). |
+| **Distil** | On run success or a 👍, a run with at least `minToolCalls` (**2**) tool calls is examined and, if it is worth repeating, becomes a candidate (near-duplicates of an existing skill version it instead, by `dedupMinSimilarity`). |
 | **Review & approve** | A candidate stays `pending` until an admin approves it (unless `autoApprove: true`). Each approval is a new **version**. |
 | **Reuse** | For a new task, an approved skill above `matchMinSimilarity` surfaces to the planner as a **"proven skill"** hint, so Mercury executes a path that already worked. |
 | **Promote / retire** | Approved skills are auto-retired once they have ≥ `minRunsBeforeRetire` (**5**) uses but fall below `retireBelowSuccessRate` (**0.5**) observed success. `maxSkills` (**500**) caps storage. |
 
 Admins manage them in the web **Distilled Skills** panel and over the API at
 `GET /api/distilled-skills`, `POST /api/distilled-skills/:id/approve` and
-`POST /api/distilled-skills/:id/retire`. They are stored in the `distilled_skills` table (migration #7).
+`POST /api/distilled-skills/:id/retire`. **Show the procedure** opens the full text. They are stored in the `distilled_skills` table (migrations #7 and #20).
 The config block:
 
 ```yaml
@@ -1913,16 +1923,25 @@ hitting a capability it does not have. Because this is Mercury writing and runni
 **the single most dangerous feature in the product**, and it is treated that way: **disabled by
 default** behind `selfExtension.enabled = false`, and every step of the pipeline is gated.
 
-**The pipeline.** A failed tool call emits a `tool.miss` event. Once the same capability has been
-missed `missThreshold` times (default 3), the gap becomes *actionable*. An injected LLM runner is then
-asked to author a draft: name, input schema, an implementation (Python or Node), a **generated unit
+**Recognising a gap.** Mercury looks at each finished run and, every `lookBackHours` hours, at past runs. The
+first look starts two minutes after the server and goes back 90 days. Signs of a missing tool are found without a
+model: the request asks for a tool, the answer says that something was not possible, programs were written
+for one use, a tool was called four times or more, calls kept failing, the result was rated poorly, or the
+model called a tool that does not exist (`tool.miss`). A model then reads the request and the calls of such
+runs and says what was missing. The result is a list of gaps, each with its number of cases and an advice.
+Some gaps need a setting instead of a tool, for example a key for the web search; they are listed as such.
+
+**Building.** A tool that you ask for is built during the answer with the tool `extend_yourself` and used at
+once if it is approved. A gap that was noticed is built after `missThreshold` runs (default 3), at most
+`maxBuildsPerDay` a day. The model authors a draft: name, input schema, an implementation (Python or Node), a **generated unit
 test**, and a least-privilege **capability manifest**. The draft must then pass **validation before it
 is ever registered** — manifest policy (deny-by-default), a compile check, and the generated unit test,
-all run out-of-process. A validated draft is stored **PENDING** and cannot run until a human approves
+all run out-of-process. If a check fails, the author gets the error and tries again, up to `maxRepairs`
+times. A draft that needs a right you have not granted is not built; the gap says what is missing. A validated draft is stored **PENDING** and cannot run until a human approves
 it (or `autoApprove` is explicitly set). Approved tools persist as polyglot tool folders and run
 out-of-process behind the existing sandbox boundary; they reload on the next launch.
 
-Manage it with `mercury selfextend status|enable|disable|list|gaps|synthesize|approve|deny`, the
+Manage it with `mercury selfextend status|enable|disable|list|gaps|reflect|build|dismiss|hosts|synthesize|approve|deny`, the
 Web UI **Self-Extend** admin panel, or the API (`/api/selfextend*`). Config lives under
 `selfExtension.*` (see the GUIDE config reference). Full details: `mercury help selfextend`.
 
@@ -1934,16 +1953,18 @@ Each threat and the mitigation that addresses it:
 |--------|-----------|
 | The feature is abused, or generates code unexpectedly | **Disabled by default**; master `enabled:false` kill-switch; a hard, localized no-op on every surface while off |
 | A generated tool grants itself more privilege than it needs | **Deny-by-default capability manifest** — every requested capability (filesystem / network / host / shell) must be explicitly granted in config; over-privileged drafts are **refused**, never auto-widened |
-| Generated code exfiltrates secrets | **No ambient secrets** — the execution environment is scrubbed (reuses `safeEnv()`); network is unavailable unless the manifest declared it *and* the host is on the allow-list |
+| Generated code exfiltrates secrets | **No ambient secrets** — the execution environment is scrubbed (reuses `safeEnv()`); a draft that asks for a host outside the allow-list is refused. Only the Docker backend also blocks the network while the tool runs; on the host backend the check is made on the draft |
 | A malicious or broken tool runs unchecked | **Validation + generated-test gate before registration** (compile + unit test, out-of-process) and **mandatory approval before first run** |
+| Text from outside talks Mercury into building something | Runs whose request came from outside are ignored, and the model that looks for gaps never sees the content of web pages, mails or files. Unasked builds come only from an administrator's own runs. A tool with file or command access that was derived from runs which read outside content waits for approval, even with `autoApprove` |
 | Generated code is injected into the main runtime | **Out-of-process execution** behind the existing polyglot sandbox boundary — the implementation is **never `eval`'d** in the runtime |
 | A tool consumes unbounded resources | **Time, output, and runtime limits** (`timeoutMs`, `maxOutputChars`, allowed `runtimes`) with process-group kill on timeout |
 | No accountability for what was generated or run | **Full audit trail + provenance** — every author/validate/approve/deny/run is recorded, and each tool folder keeps a `.synth.json` (capability, prompt digest, manifest, validation result, approver) |
 
-**Honest status.** The infrastructure is implemented and offline-tested (stubbed LLM runner + real
-local compile/test runners). Real production-LLM draft quality and execution inside the full
-polyglot/Docker host sandbox are **not** CI-verified — treat those as experimental. See
-`docs/CHANGELOG_DETAILS.md` §2b.
+**Honest status.** The test suite uses a scripted model and real local compile and test runners. In addition,
+four different requests from real use were repeated with real models in throwaway installations: three asked for a
+tool and all three got one that worked, in 36 to 101 seconds; the fourth was a question and was answered as one.
+A generated test only proves what it checks, so look at a tool before you approve it. Execution inside the
+Docker sandbox is **not** CI-verified. See `docs/CHANGELOG_DETAILS.md` §2cj and §2b.
 
 ## 10.9 The contributor loop & architecture rules
 
@@ -2074,7 +2095,7 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `fallback` | Automatic provider/model fallback chain (`llm.fallback`), tried in order when a model is unavailable | `list`, `add <provider> <model> [--base-url u]`, `remove <p> <m> --force`, `clear --force` |
 | `route` | Criteria-based model selection (`llm.routing`) — pick a model by request criteria/tags | `list`, `add <provider> <model> [criteria...]`, `remove <p> <m> --force`, `clear --force` |
 | `budget` | Per-user / per-model token & cost budgets (`budgets.rules`) — daily/monthly caps checked before each call | `list`, `add --user <id\|*> --model <glob\|*> --period daily\|monthly [--max-tokens N] [--max-cost USD]`, `remove <id> --force`, `usage [--user id] [--days N]`; `--json` |
-| `selfextend` | Self-extending tools (dynamic tool synthesis) — **DISABLED by default** (`selfExtension`) | `status`, `enable`, `disable`, `list [state]`, `gaps`, `synthesize <cap...>`, `approve <id>`, `deny <id>`; `--json` |
+| `selfextend` | Self-extending tools (dynamic tool synthesis) — **DISABLED by default** (`selfExtension`) | `status`, `enable`, `disable`, `list [state]`, `gaps`, `reflect [--no-build]`, `build <gap-id>`, `dismiss <gap-id>`, `hosts [add\|remove <host...>]`, `synthesize <cap...>`, `approve <id>`, `deny <id>`; `--json` |
 | `tools` | Inspect/toggle tools; set the approval traffic light (§8.2) | `list`, `toolsets`, `enable <n>`, `disable <n>`, `state <tool> [green\|yellow\|red]` |
 | `skills` | Manage skills | `list`, `view <n>`, `install <src>` |
 | `schedule` | Scheduled tasks | `list`, `add --when "…"`, `edit <id>`, `pause`, `resume`, `run <id>`, `delete <id>` |
@@ -2105,11 +2126,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 5.26.0**) | — |
+| `version`, `-v` | Print the version (**mercury 6.0.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v5.26.0** release (every workspace
-> `package.json` is `5.26.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 5.26.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v6.0.0** release (every workspace
+> `package.json` is `6.0.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 6.0.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout
@@ -2196,7 +2217,7 @@ This handbook is the single entry point; these companion docs in the same `docs/
 | [`EASY_START.md`](EASY_START.md) / [`QUICK.md`](QUICK.md) | Fast first-run paths |
 | [`INSTALL_GUIDE.md`](INSTALL_GUIDE.md) | Installation in depth |
 | [`PROVIDERS.md`](PROVIDERS.md) | Every LLM provider recipe |
-| [`TOOLS.md`](TOOLS.md) | The tool catalogue (generated from the code: 123 tools, 25 toolsets) |
+| [`TOOLS.md`](TOOLS.md) | The tool catalogue (generated from the code: 124 tools, 25 toolsets) |
 | [`PERMISSIONS.md`](PERMISSIONS.md) | Permission-profile merge semantics |
 | [`SECURITY.md`](SECURITY.md) | The full threat model |
 | [`RELIABILITY.md`](RELIABILITY.md) | Retries, circuit breakers, fallback |

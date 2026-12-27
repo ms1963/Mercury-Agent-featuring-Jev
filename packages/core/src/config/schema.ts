@@ -433,8 +433,8 @@ export const ConfigSchema = z.object({
        * Self-distilling skills: the agent distills reusable, parameterized skills from its own
        * successful/upvoted run traces, governs them (review → approve, versioned, promote/demote
        * by success-rate & cost) and reuses an approved matching skill to run proven paths.
-       * ON by default (v5.7.0): distillation is a purely local, deterministic analysis of a finished
-       * run's own tool-call trace (no LLM/network cost), and newly distilled skills land in a review
+       * ON by default: a model writes the skill from the finished run's own tool calls and the result is
+       * checked against them; without a model the calls are generalized locally. New skills land in a review
        * queue — the planner only reuses a skill once an admin APPROVES it (autoApprove stays off),
        * so enabling it changes nothing the agent does until a human approves. Previously off-by-default,
        * which left the Distilled Skills panel permanently empty.
@@ -1298,6 +1298,16 @@ export const ConfigSchema = z.object({
       maxOutputChars: z.number().int().positive().default(20_000),
       /** Directory for persisted synthesized tool folders (default `<dataDir>/synth-tools`). */
       dir: z.string().optional(),
+      /** Look for missing tools after a run and in past runs (needs `enabled`). */
+      reflect: z.boolean().default(true),
+      /** Build a tool without being asked once a gap was seen `missThreshold` times or was requested. */
+      autoBuild: z.boolean().default(true),
+      /** Tools built without being asked per day, at most. */
+      maxBuildsPerDay: z.number().int().min(0).default(3),
+      /** How often a draft that failed its checks goes back to the author with the error. */
+      maxRepairs: z.number().int().min(0).max(5).default(2),
+      /** How often past runs are looked through for gaps, in hours (0 = only on request). */
+      lookBackHours: z.number().min(0).default(24),
     })
     .prefault({}),
 

@@ -50,6 +50,11 @@ function globMatch(pattern: string, value: string): boolean {
   return re.test(value);
 }
 
+/** The names under which a tool takes a list of what `field` names once: url → urls, query → queries. */
+function pluralFields(field: string): string[] {
+  return /[^aeiou]y$/.test(field) ? [`${field.slice(0, -1)}ies`] : /s$/.test(field) ? [] : [`${field}s`];
+}
+
 /** Extract an email/domain-bearing value from common arg shapes for the external-email rule. */
 function emailTargets(args: Record<string, unknown>): string[] {
   const out: string[] = [];
@@ -172,8 +177,11 @@ export class PolicyCodeEngine {
     }
 
     if (hasField) {
-      const raw = args[rule.field!];
-      const values = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : typeof raw === 'string' ? [raw] : [];
+      // A tool that takes one value may also take a list of them ("url" and "urls", "query" and
+      // "queries"). A rule on the single field covers the list, or the list would be a way around it.
+      const values = [rule.field!, ...pluralFields(rule.field!)]
+        .flatMap((f) => (Array.isArray(args[f]) ? (args[f] as unknown[]) : [args[f]]))
+        .filter((x): x is string => typeof x === 'string');
       const allowed = rule.allowedValues ?? [];
       const bad = values.filter((v) => !allowed.some((a) => globMatch(a, v)));
       if (bad.length) return `${rule.field} value(s) not allowed: ${bad.join(', ')}`;

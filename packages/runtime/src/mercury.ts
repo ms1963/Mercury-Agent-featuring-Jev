@@ -8,7 +8,7 @@
 import { randomBytes } from 'node:crypto';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import {
   Agent,
   ApprovalService,
@@ -127,15 +127,21 @@ import {
   type ToolServices,
   type MoaModelCall,
   Synthesizer,
+  CapabilityGapService,
   loadRegistry,
   persistToolFolder,
   removeToolFolder,
+  SYNTH_META_FILE,
+  SYNTH_PENDING_DIR,
+  type SynthesizeInput,
+  type SynthesizeOutcome,
+  type SynthesizedToolRecord,
   removePlugin,
   createGuardedFetch,
   createProviderHttpClientFactory,
   redactOutbound,
 } from '@mercury/core';
-import { registerBuiltinTools, registerPolyglotTools, makeSynthRunners } from '@mercury/tools';
+import { registerBuiltinTools, registerPolyglotTools, makeProtocolRunner, makeSynthRunners, describeToolEnvironment } from '@mercury/tools';
 import { McpClientManager } from '@mercury/mcp';
 import { Gateway, registerAdapterType, type Adapter, type HttpTransport } from '@mercury/gateway';
 import { createAcpAgent, createLspAgent, createBackend } from './backend.js';
@@ -318,6 +324,12 @@ export class Mercury {
    * localized refusal when disabled; every entry point is a hard no-op unless `selfExtension.enabled`.
    */
   readonly synthesizer: Synthesizer;
+  /** Missing tools: what was found, what became of it, and the look back at past runs. */
+  readonly gaps: CapabilityGapService;
+  /** State of the synthesized tools on disk when they were last loaded. */
+  private synthState?: string;
+  /** What the computer offers to a new tool; found out once. */
+  private synthEnvironment?: Promise<string>;
   readonly services: ToolServices;
   readonly plugins: LoadedPlugin[] = [];
   private loadedPlugins: Plugin[] = [];
@@ -503,7 +515,10 @@ export class Mercury {
       policy: config.selfExtension,
       llm: async (prompt) =>
         (await this.llm.complete(SYSTEM_PRINCIPAL, [{ role: 'user', content: prompt }], { budgetOverride: true, kind: 'auxiliary' })).content,
-      validator: makeSynthRunners({ timeoutMs: config.selfExtension.timeoutMs, maxOutputChars: config.selfExtension.maxOutputChars }),
+      validator: {
+        ...makeSynthRunners({ timeoutMs: config.selfExtension.timeoutMs, maxOutputChars: config.selfExtension.maxOutputChars }),
+        protocol: makeProtocolRunner({ timeoutMs: config.selfExtension.timeoutMs, maxOutputChars: config.selfExtension.maxOutputChars }),
+      },
       registry: loadRegistry(synthDir),
       audit: (action, target, details) => this.audit.record('system', action, target, details),
     });
@@ -518,15 +533,47 @@ export class Mercury {
         if (name) this.synthesizer.recordMiss(name, '');
       }),
     );
+    // The calls of a missing tool name above are only one signal, and a rare one. The gap service looks at
+    // finished runs and at past ones for everything else: requests for a tool, answers that say "not
+    // possible", programs written for one run only, long detours. What is worth it becomes a tool.
+    this.gaps = new CapabilityGapService({
+      config, db: this.db, bus: this.bus, logger: this.logger,
+      complete: async (prompt) =>
+        (await this.llm.complete(SYSTEM_PRINCIPAL, [{ role: 'user', content: prompt }], { budgetOverride: true, kind: 'reflection', responseFormat: 'json' })).content,
+      tools: () => this.toolInventory(),
+      build: (input) => this.synthesizeTool(input),
+      isAdmin: (userId) => {
+        try {
+          return this.users.get(userId).role === 'admin';
+        } catch {
+          return false;
+        }
+      },
+      addLesson: (text, userId, runId) => this.memory.remember(userId, text, { kind: 'lesson', source: `gap:${runId}` }),
+    });
+    // Another process (the command line next to a running server) may have added or removed a tool.
+    this.cleanups.push(
+      this.bus.on('run.start', (e) => {
+        if (!((e.data as { depth?: number } | undefined)?.depth)) this.syncSynthesized();
+      }),
+      this.bus.on('tool.result', (e) => {
+        const d = e.data as { name?: string; ok?: boolean } | undefined;
+        if (d?.name && this.tools.get(d.name)?.toolset === 'synth') this.countSynthCall(d.name, d.ok !== false);
+      }),
+    );
 
     // Self-distilling skills: distil reusable parameterized skills from winning run traces,
     // govern them, and reuse approved ones. Backed by a real SQLite store (no mocks).
     this.distiller = new DistillerService(config, new SqliteSkillStore(this.db), this.db, this.bus);
+    this.distiller.useModel(
+      async (prompt) => (await this.llm.complete(SYSTEM_PRINCIPAL, [{ role: 'user', content: prompt }], { budgetOverride: true, kind: 'reflection', responseFormat: 'json' })).content,
+      () => this.providers.list().some((p) => p.id !== 'mock'),
+    );
     this.services = {
       config, logger: this.logger, llm: this.llm, memory: this.memory, skills: this.skills, decisions: this.decisions,
       judgment: this.judgment, jail: this.jail, checkpoints: this.checkpoints, attachments: this.attachments,
       voice: this.voice, tools: this.tools, executor: this.executor, wiki: config.wiki.enabled ? this.wiki : undefined,
-      learning: this.learning, distiller: this.distiller, composition: this.composer, extra: {},
+      learning: this.learning, distiller: this.distiller, composition: this.composer, gaps: this.gaps, extra: {},
     };
     this.agent = new Agent({
       config, db: this.db, bus: this.bus, hooks: this.hooks, llm: this.llm, tools: this.tools, executor: this.executor,
@@ -820,19 +867,7 @@ export class Mercury {
   /** Load plugins, polyglot tools and start background services. */
   async start(opts: { services?: boolean } = {}): Promise<void> {
     const { config } = this;
-    const polyDirs = [
-      join(this.assets, 'tools'),
-      join(config.dataDir, 'tools'),
-      ...config.tools.polyglotDirs,
-      ...this.addins.toolDirs,
-      // Approved synthesized tools are polyglot folders; load them only while self-extension is enabled.
-      ...(config.selfExtension.enabled ? [config.selfExtension.dir || join(config.dataDir, 'synth-tools')] : []),
-    ];
-    this.cleanups.push(registerPolyglotTools(this.tools, polyDirs, {
-        onError: (e) => this.logger.warn('polyglot tool', { error: e }),
-        // Folders the file tools can write are host-gated and tamper-pinned (see PolyglotLoadOptions).
-        isWritable: (d) => this.jail.contains(d),
-      }));
+    this.reloadPolyglotTools();
     await this.loadPlugins();
     this.reportMemoryProvider();
     if (opts.services === false) return;
@@ -851,6 +886,9 @@ export class Mercury {
     }
     // Deterministic run replay: subscribe to run.start/run.end so every run's trace metadata is
     // captured for later inspection and forking (enabled by default; gated by config.replay.enabled).
+    // Missing tools: look at every finished run and, once a day, at the runs before. Idle while disabled.
+    this.gaps.start();
+    this.cleanups.push(() => this.gaps.stop());
     if (config.replay.enabled) {
       this.traces.start();
       this.cleanups.push(() => this.traces.stop());
@@ -916,6 +954,130 @@ export class Mercury {
     return this.config.selfExtension.dir || join(this.config.dataDir, 'synth-tools');
   }
 
+  /** Every folder with polyglot tools. Synthesized ones count only while self-extension is enabled. */
+  private polyglotDirs(): string[] {
+    const { config } = this;
+    return [
+      join(this.assets, 'tools'),
+      join(config.dataDir, 'tools'),
+      ...config.tools.polyglotDirs,
+      ...this.addins.toolDirs,
+      ...(config.selfExtension.enabled ? [this.synthDir] : []),
+    ];
+  }
+
+  /**
+   * Load all polyglot tools again. It has to be ALL folders: the loader first removes every polyglot
+   * tool, so loading only the folder of the new tool made all others disappear until the next restart.
+   */
+  private reloadPolyglotTools(): void {
+    registerPolyglotTools(this.tools, this.polyglotDirs(), {
+      onError: (e) => this.logger.warn('polyglot tool', { error: e }),
+      // Folders the file tools can write are host-gated and tamper-pinned (see PolyglotLoadOptions).
+      isWritable: (d) => this.jail.contains(d),
+    });
+    this.synthState = this.synthSignature();
+  }
+
+  /** What is on disk in the folder of synthesized tools, cheap enough to look at before every run. */
+  private synthSignature(): string {
+    if (!this.config.selfExtension.enabled || !existsSync(this.synthDir)) return '';
+    const out: string[] = [];
+    for (const name of readdirSync(this.synthDir).sort()) {
+      const meta = join(this.synthDir, name, SYNTH_META_FILE);
+      if (name.startsWith('.') || !existsSync(meta)) continue;
+      out.push(`${name}:${statSync(meta).mtimeMs}`);
+    }
+    const drafts = join(this.synthDir, SYNTH_PENDING_DIR);
+    if (existsSync(drafts)) out.push(`${SYNTH_PENDING_DIR}:${readdirSync(drafts).sort().join(',')}`);
+    return out.join('|');
+  }
+
+  /**
+   * Pick up synthesized tools that another process added, changed or removed. Not done when the file
+   * tools of an agent can write to that folder: then a change on disk has to wait for a restart.
+   */
+  syncSynthesized(): void {
+    try {
+      if (!this.config.selfExtension.enabled) {
+        // The switch is off: tools built by it must not stay callable until the next restart.
+        for (const r of this.synthesizer.registry.list({ approval: 'approved' })) if (this.tools.get(r.draft.name)?.toolset === 'synth') this.tools.unregister(r.draft.name);
+        if (this.synthState !== undefined) this.synthState = '';
+        return;
+      }
+      if (this.jail.contains(this.synthDir) && this.synthState !== '') return;
+      if (this.synthState === undefined || this.synthSignature() === this.synthState) return;
+      const reg = this.synthesizer.registry;
+      const onDisk = loadRegistry(this.synthDir).list();
+      const ids = new Set(onDisk.map((r) => r.id));
+      for (const r of reg.list({ approval: 'approved' })) if (!ids.has(r.id)) reg.remove(r.id);
+      for (const r of onDisk) if (r.approval === 'approved' || !reg.has(r.id)) reg.add(r);
+      this.reloadPolyglotTools();
+    } catch (e) {
+      this.logger.warn('synthesized tools: sync failed', { error: errorMessage(e) });
+    }
+  }
+
+  private countSynthCall(name: string, ok: boolean): void {
+    try {
+      const u = this.synthUsage(name);
+      this.gaps.store.setState(`synth.calls.${name}`, JSON.stringify({ calls: u.calls + 1, failed: u.failed + (ok ? 0 : 1), lastUsed: new Date().toISOString() }));
+    } catch (e) {
+      this.logger.debug('synthesized tools: call not counted', { error: errorMessage(e) });
+    }
+  }
+
+  /** How often a synthesized tool was used. Kept in the database: its folder must not change after approval. */
+  synthUsage(name: string): { calls: number; failed: number; lastUsed?: string } {
+    try {
+      const u = JSON.parse(this.gaps.store.state(`synth.calls.${name}`) ?? '{}') as { calls?: number; failed?: number; lastUsed?: string };
+      return { calls: Number(u.calls) || 0, failed: Number(u.failed) || 0, ...(u.lastUsed ? { lastUsed: u.lastUsed } : {}) };
+    } catch {
+      return { calls: 0, failed: 0 };
+    }
+  }
+
+  /** Names and descriptions of the tools that can be used right now. */
+  private toolInventory(): { name: string; description: string }[] {
+    return this.tools.list().filter((t) => this.tools.isEnabled(t)).map((t) => ({ name: t.name, description: t.description }));
+  }
+
+  private synthLimits(): { timeoutMs: number; maxOutputChars: number } {
+    return { timeoutMs: this.config.selfExtension.timeoutMs, maxOutputChars: this.config.selfExtension.maxOutputChars };
+  }
+
+  /** Write an approved tool to disk and make it callable at once. */
+  private installSynthesized(record: SynthesizedToolRecord): string | undefined {
+    try {
+      persistToolFolder(this.synthDir, record, this.synthLimits());
+    } catch (err) {
+      return `approved but persist failed: ${errorMessage(err)}`;
+    }
+    this.reloadPolyglotTools();
+    return this.tools.get(record.draft.name)?.toolset === 'synth' ? undefined : 'the tool was saved but could not be loaded';
+  }
+
+  /**
+   * Author, check and, when the policy approves it, install a tool. The one way to build a tool: the
+   * command line, the web interface, the agent's own tool and the gap service all come through here.
+   */
+  async synthesizeTool(input: SynthesizeInput): Promise<SynthesizeOutcome> {
+    if (!this.synthesizer.isEnabled()) return this.synthesizer.synthesize(input);
+    this.synthEnvironment ??= this.config.tools.polyglotBackend === 'docker' ? Promise.resolve('') : describeToolEnvironment().catch(() => '');
+    const environment = input.environment ?? ((await this.synthEnvironment) || undefined);
+    const res = await this.synthesizer.synthesize({
+      ...input,
+      // All names, not only the enabled tools: a new tool must not replace one that is switched off.
+      existingTools: input.existingTools ?? this.tools.list().map((t) => ({ name: t.name, description: t.description })),
+      environment,
+    });
+    if (!res.ok || res.record.approval !== 'approved') return res;
+    const failed = this.installSynthesized(res.record);
+    if (failed) return { ok: false, reason: failed, record: res.record };
+    this.gaps.toolApproved(res.record.draft.name, res.record.id);
+    return res;
+  }
+
   /**
    * Approve a synthesized tool for first run, PERSIST it to disk as a polyglot tool folder (so it
    * survives restarts and runs out-of-process behind the sandbox boundary) and hot-register it so it
@@ -924,18 +1086,9 @@ export class Mercury {
   approveSynthesized(id: string, by = 'admin'): { ok: boolean; reason?: string; name?: string } {
     const res = this.synthesizer.approve(id, by);
     if (!res.ok || !res.record) return { ok: false, reason: res.reason };
-    try {
-      persistToolFolder(this.synthDir, res.record, { timeoutMs: this.config.selfExtension.timeoutMs });
-    } catch (err) {
-      return { ok: false, reason: `approved but persist failed: ${errorMessage(err)}` };
-    }
-    // Hot-register the newly persisted folder so the tool is usable without a restart.
-    this.cleanups.push(
-      registerPolyglotTools(this.tools, [this.synthDir], {
-        onError: (e) => this.logger.warn('polyglot tool', { error: e }),
-        isWritable: (d) => this.jail.contains(d),
-      }),
-    );
+    const failed = this.installSynthesized(res.record);
+    if (failed) return { ok: false, reason: failed };
+    this.gaps.toolApproved(res.record.draft.name, res.record.id);
     return { ok: true, name: res.record.draft.name };
   }
 
@@ -944,12 +1097,17 @@ export class Mercury {
     const existing = this.synthesizer.registry.get(id);
     const res = this.synthesizer.deny(id, by);
     if (!res.ok) return { ok: false, reason: res.reason };
-    if (existing) {
+    // A draft may carry the name of a tool that is in use: that one stays.
+    if (existing && !this.synthesizer.registry.list({ approval: 'approved' }).some((r) => r.draft.name === existing.draft.name)) {
       try {
         removeToolFolder(this.synthDir, existing.draft.name);
       } catch {
         /* best-effort cleanup; the deny decision already stands in the registry */
       }
+      // Removing the folder is not enough: the tool stayed callable until the next restart.
+      if (this.tools.get(existing.draft.name)?.toolset === 'synth') this.tools.unregister(existing.draft.name);
+      this.synthState = this.synthSignature();
+      this.gaps.toolRemoved(existing.draft.name);
     }
     return { ok: true, name: existing?.draft.name };
   }
@@ -970,6 +1128,8 @@ export class Mercury {
       return { ok: false, reason: `record removed but folder cleanup failed: ${errorMessage(err)}` };
     }
     if (this.tools.get(name)?.toolset === 'synth') this.tools.unregister(name);
+    this.synthState = this.synthSignature();
+    this.gaps.toolRemoved(name);
     this.audit.record(by, 'synth.deleted', name, { id });
     this.bus.emit({ type: 'tool.deleted', data: { kind: 'synthesized', id, name } });
     return { ok: true, name };
@@ -990,17 +1150,8 @@ export class Mercury {
     const reg = this.synthesizer.registry as { touch?: (id: string) => void };
     if (existing.approval === 'pending') reg.touch?.(id);
     if (existing.approval === 'approved') {
-      try {
-        persistToolFolder(this.synthDir, existing, { timeoutMs: this.config.selfExtension.timeoutMs });
-      } catch (err) {
-        return { ok: false, reason: `edit saved in memory but persist failed: ${errorMessage(err)}` };
-      }
-      this.cleanups.push(
-        registerPolyglotTools(this.tools, [this.synthDir], {
-          onError: (e) => this.logger.warn('polyglot tool', { error: e }),
-          isWritable: (d) => this.jail.contains(d),
-        }),
-      );
+      const failed = this.installSynthesized(existing);
+      if (failed) return { ok: false, reason: `edit saved in memory but not on disk: ${failed}` };
     }
     this.audit.record(by, 'synth.edited', existing.draft.name, { id });
     return { ok: true, name: existing.draft.name };

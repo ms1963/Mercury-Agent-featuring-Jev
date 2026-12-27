@@ -3,25 +3,28 @@
  *
  * Ties the pieces together behind the master kill-switch:
  *   recordMiss()  — feed a tool-miss into the gap tracker; returns whether the threshold is reached.
- *   synthesize()  — author → validate → create a PENDING record (never auto-runs); audited.
+ *   synthesize()  — author → validate → repair → create a PENDING record (never auto-runs); audited.
  *   approve()/deny() — human/policy gate for first run; approval required unless policy.autoApprove.
  *
  * When the feature is disabled, EVERY entry point is a hard no-op that refuses clearly (so a stray
  * call can never synthesize, approve or run a tool). All effects (LLM, validation, audit, clock, ids)
  * are injected, so the whole flow is unit-testable offline.
  */
-import { buildAuthoringPrompt, parseDraft, type AuthoringRequest } from './authoring.js';
+import { buildAuthoringPrompt, buildRepairPrompt, parseDraft, parseImpossible, type AuthoringRequest } from './authoring.js';
 import { GapTracker } from './gap-detector.js';
-import { checkManifest } from './policy.js';
+import { checkManifest, hostAllowed } from './policy.js';
 import { SynthRegistry } from './registry.js';
 import { validateDraft, type ValidatorDeps } from './validation.js';
 import type {
   SynthAuditSink,
+  SynthBlocked,
   SynthClock,
   SynthesisPolicy,
+  SynthesizedToolDraft,
   SynthesizedToolRecord,
   SynthIdGen,
   SynthLlmRunner,
+  ValidationResult,
 } from './types.js';
 
 export interface SynthesizerDeps {
@@ -43,7 +46,42 @@ export const SYNTH_DISABLED = 'self-extending tools are disabled (selfExtension.
 /** Outcome of a synthesize() attempt. */
 export type SynthesizeOutcome =
   | { ok: true; record: SynthesizedToolRecord }
-  | { ok: false; reason: string; record?: SynthesizedToolRecord };
+  | {
+      ok: false;
+      reason: string;
+      record?: SynthesizedToolRecord;
+      /** Set when only the policy (or a missing key) stands in the way, with what would be needed. */
+      blocked?: SynthBlocked;
+    };
+
+/** What to build. Only `capability` is required. */
+export interface SynthesizeInput {
+  capability: string;
+  context?: string;
+  actor?: string;
+  /** Precise requirements for the author. */
+  spec?: string;
+  /** Real cases the tool has to handle. */
+  examples?: string[];
+  /** Tools that exist already; the new tool may not repeat them or take one of their names. */
+  existingTools?: { name: string; description: string }[];
+  /** Programs and libraries available where the tool runs. */
+  environment?: string;
+  /** Stable key of the gap (default: derived from the capability). */
+  gapKey?: string;
+  /** Keep the tool pending even when the policy approves validated tools automatically. */
+  holdForApproval?: boolean | ((draft: SynthesizedToolDraft) => boolean);
+  /** Progress messages for a waiting caller. */
+  onProgress?: (message: string) => void;
+}
+
+const MAX_REPAIRS = 5;
+
+/** The error text an author needs to repair a draft: the stage, the reasons and the real output. */
+function problemText(v: ValidationResult): string {
+  const out = v.stage === 'compile' ? v.compileOutput : v.stage === 'test' ? v.testOutput : v.stage === 'protocol' ? v.protocolOutput : undefined;
+  return [`Stage "${v.stage}": ${v.errors.join('; ')}`, ...(out ? ['Output:', out.slice(-4000)] : [])].join('\n');
+}
 
 export class Synthesizer {
   readonly tracker: GapTracker;
@@ -81,15 +119,17 @@ export class Synthesizer {
   }
 
   /**
-   * Run the full synthesis flow for a capability: author a draft, validate it (manifest/compile/test),
-   * and — on success — create a PENDING record (or approved iff policy.autoApprove). NEVER executes the
-   * tool. Returns the record or a failure reason. A hard no-op when disabled.
+   * Run the full synthesis flow for a capability: author a draft and validate it (manifest, compile,
+   * test, example call). A draft that fails goes back to the author together with the error, up to
+   * `policy.maxRepairs` times. On success the record is PENDING, or approved iff policy.autoApprove
+   * (and not held back). Returns the record, a failure reason, or what the policy would have to
+   * allow. A hard no-op when disabled.
    */
-  async synthesize(input: { capability: string; context?: string; actor?: string }): Promise<SynthesizeOutcome> {
+  async synthesize(input: SynthesizeInput): Promise<SynthesizeOutcome> {
     if (!this.isEnabled()) return { ok: false, reason: SYNTH_DISABLED };
     const actor = input.actor ?? 'system';
     const context = input.context ?? this.tracker.get(input.capability)?.lastContext ?? '';
-    const gapKey = this.tracker.get(input.capability)?.key ?? input.capability;
+    const gapKey = input.gapKey ?? this.tracker.get(input.capability)?.key ?? input.capability;
 
     const req: AuthoringRequest = {
       capability: input.capability,
@@ -101,28 +141,69 @@ export class Synthesizer {
         hosts: this.deps.policy.allowedHosts,
         shell: this.deps.policy.allowShell,
       },
+      timeoutMs: this.deps.policy.timeoutMs,
+      ...(input.spec ? { spec: input.spec } : {}),
+      ...(input.examples?.length ? { examples: input.examples } : {}),
+      ...(input.existingTools?.length ? { existingTools: input.existingTools } : {}),
+      ...(input.environment ? { environment: input.environment } : {}),
     };
+    // Names of other tools are taken. An earlier unfinished draft of the same gap may be replaced.
+    const taken = new Set((input.existingTools ?? []).map((t) => t.name));
+    for (const r of this.registry.list()) if (r.approval === 'approved') taken.add(r.draft.name);
 
-    let raw: string;
-    try {
-      raw = await this.deps.llm(buildAuthoringPrompt(req));
-    } catch (err) {
-      const reason = `authoring failed: ${err instanceof Error ? err.message : String(err)}`;
-      this.audit('synth.author_failed', gapKey, { reason });
-      return { ok: false, reason };
+    const maxRepairs = Math.min(MAX_REPAIRS, Math.max(0, Math.floor(this.deps.policy.maxRepairs ?? 0)));
+    let prompt = buildAuthoringPrompt(req);
+    let draft: SynthesizedToolDraft | undefined;
+    let validation: ValidationResult | undefined;
+    let invalid: string[] = [];
+    let rounds = 0;
+    for (let round = 0; round <= maxRepairs; round += 1) {
+      let raw: string;
+      input.onProgress?.(round === 0 ? 'writing the tool' : `repairing the tool (attempt ${round + 1})`);
+      try {
+        raw = await this.deps.llm(prompt);
+      } catch (err) {
+        const reason = `authoring failed: ${err instanceof Error ? err.message : String(err)}`;
+        this.audit('synth.author_failed', gapKey, { reason });
+        // A draft from an earlier round is kept for review even when the repair call failed.
+        if (!draft) return { ok: false, reason };
+        break;
+      }
+      rounds = round + 1;
+      const impossible = parseImpossible(raw);
+      if (impossible) {
+        this.audit('synth.blocked', gapKey, { reason: impossible.reason, needs: impossible.needs });
+        this.tracker.reset(input.capability);
+        return { ok: false, reason: `cannot be built within the current limits: ${impossible.reason}`, blocked: impossible };
+      }
+      const parsed = parseDraft(raw);
+      let problem: string;
+      if (!parsed.ok) {
+        invalid = parsed.errors;
+        problem = `The answer could not be read: ${parsed.errors.join('; ')}`;
+      } else {
+        draft = parsed.draft;
+        input.onProgress?.(`checking ${draft.name}`);
+        validation = await validateDraft(draft, this.deps.policy, this.deps.validator, taken);
+        if (validation.ok) break;
+        problem = problemText(validation);
+      }
+      if (round < maxRepairs) {
+        this.audit('synth.repair', draft?.name ?? gapKey, { gapKey, round: round + 1, stage: parsed.ok ? validation?.stage : 'parse' });
+        prompt = buildRepairPrompt(req, { previous: raw, problem });
+      }
     }
 
-    const parsed = parseDraft(raw);
-    if (!parsed.ok) {
-      this.audit('synth.author_invalid', gapKey, { errors: parsed.errors });
-      return { ok: false, reason: `author output invalid: ${parsed.errors.join('; ')}` };
+    if (!draft || !validation) {
+      this.audit('synth.author_invalid', gapKey, { errors: invalid });
+      return { ok: false, reason: `author output invalid: ${invalid.join('; ')}` };
     }
 
-    const validation = await validateDraft(parsed.draft, this.deps.policy, this.deps.validator);
-    const autoApprove = this.deps.policy.autoApprove && validation.ok;
+    const hold = typeof input.holdForApproval === 'function' ? input.holdForApproval(draft) : input.holdForApproval === true;
+    const autoApprove = this.deps.policy.autoApprove && validation.ok && !hold;
     const record: SynthesizedToolRecord = {
       id: this.idGen(),
-      draft: parsed.draft,
+      draft,
       provenance: {
         actor,
         gapKey,
@@ -133,23 +214,46 @@ export class Synthesizer {
       validation,
       approval: autoApprove ? 'approved' : 'pending',
       invocations: 0,
+      rounds,
       ...(autoApprove ? { decidedBy: 'policy.autoApprove', decidedAt: this.clock() } : {}),
     };
+    // Only the newest failed draft of a gap is worth keeping for review.
+    for (const old of this.registry.list({ approval: 'pending' })) if (old.provenance.gapKey === gapKey && !old.validation.ok) this.registry.remove(old.id);
     this.registry.add(record);
     // Clear the counter so the same gap doesn't immediately re-trigger another synthesis.
     this.tracker.reset(input.capability);
 
     if (!validation.ok) {
-      this.audit('synth.rejected', parsed.draft.name, { id: record.id, stage: validation.stage, errors: validation.errors });
-      return { ok: false, reason: `validation failed at ${validation.stage}: ${validation.errors.join('; ')}`, record };
+      this.audit('synth.rejected', draft.name, { id: record.id, stage: validation.stage, errors: validation.errors });
+      const blocked = validation.stage === 'manifest' ? this.missingGrants(draft) : undefined;
+      return { ok: false, reason: `validation failed at ${validation.stage}: ${validation.errors.join('; ')}`, record, ...(blocked ? { blocked } : {}) };
     }
-    this.audit('synth.created', parsed.draft.name, {
+    this.audit('synth.created', draft.name, {
       id: record.id,
       approval: record.approval,
-      capabilities: parsed.draft.capabilities,
+      capabilities: draft.capabilities,
       gapKey,
+      rounds,
     });
     return { ok: true, record };
+  }
+
+  /** What the policy would have to grant for this draft; undefined when it already grants everything. */
+  private missingGrants(draft: SynthesizedToolDraft): SynthBlocked | undefined {
+    const check = checkManifest(draft.capabilities, this.deps.policy);
+    if (check.ok) return undefined;
+    const p = this.deps.policy;
+    const c = draft.capabilities;
+    const hosts = c.network === 'allow' ? c.hosts.filter((h) => !hostAllowed(h, p.allowedHosts)) : [];
+    return {
+      reason: check.violations.join('; '),
+      needs: {
+        ...(c.filesystem && !p.allowFilesystem ? { filesystem: true } : {}),
+        ...(c.network === 'allow' && !p.allowNetwork ? { network: true } : {}),
+        ...(c.shell && !p.allowShell ? { shell: true } : {}),
+        ...(hosts.length ? { hosts } : {}),
+      },
+    };
   }
 
   /** Approve a pending tool for first execution. Hard no-op when disabled. */

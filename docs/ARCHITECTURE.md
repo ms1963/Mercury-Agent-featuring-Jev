@@ -140,7 +140,7 @@ mercury/
 │  │     llm/  router/  decision/  agent/  agent/patterns/  memory/  skills/ (+composer)
 │  │     learning/  distill/  timetravel/  evals/  bundles/  teams/  reflection/  tools/ (registry+executor)  workflows/  scheduler/
 │  │     synthesis/ (self-extending tools)  attachments/  voice/  plugins/  checkpoints/  i18n/  help/  extensions/
-│  ├─ tools/       @mercury/tools    — 123 built-in tools, 25 toolsets, polyglot runner,
+│  ├─ tools/       @mercury/tools    — 124 built-in tools, 25 toolsets, polyglot runner,
 │  │                                    execute_code sandbox, terminal & browser backends,
 │  │                                    synthesis/ (out-of-process compile/test runners for synthesized tools)
 │  ├─ mcp/         @mercury/mcp      — MCP client manager + Mercury-as-MCP-server + curated presets
@@ -231,8 +231,8 @@ the trust boundary in action — anything a tool brought back from outside is ma
 silently trigger a sensitive action later. After the loop, the *output* guardrail redacts secrets/PII
 from the final answer, the answer streams back to the frontend, and only then — out of the user's
 critical path — does post-task **reflection** score the run, extract lessons, create/refine skills and
-feed the calibration loop. When self-extending tools are enabled (§5.25), a tool call that matches no
-registered tool additionally emits a `tool.miss` event here, which is what the gap detector counts.
+feed the calibration loop. When self-extending tools are enabled (§5.25), the gap service then examines the
+run for signs of a missing tool; a call that matches no registered tool (`tool.miss`) is one of them.
 
 Every arrow above emits an event (`run.start`, `llm.request`, `llm.delta`, `llm.response`,
 `tool.call`, `tool.result`, `tool.miss` (§5.25), `decision`, `memory.*`, `guardrail.*`, `run.end`)
@@ -528,9 +528,12 @@ secret value.
 ### 5.19 Self-distilling skills (`core/src/distill`)
 Mercury distils reusable, parameterized skills from its own winning runs. The `Distiller` service
 (`distill/distiller.ts`, behind the `DistillStore` port over `distill/store.ts`) subscribes to the
-`EventBus`: on `run.end` with success — and on positive (👍) feedback — it reads the run's tool-call
-sequence and generalizes concrete argument values into named parameters, producing a candidate skill
-(trigger text, params, ordered steps, `source_runs`). Distilling is **on by default**
+`EventBus`: on `run.end` with success — and on positive (👍) feedback — it loads the run's calls
+(`learning/trace.ts`) and lets the model write the procedure (`distill/authoring.ts`): when to use it, inputs,
+steps with arguments and reasons, pitfalls, a check and the result. The text is compared with the calls: unknown
+tools or arguments are rejected, request-specific values become inputs, repeated calls are merged. Without a
+model the calls are generalized locally. `catchUp()` examines runs that a short-lived process left behind and
+rewrites or retires old skills that only list tool names. Distilling is **on by default**
 (`skills.distill.enabled = true`), but a candidate does nothing until someone approves it
 (`skills.distill.autoApprove = false`).
 
@@ -549,7 +552,7 @@ sequence and generalizes concrete argument values into named parameters, produci
   ≥ `matchMinSimilarity` and the agent (§5.1, depth 0 only) injects the proven path into the system
   prompt as a strong "proven skill" plan hint so it executes the known-good procedure.
 
-Persistence is **migration #7**: `distilled_skills` (PK `id`, unique `name`, indexed on
+Persistence is **migration #7** (and #20 for the column `details`): `distilled_skills` (PK `id`, unique `name`, indexed on
 `(status, updated_at)`), storing `trigger`, JSON `params`/`steps`/`source_runs`, `version`, `status`
 and the rolling stats counters. Wired as `m.distiller` (started/stopped with the runtime), read/managed
 via `GET /api/distilled-skills` and `POST /api/distilled-skills/:id/{approve,retire}`. Distillation must
@@ -693,9 +696,12 @@ package-map note in §3 for why the split matters). Wired as `m.synthesizer`.
 
 The pipeline is linear and **every step is a gate** — a draft that fails any stage never reaches the
 next:
-* **Gap detection** (`gap-detector.ts`, `GapTracker`) — each unresolved tool call emits a `tool.miss`
-  runtime event (§4); a capability becomes a synthesis candidate only after it has missed at least
-  `missThreshold` times (default 3), so one-off needs never trigger authoring.
+* **Gap recognition** (`gap-signals.ts`, `gap-service.ts`, `gap-store.ts`) — `gapSignals` finds signs of a missing
+  tool in a run without a model. `GapService` shows the requests and calls of such runs to the model (never text
+  that came from outside), merges the answer with the known gaps and stores it. It runs after each run and every
+  `lookBackHours` hours over up to 500 past runs. A gap that was asked for, or seen in `missThreshold` runs
+  (default 3), is built, at most `maxBuildsPerDay` a day and three times per gap. During an answer the agent can
+  build a tool itself with `extend_yourself` (`tools/src/builtin/extend.ts`). `GapTracker` still counts `tool.miss`.
 * **Authoring** (`authoring.ts`) — an injected `SynthLlmRunner` is prompted to produce a complete draft:
   a tool name, an input schema, the implementation (Python or Node per `runtimes`), a **generated unit
   test**, and a **least-privilege capability manifest** declaring exactly which of filesystem/network/
@@ -705,24 +711,28 @@ next:
   all **out-of-process (never `eval`)**: the manifest is checked **deny-by-default** against the
   configured grants (`checkManifest` — a draft asking for more than `allowFilesystem`/`allowNetwork`/
   `allowShell`/`allowedHosts` permit is rejected), then a compile check, then the generated unit test is
-  actually run by the `packages/tools` runners.
+  actually run by the `packages/tools` runners. A draft that fails goes back to the author with the error, up
+  to `maxRepairs` times.
 * **Approval gating** — a validated tool lands as `pending` (`SynthApprovalState`) and is inert until a
   human approves it, unless `autoApprove` is explicitly set (documented as dangerous).
 * **Sandboxed execution & persistence** (`registry.ts`) — on approval the tool is written as a persisted
   polyglot tool folder under `<dataDir>/synth-tools` (config `selfExtension.dir`) with a `.synth.json`
   provenance file, after which it is loaded and run exactly like any hand-written polyglot tool (§5.6):
-  scrubbed env, no network unless declared and host-allow-listed, and `timeoutMs` / `maxOutputChars`
+  scrubbed env, network blocked by the Docker backend unless declared (the host backend cannot block it), and `timeoutMs` / `maxOutputChars`
   caps. Because it persists on disk (not in a DB migration) and is picked up by the normal polyglot
   discovery path, a synthesized tool survives restarts and is subject to the same ToolExecutor policy,
   approval, audit and taint pipeline as every other tool.
 
-Surfaces: CLI `mercury selfextend status|enable|disable|list|gaps|synthesize|approve|deny` (all
-`--json`), REST `GET /api/selfextend`, `POST /api/selfextend/toggle`,
-`POST /api/selfextend/:id/approve|deny`, and the admin **Self-Extend** panel. EN+DE help
-(`docs/help/selfextend.md`, `docs/help/de/selfextend.md`) and full EN/DE i18n. Covered by
-`tests/synthesis.test.ts`. **Honesty note:** the infrastructure is implemented and offline-tested
-(stubbed LLM runner + real local compile/test runners); real-LLM draft quality and the full
-polyglot/Docker host-sandbox execution path are **not** CI-verified and are experimental. Config
+Gaps are stored by **migration #20** (`capability_gaps`, `capability_gap_runs`; the same migration adds
+`learning_state` and `learning_tool_errors`). Events: `gap.found`, `gap.built`, `gap.draft`, `gap.blocked`, `gap.failed`.
+
+Surfaces: CLI `mercury selfextend status|enable|disable|list|gaps|reflect|build|dismiss|hosts|synthesize|approve|deny`,
+REST `GET /api/selfextend`, `POST /api/selfextend/toggle|config|reflect`,
+`POST /api/selfextend/gaps/:id/build|dismiss`, `POST /api/selfextend/:id/approve|deny`, and the admin
+**Self-Extend** panel. EN+DE help (`docs/help/selfextend.md`, `docs/help/de/selfextend.md`) and full EN/DE i18n.
+Covered by `tests/synthesis.test.ts` and `tests/capability-gaps.test.ts`. **Honesty note:** the tests use a
+scripted model and real local compile/test runners. Drafts by real models were measured once by hand (§2cj);
+execution inside the Docker sandbox is **not** CI-verified. Config
 `selfExtension`; threat model in [CHANGELOG_DETAILS.md](CHANGELOG_DETAILS.md) §2b and [SECURITY.md](SECURITY.md).
 
 ### 5.26 Hands-free voice mode in the web chat (`packages/server/public/js/voice.js`)
@@ -904,7 +914,7 @@ invalidates issued tokens but nothing else.
 
 | Hermes feature | Mercury module | Notes |
 |---|---|---|
-| Toolsets, 40+ tools, enable/disable per platform, `hermes tools` | `packages/tools/src/builtin/*`, `core/src/tools/registry.ts`, `mercury tools` | 123 tools in 25 toolsets |
+| Toolsets, 40+ tools, enable/disable per platform, `hermes tools` | `packages/tools/src/builtin/*`, `core/src/tools/registry.ts`, `mercury tools` | 124 tools in 25 toolsets |
 | `execute_code` (script calling tools via RPC) | `packages/tools/src/sandbox/execute-code.ts` | child process, JSON-RPC over stdio, timeout, env scrub |
 | Image generation (pluggable) | `packages/tools/src/builtin/media.ts` (`image_generate`) | mock (SVG) default, OpenAI-compatible provider |
 | Skills, progressive disclosure, agentskills.io | `core/src/skills/*` | `skills_list`, `skill_view` |

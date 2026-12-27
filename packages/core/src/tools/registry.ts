@@ -34,8 +34,14 @@ const DEFAULT_OFF = new Set<string>(['exec']);
 export class ToolRegistry {
   private tools = new Map<string, AnyTool>();
   private listeners = new Set<() => void>();
+  private revision = 0;
 
   constructor(private config: MercuryConfig) {}
+
+  /** Goes up with every change, so a running loop notices a tool that was added meanwhile. */
+  get version(): number {
+    return this.revision;
+  }
 
   register(tool: AnyTool): void {
     if (!/^[a-zA-Z0-9_.-]{1,64}$/.test(tool.name)) throw new Error(`Invalid tool name: ${tool.name}`);
@@ -67,6 +73,7 @@ export class ToolRegistry {
   }
 
   private changed(): void {
+    this.revision += 1;
     for (const l of this.listeners) l();
   }
 

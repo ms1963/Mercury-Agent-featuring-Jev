@@ -15,8 +15,9 @@ Beyond hand-written skills, Mercury can **distil its own** reusable, parameteriz
 runs that went well. This is **on by default** (`skills.distill.enabled: true`);
 a distilled skill is only used after you approved it.
 
-- **How a skill is distilled** — after a successful run, or when you 👍 a run, the proven tool
-  sequence is captured and its concrete values are generalized into named parameters. A new trace
+- **How a skill is distilled** — after a successful run, or when you 👍 a run, the model writes a
+  procedure from the calls of that run: when to use it, inputs, steps with arguments, pitfalls and a check.
+  Steps that did not happen are rejected. A new run
   that closely matches an existing skill (≥ `dedupMinSimilarity`) updates that skill and bumps its
   version instead of creating a duplicate.
 - **Governance** — distilled skills start as `proposed` and must be approved before the agent may

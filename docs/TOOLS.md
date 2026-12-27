@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **123 built-in tools**, registered automatically at startup
+Mercury ships **124 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -34,14 +34,14 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Notebooks | 2 |
 | Processes | 4 |
 | Scheduler | 3 |
-| Skills | 5 |
+| Skills | 6 |
 | System | 1 |
 | Terminal & processes | 1 |
 | Utility | 11 |
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **123** |
+| **Total** | **124** |
 
 ## Agents & workflows
 
@@ -231,6 +231,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
+| `extend_yourself` | Give yourself a new, permanent tool. Use it when the user asks for a new tool or asks you to extend yourself, when a request cannot be done with the tools you have, or when you would have to write the same kind of throwaway program again and again. The tool is written, tested in a sandbox and can be called right after this call returns (within the same answer), unless a permission or approval is missing. Do not use it for a one-off task that existing tools or one short program can do, and do not write a stand-alone script when the user asked for a tool. |
 | `skill_compose` | Run a composed skill: an ordered pipeline of tool calls and nested sub-skills. Each step is {tool, args} to call a tool, or {skill, steps, inputs} to run a nested sub-skill. Intermediate results are cached; recursion is depth- and cycle-guarded. Every tool step still goes through normal policy/approval. |
 | `skill_install` | Install skills from a local folder or a git URL (admin only). |
 | `skill_manage` | Create a new skill or improve an existing one (procedural memory). Write the body as a reusable procedure: When to use, Steps, Pitfalls, Verification. Create skills after solving non-trivial tasks. |
@@ -279,9 +280,9 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | `http_request` | Make an HTTP request (GET/POST/PUT/PATCH/DELETE) to an API and return status, headers and body.  |
 | `rss_read` | Read an RSS or Atom feed and list the latest items. |
 | `weather` | Current weather and 3-day forecast for a place (Open-Meteo, no API key). |
-| `web_fetch` | Fetch a web page and return readable text (format=text), raw HTML (html) or the list of links (links). |
-| `web_read` | Open a web page (gated, requires approval) and return its readable main content — title and article text, boilerplate removed. Set render=true to run a headless browser (executes JavaScript) for JS-heavy pages, otherwise plain HTTP is used. Optionally includes the page links. |
-| `web_search` | Search the web. Returns titles, URLs and snippets. |
+| `web_fetch` | Fetch a web page and return readable text (format=text), raw HTML (html) or the list of links (links).  |
+| `web_read` | Open a web page (gated, requires approval) and return its readable main content — title and article text, boilerplate removed.  |
+| `web_search` | Search the web. Returns titles, URLs and snippets. For several searches give them all as "queries" in ONE call  |
 
 ## Wiki
 

@@ -16,10 +16,10 @@ Skills aus gut verlaufenen Läufen destillieren. Dies ist **standardmäßig an**
 (`skills.distill.enabled: true`); ein destillierter Skill wird erst nach Ihrer Freigabe verwendet.
 
 - **Wie ein Skill destilliert wird** — nach einem erfolgreichen Lauf oder wenn Sie einen Lauf mit
-  👍 bewerten, wird die bewährte Werkzeugabfolge erfasst und ihre konkreten Werte werden zu
-  benannten Parametern verallgemeinert. Ein neuer Verlauf, der einem bestehenden Skill stark ähnelt
-  (≥ `dedupMinSimilarity`), aktualisiert diesen Skill und erhöht seine Version, statt ein Duplikat
-  zu erzeugen.
+  👍 bewerten, schreibt das Modell aus den Aufrufen dieses Laufs ein Verfahren: wann es passt, Eingaben,
+  Schritte mit Argumenten, Fallstricke und eine Prüfung. Schritte, die nicht vorkamen, werden abgelehnt. Ein
+  neuer Lauf, der einem bestehenden Skill stark ähnelt (≥ `dedupMinSimilarity`), aktualisiert diesen Skill und
+  erhöht seine Version, statt ein Duplikat zu erzeugen.
 - **Governance** — destillierte Skills beginnen als `proposed` und müssen vor der Wiederverwendung
   freigegeben werden (`autoApprove: true` überspringt die Prüfung). Freigeben/Ausmustern über das
   Admin-Panel **Destillierte Skills** oder via `POST /api/distilled-skills/:id/{approve,retire}`.

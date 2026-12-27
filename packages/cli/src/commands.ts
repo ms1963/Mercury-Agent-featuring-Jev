@@ -2630,12 +2630,17 @@ const SELFEXTEND_HELP = `usage: mercury selfextend status [--json]
        mercury selfextend enable | disable
        mercury selfextend list [pending|approved|denied] [--json]
        mercury selfextend gaps [--json]
+       mercury selfextend reflect [--no-build] [--json]
+       mercury selfextend build <gap-id> [--json]
+       mercury selfextend dismiss <gap-id>
+       mercury selfextend hosts [add|remove <host...>]
        mercury selfextend synthesize <capability...> [--json]
        mercury selfextend approve <id>
        mercury selfextend deny <id>
 
-Self-extending tools (dynamic tool synthesis): Mercury can DRAFT a new tool when a capability is
-repeatedly needed but no registered tool provides it. HIGH-RISK and DISABLED BY DEFAULT.
+Self-extending tools: Mercury looks at finished requests, notes which tool was missing or was
+replaced by a slow detour, and builds that tool. An administrator can also simply ask for a tool in
+the chat. HIGH-RISK and DISABLED BY DEFAULT.
 
 Pipeline (every step gated): threshold-based gap detection -> an LLM authors a draft with a
 least-privilege capability manifest -> the draft must COMPILE and pass a GENERATED unit test and
@@ -2649,8 +2654,13 @@ timeout) -- never eval'd in the main runtime.
   enable | disable            Toggle selfExtension.enabled in the config file (master kill-switch).
   list [state]                List synthesized tools (optionally filter: pending|approved|denied).
     --json                    Emit as JSON.
-  gaps                        List tracked capability gaps (most-missed first).
+  gaps                        List the recognised gaps with their id, state and number of cases.
     --json                    Emit as JSON.
+  reflect                     Go through past requests that were not examined yet and look for gaps.
+    --no-build                Only note them, build nothing.
+  build <gap-id>              Build the tool for a gap now.
+  dismiss <gap-id>            Do not build a tool for this gap.
+  hosts                       Show the hosts that self-built tools may contact; add or remove some.
   synthesize <capability...>  Author + validate a tool for a capability (creates a PENDING record).
     --json                    Emit the record as JSON.
   approve <id>                Approve a validated tool for first run (persists + hot-registers it).
@@ -2667,6 +2677,17 @@ running without a human in the loop.`;
  * Self-extending tools: status / enable / disable / list / gaps / synthesize / approve / deny.
  * Every mutating path goes through the Synthesizer, which is a hard no-op refusal when disabled.
  */
+const gapLine = (g: { id: string; count: number; status: string; kind: string; title: string; toolName?: string }): string =>
+  `${g.id}  ${String(g.count).padStart(4)}x  ${g.status.padEnd(9)} ${g.kind.padEnd(13)} ${g.title}${g.toolName ? ` -> ${g.toolName}` : ''}`;
+
+function localActor(m: Mercury): string {
+  try {
+    return m.principalFor().userId;
+  } catch {
+    return 'system'; // no users yet
+  }
+}
+
 export async function selfextendCmd(m: Mercury, a: Args): Promise<void> {
   const sub = a._[1];
   if (!sub || a.flags.help) return out(SELFEXTEND_HELP);
@@ -2684,7 +2705,7 @@ export async function selfextendCmd(m: Mercury, a: Args): Promise<void> {
         timeoutMs: cfg.timeoutMs,
         maxOutputChars: cfg.maxOutputChars,
         tools: { total: m.synthesizer.list().length, pending: m.synthesizer.list('pending').length, approved: m.synthesizer.list('approved').length, denied: m.synthesizer.list('denied').length },
-        gaps: m.synthesizer.gaps().length,
+        gaps: m.gaps.list().filter((g) => g.status !== 'built' && g.status !== 'solved' && g.status !== 'dismissed').length,
       };
       if (json) return out(status, true);
       const lines = [
@@ -2717,10 +2738,56 @@ export async function selfextendCmd(m: Mercury, a: Args): Promise<void> {
     }
 
     case 'gaps': {
-      const gaps = m.synthesizer.gaps();
+      const gaps = m.gaps.list();
       if (json) return out(gaps, true);
       if (!gaps.length) return out(m.i18n.t('cli.selfextend.noGaps'));
-      return out(gaps.map((g) => `${String(g.count).padStart(4)}x  ${g.key}`).join('\n'));
+      return out(gaps.map(gapLine).join('\n'));
+    }
+
+    case 'reflect': {
+      if (!m.gaps.isEnabled()) {
+        process.exitCode = 1;
+        return out(m.i18n.t('cli.selfextend.isDisabled'));
+      }
+      const total = { runs: 0, analysed: 0 };
+      for (let more = true; more; ) {
+        const r = await m.gaps.lookBack({ build: a.flags['no-build'] !== true && a.flags.build !== false, onProgress: (t: string) => void process.stderr.write(`.. ${t}\n`) });
+        total.runs += r.runs;
+        total.analysed += r.analysed;
+        more = r.more && r.runs > 0;
+      }
+      const gaps = m.gaps.list();
+      if (json) return out({ ...total, gaps }, true);
+      return out([m.i18n.t('cli.selfextend.reflected', { runs: total.runs, analysed: total.analysed, n: gaps.length }), ...gaps.map(gapLine)].join('\n'));
+    }
+
+    case 'build': {
+      const id = need(a._[2], 'mercury selfextend build <gap-id>');
+      const r = await m.gaps.build(id, { actor: localActor(m), onProgress: (t: string) => void process.stderr.write(`.. ${t}\n`) });
+      if (json) return out(r ?? null, true);
+      if (!r?.ok) {
+        process.exitCode = 1;
+        return out(m.i18n.t('cli.selfextend.rejected', { reason: r?.reason ?? id }));
+      }
+      return out(m.i18n.t('cli.selfextend.created', { name: r.record?.draft.name ?? '', id: r.record?.id ?? '', state: r.record?.approval ?? '' }));
+    }
+
+    case 'dismiss': {
+      const id = need(a._[2], 'mercury selfextend dismiss <gap-id>');
+      if (!m.gaps.get(id)) throw new Error(`no gap ${id}`);
+      m.gaps.dismiss(id);
+      return out(m.i18n.t('cli.selfextend.dismissed', { id }));
+    }
+
+    case 'hosts': {
+      const op = a._[2];
+      const names = a._.slice(3).map((h) => String(h).toLowerCase());
+      if (op === 'add' || op === 'remove') {
+        if (!names.length) throw new Error(`usage: mercury selfextend hosts ${op} <host...>`);
+        cfg.allowedHosts = op === 'add' ? [...new Set([...cfg.allowedHosts, ...names])] : cfg.allowedHosts.filter((h) => !names.includes(h));
+        setConfigValue('selfExtension.allowedHosts', cfg.allowedHosts, m.configFile);
+      }
+      return out(json ? cfg.allowedHosts : cfg.allowedHosts.join('\n') || '-', json);
     }
 
     case 'synthesize': {
@@ -2730,13 +2797,7 @@ export async function selfextendCmd(m: Mercury, a: Args): Promise<void> {
       }
       const capability = a._.slice(2).join(' ');
       if (!capability) throw new Error('usage: mercury selfextend synthesize <capability...>');
-      let actor = 'system';
-      try {
-        actor = m.principalFor().userId;
-      } catch {
-        /* no users yet */
-      }
-      const res = await m.synthesizer.synthesize({ capability, actor });
+      const res = await m.synthesizeTool({ capability, actor: localActor(m) });
       if (json) return out(res, true);
       if (!res.ok) {
         process.exitCode = 1;

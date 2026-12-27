@@ -16,6 +16,7 @@ import type { Db } from '../db/db.js';
 import { fromJson, toJson } from '../db/db.js';
 import type { Judgment } from '../decision/judgment.js';
 import type { EventBus } from '../events/bus.js';
+import { loadRunTrace, renderSteps, type LearningTrace } from '../learning/trace.js';
 import type { LLMService } from '../llm/service.js';
 import type { MemoryManager } from '../memory/manager.js';
 import type { SkillRegistry } from '../skills/registry.js';
@@ -44,6 +45,24 @@ export interface Reflection {
   skillsRefined: string[];
   createdAt: string;
   error?: string;
+}
+
+const words = (s: string): Set<string> => new Set(s.toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter((w) => w.length > 2));
+const overlap = (a: Set<string>, b: Set<string>): number => {
+  let n = 0;
+  for (const w of a) if (b.has(w)) n += 1;
+  return a.size && b.size ? n / (a.size + b.size - n) : 0;
+};
+
+/**
+ * A lesson from a run with tool calls has to name something: a tool, an argument, a quoted value, a number,
+ * a file or a host. "Verify the results before answering" fits every task and helps with none.
+ */
+export function isConcrete(lesson: string, trace?: LearningTrace): boolean {
+  if (!trace?.steps.length) return true;
+  if (/["'`][^"'`]{2,}["'`]|\d|\b[\w-]+\.(?:[a-z]{2,5})\b|\/[\w.-]+/i.test(lesson)) return true;
+  const low = lesson.toLowerCase();
+  return trace.steps.some((s) => s.tool && low.includes(s.tool.toLowerCase()));
 }
 
 export class Reflector {
@@ -98,22 +117,32 @@ export class Reflector {
     return r;
   }
 
+  /** The user already has a lesson that says the same. */
+  private known(userId: string, lesson: string): boolean {
+    const w = words(lesson);
+    return this.db
+      .all<{ content: string }>("SELECT content FROM facts WHERE user_id = ? AND kind = 'lesson' ORDER BY created_at DESC LIMIT 400", userId)
+      .some((f) => overlap(w, words(f.content)) >= 0.6);
+  }
+
   private async extractLessons(input: ReflectInput, r: Reflection): Promise<void> {
+    const trace = loadRunTrace(this.db, input.runId);
     const raw = await this.llm.complete(
       input.principal,
       [
         {
           role: 'system',
           content:
-            'You reflect on a finished AI-agent task. Extract (a) durable, reusable lessons for future tasks (not task-specific trivia) and (b) observations about the user\'s preferences or context. ' +
+            'You reflect on a finished AI-agent task. Extract (a) lessons that make the next task of this kind faster or safer and (b) observations about the user\'s preferences or context. ' +
+            'A lesson names what it is about: the tool, the argument, the error or the source, and what to do. Good: "write_file refuses to overwrite a file that was not read: call read_file on it first." Useless, never write such a sentence: "Verify the results before answering." Most runs hold no lesson; then the array stays empty. ' +
             'Return ONLY JSON: {"lessons": ["..."], "userObservations": ["..."]}. Use empty arrays when nothing is worth keeping.',
         },
-        { role: 'user', content: `Task: ${input.task.slice(0, 2000)}\nTools used: ${input.toolNames.join(', ') || 'none'}\nAnswer: ${input.output.slice(0, 3000)}\nScore: ${r.score ?? 'n/a'}` },
+        { role: 'user', content: `Task: ${input.task.slice(0, 2000)}\n${trace?.steps.length ? `Tool calls with their result:\n${renderSteps(trace, 4000)}` : `Tools used: ${input.toolNames.join(', ') || 'none'}`}\nAnswer: ${input.output.slice(0, 3000)}\nScore: ${r.score ?? 'n/a'}` },
       ],
       { responseFormat: 'json', kind: 'reflection', runId: input.runId },
     );
     const parsed = extractJson<{ lessons?: unknown[]; userObservations?: unknown[] }>(raw.content) ?? {};
-    r.lessons = (parsed.lessons ?? []).filter((x): x is string => typeof x === 'string' && x.length > 5).slice(0, 3);
+    r.lessons = (parsed.lessons ?? []).filter((x): x is string => typeof x === 'string' && x.length > 5 && isConcrete(x, trace) && !this.known(input.principal.userId, x)).slice(0, 3);
     r.observations = (parsed.userObservations ?? []).filter((x): x is string => typeof x === 'string' && x.length > 3).slice(0, 3);
     for (const l of r.lessons) await this.memory.remember(input.principal.userId, l, { kind: 'lesson', source: `reflection:${input.runId}` });
     if (this.config.reflection.userModel) for (const o of r.observations) this.memory.userModel.observe(input.principal.userId, o);
@@ -148,11 +177,13 @@ export class Reflector {
   private async maybeCreateSkill(input: ReflectInput): Promise<string | undefined> {
     const p = await this.judgment.shouldCreateSkill({ task: input.task.slice(0, 1500), tools: input.toolNames, answer: input.output.slice(0, 1500) }, input.runId);
     if (p < 0.5) return undefined;
+    const trace = loadRunTrace(this.db, input.runId);
+    const transcript = input.transcript ?? (trace?.steps.length ? renderSteps(trace, 4000) : '');
     const raw = await this.llm.complete(
       input.principal,
       [
-        { role: 'system', content: 'Turn the procedure the agent just followed into a reusable skill (agentskills.io SKILL.md). Return ONLY JSON: {"skill": {"name": "kebab-case", "description": "what it does and when to use it", "body": "markdown steps, pitfalls, verification"}} or {"skill": null}.' },
-        { role: 'user', content: `Task: ${input.task.slice(0, 2000)}\nTool sequence: ${input.toolNames.join(' → ')}\nOutcome: ${input.output.slice(0, 2000)}\n${input.transcript ? `Transcript excerpt:\n${input.transcript.slice(0, 4000)}` : ''}` },
+        { role: 'system', content: 'Turn the procedure the agent just followed into a reusable skill (agentskills.io SKILL.md). Return ONLY JSON: {"skill": {"name": "kebab-case", "description": "what it does and when to use it", "body": "markdown: numbered steps with the exact tool names and arguments, what failed and what to do instead, how to verify the result"}} or {"skill": null} when the procedure is a one-off or anybody would choose it without a skill.' },
+        { role: 'user', content: `Task: ${input.task.slice(0, 2000)}\nTool sequence: ${input.toolNames.join(' → ')}\nOutcome: ${input.output.slice(0, 2000)}\n${transcript ? `Tool calls with their result:\n${transcript.slice(0, 4000)}` : ''}` },
       ],
       { responseFormat: 'json', kind: 'reflection', runId: input.runId },
     );

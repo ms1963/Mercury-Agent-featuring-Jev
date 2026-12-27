@@ -28,6 +28,21 @@ export interface SkillStep {
   args: Record<string, unknown>;
 }
 
+/** What makes a skill usable: written by a model from the run, checked against the recorded calls. */
+export interface SkillDetails {
+  /** When the skill fits, and when it does not. */
+  whenToUse: string;
+  /** Other ways to ask for the same kind of task; used for matching. */
+  examples: string[];
+  inputs: Array<{ name: string; description: string; example: string }>;
+  steps: Array<{ tool: string; args: Record<string, unknown>; why: string }>;
+  pitfalls: string[];
+  /** How to see that the result is right. */
+  check: string;
+  /** What the user gets. */
+  result: string;
+}
+
 export type SkillStatus = 'draft' | 'pending' | 'approved' | 'retired';
 
 /** Running outcome statistics for a distilled skill (updated as it is reused). */
@@ -49,6 +64,8 @@ export interface DistilledSkill {
   trigger: string;
   params: SkillParam[];
   steps: SkillStep[];
+  /** Missing on skills that were distilled without a model. */
+  details?: SkillDetails;
   version: number;
   status: SkillStatus;
   /** Provenance — the run id(s) this skill was distilled/updated from (most recent first). */
@@ -64,6 +81,7 @@ export interface NewDistilledSkill {
   trigger: string;
   params: SkillParam[];
   steps: SkillStep[];
+  details?: SkillDetails;
   status: SkillStatus;
   sourceRun?: string;
 }

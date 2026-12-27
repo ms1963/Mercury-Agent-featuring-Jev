@@ -585,7 +585,12 @@
     "learnedValue": "Gelernt",
     "learnedConfidence": "Konfidenz",
     "learnedSource": "Quelle",
-    "learnedEmpty": "Noch nichts gelernt. Chatte ein paar Mal mit Mercury — nach jedem Austausch reflektiert es und speichert hier dauerhafte Fakten."
+    "learnedEmpty": "Noch nichts gelernt. Chatte ein paar Mal mit Mercury — nach jedem Austausch reflektiert es und speichert hier dauerhafte Fakten.",
+    "toolErrors": "Wiederkehrende Tool-Fehler",
+    "toolErrorsIntro": "Fehlgeschlagene Tool-Aufrufe, die immer wiederkommen, und was geholfen hat oder stattdessen verwendet wurde. Die häufigsten stehen im Prompt.",
+    "tool": "Tool",
+    "cases": "Fälle",
+    "helped": "Was geholfen hat"
   },
   "proactive": {
     "title": "Proaktiv",
@@ -810,7 +815,13 @@
     "editName": "Skill-Name (Kleinbuchstaben, Ziffern, -)",
     "editTrigger": "Auslöser (wann soll dieser Skill wiederverwendet werden?)",
     "confirmDelete": "Diesen destillierten Skill löschen? Das kann nicht rückgängig gemacht werden.",
-    "deleted": "Destillierter Skill gelöscht"
+    "deleted": "Destillierter Skill gelöscht",
+    "whenToUse": "Wann verwenden",
+    "inputs": "Aus der Anfrage übernehmen",
+    "pitfalls": "Vermeiden",
+    "check": "Prüfen",
+    "result": "Ergebnis",
+    "more": "Vorgehen anzeigen"
   },
   "replay": {
     "title": "Lauf-Wiedergabe",
@@ -957,18 +968,20 @@
       "enabledNow": "Selbsterweiternde Tools aktiviert (gespeichert in {file}).",
       "disabledNow": "Selbsterweiternde Tools deaktiviert (gespeichert in {file}).",
       "noTools": "Noch keine synthetisierten Tools.",
-      "noGaps": "Noch keine Fähigkeitslücken erfasst.",
+      "noGaps": "Noch keine Lücken erkannt.",
       "created": "Synthetisiertes Tool \"{name}\" erstellt ({id}); Status: {state}.",
       "rejected": "Synthese abgelehnt: {reason}",
       "approved": "\"{name}\" ({id}) freigegeben; es kann jetzt ausgeführt werden.",
       "denied": "{id} abgelehnt.",
-      "failed": "{reason}"
+      "failed": "{reason}",
+      "reflected": "{runs} frühere Anfragen durchgesehen, {analysed} davon genau. Bekannte Lücken: {n}",
+      "dismissed": "Lücke {id} verworfen. Dafür wird kein Tool gebaut."
     }
   },
   "selfextend": {
     "title": "Selbsterweiternde Tools",
     "unavailable": "Subsystem für selbsterweiternde Tools nicht verfügbar",
-    "intro": "Wenn eine Fähigkeit wiederholt benötigt wird, aber kein registriertes Tool sie bereitstellt, kann Mercury ein neues Tool ENTWERFEN: Ein LLM erstellt es mit einem Berechtigungsmanifest nach dem Least-Privilege-Prinzip, der Entwurf muss kompilieren und einen generierten Unit-Test bestehen und innerhalb der gewährten Berechtigungen bleiben, und ein Mensch muss ihn vor dem ersten Lauf freigeben. Freigegebene Tools laufen außerhalb des Prozesses hinter der Sandbox-Grenze. HOCHRISKANT — standardmäßig deaktiviert.",
+    "intro": "Mercury sieht sich abgeschlossene Anfragen an und hält fest, welches Tool gefehlt hat oder durch einen langsamen Umweg ersetzt wurde. Aus einer Lücke, die oft genug auftritt oder nach der ein Administrator gefragt hat, wird ein Tool: Ein Modell schreibt es mit einer kurzen Liste von Rechten, es muss sich übersetzen lassen, seinen eigenen Test bestehen und innerhalb der unten erteilten Rechte bleiben. Ohne automatische Freigabe geben Sie jedes Tool vor dem ersten Lauf frei. HOHES RISIKO, standardmäßig aus.",
     "status": "Status",
     "on": "Selbsterweiterung AN",
     "off": "aus (sicher)",
@@ -979,24 +992,48 @@
     "disable": "Deaktivieren",
     "disabledNote": "Selbsterweiternde Tools sind deaktiviert. Bei Aktivierung kann Mercury neue Tools entwerfen — jeder Entwurf wird weiterhin durch Validierung (Kompilieren + generierter Test), eine Berechtigungsrichtlinie nach dem Verbot-Standard und Ihre Freigabe vor dem ersten Lauf abgesichert.",
     "tools": "Synthetisierte Tools",
-    "gaps": "Fähigkeitslücken",
+    "gaps": "Erkannte Lücken",
     "id": "ID",
     "name": "Name",
     "runtime": "Laufzeit",
     "state": "Status",
     "validation": "Validierung",
     "capabilities": "Berechtigungen",
-    "capability": "Fähigkeit",
-    "count": "Fehlschläge",
+    "capability": "Was gefehlt hat",
+    "count": "Fälle",
     "approve": "Freigeben",
     "deny": "Ablehnen",
     "approved": "Tool freigegeben",
     "denied": "Tool abgelehnt",
     "toggled": "Einstellung gespeichert",
     "emptyTools": "Noch keine synthetisierten Tools.",
-    "emptyGaps": "Noch keine Fähigkeitslücken erfasst.",
+    "emptyGaps": "Noch keine Lücken erkannt.",
     "confirmDelete": "Dieses synthetisierte Tool löschen? Code und Registrierung werden entfernt.",
-    "deleted": "Synthetisiertes Tool gelöscht"
+    "deleted": "Synthetisiertes Tool gelöscht",
+    "reflect": "Frühere Anfragen durchsehen",
+    "reflecting": "Gestartet. Die Liste füllt sich, während Mercury die früheren Anfragen liest.",
+    "build": "Tool bauen",
+    "building": "Wird gebaut. Das kann ein bis zwei Minuten dauern.",
+    "built": "Tool gebaut",
+    "dismiss": "Verwerfen",
+    "dismissed": "Lücke verworfen",
+    "hosts": "Hosts für selbst gebaute Tools",
+    "kind": {
+      "missing": "Tool fehlt",
+      "inefficient": "langsamer Umweg",
+      "configuration": "Einstellung nötig"
+    },
+    "st": {
+      "open": "offen",
+      "building": "wird gebaut",
+      "draft": "wartet auf Freigabe",
+      "built": "gebaut",
+      "blocked": "Ihre Entscheidung nötig",
+      "failed": "Bau gescheitert",
+      "solved": "gelöst",
+      "dismissed": "verworfen"
+    },
+    "requested": "angefragt"
   },
   "a11y": {
     "skipToContent": "Zum Inhalt springen",

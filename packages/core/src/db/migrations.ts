@@ -290,4 +290,26 @@ CREATE INDEX idx_memory_provider_links_ext ON memory_provider_links(provider, ex
   /* 19: agent bundles — contents of the governed sections waiting for approval, so Approve can apply them (v5.21.2) */ `
 ALTER TABLE installed_bundles ADD COLUMN pending_contents TEXT;
 `,
+  /* 20: capability gaps found by reflecting on runs, tool-error lessons, and the details of a distilled skill (v6.0.0) */ `
+CREATE TABLE capability_gaps (
+  id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, spec TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'missing', status TEXT NOT NULL DEFAULT 'open',
+  count INTEGER NOT NULL DEFAULT 0, requested INTEGER NOT NULL DEFAULT 0,
+  admin_evidence INTEGER NOT NULL DEFAULT 0, tainted INTEGER NOT NULL DEFAULT 0,
+  needs TEXT NOT NULL DEFAULT '{}', evidence TEXT NOT NULL DEFAULT '[]', advice TEXT NOT NULL DEFAULT '',
+  attempts INTEGER NOT NULL DEFAULT 0, tool_name TEXT, tool_id TEXT, last_error TEXT, user_id TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_capability_gaps_status ON capability_gaps(status, count);
+CREATE TABLE capability_gap_runs (
+  gap_id TEXT NOT NULL, run_id TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (gap_id, run_id)
+);
+CREATE TABLE learning_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE learning_tool_errors (
+  tool TEXT NOT NULL, signature TEXT NOT NULL, sample TEXT NOT NULL DEFAULT '',
+  occurrences INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0,
+  remedies TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL, PRIMARY KEY (tool, signature)
+);
+ALTER TABLE distilled_skills ADD COLUMN details TEXT;
+`,
 ];

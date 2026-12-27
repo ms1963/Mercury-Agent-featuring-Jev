@@ -2,9 +2,9 @@
  * Web tools (toolset "web"): search, fetch/extract, raw HTTP, RSS and weather.
  * Every request goes through `safeFetch` (SSRF protection); all output is untrusted.
  */
-import { defineTool, safeFetch, type AnyTool, type ToolContext } from '@mercury/core';
+import { defineTool, safeFetch, type AnyTool, type ToolContext, type ToolResult } from '@mercury/core';
 import { renderPage } from '../browser/backends.js';
-import { anyObj, bool, extractLinks, extractMainContent, htmlToText, num, params, str, strEnum, truncate } from '../util.js';
+import { anyObj, arr, bool, extractLinks, extractMainContent, htmlToText, num, params, str, strEnum, truncate } from '../util.js';
 
 export interface SearchHit {
   title: string;
@@ -102,36 +102,117 @@ export async function webSearch(ctx: ToolContext, query: string, n: number): Pro
   );
 }
 
-export const webSearchTool = defineTool<{ query: string; max_results?: number }>({
+/** How many searches or pages one call may name, and how many of them run at the same time. */
+export const MAX_BATCH = 10;
+const SEARCHES_AT_ONCE = 3;
+const PAGES_AT_ONCE = 5;
+
+/**
+ * The list a call names: the single value, the list, or both (without duplicates, order kept).
+ * One call for several searches or pages replaces the loop agents otherwise write as a script.
+ */
+export function batchOf(single: unknown, many: unknown, tool: string, one: string, list: string): string[] {
+  const all = [single, ...(Array.isArray(many) ? many : typeof many === 'string' ? [many] : [])]
+    .filter((x): x is string => typeof x === 'string' && x.trim() !== '')
+    .map((x) => x.trim());
+  const unique = [...new Set(all)];
+  if (!unique.length) throw new Error(`${tool} needs "${one}" (one) or "${list}" (up to ${MAX_BATCH})`);
+  if (unique.length > MAX_BATCH) throw new Error(`${tool} takes at most ${MAX_BATCH} ${list} in one call (got ${unique.length}) — split them into several calls`);
+  return unique;
+}
+
+type Settled<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** Run `fn` for every item, at most `atOnce` at the same time; one failure never stops the others. */
+export async function eachOf<T>(items: string[], atOnce: number, fn: (item: string) => Promise<T>): Promise<Array<Settled<T>>> {
+  const out: Array<Settled<T>> = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      try {
+        out[i] = { ok: true, value: await fn(items[i]!) };
+      } catch (err) {
+        out[i] = { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, worker));
+  return out;
+}
+
+/** The error of a call in which nothing worked: every distinct reason once. */
+function allFailed(tool: string, results: Array<Settled<unknown>>): Error {
+  const reasons = [...new Set(results.map((r) => (r.ok ? '' : r.error)).filter(Boolean))];
+  return new Error(`${tool}: all ${results.length} failed — ${reasons.slice(0, 3).join(' | ')}`);
+}
+
+const hitList = (hits: SearchHit[]): string => hits.map((h, i) => `${i + 1}. ${h.title}\n   ${h.url}\n   ${h.snippet}`).join('\n') || 'No results.';
+
+export const webSearchTool = defineTool<{ query?: string; queries?: string[]; max_results?: number }>({
   name: 'web_search',
-  description: 'Search the web. Returns titles, URLs and snippets.',
+  description:
+    'Search the web. Returns titles, URLs and snippets. For several searches give them all as "queries" in ONE call ' +
+    `(up to ${MAX_BATCH}, run side by side) instead of calling the tool again and again or looping in a script.`,
   toolset: 'web',
   risk: 'safe',
   untrustedOutput: true,
-  parameters: params({ query: str('Search query'), max_results: num('Number of results (default 5)') }, ['query']),
+  parameters: params({
+    query: str('Search query'),
+    queries: arr({ type: 'string' }, `Several search queries at once (up to ${MAX_BATCH}); results come back per query`),
+    max_results: num('Number of results per query (default 5)'),
+  }),
   async execute(a, ctx) {
-    const hits = await webSearch(ctx, a.query, Math.min(a.max_results ?? 5, 10));
-    return { content: hits.map((h, i) => `${i + 1}. ${h.title}\n   ${h.url}\n   ${h.snippet}`).join('\n') || 'No results.', data: hits };
+    const n = Math.min(a.max_results ?? 5, 10);
+    const queries = batchOf(a.query, a.queries, 'web_search', 'query', 'queries');
+    if (queries.length === 1) {
+      const hits = await webSearch(ctx, queries[0]!, n);
+      return { content: hitList(hits), data: hits };
+    }
+    const results = await eachOf(queries, SEARCHES_AT_ONCE, (q) => webSearch(ctx, q, n));
+    if (results.every((r) => !r.ok)) throw allFailed('web_search', results);
+    return {
+      content: results.map((r, i) => `## ${queries[i]}\n${r.ok ? hitList(r.value) : `FAILED: ${r.error}`}`).join('\n\n'),
+      data: results.map((r, i) => (r.ok ? { query: queries[i], hits: r.value } : { query: queries[i], error: r.error })),
+    };
   },
 });
 
-export const webFetch = defineTool<{ url: string; format?: string; max_chars?: number }>({
+export const webFetch = defineTool<{ url?: string; urls?: string[]; format?: string; max_chars?: number }>({
   name: 'web_fetch',
-  description: 'Fetch a web page and return readable text (format=text), raw HTML (html) or the list of links (links).',
+  description:
+    'Fetch a web page and return readable text (format=text), raw HTML (html) or the list of links (links). ' +
+    `For several pages give them all as "urls" in ONE call (up to ${MAX_BATCH}, fetched side by side).`,
   toolset: 'web',
   risk: 'safe',
   untrustedOutput: true,
-  parameters: params({ url: str('URL'), format: strEnum(['text', 'html', 'links'], 'Output format'), max_chars: num('Max characters') }, ['url']),
+  parameters: params({
+    url: str('URL'),
+    urls: arr({ type: 'string' }, `Several URLs at once (up to ${MAX_BATCH})`),
+    format: strEnum(['text', 'html', 'links'], 'Output format'),
+    max_chars: num('Max characters of the whole answer (default 20000; shared by all pages)'),
+  }),
   async execute(a, ctx) {
-    const res = await safeFetch(a.url, { headers: { 'User-Agent': 'Mozilla/5.0 (Mercury agent)' } }, fetchOpts(ctx));
-    const body = await readCapped(res, ctx.services.config.tools.web.maxBytes);
-    const type = res.headers.get('content-type') ?? '';
-    let out = body;
-    if (a.format === 'links') out = extractLinks(body, a.url).map((l) => `- [${l.text}](${l.href})`).join('\n');
-    else if (a.format !== 'html' && type.includes('html')) out = htmlToText(body);
-    return truncate(`HTTP ${res.status} ${type}\n\n${out}`, a.max_chars ?? 20_000);
+    const urls = batchOf(a.url, a.urls, 'web_fetch', 'url', 'urls');
+    const cap = a.max_chars ?? 20_000;
+    const one = async (url: string, max: number): Promise<string> => {
+      const res = await safeFetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Mercury agent)' } }, fetchOpts(ctx));
+      const body = await readCapped(res, ctx.services.config.tools.web.maxBytes);
+      const type = res.headers.get('content-type') ?? '';
+      let out = body;
+      if (a.format === 'links') out = extractLinks(body, url).map((l) => `- [${l.text}](${l.href})`).join('\n');
+      else if (a.format !== 'html' && type.includes('html')) out = htmlToText(body);
+      return truncate(`HTTP ${res.status} ${type}\n\n${out}`, max);
+    };
+    if (urls.length === 1) return one(urls[0]!, cap);
+    const results = await eachOf(urls, PAGES_AT_ONCE, (u) => one(u, share(cap, urls.length)));
+    if (results.every((r) => !r.ok)) throw allFailed('web_fetch', results);
+    return results.map((r, i) => `## ${urls[i]}\n${r.ok ? r.value : `FAILED: ${r.error}`}`).join('\n\n');
   },
 });
+
+/** The part of a character limit each of `n` pages may use (never less than 500 characters). */
+const share = (cap: number, n: number): number => Math.max(500, Math.floor(cap / n));
 
 export const httpRequest = defineTool<{ url: string; method?: string; headers?: Record<string, string>; body?: string }>({
   name: 'http_request',
@@ -222,49 +303,71 @@ export const weather = defineTool<{ location: string }>({
  *    first, then extract from the live DOM. Degrades to the HTTP path when no real browser
  *    backend is installed; the returned data reports which backend actually ran.
  */
-export const webRead = defineTool<{ url: string; include_links?: boolean; max_chars?: number; render?: boolean }>({
+export const webRead = defineTool<{ url?: string; urls?: string[]; include_links?: boolean; max_chars?: number; render?: boolean }>({
   name: 'web_read',
-  description: 'Open a web page (gated, requires approval) and return its readable main content — title and article text, boilerplate removed. Set render=true to run a headless browser (executes JavaScript) for JS-heavy pages, otherwise plain HTTP is used. Optionally includes the page links.',
+  description:
+    'Open a web page (gated, requires approval) and return its readable main content — title and article text, boilerplate removed. ' +
+    `For several pages give them all as "urls" in ONE call (up to ${MAX_BATCH}, read side by side, one approval for the list). ` +
+    'Set render=true to run a headless browser (executes JavaScript) for JS-heavy pages, otherwise plain HTTP is used. Optionally includes the page links.',
   toolset: 'web',
   risk: 'moderate',
   untrustedOutput: true,
   sensitive: true,
-  needsApproval: (a) => `read web page ${a.url}`,
-  parameters: params(
-    {
-      url: str('Page URL to read'),
-      include_links: { type: 'boolean', description: 'Also list the page links' },
-      max_chars: num('Max characters of content to return'),
-      render: bool('Render with a headless browser (executes JavaScript) before extracting — for JS-heavy pages. Defaults to tools.web.render.'),
-    },
-    ['url'],
-  ),
+  // Every address the call would open stands in the question, so nobody approves a page unseen.
+  needsApproval: (a) => {
+    const urls = [a.url, ...(Array.isArray(a.urls) ? a.urls : a.urls ? [a.urls] : [])].filter(Boolean);
+    return urls.length > 1 ? `read ${urls.length} web pages: ${urls.join(' , ')}` : `read web page ${urls[0] ?? ''}`;
+  },
+  parameters: params({
+    url: str('Page URL to read'),
+    urls: arr({ type: 'string' }, `Several page URLs at once (up to ${MAX_BATCH})`),
+    include_links: { type: 'boolean', description: 'Also list the page links' },
+    max_chars: num('Max characters of the whole answer (default 20000; shared by all pages)'),
+    render: bool('Render with a headless browser (executes JavaScript) before extracting — for JS-heavy pages. Defaults to tools.web.render.'),
+  }),
   async execute(a, ctx) {
-    const web = ctx.services.config.tools.web;
+    const urls = batchOf(a.url, a.urls, 'web_read', 'url', 'urls');
     const cap = a.max_chars ?? 20_000;
-    // Headless-browser backend: render the live DOM, then run the same extraction pipeline.
-    if (a.render ?? web.render) {
-      const browser = ctx.services.config.tools.browser;
-      const r = await renderPage(a.url, { backend: browser.backend, cdpUrl: browser.cdpUrl, allowPrivate: web.allowPrivateNetworks });
-      const { title, text } = extractMainContent(r.html);
-      const links = a.include_links ? extractLinks(r.html, r.url).slice(0, 50) : [];
-      const linkBlock = links.length ? `\n\n## Links\n${links.map((l) => `- [${l.text}](${l.href})`).join('\n')}` : '';
-      const content = truncate(`# ${title || r.url}\n(source: ${r.url} — rendered via ${r.backend})\n\n${text}${linkBlock}`, cap);
-      return { content, data: { title, url: r.url, backend: r.backend, links } };
-    }
-    // Default HTTP backend (no JavaScript).
-    const res = await safeFetch(a.url, { headers: { 'User-Agent': 'Mozilla/5.0 (Mercury agent)' } }, fetchOpts(ctx));
-    const body = await readCapped(res, web.maxBytes);
-    const type = res.headers.get('content-type') ?? '';
-    if (!type.includes('html')) {
-      return { content: truncate(`HTTP ${res.status} ${type}\n\n${htmlToText(body)}`, cap), isError: res.status >= 400, data: { url: a.url, status: res.status, backend: 'http' } };
-    }
-    const { title, text } = extractMainContent(body);
-    const links = a.include_links ? extractLinks(body, a.url).slice(0, 50) : [];
-    const linkBlock = links.length ? `\n\n## Links\n${links.map((l) => `- [${l.text}](${l.href})`).join('\n')}` : '';
-    const content = truncate(`# ${title || a.url}\n(source: ${a.url} — HTTP ${res.status})\n\n${text}${linkBlock}`, cap);
-    return { content, isError: res.status >= 400, data: { title, url: a.url, status: res.status, backend: 'http', links } };
+    if (urls.length === 1) return readPage(urls[0]!, a, ctx, cap);
+    const rendered = a.render ?? ctx.services.config.tools.web.render;
+    const results = await eachOf(urls, rendered ? 1 : PAGES_AT_ONCE, async (u) => {
+      const r = await readPage(u, a, ctx, share(cap, urls.length));
+      if (r.isError) throw new Error(r.content.slice(0, 200));
+      return r;
+    });
+    if (results.every((r) => !r.ok)) return { content: results.map((r, i) => `## ${urls[i]}\nFAILED: ${r.ok ? '' : r.error}`).join('\n\n'), isError: true };
+    return {
+      content: results.map((r, i) => (r.ok ? r.value.content : `# ${urls[i]}\nFAILED: ${r.error}`)).join('\n\n---\n\n'),
+      data: results.map((r, i) => (r.ok ? r.value.data : { url: urls[i], error: r.error })),
+    };
   },
 });
+
+/** Read one page: through the headless browser when asked for (or configured), otherwise plain HTTP. */
+async function readPage(url: string, a: { include_links?: boolean; render?: boolean }, ctx: ToolContext, cap: number): Promise<ToolResult> {
+  const web = ctx.services.config.tools.web;
+  // Headless-browser backend: render the live DOM, then run the same extraction pipeline.
+  if (a.render ?? web.render) {
+    const browser = ctx.services.config.tools.browser;
+    const r = await renderPage(url, { backend: browser.backend, cdpUrl: browser.cdpUrl, allowPrivate: web.allowPrivateNetworks });
+    const { title, text } = extractMainContent(r.html);
+    const links = a.include_links ? extractLinks(r.html, r.url).slice(0, 50) : [];
+    const linkBlock = links.length ? `\n\n## Links\n${links.map((l) => `- [${l.text}](${l.href})`).join('\n')}` : '';
+    const content = truncate(`# ${title || r.url}\n(source: ${r.url} — rendered via ${r.backend})\n\n${text}${linkBlock}`, cap);
+    return { content, data: { title, url: r.url, backend: r.backend, links } };
+  }
+  // Default HTTP backend (no JavaScript).
+  const res = await safeFetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Mercury agent)' } }, fetchOpts(ctx));
+  const body = await readCapped(res, web.maxBytes);
+  const type = res.headers.get('content-type') ?? '';
+  if (!type.includes('html')) {
+    return { content: truncate(`HTTP ${res.status} ${type}\n\n${htmlToText(body)}`, cap), isError: res.status >= 400, data: { url, status: res.status, backend: 'http' } };
+  }
+  const { title, text } = extractMainContent(body);
+  const links = a.include_links ? extractLinks(body, url).slice(0, 50) : [];
+  const linkBlock = links.length ? `\n\n## Links\n${links.map((l) => `- [${l.text}](${l.href})`).join('\n')}` : '';
+  const content = truncate(`# ${title || url}\n(source: ${url} — HTTP ${res.status})\n\n${text}${linkBlock}`, cap);
+  return { content, isError: res.status >= 400, data: { title, url, status: res.status, backend: 'http', links } };
+}
 
 export const webTools: AnyTool[] = [webSearchTool, webFetch, httpRequest, rssRead, weather, webRead];

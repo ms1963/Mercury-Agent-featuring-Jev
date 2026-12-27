@@ -31,9 +31,9 @@ const OTHER_PRODUCTS = [
 const released = new Set([...read('CHANGELOG.md').matchAll(/^## \[(\d+\.\d+\.\d+)\]/gm)].map((m) => m[1]!));
 const releasedMinors = new Set([...released].map(minorOf));
 
-/** A released version other than the current one, or any other number of the current major version. */
+/** A released version other than the current one, or any other number of the 5.x series or of the current major version. */
 const isOld = (v: string, now: string) =>
-  v !== now && v !== minorOf(now) && (released.has(v) || releasedMinors.has(v) || v.split('.')[0] === now.split('.')[0]);
+  v !== now && v !== minorOf(now) && (released.has(v) || releasedMinors.has(v) || ['5', now.split('.')[0]].includes(v.split('.')[0]!));
 
 const isDocument = (p: string) =>
   !HISTORY.has(p) &&

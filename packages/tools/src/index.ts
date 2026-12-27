@@ -25,6 +25,7 @@ import { composeTools } from './builtin/compose.js';
 import { documentTools } from './builtin/documents.js';
 import { presentationTools } from './builtin/presentations.js';
 import { execTools } from './builtin/exec.js';
+import { extendTools } from './builtin/extend.js';
 
 /** Every built-in tool, grouped by toolset via `tool.toolset`. */
 export const BUILTIN_TOOLS: AnyTool[] = [
@@ -50,6 +51,7 @@ export const BUILTIN_TOOLS: AnyTool[] = [
   ...documentTools,
   ...presentationTools,
   ...execTools,
+  ...extendTools,
 ];
 
 export function registerBuiltinTools(registry: ToolRegistry): number {
@@ -94,7 +96,7 @@ export { isLoopbackUrl } from './builtin/web.js';
 export { expandTask, ROLE_PRESETS } from './builtin/agents.js';
 export { evaluate, convertUnit, lineDiff } from './builtin/utility.js';
 export { jsonPath, parseCsv } from './builtin/data.js';
-export { parseFeed, webSearch } from './builtin/web.js';
+export { batchOf, MAX_BATCH, parseFeed, webSearch } from './builtin/web.js';
 export { mediaBlock, youtubeId, youtubeEmbedUrl, pubchemImageUrl, pubchemCidUrl, pubchemDescriptionUrl, gptImageRequestBody, resolveOpenAiImageKey, GPT_IMAGE_SIZES, OPENAI_IMAGE_KEY_REF } from './builtin/media.js';
 export type { MediaRef, GptImageSize } from './builtin/media.js';
 export { terminalOf, processesOf } from './builtin/terminal.js';

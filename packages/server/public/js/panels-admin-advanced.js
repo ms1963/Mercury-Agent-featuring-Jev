@@ -173,7 +173,16 @@ export const renderLearning = (view) => panel(view, t('learning.title', 'Learnin
         ])
         : h('p.small.muted', {}, t('learning.learnedEmpty', 'Nothing learned yet. Chat with Mercury a few times — after each exchange it reflects and records durable facts here.')));
 
-  return [statusCard, learnedCard, statsCard, playbookCard];
+  const errorsCard = card(t('learning.toolErrors', 'Recurring tool errors'),
+    h('p.small.muted', {}, t('learning.toolErrorsIntro', 'Failed tool calls that keep coming back, and what helped or was used instead. The most frequent ones go into the prompt.')),
+    table(data.toolErrors || [], [
+      [t('learning.tool', 'Tool'), (x) => h('code', {}, x.tool)],
+      [t('learning.error', 'Error'), (x) => h('span.small', {}, x.error)],
+      [t('learning.cases', 'Cases'), (x) => x.occurrences],
+      [t('learning.helped', 'What helped'), (x) => h('span.small', {}, x.remedy || '—')],
+    ]));
+
+  return [statusCard, learnedCard, errorsCard, statsCard, playbookCard];
 });
 
 /**
@@ -207,7 +216,19 @@ export const renderDistill = (view) => panel(view, t('distill.title', 'Distilled
       h('label.small', {}, autoApprove, ' ' + t('distill.autoApprove', 'auto-approve'))) : null);
 
   const statusBadge = (s) => h(`span.badge.${s === 'approved' ? 'on' : s === 'retired' ? 'off' : ''}`, {}, s);
-  const steps = (x) => h('span.small', {}, (x.steps || []).map((st) => st.tool).join(' → ') || '—');
+  const listOf = (title, items) => (items && items.length) ? h('div', {}, h('strong', {}, title), h('ul', {}, ...items.map((i) => h('li', {}, i)))) : null;
+  const steps = (x) => {
+    const chain = h('span.small', {}, (x.steps || []).map((st) => st.tool).join(' → ') || '—');
+    const d = x.details;
+    if (!d) return chain;
+    return h('div', {}, chain, h('details.small', {}, h('summary', {}, t('distill.more', 'Show the procedure')),
+      listOf(t('distill.whenToUse', 'When to use it'), [d.whenToUse]),
+      listOf(t('distill.inputs', 'Take from the request'), d.inputs.map((i) => `${i.name}: ${i.description}${i.example ? ` (${i.example})` : ''}`)),
+      listOf(t('distill.steps', 'Steps'), d.steps.map((s) => `${s.tool} ${JSON.stringify(s.args)}${s.why ? ` - ${s.why}` : ''}`)),
+      listOf(t('distill.pitfalls', 'Avoid'), d.pitfalls),
+      listOf(t('distill.check', 'Check'), d.check ? [d.check] : []),
+      listOf(t('distill.result', 'Result'), d.result ? [d.result] : [])));
+  };
   const actions = (x) => !isAdmin() ? null : h('div.row', {},
     x.status !== 'approved' ? h('button.primary', { onclick: safe(async () => (await api(`/api/distilled-skills/${x.id}/approve`, { body: {} }), toast(t('distill.approved', 'Skill approved')), reload())) }, t('distill.approve', 'Approve')) : null,
     x.status !== 'retired' ? h('button', { onclick: safe(async () => (await api(`/api/distilled-skills/${x.id}/retire`, { body: {} }), toast(t('distill.retired', 'Skill retired')), reload())) }, t('distill.retire', 'Retire')) : null,
@@ -231,7 +252,7 @@ export const renderDistill = (view) => panel(view, t('distill.title', 'Distilled
   const skillsCard = card(t('distill.skills', 'Distilled skills'),
     data.skills.length ? table(data.skills, [
       [t('distill.name', 'Name'), (x) => h('code', {}, x.name)],
-      [t('distill.trigger', 'Trigger'), (x) => h('span.small', {}, (x.trigger || '').slice(0, 60))],
+      [t('distill.trigger', 'Trigger'), (x) => h('span.small', {}, x.trigger || '')],
       [t('distill.steps', 'Steps'), steps],
       [t('distill.params', 'Params'), (x) => h('span.small', {}, (x.params || []).map((p) => p.name).join(', ') || '—')],
       [t('distill.version', 'Ver'), (x) => x.version],
@@ -275,6 +296,8 @@ export const renderSelfExtend = (view) => panel(view, t('selfextend.title', 'Sel
   cbShell.onchange = saveCfg(() => ({ allowShell: cbShell.checked }));
   const threshold = field(t('selfextend.threshold', 'miss threshold'), { type: 'number', min: '1', value: String(cfg.missThreshold), style: 'width:5em' });
   const saveThreshold = safe(async () => { await api('/api/selfextend/config', { body: { missThreshold: Number(threshold.value) } }); toast(t('common.saved', 'Saved')); });
+  const hosts = field(t('selfextend.hosts', 'Hosts for self-built tools'), { type: 'text', value: (cfg.allowedHosts || []).join(', '), placeholder: 'api.example.com', style: 'width:18em;max-width:100%' });
+  const saveHosts = safe(async () => { await api('/api/selfextend/config', { body: { allowedHosts: hosts.value.split(/[\s,]+/).filter(Boolean) } }); toast(t('common.saved', 'Saved')); reload(); });
   const statusCard = card(t('selfextend.status', 'Status'),
     h('p.small.muted', {}, t('selfextend.intro', 'When a capability is repeatedly needed but no registered tool provides it, Mercury can DRAFT a new tool.')),
     h('p', {}, t('common.status') + ': ', badge(data.enabled, t('selfextend.on', 'self-extension ON'), t('selfextend.off', 'off (safe)')),
@@ -289,7 +312,9 @@ export const renderSelfExtend = (view) => panel(view, t('selfextend.title', 'Sel
       h('label.small', {}, cbNet, ' net'),
       h('label.small', {}, cbShell, ' shell'),
       h('label.small', {}, t('selfextend.threshold', 'miss threshold') + ': ', threshold),
-      h('button', { onclick: saveThreshold }, t('common.save', 'Save'))) : null);
+      h('button', { onclick: saveThreshold }, t('common.save', 'Save')),
+      h('label.small', {}, t('selfextend.hosts', 'Hosts for self-built tools') + ': ', hosts),
+      h('button', { onclick: saveHosts }, t('common.save', 'Save'))) : null);
 
   const stateBadge = (s) => h(`span.badge.${s === 'approved' ? 'on' : s === 'denied' ? 'off' : ''}`, {}, s);
   const capsOf = (x) => { const c = x.draft.capabilities; return `fs=${c.filesystem} net=${c.network} shell=${c.shell}`; };
@@ -322,11 +347,32 @@ export const renderSelfExtend = (view) => panel(view, t('selfextend.title', 'Sel
       ['', actions],
     ]) : h('p.muted', {}, t('selfextend.emptyTools', 'No synthesized tools yet.')));
 
+  const gapActions = (g) => !isAdmin() || !data.enabled || ['built', 'solved', 'dismissed', 'building', 'draft'].includes(g.status) ? null : h('div.row', {},
+    g.kind !== 'configuration' ? h('button.primary', { onclick: safe(async () => {
+      toast(t('selfextend.building', 'Building. This can take a minute or two.'));
+      const r = await api(`/api/selfextend/gaps/${g.id}/build`, { body: {} });
+      toast(`${t('selfextend.built', 'Tool built')}: ${r.tool || ''}`, { variant: 'success' });
+      reload();
+    }) }, t('selfextend.build', 'Build the tool')) : null,
+    h('button', { onclick: safe(async () => {
+      await api(`/api/selfextend/gaps/${g.id}/dismiss`, { body: {} });
+      toast(t('selfextend.dismissed', 'Gap dismissed'));
+      reload();
+    }) }, t('selfextend.dismiss', 'Dismiss')));
+
   const gapsCard = card(t('selfextend.gaps', 'Capability gaps'),
+    isAdmin() && data.enabled ? h('div.row', {}, h('button', { onclick: safe(async () => {
+      await api('/api/selfextend/reflect', { body: {} });
+      toast(t('selfextend.reflecting', 'Started. The list fills up while Mercury reads the past requests.'));
+    }) }, t('selfextend.reflect', 'Look through past requests'))) : null,
     (data.gaps && data.gaps.length) ? table(data.gaps, [
-      [t('selfextend.count', 'Misses'), (g) => g.count],
-      [t('selfextend.capability', 'Capability'), (g) => h('code', {}, g.key)],
-    ]) : h('p.muted', {}, t('selfextend.emptyGaps', 'No capability gaps tracked yet.')));
+      [t('selfextend.capability', 'What was missing'), (g) => h('div', {}, h('div', {}, g.title),
+        (g.advice || g.lastError) ? h('div.small.muted', {}, g.advice || g.lastError) : null)],
+      [t('selfextend.count', 'Cases'), (g) => `${g.count}${g.requested ? `, ${t('selfextend.requested', 'asked for')}` : ''}`],
+      [t('selfextend.state', 'State'), (g) => h('div', {}, h(`span.badge.${g.status === 'built' || g.status === 'solved' ? 'on' : ''}`, {}, t(`selfextend.st.${g.status}`, g.status)),
+        h('div.small.muted', {}, g.toolName || t(`selfextend.kind.${g.kind}`, g.kind)))],
+      ['', gapActions],
+    ]) : h('p.muted', {}, t('selfextend.emptyGaps', 'No gaps recognised yet.')));
 
   return [statusCard, toolsCard, gapsCard];
 });

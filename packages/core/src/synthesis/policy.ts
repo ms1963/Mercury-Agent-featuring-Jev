@@ -23,6 +23,7 @@ export function defaultSynthesisPolicy(): SynthesisPolicy {
     runtimes: ['python', 'node'],
     timeoutMs: 15_000,
     maxOutputChars: 20_000,
+    maxRepairs: 0,
   };
 }
 
@@ -63,12 +64,14 @@ export function checkManifest(manifest: CapabilityManifest, policy: SynthesisPol
   return { ok: violations.length === 0, violations };
 }
 
-/** True when `host` is covered by the allowlist (exact match or a `*.suffix` wildcard entry). */
+/** True when `host` is covered by the allowlist (exact match, a `*.suffix` wildcard entry, or `*` for every host). */
 export function hostAllowed(host: string, allowlist: readonly string[]): boolean {
   const h = host.trim().toLowerCase();
   return allowlist.some((entry) => {
     const e = entry.trim().toLowerCase();
     if (e === h) return true;
+    // A lone `*` is every host. Only an admin can write it into the policy.
+    if (e === '*') return true;
     if (e.startsWith('*.')) {
       const suffix = e.slice(1); // ".example.com"
       return h.endsWith(suffix) && h.length > suffix.length;
@@ -79,8 +82,12 @@ export function hostAllowed(host: string, allowlist: readonly string[]): boolean
 
 const NAME_RE = /^[a-z][a-z0-9_]{2,63}$/;
 
-/** Validate the non-capability parts of a draft (name, runtime, code/test presence). */
-export function checkDraftShape(draft: SynthesizedToolDraft, policy: SynthesisPolicy): string[] {
+/**
+ * Validate the non-capability parts of a draft (name, runtime, code/test presence, parameters).
+ * `taken` holds the names of existing tools: registering a second tool under such a name would
+ * silently replace the first one.
+ */
+export function checkDraftShape(draft: SynthesizedToolDraft, policy: SynthesisPolicy, taken?: ReadonlySet<string>): string[] {
   const errors: string[] = [];
   if (!NAME_RE.test(draft.name)) errors.push(`invalid tool name "${draft.name}" (must match ${NAME_RE})`);
   if (!SYNTH_RUNTIMES.includes(draft.runtime)) errors.push(`unsupported runtime "${draft.runtime}"`);
@@ -89,5 +96,15 @@ export function checkDraftShape(draft: SynthesizedToolDraft, policy: SynthesisPo
   if (!draft.code || !draft.code.trim()) errors.push('implementation code is empty');
   if (!draft.test || !draft.test.trim()) errors.push('generated test is empty');
   if (!draft.parameters || typeof draft.parameters !== 'object') errors.push('parameters must be a JSON-schema object');
+  if (taken?.has(draft.name)) errors.push(`the name "${draft.name}" is already used by an existing tool; choose another one`);
+  const params = (draft.parameters ?? {}) as { properties?: unknown; required?: unknown };
+  const props = params.properties && typeof params.properties === 'object' ? Object.keys(params.properties) : [];
+  const required = Array.isArray(params.required) ? params.required.filter((r): r is string => typeof r === 'string') : [];
+  const unknown = required.filter((r) => !props.includes(r));
+  if (unknown.length) errors.push(`parameters.required names ${unknown.join(', ')}, which parameters.properties does not describe`);
+  if (draft.example) {
+    const missing = required.filter((r) => draft.example![r] === undefined);
+    if (missing.length) errors.push(`example is missing the required argument(s) ${missing.join(', ')}`);
+  }
   return errors;
 }

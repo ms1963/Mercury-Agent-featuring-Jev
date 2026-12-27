@@ -19,6 +19,7 @@ import type { WikiService } from '../wiki/service.js';
 import type { LearningService } from '../learning/service.js';
 import type { DistillerService } from '../distill/distiller.js';
 import type { SkillComposer } from '../skills/composer.js';
+import type { CapabilityGapService } from '../synthesis/gap-service.js';
 import type { ToolRegistry } from './registry.js';
 import type { ToolExecutor } from './executor.js';
 import type { Attachment } from '../types/messages.js';
@@ -63,6 +64,8 @@ export interface ToolServices {
   distiller?: DistillerService;
   /** Skill/tool composition executor (recursion-guarded, cached). */
   composition?: SkillComposer;
+  /** Missing tools: found in finished and past runs, noted on request, built by self-extension. */
+  gaps?: CapabilityGapService;
   deliver?: DeliverFn;
   /** Extension slot for plugins and tool packages (terminal/browser backends...). */
   extra: Record<string, unknown>;

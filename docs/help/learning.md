@@ -3,7 +3,7 @@
 Mercury can learn from its own completed runs. The learning subsystem is **on by default**
 (`learning.enabled: true`; set it to `false` to turn it off) and every part degrades gracefully when there isn't enough data.
 
-It does three things:
+It does four things:
 
 - **Experience hints** — at the start of a run it looks for a similar past *successful* run and
   injects a short hint into the agent's context. No similar run means no hint (nothing is forced).
@@ -13,6 +13,10 @@ It does three things:
   learning-adjusted decision is flagged `adjustedByLearning`.
 - **Failure playbooks** — recurring error signatures and the remediation that later worked are
   persisted, so known failures can be avoided.
+- **Tool errors** — failed calls are counted per tool and cause, together with what helped. The four most
+  frequent ones go into the prompt, for example "`write_file` failed with *file not read*: call `read_file` first".
+
+A run that was rated poorly does not count as a success. Learning itself needs no model call.
 
 ## CLI
 
@@ -30,5 +34,5 @@ learning:
   playbooks:{ enabled: true, minOccurrences: 2, minSimilarity: 0.2 }
 ```
 
-The Web UI **Learning** panel (admin) shows the current status, the auto-tuned routing table and
-the failure playbooks.
+The Web UI **Learning** panel (admin) shows the current status, the recurring tool errors, the auto-tuned
+routing table and the failure playbooks.

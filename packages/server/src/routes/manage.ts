@@ -1073,6 +1073,7 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     return {
       enabled: lc.enabled,
       config: { hints: lc.hints.enabled, routing: lc.routing.enabled, playbooks: lc.playbooks.enabled },
+      toolErrors: m.learning.toolLessons(20),
       routeStats: m.learning.routeStats(),
       playbooks: m.learning.playbooks(100),
       learned,
@@ -1213,9 +1214,13 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
         allowShell: sc.allowShell,
         runtimes: sc.runtimes,
         timeoutMs: sc.timeoutMs,
+        reflect: sc.reflect,
+        autoBuild: sc.autoBuild,
+        maxBuildsPerDay: sc.maxBuildsPerDay,
+        lookBackHours: sc.lookBackHours,
       },
-      tools: m.synthesizer.list(stateArg as never),
-      gaps: m.synthesizer.gaps(),
+      tools: m.synthesizer.list(stateArg as never).map((r) => ({ ...r, usage: m.synthUsage(r.draft.name) })),
+      gaps: m.gaps.list().map((g) => ({ ...g, firstSeen: g.createdAt, lastSeen: g.updatedAt })),
     };
   });
   app.post('/api/selfextend/toggle', async (req) => {
@@ -1228,6 +1233,7 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     // immediately AND makes the subsequent GET reflect the new state. Without this the toggle only wrote
     // the file, the re-read returned the stale in-memory value, and the UI button appeared to do nothing.
     m.config.selfExtension.enabled = enabled;
+    m.syncSynthesized();
     return { ok: true, enabled, file };
   });
   // Adjust self-extension policy settings live. Only the known booleans / numbers are accepted; each is
@@ -1243,7 +1249,35 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (b.allowNetwork !== undefined) { const v = Boolean(b.allowNetwork); file = setConfigValue('selfExtension.allowNetwork', v, m.configFile); sc.allowNetwork = v; }
     if (b.allowShell !== undefined) { const v = Boolean(b.allowShell); file = setConfigValue('selfExtension.allowShell', v, m.configFile); sc.allowShell = v; }
     if (b.missThreshold !== undefined) { const v = Math.max(1, Math.round(Number(b.missThreshold))); file = setConfigValue('selfExtension.missThreshold', v, m.configFile); sc.missThreshold = v; }
-    return { ok: true, file, config: { autoApprove: sc.autoApprove, allowFilesystem: sc.allowFilesystem, allowNetwork: sc.allowNetwork, allowShell: sc.allowShell, missThreshold: sc.missThreshold } };
+    for (const k of ['reflect', 'autoBuild'] as const) if (b[k] !== undefined) { const v = Boolean(b[k]); file = setConfigValue(`selfExtension.${k}`, v, m.configFile); sc[k] = v; }
+    if (Array.isArray(b.allowedHosts)) {
+      const v = [...new Set(b.allowedHosts.map((x) => String(x).trim().toLowerCase()).filter(Boolean))];
+      if (v.some((x) => !/^(\*|(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*)$/.test(x))) throw new HttpError(400, 'allowedHosts must be host names such as api.example.com or *.example.com');
+      file = setConfigValue('selfExtension.allowedHosts', v, m.configFile);
+      sc.allowedHosts = v;
+    }
+    return { ok: true, file, config: { reflect: sc.reflect, autoBuild: sc.autoBuild, allowedHosts: sc.allowedHosts, autoApprove: sc.autoApprove, allowFilesystem: sc.allowFilesystem, allowNetwork: sc.allowNetwork, allowShell: sc.allowShell, missThreshold: sc.missThreshold } };
+  });
+  // Examine past requests for missing tools (runs in the background; the list shows the result).
+  app.post('/api/selfextend/reflect', async (req) => {
+    auth(req, 'config.manage');
+    if (!m.gaps.isEnabled()) throw new HttpError(409, 'self-extension is off');
+    void m.gaps.lookBack({ build: (req.body as Body)?.build !== false }).catch((err: unknown) => m.logger.warn('look-back failed', { error: String(err) }));
+    return { ok: true, started: true };
+  });
+  app.post('/api/selfextend/gaps/:id/build', async (req) => {
+    const p = auth(req, 'config.manage');
+    if (!m.gaps.isEnabled()) throw new HttpError(409, 'self-extension is off');
+    const r = await m.gaps.build(param(req), { actor: p.userId });
+    if (!r) throw new HttpError(404, 'no such gap');
+    if (!r.ok) throw new HttpError(422, r.reason ?? 'build failed');
+    return { ok: true, gap: r.gap, tool: r.record?.draft.name, approval: r.record?.approval };
+  });
+  app.post('/api/selfextend/gaps/:id/dismiss', async (req) => {
+    auth(req, 'config.manage');
+    if (!m.gaps.get(param(req))) throw new HttpError(404, 'no such gap');
+    m.gaps.dismiss(param(req));
+    return { ok: true };
   });
   app.post('/api/selfextend/:id/approve', async (req) => {
     auth(req, 'config.manage');

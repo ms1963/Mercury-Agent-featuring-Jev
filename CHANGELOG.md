@@ -7,6 +7,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.0.0] - 2026-12-27
+
+Mercury now recognises which tools it lacks, in current and past requests, and builds them. Self-written skills are
+real procedures. It is a major version because Mercury changes itself in new ways: it writes skills with a model
+call after a run, and it builds tools where self-extension is on. Self-extension stays off by default.
+
+### Added
+- **Mercury recognises missing tools** (GAPS §2cj). It examines each finished run and once a day the past ones. The list
+  says what was missing, how often, and whether a tool or a setting would help. In 1,426 past runs of a real installation
+  it found 9 gaps; before, none had ever been found.
+- **Mercury builds the missing tools.** Ask for a tool in the chat and it is built, tested and used in the same answer
+  (new tool `extend_yourself`). A gap that Mercury noticed itself is built after three cases. A draft that fails its test
+  goes back to the author with the error. Three of three real requests for a tool now led to a working one.
+- `mercury selfextend reflect`, `build`, `dismiss` and `hosts`, the same functions in the **Self-Extend** panel and over HTTP,
+  and the settings `reflect`, `autoBuild`, `maxBuildsPerDay`, `maxRepairs` and `lookBackHours` under `selfExtension`.
+- **Mercury learns from failed tool calls.** It counts them by tool and cause, records what helped and puts the four most
+  frequent ones into the prompt. The **Learning** panel shows them.
+- `web_search` and `web_fetch` take several queries or pages in one call.
+- `tests/capability-gaps.test.ts` (23 tests), `tests/learning-concrete.test.ts` (10) and `tests/web-batch.test.ts` (4).
+
+### Fixed
+- **Self-extension could never build a tool by itself.** It counted only calls of tools that do not exist, which current
+  models do not make, and nothing started a build when the count was reached.
+- An approved tool is usable at once. With `autoApprove` it had not been registered, and registering one removed others.
+- A tool that needs the internet is refused with the missing host instead of a general message.
+- A run that was rated poorly no longer counts as a success for hints and model choice.
+
+### Changed
+- **Self-written skills say how to do it** (GAPS §2cj): when to use them, inputs, steps with arguments and reasons, pitfalls
+  and a check, compared with the calls of the run. This needs one model call per eligible run;
+  `mercury skills distill off` turns it off. Old skills that only list tool names are rewritten or retired. New ones still
+  wait for approval.
+- A lesson is kept only if it names a tool, an error or a source, and only once.
+- The database gets migration #20 at the first start. Go back to an earlier version with a backup of the database.
+
 ## [5.26.0] - 2026-12-27
 
 The wiki now takes part in every answer, and adding a source no longer removes anything from a page.

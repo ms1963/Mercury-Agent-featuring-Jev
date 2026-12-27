@@ -83,10 +83,16 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
   const newMessages: ChatMessage[] = [];
   const producedMedia: ProducedMedia[] = [];
   let toolCalls = 0;
-  const specs = opts.tools === false ? [] : deps.tools.specs(run.platform, run.allowedToolsets);
+  let toolsVersion = deps.tools.version;
+  let specs = opts.tools === false ? [] : deps.tools.specs(run.platform, run.allowedToolsets);
 
   for (let i = 0; i < max; i++) {
     if (run.signal.aborted) throw new RunStoppedError();
+    // A tool built or installed during this run is usable in the next step, not only in the next run.
+    if (opts.tools !== false && deps.tools.version !== toolsVersion) {
+      toolsVersion = deps.tools.version;
+      specs = deps.tools.specs(run.platform, run.allowedToolsets);
+    }
     messages = await maybeCompress(deps, run, messages);
 
     const dbg = await deps.debug.checkpoint(run.runId, 'llm', { iteration: i, messages }, run.signal);

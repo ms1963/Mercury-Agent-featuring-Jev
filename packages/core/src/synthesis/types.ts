@@ -3,8 +3,8 @@
  *
  * Mercury can draft a NEW tool when it repeatedly needs a capability no registered tool provides.
  * This is a high-risk capability, so it is DISABLED BY DEFAULT and every step is gated:
- *   gap detection (threshold) → authoring (injected LLM) → validation (compile + generated test +
- *   capability-manifest policy) → human/policy approval → sandboxed out-of-process execution →
+ *   gap detection (reflection on runs) → authoring (injected LLM, with repair rounds) → validation
+ *   (capability-manifest policy + compile + generated test + one real call of the program) → human/policy approval → sandboxed out-of-process execution →
  *   provenance + audit → persistence (as a polyglot tool folder that survives restarts).
  *
  * All the logic in this folder is PURE over injected runners (LLM, compiler, test runner, clock,
@@ -57,13 +57,17 @@ export interface SynthesizedToolDraft {
   test: string;
   /** The least-privilege capabilities the tool requires. */
   capabilities: CapabilityManifest;
+  /** Arguments of one harmless real call. The protocol check starts the finished program with them. */
+  example?: Record<string, unknown>;
+  /** Small files (relative path -> text) the example call needs; written to a throwaway folder. */
+  exampleFiles?: Record<string, string>;
 }
 
 /** Approval lifecycle of a synthesized tool. A tool never runs while `pending` or `denied`. */
 export type SynthApprovalState = 'pending' | 'approved' | 'denied';
 
 /** Where a validation attempt stopped (for honest reporting). */
-export type ValidationStage = 'manifest' | 'compile' | 'test' | 'passed';
+export type ValidationStage = 'manifest' | 'compile' | 'test' | 'protocol' | 'passed';
 
 /** The outcome of running the validation gate against a draft. */
 export interface ValidationResult {
@@ -74,6 +78,8 @@ export interface ValidationResult {
   /** Captured stdout/stderr of the compile + test steps, for the audit trail. */
   compileOutput?: string;
   testOutput?: string;
+  /** Output of the example call through the real program (stdin/stdout protocol). */
+  protocolOutput?: string;
 }
 
 /** Provenance captured for every synthesized tool — who/what made it and why. */
@@ -102,6 +108,8 @@ export interface SynthesizedToolRecord {
   decidedAt?: string;
   /** Number of times the tool has been invoked since approval (audit counter). */
   invocations: number;
+  /** Authoring rounds needed (1 = right at the first attempt). */
+  rounds?: number;
 }
 
 /** Policy controlling what synthesis is allowed to do. All of it is admin-controlled config. */
@@ -124,6 +132,14 @@ export interface SynthesisPolicy {
   timeoutMs: number;
   /** Max characters of a synthesized tool's output passed back to the model. */
   maxOutputChars: number;
+  /** How often the author gets a failed draft back together with the error (0 = one attempt only). */
+  maxRepairs?: number;
+}
+
+/** Why a tool cannot be built within the policy, and what would have to be granted for it. */
+export interface SynthBlocked {
+  reason: string;
+  needs: { filesystem?: boolean; network?: boolean; shell?: boolean; hosts?: string[]; other?: string };
 }
 
 /** An injected LLM runner that drafts a tool from an authoring prompt. Returns raw text. */
@@ -140,6 +156,9 @@ export type SynthCompileRunner = (draft: SynthesizedToolDraft) => Promise<Runner
 
 /** An injected runner that executes a draft's generated unit test in isolation. */
 export type SynthTestRunner = (draft: SynthesizedToolDraft) => Promise<RunnerOutput> | RunnerOutput;
+
+/** An injected runner that starts the finished program once with the draft's example arguments. */
+export type SynthProtocolRunner = (draft: SynthesizedToolDraft) => Promise<RunnerOutput> | RunnerOutput;
 
 /** An injected audit sink (the real one is {@link AuditLog.record}). */
 export type SynthAuditSink = (action: string, target: string, details: Record<string, unknown>) => void;
