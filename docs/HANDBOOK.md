@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.0.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.1.0
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v6.0.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v6.1.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -216,7 +216,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.0.0"
+node packages/cli/dist/bin.js version      # → "mercury 6.1.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -2072,7 +2072,7 @@ This turns real runs into a safety harness. **Record/replay**: `RunRecorder` sna
 
 Mercury can react to the outside world without becoming a nuisance. **Event sources** produce events: `GatewayEmailSource` reacts to real inbound email by subscribing to the gateway's `gateway.inbound` event, and `WebhookSource` ingests generic webhook/CI events (e.g. a failing build) via `POST /api/proactive/events`. Declarative **rules** (source/kind glob plus an optional substring) map an event to an optional agent action and a base priority. The **interrupt-timing model** (`scorePriority`) scores each event 0..1 — urgent, security and CI-failure signals raise it, newsletters and FYIs lower it — and events at or above `proactive.interruptThreshold` interrupt you immediately (deliver + run the matched action) while the rest are deferred. Deferred low-priority updates accumulate in a **digest queue** that is bundled into a single notification and delivered on a cron (`proactive.digestCron`), reusing the scheduler rather than interrupting. Drive it from the **Proactive** panel or the CLI/API (`mercury proactive rules|events|digest|emit|flush|poll`, `GET /api/proactive`, `POST /api/proactive/events|digest/flush|poll`). The whole subsystem is **disabled by default**; configure under `proactive`.
 
-**The proactive companion.** On top of the event pipeline sits the **companion daemon**: when both `proactive.enabled` and `proactive.daemon.enabled` are on (the Proactive panel's master switch and daemon switch, `POST /api/proactive/toggle`, admin `config.manage`), it runs every `proactive.daemon.intervalMinutes` (default 15; a non-default `proactive.daemon.cron` overrides it), reads your user profile (`~/.mercury/user-profile.json`) and the connected adapters, and spawns up to `proactive.daemon.maxPerRun` (default 4) subagents to run the proactive skills. The skills are ordinary AgentSkills.io `SKILL.md` files with a **Proactive** badge in the Skills panel (team news, calendar day-ahead, movie recommendations, product offers, urgent mail, interest news, stocks watch, travel prep, morning briefing); each one is on unless `proactive.skills.<slug>` is `false`, and operators can add their own from the Proactive panel. Results surface in the **Companion** side panel of the chat (keep / dismiss / send to chat) and in the digest. The calendar skill and the briefing's meeting prep read `proactive.calendar.file` (a JSON array of events or `{ "events": [...] }`; empty → `<dataDir>/calendar.json`). Run one cycle by hand with `mercury proactive daemon` (or `POST /api/proactive/daemon/run`), and generate the morning briefing with `mercury proactive briefing` or `/briefing`. Learning what you like (`mercury user-profile show|reflect`, `/profile`, `/reflect`) runs whether or not the companion is switched on — only *acting* on it is gated.
+**The proactive companion.** On top of the event pipeline sits the **companion daemon**: when both `proactive.enabled` and `proactive.daemon.enabled` are on (the Proactive panel's master switch and daemon switch, `POST /api/proactive/toggle`, admin `config.manage`), it runs every `proactive.daemon.intervalMinutes` (default 15; a non-default `proactive.daemon.cron` overrides it), reads your user profile (`~/.mercury/user-profile.json`) and the connected adapters, and spawns up to `proactive.daemon.maxPerRun` (default 4) subagents to run the proactive skills. The skills are ordinary AgentSkills.io `SKILL.md` files with a **Proactive** badge in the Skills panel (team news, calendar day-ahead, movie recommendations, product offers, urgent mail, interest news, stocks watch, travel prep, morning briefing); each one is on unless `proactive.skills.<slug>` is `false`, and operators can add their own from the Proactive panel. Results surface in the **Companion** side panel of the chat (keep / dismiss / send to chat) and in the digest. The tag of a card names the kind of update, long updates open with "Show all", and look-ups without a result are folded into one line at the end. The morning briefing lists up to three priorities with subject and source, today's meetings, pending items and what could not be confirmed. Only the subject of a learned interest is searched for; a note about how you work starts no search. The calendar skill and the briefing's meeting prep read `proactive.calendar.file` (a JSON array of events or `{ "events": [...] }`; empty → `<dataDir>/calendar.json`). Run one cycle by hand with `mercury proactive daemon` (or `POST /api/proactive/daemon/run`), and generate the morning briefing with `mercury proactive briefing` or `/briefing`. Learning what you like (`mercury user-profile show|reflect`, `/profile`, `/reflect`) runs whether or not the companion is switched on — only *acting* on it is gated.
 
 **No repeats.** The companion delivers each piece of information once. It remembers what every message contained (per skill and subject, for `proactive.dedup.windowDays`, default 30), tells the next run what was already delivered, removes items whose sources were delivered before and does not send a message that has nothing new. On the schedule a skill runs at most once per `proactive.dedup.rerunHours` (default 20) for the same subject, least recently run first; a skill can override that with `metadata.rerunHours` (`urgent-mail` uses 0). Manual runs ignore the gap, not the content check, and report "N already delivered, not repeated". `proactive.dedup.enabled: false` switches this off.
 
@@ -2126,11 +2126,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 6.0.0**) | — |
+| `version`, `-v` | Print the version (**mercury 6.1.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v6.0.0** release (every workspace
-> `package.json` is `6.0.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 6.0.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v6.1.0** release (every workspace
+> `package.json` is `6.1.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 6.1.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

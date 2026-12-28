@@ -14,6 +14,7 @@ import {
   UserProfileStore,
   buildMeetingPrep,
   buildMorningBriefing,
+  readableTitle,
   type CalendarEvent,
   type ProactiveEvent,
 } from '@mercury/core';
@@ -83,12 +84,52 @@ describe('buildMorningBriefing (pure aggregation)', () => {
     expect(b.body).toMatch(/Today's meetings \(1\)/);
     expect(b.body).toContain('Standup');
     expect(b.body).toMatch(/prep:/);
-    expect(b.body).toMatch(/Pending items \(2\)/);
+    expect(b.body).not.toMatch(/Pending items/); // both are listed as priorities already
+    expect(b.body).not.toMatch(/p=0/);
   });
 
   it('reports no meetings when the calendar is empty but items exist', () => {
     const b = buildMorningBriefing({ now: NOW, companionEvents: [ev()], meetings: [] });
     expect(b.body).toMatch(/No meetings on your calendar today\./);
+  });
+});
+
+describe('morning briefing content', () => {
+  const NOTE = 'A follow-up asking for source context would likely improve search targeting for this kind of query.';
+  const FAILED = "I couldn't verify any genuinely new, relevant items. Web search failed, and the news pages I could open did not establish a reportable development.";
+  const news = (id: string, about: string, body: string, priority = 0.5) => ev({ id, kind: 'news.interest', title: `Interest news: ${about}`, body, priority });
+
+  it('shows the headline, the subject and the source instead of the sentence Mercury wrote about the user', () => {
+    const b = buildMorningBriefing({ now: NOW, meetings: [], companionEvents: [
+      news('n', 'The user is interested in current agentic AI developments and explicitly requested an extended report.', '- **Attackers delegate work to teams of AI agents** (June 14)\n  Text.\n  Source: https://example.com/agents.\n- **A scanner for agent skills arrives** (June 14)\n  https://example.org/scan'),
+    ] });
+    expect(b.body).toContain('1. **Attackers delegate work to teams of AI agents**');
+    expect(b.body).toContain('Current agentic AI developments. Also: A scanner for agent skills arrives. [Source](https://example.com/agents)');
+    expect(b.body).not.toMatch(/The user is interested|Interest news/);
+  });
+
+  it('names look-ups without a result at the end and never ranks them', () => {
+    const b = buildMorningBriefing({ now: NOW, meetings: [], companionEvents: [
+      news('f1', NOTE, FAILED, 0.8),
+      news('f2', 'interested in rust', FAILED, 0.8),
+      news('ok', 'agentic AI', '**A real headline of the day**\nhttps://example.com/x', 0.5),
+    ] });
+    expect(b.body).toContain('1. **A real headline of the day**');
+    expect(b.body).toContain('Nothing could be confirmed for: Rust, 1 more. The web search did not work.');
+    expect(b.body).not.toContain('source context');
+    expect(b.body).not.toContain('2. **');
+  });
+
+  it('does not list an earlier briefing as a pending item', () => {
+    const b = buildMorningBriefing({ now: NOW, meetings: [], companionEvents: [ev({ kind: 'briefing.morning', title: 'Morning briefing' })] });
+    expect(b.empty).toBe(true);
+  });
+
+  it('gives a card a readable title', () => {
+    expect(readableTitle(news('a', 'The user is interested in agentic AI.', 'x'))).toBe('Agentic AI');
+    expect(readableTitle(news('b', NOTE, '**A real headline of the day**'))).toBe('A real headline of the day');
+    expect(readableTitle(news('c', NOTE, FAILED))).toBe('News');
+    expect(readableTitle(ev({ kind: 'team.news', title: 'Team news: FC Bayern' }))).toBe('Team news: FC Bayern');
   });
 });
 

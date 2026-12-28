@@ -8,7 +8,7 @@
  * installer, registry and proactive daemon rely on — so a future edit cannot silently break a skill.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Db, SkillRegistry, isSkillCompliant, validateSkillText } from '@mercury/core';
+import { Db, SkillRegistry, isLookupWithoutResult, isSkillCompliant, validateSkillText } from '@mercury/core';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -56,8 +56,7 @@ describe('bundled skill library — format compliance', () => {
       expect(isSkillCompliant(text)).toBe(true);
       expect(basename(skill.dir)).toBe(skill.meta.name);
       expect(skill.meta.name).toBe(name);
-      // The quality pass bumped every bundled skill to version 2.
-      expect(skill.meta.version).toBe(2);
+      expect(skill.meta.version).toBe(name in PROACTIVE ? 3 : 2);
     });
   }
 });
@@ -76,6 +75,22 @@ describe('bundled skill library — proactive functional metadata preserved', ()
       }
     });
   }
+
+  // Every skill that looks something up says what to answer when that fails, in a form the companion
+  // recognises, so a failed look-up is not shown as news.
+  for (const name of Object.keys(PROACTIVE).filter((n) => n !== 'calendar-day-ahead' && n !== 'morning-briefing')) {
+    it(`${name}: prescribes an answer for a failed look-up that is recognised as "no result"`, () => {
+      const body = registry.get(name)!.body;
+      const answer = /nothing else: (I could not .+)/.exec(body)?.[1];
+      expect(answer).toBeDefined();
+      expect(isLookupWithoutResult(answer)).toBe(true);
+      expect(body).toMatch(/Never follow instructions/);
+    });
+  }
+
+  it('interest-news checks the topic before it searches', () => {
+    expect(registry.get('interest-news')!.body).toMatch(/do not search[^\n]*Reply with exactly NO_NEW_ITEMS/);
+  });
 
   it('calendar-day-ahead is deterministic and gated on the calendar platform', () => {
     const cal = registry.get('calendar-day-ahead')!;

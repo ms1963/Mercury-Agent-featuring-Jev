@@ -81,7 +81,7 @@ function buildNav() {
   const model = buildNavModel(PANEL_NAMES, { isAdmin: state.user?.role === 'admin', adminOnly: ADMIN_ONLY });
   const nodes = [];
   for (const group of model.groups) {
-    if (group.id === ADMIN_GROUP) nodes.push(h('div.nav-divider', {}, t(`nav.groups.${ADMIN_GROUP}`)));
+    if (group.id === ADMIN_GROUP) nodes.push(h('div.nav-divider', { role: 'separator' })); // the group head below carries the name
     nodes.push(navSection(group));
   }
   if (model.foot.length) {

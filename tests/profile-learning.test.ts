@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ProfileLearner, UserProfileStore, categorize, toLearnedItems } from '@mercury/core';
+import { ProfileLearner, UserProfileStore, categorize, interestTopic, toLearnedItems } from '@mercury/core';
 
 const dirs: string[] = [];
 const store = () => { const d = mkdtempSync(join(tmpdir(), 'mercury-learn-')); dirs.push(d); return new UserProfileStore(join(d, 'user-profile.json')); };
@@ -21,6 +21,40 @@ describe('categorize (deterministic heuristic)', () => {
     expect(categorize('likes fantasy movies')).toBe('like');
     expect(categorize('interested in agentic AI')).toBe('interest');
     expect(categorize('something unclassifiable xyz')).toBe('other');
+  });
+});
+
+describe('interestTopic', () => {
+  it.each([
+    ['The user is interested in current agentic AI developments and explicitly requested an extended report.', 'current agentic AI developments'],
+    ['The user is interested in Mercury-Agent-featuring-Jev, particularly its capabilities, flexibility, extensibility, integrations, availability, and installation.', 'Mercury-Agent-featuring-Jev'],
+    ['The user is interested in a high-level overview of the most important subsystems in an agentic AI system.', 'subsystems in an agentic AI system'],
+    ['Interest is in agentic AI specifically — reliability, governance, and real-world deployment — rather than general news.', 'agentic AI'],
+    ['User is interested in chemistry and molecular structures, including visual representations.', 'chemistry and molecular structures'],
+    ['The user follows Formula 1.', 'Formula 1'],
+    ['interested in chess, go and poker', 'chess, go and poker'],
+    ['rust', 'rust'],
+  ])('finds the subject in "%s"', (text, topic) => expect(interestTopic(text)).toBe(topic));
+
+  it.each([
+    'User uses terse follow-up questions and expects the agent to resolve context from prior sessions.',
+    'A follow-up asking for source context would likely improve search targeting for this kind of query.',
+    'Cares about exact file contents and overwrite semantics.',
+    'The user follows up with short questions.',
+    'Values concise final replies.',
+  ])('finds no subject in "%s"', (text) => {
+    expect(interestTopic(text)).toBeUndefined();
+    expect(categorize(text)).not.toBe('interest');
+  });
+
+  it('keeps notes already stored as interests away from the news skills', () => {
+    const s = store();
+    s.appendLearned([
+      { category: 'interest', value: 'Cares about exact file contents and overwrite semantics.', confidence: 0.5 },
+      { category: 'interest', value: 'The user is interested in agentic AI.', confidence: 0.5 },
+    ]);
+    expect(s.forSkills().interests).toEqual(['agentic AI']);
+    expect(s.read().learned).toHaveLength(2); // the profile itself is not changed
   });
 });
 

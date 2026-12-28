@@ -1,8 +1,8 @@
 ---
 name: morning-briefing
-description: A daily digest aggregating your top priorities, pending items and today's meeting prep. Fulfilled deterministically by the companion.
+description: A short daily overview of the most important updates and their sources, today's meetings and what is still waiting. Mercury builds it without a model.
 metadata:
-  version: 2
+  version: 3
   author: mercury
   tags:
     - proactive
@@ -14,27 +14,17 @@ metadata:
 
 # Morning briefing
 
-Produce a concise morning briefing: aggregate the most important proactive items the companion produced recently, list pending items, and include today's meeting prep from the calendar. This skill is deterministic — the companion assembles it from real recent items, not a model guess. Keep it short and skimmable.
+Give the user a short overview of the day. Mercury builds this text itself from the updates the companion delivered and from the calendar. No model writes it, so nothing in it is guessed.
 
-## Output format
+## Content
 
-```
-Good morning. Here's your briefing for <date>.
+1. Top priorities: up to 3 updates with headline, subject and source. The highest priority comes first, then the newest.
+2. Today's meetings with their preparation notes.
+3. Pending items: further updates that are not among the top priorities. Left out when there are none.
+4. Without a result: subjects for which nothing could be confirmed, and whether the web search did not work. Left out when there are none.
 
-Top items:
-- <most important recent proactive items>
+## Rules
 
-Pending:
-- <open/pending items>
-
-Today's meetings:
-- <time> — <title>
-```
-
-Keep each section to a few lines; omit a section if it has nothing.
-
-## Gotchas
-
-- Aggregate only real items the companion already produced and real calendar events. Never invent entries.
-- Keep it skimmable — short bullets, no long prose.
-- If there is nothing to report in a section, drop that section rather than padding it.
+- An earlier briefing is never listed as an item.
+- A look-up without a result is never a priority.
+- Changes to this file do not change the layout. The code is in `packages/core/src/proactive/briefing.ts`.

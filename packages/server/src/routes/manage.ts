@@ -5,7 +5,7 @@
  */
 import { join, sep } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { assertBundleShape, installSkills, insights, redactDeep, redactSecrets, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
+import { assertBundleShape, installSkills, insights, redactDeep, redactSecrets, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, isLookupWithoutResult, readableTitle, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -1030,7 +1030,7 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     return {
       enabled: m.config.proactive.enabled && m.config.proactive.daemon.enabled,
       profileSummary: m.profile.redact(),
-      suggestions: m.proactive.companionEvents(),
+      suggestions: m.proactive.companionEvents().map((e) => ({ ...e, title: readableTitle(e), noResult: isLookupWithoutResult(e.body) })),
     };
   };
   // Accept a suggestion (keep it, mark handled) or dismiss it (hide from the panel). Both mark the

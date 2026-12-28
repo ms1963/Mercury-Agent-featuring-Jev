@@ -932,12 +932,18 @@ deterministically from it (instead of spawning a subagent), so it always produce
 
 ### Morning briefing
 
-`buildMorningBriefing` (`packages/core/src/proactive/briefing.ts`) is a pure aggregation that composes
-a single daily digest from three inputs: current companion (Duet) items (ranked by the existing
-proactive priority score, ties broken by recency), today's meetings (from the calendar provider, with
-prep), and the pending items grouped by source. It draws expectations from the profile and degrades to
-a tasteful empty state when there is nothing to report. It is deterministic (locale-independent date
-label) and never performs I/O itself.
+`buildMorningBriefing` (`packages/core/src/proactive/briefing.ts`) is a pure function that composes one
+daily digest as short Markdown. It lists up to three top priorities (headline, subject and source, ranked by
+the stored priority score, ties broken by recency), today's meetings from the calendar provider with
+prep, the pending items that are not among the priorities, and the look-ups that brought nothing. An
+earlier briefing is never an item. A look-up without a result (`isLookupWithoutResult` in `dedup.ts`) is
+never ranked. The function draws expectations from the profile when there is nothing to report. It is
+deterministic (locale-independent date label) and never performs I/O itself.
+
+Learned interests are sentences written by session reflection. `interestTopic`
+(`packages/core/src/profile/interest-topic.ts`) extracts the subject from them, and
+`UserProfileStore.forSkills` passes only subjects on to the skills. A sentence about how the user works
+has no subject and starts no search.
 
 The daemon exposes `generateBriefing(now?)` (build on demand) and `runBriefing(now?)` (build and ingest
 as a companion event). `runOnce()` produces the briefing at the END of each cycle, AFTER the normal

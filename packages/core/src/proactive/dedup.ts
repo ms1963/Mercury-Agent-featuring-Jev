@@ -149,6 +149,17 @@ export function isNoNewItems(body: string): boolean {
   return t.replace(/[`*_\s.!"'-]/g, '') === NO_NEW_ITEMS || t.length < 400;
 }
 
+const NOT_CONFIRMED = /\b(?:could\s?n[o'\u2019]?t|could not|unable to|not able to)\b[^.\n]{0,60}\b(?:verify|confirm|find|produce|complete|establish)\b/i;
+
+/**
+ * True when a subagent reply only reports that a look-up brought nothing: it says so near the start
+ * and names no source. A reply with at least one source counts as a result.
+ */
+export function isLookupWithoutResult(body: string | undefined): boolean {
+  const text = (body ?? '').trim();
+  return text.length > 0 && NOT_CONFIRMED.test(text.slice(0, 400)) && extractUrls(text).length === 0;
+}
+
 /** Jaccard similarity of two token lists (0..1). */
 function jaccard(a: string[], b: string[]): number {
   if (!a.length || !b.length) return 0;

@@ -26,7 +26,7 @@ import type { ProactiveEvent, ProactiveService } from './service.js';
 import { buildPlans, type ProactiveSkillId, type SkillPlan } from './skills.js';
 import type { ProactiveSkillDef } from './skill-defs.js';
 import { type DeriveResult } from './derive.js';
-import { compareWithHistory, dedupNote, dropSeenItems, fingerprint, isNoNewItems, subjectKey, type DeliveryFingerprint } from './dedup.js';
+import { compareWithHistory, dedupNote, dropSeenItems, fingerprint, isLookupWithoutResult, isNoNewItems, subjectKey, type DeliveryFingerprint } from './dedup.js';
 
 /** The historical default daemon cron. When `cron` still equals this, {@link daemonCron} derives the schedule from `intervalMinutes`. */
 export const DEFAULT_DAEMON_CRON = '0 */4 * * *';
@@ -87,6 +87,8 @@ export interface DaemonRunResult {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+/** Base priority of a look-up that brought nothing. */
+const NO_RESULT_PRIORITY = 0.2;
 
 export class ProactiveDaemon {
   constructor(
@@ -286,7 +288,10 @@ export class ProactiveDaemon {
       const verdict = compareWithHistory(fingerprint(key, body), hist);
       if (verdict.repeat) return suppress(verdict.reason === 'same-content' ? 'same message as an earlier delivery' : 'no new information (all items were already delivered)');
     }
-    const ev = await this.proactive.ingest({ source: 'companion', kind: plan.kind, userId, title: plan.title, body, data: { dedup: fingerprint(key, body) } });
+    // A look-up without a result is no reason to interrupt. Its text usually says "search failed",
+    // which the priority model reads as an urgent failure, so it starts from a lower base.
+    const priority = isLookupWithoutResult(body) ? NO_RESULT_PRIORITY : undefined;
+    const ev = await this.proactive.ingest({ source: 'companion', kind: plan.kind, userId, title: plan.title, body, priority, data: { dedup: fingerprint(key, body) } });
     this.proactive.markAttempt(key, this.now().toISOString());
     if (countRun) result.ran++;
     result.events.push(ev.id);

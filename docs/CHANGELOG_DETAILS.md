@@ -18,6 +18,23 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.1.0 (2026-12-28): briefing and companion show updates, not notes about the user (GAPS §2ck).** Checked on 2026-12-28 with a copy of
+the database and profile of an installation in daily use, and with a real model (`chatllm/route-llm`) in a throwaway home:
+
+| Check | v6.0.0 behaviour | v6.1.0 |
+|---|---:|---:|
+| Priorities of the briefing that came from a note about the user | 2 of 3 | 0 of 2 |
+| Priorities with a news headline | 0 of 3 | 2 of 2 |
+| Priorities with a source | 0 of 3 | 2 of 2 |
+| Look-up without a result ranked as a priority | yes | no |
+
+With a real model a profile with one subject and one note about the user started one search, not two. Two runs with different
+subjects ended in the one sentence for "could not confirm", because the web search had no key and was refused. The case with a
+confirmed news item was therefore not repeated with the new skill text; the two news items above are from the skill before it. The
+panel was looked at in Chrome in light and dark mode, in English and German and at desktop, tablet and phone width. The lowest
+contrast of a text in it is 5.4:1. It was not checked on a real iPad. Of 2,913 tests 2,909 passed, 3 were skipped and SC-24 failed
+as documented in STATUS. Build and lint are clean.
+
 **v6.0.0 (2026-12-27): Mercury recognises missing tools and builds them (GAPS §2cj).** Measured on 2026-12-27 with real models
 (`chatllm/route-llm`) in throwaway homes and on copies of the database of an installation in daily use:
 
@@ -722,6 +739,12 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v6.1.0
+
+The morning briefing lists up to three numbered priorities with subject and source, today's meetings and, at the end, what could
+not be confirmed (GAPS §2ck). Notes about how the user works are no longer searched for as news. The companion panel has a new
+look with a colour per kind of update, folded long texts and short links. The nine proactive skills state what counts as a result.
 
 ### What's new in v6.0.0
 
@@ -3988,6 +4011,26 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2ck — Release v6.1.0: briefing and companion show updates, not notes about the user
+
+- **Gap 1:** session reflection stores whole sentences in the profile. `categorize` took "follow-up" for "follows", and
+  `UserProfileStore.forSkills` passed each sentence on as a topic, so `interest-news` searched for remarks about the user.
+- **Gap 2:** a look-up that failed says "search failed". The priority model reads that as an urgent failure and ranked it first.
+- **Gap 3:** the briefing listed the title of the skill run and earlier briefings, but neither headlines nor sources.
+- **Gap 4:** the skills did not say what counts as a result or what to answer without one, so failures came as long texts with
+  questions to the user, which nobody answers during a run.
+- **Closed, topics:** `profile/interest-topic.ts` returns the subject of a sentence or nothing. It is used when a sentence is learned
+  and when the profile is read, so existing profiles need no change.
+- **Closed, ranking:** `isLookupWithoutResult` in `proactive/dedup.ts` recognises a reply that confirms nothing and names no source.
+  Such a reply gets the base priority 0.2 and is never a priority of the briefing.
+- **Closed, briefing:** `proactive/briefing.ts` takes headline and source from the stored update and stays free of model calls.
+- **Closed, skills:** the nine bundled skills (version 3) and the skills that `proactive/derive.ts` writes share the same rules.
+- **Closed, panel:** `GET /api/companion` adds `title` in readable form and `noResult`. `companion.js` and `styles.css` have a new
+  layout. All text from outside still goes through the escaping renderer.
+- **Not changed:** updates that were stored before keep their text. The web search still needs a search key to be reliable.
+- **Tests:** `tests/briefing.test.ts`, `tests/profile-learning.test.ts`, `tests/skills-quality.test.ts`,
+  `tests/webui-companion.test.ts`. The next free anchor is §2cl.
 
 ### §2cj — Release v6.0.0: missing tools are recognised and built, skills are procedures
 

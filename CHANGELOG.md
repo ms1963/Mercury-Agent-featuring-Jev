@@ -7,6 +7,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-28
+
+The morning briefing and the companion panel now show real updates with their sources instead of notes about the user.
+
+### Added
+- **New look of the companion panel.** Each kind of update has its own colour, the priorities of the briefing are numbered,
+  and long updates start folded with "Show all". Web addresses appear as short links. On phones and tablets the panel
+  scrolls with the page. Look-ups without a result are folded into one line at the end.
+- `tests/webui-companion.test.ts` (3 tests) and further cases in the briefing, profile and skill tests.
+
+### Fixed
+- **The briefing listed notes about the user as news** (GAPS §2ck). Session reflection stores whole sentences such as "uses terse
+  follow-up questions", and the news skill searched for them. Now only the subject of a sentence is used, and a sentence
+  without a subject starts no search. Existing profiles need no change.
+- **A failed look-up was the first priority.** Its text says "search failed", which counted as urgent. It is no longer ranked
+  and appears at the end of the briefing.
+- An earlier briefing is no longer an item of the next one.
+- The menu shows the name of the Admin group once.
+
+### Changed
+- **The briefing is shorter.** Each priority has a headline, its subject and a link to the source.
+- **All nine proactive skills are more precise:** what counts as a result, which sources and dates are allowed, a fixed layout and
+  one sentence for the case that nothing could be confirmed. Skills that Mercury writes from your profile follow the same rules.
+
 ## [6.0.0] - 2026-12-27
 
 Mercury now recognises which tools it lacks, in current and past requests, and builds them. Self-written skills are

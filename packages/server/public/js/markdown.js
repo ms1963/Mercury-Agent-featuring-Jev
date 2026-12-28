@@ -135,3 +135,15 @@ export function markdown(src) {
     })
     .join('');
 }
+
+/** Show a bare web address as a link named after its site, so long addresses do not fill the card. */
+export function linkBareUrls(text) {
+  return String(text ?? '').replace(/(^|[\s>])(https?:\/\/[^\s<>()[\]]+)/g, (m, before, raw) => {
+    const url = raw.replace(/[.,;:!?*]+$/, '');
+    try {
+      return `${before}[${new URL(url).hostname.replace(/^www\./, '')}](${url})${raw.slice(url.length)}`;
+    } catch {
+      return m;
+    }
+  });
+}

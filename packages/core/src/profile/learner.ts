@@ -14,6 +14,7 @@
  * optional `reflect()` path can pull a richer extraction from an injected callback (LLM-backed in the
  * runtime) but still routes everything through the same append+dedup path.
  */
+import { interestTopic } from './interest-topic.js';
 import type { LearnedCategory, LearnedItem } from './schema.js';
 import type { UserProfileStore } from './store.js';
 
@@ -24,7 +25,8 @@ export function categorize(text: string): LearnedCategory {
   if (/\b(favou?rite (team|club)|supports?|fan of (fc|the )|root(s|ing)? for)\b/.test(t) || /\bfc\s+\w+/.test(t)) return 'team';
   if (/\b(buy|bought|purchas|looking (for|to buy)|shopping for|wants? to (buy|order)|product)\b/.test(t)) return 'product';
   if (/\b(likes?|loves?|enjoys?|prefers? watching|favou?rite)\b/.test(t)) return 'like';
-  if (/\b(interested in|follows?|keeps? up with|cares about|curious about)\b/.test(t)) return 'interest';
+  // Only a sentence that names a subject is an interest: "uses terse follow-up questions" is not.
+  if (/\b(interested in|follows|keeps? up with|cares about|curious about)\b/.test(t) && interestTopic(text)) return 'interest';
   if (/\b(works? (with|in|on)|uses?|writes? in|codes? in|prefers?|always|usually|wants? (me|mercury) to|should)\b/.test(t)) return 'preference';
   if (/\b(topic|subject|field of)\b/.test(t)) return 'topic';
   return 'other';

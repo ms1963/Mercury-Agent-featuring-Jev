@@ -14,6 +14,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { nowIso } from '../types/common.js';
+import { interestTopic } from './interest-topic.js';
 import { emptyProfile, type LearnedItem, type UserProfileDoc, UserProfileSchema } from './schema.js';
 
 const FILE_MODE = 0o600;
@@ -163,7 +164,9 @@ export class UserProfileStore {
     return {
       expectations: p.expectations,
       favouriteTeams: uniq([...(pref.favouriteTeams ?? []), ...learnedOf('team')]),
-      interests: uniq([...(pref.interests ?? []), ...learnedOf('interest'), ...learnedOf('topic')]),
+      // Learned interests are whole sentences; the skills need the subject. Sentences without one are
+      // left out here, so a profile that already contains them does not have to be edited.
+      interests: uniq([...(pref.interests ?? []), ...[...learnedOf('interest'), ...learnedOf('topic')].flatMap((v) => interestTopic(v) ?? [])]),
       movieGenres: uniq(pref.movieGenres ?? []),
       watchedProducts: uniq([...(pref.watchedProducts ?? []), ...learnedOf('product')]),
       stocks: uniq([...(pref.stocks ?? []), ...learnedOf('stock'), ...learnedOf('ticker')]),

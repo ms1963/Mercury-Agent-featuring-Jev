@@ -5,7 +5,7 @@ import { confirmDialog, promptDialog } from './modal.js';
 // Versioned: static imports don't inherit app.js's ?v (see panels-settings.js), and this file needs the new exports.
 import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, listenErrorKey, recognitionNeedsServer, serverCan, speakableText, speechRequest, supportsSpeechRecognition, toWav } from './voice.js?v=5.23.0';
 import { settings } from './settings.js';
-import { buildCompanionAside, isCompanionCollapsed, setCompanionCollapsed } from './companion.js';
+import { buildCompanionAside, isCompanionCollapsed, setCompanionCollapsed } from './companion.js?v=6.1.0';
 import {
   EXAMPLE_PROMPT_KEYS,
   activityLabel,
