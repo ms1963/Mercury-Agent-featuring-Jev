@@ -34,6 +34,10 @@ confirmed news item was therefore not repeated with the new skill text; the two 
 panel was looked at in Chrome in light and dark mode, in English and German and at desktop, tablet and phone width. The lowest
 contrast of a text in it is 5.4:1. It was not checked on a real iPad. Of 2,913 tests 2,909 passed, 3 were skipped and SC-24 failed
 as documented in STATUS. Build and lint are clean.
+*After the release:* npm `latest` is 6.1.0 (published 2026-12-28 23:01 UTC, run 52403921812). CI, CodeQL and the install test of
+the release commit passed. The install test of the published package (52404424943) passed at the second attempt: at the first one
+the job "update from Settings (ubuntu-latest)" found no update button in the old start version 5.20.1. The cause was not
+examined. The live server runs 6.1.0, and its panel was looked at in Chrome.
 
 **v6.0.0 (2026-12-27): Mercury recognises missing tools and builds them (GAPS §2cj).** Measured on 2026-12-27 with real models
 (`chatllm/route-llm`) in throwaway homes and on copies of the database of an installation in daily use:
