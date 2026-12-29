@@ -4,11 +4,10 @@
  * DOM-bound wiring stays in chat.js and is covered by source-level guards in the tests.
  */
 import { esc, markdown } from './markdown.js';
-import { icon } from './ui-helpers.js';
 
-/** The copy-code button markup injected into each <pre>: icon and label, always visible. */
+/** The copy-code button markup injected into each <pre>: ⧉ and the label, always visible. */
 export function copyCodeButtonHtml(label = 'Copy') {
-  return `<button type="button" class="copy-code" title="${esc(label)}" aria-label="${esc(label)}"><span class="ico">${icon('copy')}</span><span class="copy-code-label">${esc(label)}</span></button>`;
+  return `<button type="button" class="copy-code" title="${esc(label)}" aria-label="${esc(label)}"><span class="copy-code-ico" aria-hidden="true">⧉</span> <span class="copy-code-label">${esc(label)}</span></button>`;
 }
 
 /**

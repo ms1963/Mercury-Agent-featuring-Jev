@@ -18,6 +18,22 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.3.1 (2026-12-29): the earlier look of the web interface, alike on every system (GAPS §2co).** Reported from an iPad with a picture: the
+chat showed names such as `emptyTitle` instead of texts, and its top was cut off. Both were repeated here first, then repaired.
+
+| Check | Safari engine | Chrome engine | Firefox engine |
+|---|---|---|---|
+| 28 panels, English and German: no names instead of texts, nothing wider than the window | yes | yes | yes |
+| Chat at desktop, tablet and phone size, dark and light | yes | yes | yes |
+| Update behind a cache that keeps files for four hours: one copy of every script after the restart | from 6.2.1 and 6.3.0 | from 6.3.0 | from 6.2.1 |
+| Keyboard bar of the iPad: top and bottom of the chat stay visible | simulated | no | no |
+
+The look was compared with pictures of v5.16.0 and v6.1.0 and with v6.0.0 running next to it. All ran on Linux. The page was not
+opened on a real iPad, Windows or Android device before the release.
+
+Release record: 157 test files, 3066 tests, 3063 passed, 3 skipped, none failed. CI, CodeQL and the install check on `main` were green before the
+tag `v6.3.1`.
+
 **v6.3.0 (2026-12-29): packages for Homebrew, winget, Scoop, apt, dnf and zypper (GAPS §2cn).** Every package was installed with the real
 package manager, used (setup, doctor, server, web interface), updated and removed again, on machines of GitHub and in containers:
 
@@ -4065,6 +4081,29 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2co — Release v6.3.1: the earlier look of the web interface, alike on every system
+
+- **Gap 1, names instead of texts:** the chat showed `emptyTitle`, `example1` and `placeholderTouch`. A process of v6.2.1 was still running
+  when the files of v6.3.0 were already in place. It wrote its own release into the new scripts (`./core.js?v=6.2.1`), and the content
+  network in front of the server had told the browser to keep them for four hours. After the restart one part of the page used
+  `core.js?v=6.3.0` with the texts, the other part a second copy without them. **Closed:** `buildTag` in
+  `packages/server/src/static-files.ts` makes one tag from the contents of all files. `index.html` names every file with it, and a script passes
+  the tag it was asked for with on to its imports.
+- **Gap 2, the look:** the redesign of v6.2.0 was not wanted. **Closed:** `styles.css`, the icons in `ui-helpers.js`, the chat and the companion
+  are those of v6.1.0. Kept from v6.2.0: Copy buttons that are always visible, the head of a code block, the elements of answers and the
+  translated tables. The own hint for touch screens is gone.
+- **Gap 3, the cut-off top:** iPadOS moves the page up when its keyboard appears. **Closed:** `visibleArea` in `ui-helpers.js` gives the page
+  the height and the place of the visible part.
+- **Gap 4, other systems:** the icons were characters, so every system drew its own, and some had none. **Closed:** four font files in
+  `public/fonts/`, 138 KB together, built by `scripts/build-ui-fonts.py`. A browser loads only those it needs.
+- **Options for the fonts.** (A) The fonts of each system, as before; no two systems looked alike. (B) Fonts from another server; the page
+  must work without internet and tells nobody who opens it. (C) Files of Mercury. C was chosen; Apple's text font and emoji come first,
+  because the look of the previous releases was made with them.
+- **Options for the tag.** (A) The release alone, as before; the same address can then stand for two contents. (B) The contents. B was chosen.
+- **Known limit:** a page that is opened in the seconds between the new files and the restart can stay empty until it is loaded again. The old
+  process still names the files there.
+- **Tests:** `tests/webui-look.test.ts`, `tests/server.test.ts`. The next free anchor is §2cp.
 
 ### §2cn — Release v6.3.0: packages for Homebrew, winget, Scoop, apt, dnf and zypper
 

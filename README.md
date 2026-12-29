@@ -17,7 +17,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v6.3.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v6.3.1-6f42c1.svg)
 
 [![Install on macOS with Homebrew](https://img.shields.io/badge/macOS-Homebrew-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white&logo=apple)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#macos)
 [![Install on Windows with winget or Scoop](https://img.shields.io/badge/Windows-winget_%C2%B7_Scoop-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#windows)
@@ -128,7 +128,7 @@ tokens and cost. Scrub the timeline, inspect the reconstructed state at any step
 and re-run from that step as a new linked run. `mercury replay <runId>` prints the same trace in the
 terminal, and the hash-chained audit log (`mercury audit verify`) shows it was not altered.
 
-![Run Replay panel: a 43-step trace with model calls, thoughts and tool calls, and the state of the run at step 12](docs/screenshots/run-replay.png)
+![Run Replay panel: a 29-step trace with model calls, a page read from the web, and a code call refused by the rule shell-never-when-tainted](docs/screenshots/run-replay.png)
 
 ### 5. Earned autonomy: receipts, levels, undo
 

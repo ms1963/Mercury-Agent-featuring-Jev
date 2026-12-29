@@ -464,11 +464,17 @@ describe('server', () => {
     expect(res.headers['last-modified']).toBeUndefined();
   });
 
-  it('sends every script import with the version of this release', async () => {
-    const res = await call('GET', '/js/chat.js');
-    const imports = [...res.body.matchAll(/from '(\.\/[^']+)'/g)].map((m) => m[1]!);
-    expect(imports.length).toBeGreaterThan(4);
-    for (const i of imports) expect(i).toBe(`${i.split('?')[0]}?v=${MERCURY_VERSION}`);
+  it('names all files of a page with one tag, from index.html to the last script', async () => {
+    const page = (await call('GET', '/')).body;
+    const tags = new Set([...page.matchAll(/\?v=([\w.-]+)/g)].map((m) => m[1]!));
+    expect(tags.size).toBe(1);
+    const [tag] = [...tags];
+    expect(tag).toMatch(new RegExp(`^${MERCURY_VERSION.replace(/\./g, '\\.')}-[0-9a-f]{8}$`));
+    for (const asked of [tag!, '6.0.0']) {
+      const imports = [...(await call('GET', `/js/chat.js?v=${asked}`)).body.matchAll(/from '(\.\/[^']+)'/g)].map((m) => m[1]!);
+      expect(imports.length).toBeGreaterThan(4);
+      for (const i of imports) expect(i).toBe(`${i.split('?')[0]}?v=${asked}`);
+    }
   });
 
   it('answers a matching If-None-Match with 304 and no body (§2am)', async () => {

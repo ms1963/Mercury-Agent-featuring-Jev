@@ -8,7 +8,7 @@
  * Talks to /api/companion/* (the v5.3.0 routes; the legacy /api/duet/* aliases still work).
  * Styling lives in styles.css (.companion-aside/.companion-card/...) and uses the Mercury brand palette.
  */
-import { api, h, ico, safe, t, toast, when } from './core.js';
+import { api, h, safe, t, toast, when } from './core.js';
 import { linkBareUrls, markdown } from './markdown.js';
 
 const COLLAPSE_KEY = 'mercury.companion.collapsed';
@@ -114,7 +114,7 @@ function quietGroup(events, handlers) {
 /**
  * Build the Companion aside element.
  * @param {{ onSendToChat?: (text:string)=>void }} opts
- * @returns {{ el: HTMLElement, closeBtn: HTMLButtonElement, refresh: () => Promise<void> }}
+ * @returns {{ el: HTMLElement, refresh: () => Promise<void> }}
  */
 export function buildCompanionAside({ onSendToChat } = {}) {
   const list = h('div.companion-list');
@@ -149,17 +149,15 @@ export function buildCompanionAside({ onSendToChat } = {}) {
     list.replaceChildren(...children);
   });
 
-  const refreshBtn = h('button.ghost.companion-head-btn', { title: t('common.refresh'), 'aria-label': t('common.refresh') }, ico('regenerate'));
+  const refreshBtn = h('button.ghost.companion-head-btn', { title: t('common.refresh'), 'aria-label': t('common.refresh') }, '⟳');
   refreshBtn.onclick = reload;
-  // Only seen where the panel lies over the chat (narrow screens); chat.js closes it.
-  const closeBtn = h('button.ghost.companion-head-btn.companion-close', { title: t('common.close', 'Close'), 'aria-label': t('common.close', 'Close') }, ico('close'));
   const el = h('aside.companion-aside', {},
     h('div.companion-head', {},
-      h('span.companion-mark', { 'aria-hidden': 'true' }, ico('spark')),
+      h('span.companion-mark', { 'aria-hidden': 'true' }, '✦'),
       h('div.grow', {},
         h('div.companion-title', {}, t('companion.title', 'Companion')),
         h('div.companion-tagline.small', {}, t('companion.tagline', 'Your proactive chief of staff'))),
-      refreshBtn, closeBtn),
+      refreshBtn),
     body);
-  return { el, closeBtn, refresh: reload };
+  return { el, refresh: reload };
 }

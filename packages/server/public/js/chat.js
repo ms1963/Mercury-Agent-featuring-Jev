@@ -1,7 +1,6 @@
 /** Chat panel: streaming replies, conversation switcher, per-message actions, copy-code, activity
  *  trace, run-settings popover, attachments, mic, audio playback, feedback. Dependency-free. */
-import { api, apiCached, esc, h, ico, markdown, safe, state, stream, t, toast, when } from './core.js';
-import { icon } from './ui-helpers.js';
+import { api, apiCached, esc, h, markdown, safe, state, stream, t, toast, when } from './core.js';
 import { confirmDialog, promptDialog } from './modal.js';
 import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, listenErrorKey, recognitionNeedsServer, serverCan, speakableText, speechRequest, supportsSpeechRecognition, toWav } from './voice.js';
 import { settings } from './settings.js';
@@ -149,20 +148,20 @@ async function copyText(text) {
 /** Show for a moment, on the button itself, that something was copied: check mark, colour and word. */
 function flashCopied(btn, icoEl, labelEl) {
   if (btn.classList.contains('copied')) return;
-  const before = { icon: icoEl.innerHTML, label: labelEl.textContent };
+  const before = { icon: icoEl.textContent, label: labelEl?.textContent };
   btn.classList.add('copied');
-  icoEl.innerHTML = icon('check');
-  labelEl.textContent = t('chat.copiedShort');
-  setTimeout(() => { icoEl.innerHTML = before.icon; labelEl.textContent = before.label; btn.classList.remove('copied'); }, 1500);
+  icoEl.textContent = '✓';
+  if (labelEl) labelEl.textContent = t('chat.copiedShort');
+  setTimeout(() => { icoEl.textContent = before.icon; if (labelEl) labelEl.textContent = before.label; btn.classList.remove('copied'); }, 1500);
 }
 
 /**
- * Build a copy button (icon and word) that copies getText() to the clipboard on click and says so on the
+ * Build a copy button (⧉ and word) that copies getText() to the clipboard on click and says so on the
  * button and in a toast. On failure it shows an error toast and leaves the button unchanged. Accessible:
  * title + aria-label + keyboard-focusable (native <button>).
  */
-export function copyButton(getText, label = t('chat.copy'), cls = 'msg-action') {
-  const icoEl = ico('copy', '.msg-action-ico');
+export function copyButton(getText, label = t('chat.copy'), cls = 'ghost msg-action') {
+  const icoEl = h('span.msg-action-ico', { 'aria-hidden': 'true' }, '⧉');
   const txt = h('span.msg-action-label', {}, label);
   const btn = h('button', { class: cls, type: 'button', title: label, 'aria-label': label }, icoEl, txt);
   btn.onclick = safe(async () => {
@@ -192,17 +191,16 @@ function bubble(role, text) {
   const activity = h('div.activity-wrap');
   const meta = h('div.meta');
   const actions = h('div.msg-actions');
-  const foot = h('div.msg-foot', {}, meta, actions);
-  const el = h(`div.msg.${role}`, {}, extra, activity, body, foot);
-  const b = { el, body, meta, extra, activity, actions, foot, events: [], raw: text };
+  const el = h(`div.msg.${role}`, {}, extra, activity, body, meta, actions);
+  const b = { el, body, meta, extra, activity, actions, events: [], raw: text };
   bubbles.set(el, b);
   return b;
 }
 
-/** An answer that has not started yet: moving dots and a word instead of an empty box. */
+/** An answer that has not started yet. */
 function waitingBubble() {
-  const b = bubble('assistant', '');
-  b.body.replaceChildren(h('span.typing', {}, h('i'), h('i'), h('i')), h('span.muted', {}, t('chat.thinking')));
+  const b = bubble('assistant', `_${t('chat.thinking')}_`);
+  b.raw = '';
   return b;
 }
 
@@ -224,12 +222,12 @@ function stopReadingIfGone() {
  * loudspeaker at the top right, which only decides whether new answers are read without a press.
  */
 function readButton(b) {
-  const icoEl = h('span.ico.msg-action-ico', { 'aria-hidden': 'true' });
+  const ico = h('span.msg-action-ico');
   const txt = h('span.msg-action-label');
-  const btn = h('button.msg-action.voice-reply-btn', { type: 'button' }, icoEl, txt);
+  const btn = h('button.ghost.msg-action.voice-reply-btn', { type: 'button' }, ico, txt);
   const show = (on) => {
     btn.classList.toggle('speaking', on);
-    icoEl.innerHTML = icon(on ? 'stop' : 'speaker');
+    ico.textContent = on ? '⏹' : '🔊';
     txt.textContent = on ? t('chat.stopReadingShort') : t('chat.playReplyShort');
     btn.title = on ? t('chat.stopReading') : t('chat.playReply');
     btn.setAttribute('aria-label', btn.title);
@@ -260,12 +258,12 @@ function readButton(b) {
 }
 
 function feedbackButtons(runId) {
-  const make = (positive) => h('button.ghost.icon-btn.small-icon', { type: 'button', title: t(positive ? 'chat.good' : 'chat.bad'), 'aria-label': t(positive ? 'chat.good' : 'chat.bad') }, ico(positive ? 'good' : 'bad'));
+  const make = (positive) => h('button.ghost', { type: 'button', title: t(positive ? 'chat.good' : 'chat.bad'), 'aria-label': t(positive ? 'chat.good' : 'chat.bad') }, positive ? '👍' : '👎');
   const buttons = [make(true), make(false)];
   buttons.forEach((btn, i) => {
     btn.onclick = safe(async () => {
       await api(`/api/runs/${runId}/feedback`, { body: { positive: i === 0 } });
-      buttons.forEach((b) => b.classList.toggle('chosen', b === btn));
+      buttons.forEach((b) => b.classList.toggle('active', b === btn));
       toast(t('common.saved'));
     });
   });
@@ -386,15 +384,14 @@ function receiptCard(brief) {
 /** Attach a receipt card to an assistant bubble (between the meta row and the hover actions). */
 function attachReceipt(b, brief) {
   if (!brief || !brief.id || b.el.querySelector('.receipt-card')) return;
-  b.el.insertBefore(receiptCard(brief), b.foot);
+  b.el.insertBefore(receiptCard(brief), b.actions);
 }
 
 /** Actions under every answer: read aloud, copy, regenerate (resend last user turn), edit-and-resend. */
 function fillAssistantActions(b, ui) {
   const copy = copyButton(() => b.raw);
-  const small = (name, label, onclick) => h('button.msg-action', { type: 'button', title: label, 'aria-label': label, onclick }, ico(name, '.msg-action-ico'));
-  const regen = small('regenerate', t('chat.regenerate'), () => regenerate(ui));
-  const edit = small('edit', t('chat.editResend'), () => editResend(ui));
+  const regen = h('button.ghost.msg-action', { title: t('chat.regenerate'), onclick: () => regenerate(ui) }, '↻');
+  const edit = h('button.ghost.msg-action', { title: t('chat.editResend'), onclick: () => editResend(ui) }, '✎');
   b.actions.replaceChildren(readButton(b), copy, regen, edit);
 }
 
@@ -430,8 +427,7 @@ function approvalCodeText(d) {
 
 /** What is left of an approval card once it is decided: one line with the decision. */
 function approvalResult(card, what, approved) {
-  card.className = `approval resolved ${approved ? 'approved' : 'denied'}`;
-  card.replaceChildren(ico(approved ? 'check' : 'close'), h('span.small', {}, `${what}: ${t(approved ? 'chat.approved' : 'chat.denied')}`));
+  card.replaceChildren(h('span.small' + (approved ? '' : '.error'), {}, `${what}: ${approved ? '✔' : '✖'} ${t(approved ? 'chat.approved' : 'chat.denied')}`));
 }
 
 function approvalCard(d) {
@@ -439,15 +435,16 @@ function approvalCard(d) {
   const what = isCode ? t('chat.codeExecution', 'Code execution') : d.title;
   const title = isCode ? t('chat.codeApprovalNeeded', 'Code execution needs your approval') : `${t('chat.approvalNeeded')}: ${d.title}`;
   const card = h('div.approval' + (isCode ? '.approval-code' : ''), { 'data-approval-id': d.id, 'data-what': what },
-    h('div.approval-head', {}, ico('shield'), h('strong', {}, title), d.tool ? h('code.small', {}, d.tool) : null));
+    h('strong', {}, title),
+    d.tool ? h('div.small.muted', {}, h('code', {}, d.tool)) : null);
   // For a code-execution approval, show the actual code/command the agent wants to run.
   if (isCode) card.append(h('pre.approval-codeblock', {}, h('code', {}, approvalCodeText(d))));
-  else card.append(h('div.small.approval-detail', {}, d.detail));
+  else card.append(h('div.small', {}, d.detail));
   const resolve = (approved) => safe(async () => {
     await api(`/api/approvals/${d.id}`, { body: { approved } });
     approvalResult(card, what, approved);
   });
-  card.append(h('div.row', {}, h('button.primary', { onclick: resolve(true) }, ico('check'), t('chat.approve')), h('button', { onclick: resolve(false) }, ico('close'), t('chat.deny'))));
+  card.append(h('div.row', {}, h('button.primary', { onclick: resolve(true) }, t('chat.approve')), h('button', { onclick: resolve(false) }, t('chat.deny'))));
   return card;
 }
 
@@ -581,7 +578,7 @@ async function send(ui, text) {
   chat.lastUser = text;
   const opts = Object.fromEntries(['model', 'pattern', 'personality'].map((k) => [k, ui[k].value || undefined]));
   const userB = bubble('user', text);
-  if (chat.attachments.length) userB.meta.append(...chat.attachments.map((a) => h('span.chip', {}, ico('attach'), a.name)));
+  if (chat.attachments.length) userB.meta.append(...chat.attachments.map((a) => h('span.chip', {}, `📎 ${a.name}`)));
   fillUserActions(userB);
   ui.messages.append(userB.el);
   const b = waitingBubble();
@@ -807,9 +804,8 @@ function onTranscript(ui, text) {
 
 /** Show/clear the "listening…" state on the mic button. */
 function setMicState(ui, listening) {
-  ui.mic.innerHTML = icon(listening ? 'stop' : 'mic');
+  ui.mic.textContent = listening ? '🔴' : '🎤';
   ui.mic.title = listening ? t('chat.listening') : t('chat.record');
-  ui.mic.setAttribute('aria-label', ui.mic.title);
   ui.mic.classList.toggle('listening', !!listening);
 }
 
@@ -822,7 +818,7 @@ function startRecognition(ui, canRecord) {
     localeOf: () => state.locale,
     onState: (st) => {
       setMicState(ui, st === 'listening');
-      ui.input.placeholder = st === 'listening' ? t('chat.listening') : placeholder();
+      ui.input.placeholder = st === 'listening' ? t('chat.listening') : t('chat.placeholder');
       // The recognition service is out of reach: from now on record here and let the server listen.
       if (st === 'idle' && record) { toast(t('voice.switched')); safe(() => startRecording(ui))(); }
       // Some browsers offer speech recognition that never answers: say so, and record the next time.
@@ -870,7 +866,7 @@ async function startRecording(ui) {
       if (text?.trim()) onTranscript(ui, text);
       else toast(t(listenErrorKey('empty')), true);
     } finally {
-      ui.input.placeholder = placeholder();
+      ui.input.placeholder = t('chat.placeholder');
     }
   });
   rec.start();
@@ -988,38 +984,29 @@ function closePopover(pop) {
   }
 }
 
-/** The hint in the empty text field. The keys are named only where there is a keyboard with a mouse. */
-const placeholder = () => t(matchMedia('(hover: none), (max-width: 680px)').matches ? 'chat.placeholderTouch' : 'chat.placeholder');
-
-/** A square button with an icon; its name is in the tooltip and for screen readers. */
-const iconButton = (name, label) => h('button.ghost.icon-btn', { type: 'button', title: label, 'aria-label': label }, ico(name));
-
-/** Pictures for the four example questions of an empty chat, in their order. */
-const EXAMPLE_ICONS = ['sessions', 'memory', 'llm', 'tools'];
-
 export async function renderChat(view) {
   const models = await apiCached('/api/models').catch(() => ({ providers: [], patterns: [], personalities: [] }));
   const select = (items, label) => h('select', { title: label }, h('option', { value: '' }, `${label}: ${t('chat.default')}`), items.map((v) => h('option', { value: v.name ?? v }, v.title ?? v.name ?? v)));
   const modelOpts = [...new Set([models.defaultModel, ...(models.profiles || []).map((p) => p.id ?? p.name ?? p), ...models.providers.map((p) => `${p}/`)].filter((x) => typeof x === 'string' && !x.endsWith('/')))];
   const ui = {
     messages: h('div.messages'),
-    input: h('textarea', { placeholder: placeholder(), rows: 1 }),
+    input: h('textarea', { placeholder: t('chat.placeholder'), rows: 1 }),
     model: select(modelOpts, t('chat.model')),
     pattern: select(models.patterns || [], t('chat.pattern')),
     personality: select(models.personalities || [], t('chat.personality')),
     attachList: h('div.attachments'),
     file: h('input', { type: 'file', multiple: true, hidden: true }),
-    mic: iconButton('mic', t('chat.record')),
-    readAloud: iconButton('mute', t('chat.readAloud')),
-    autoSend: iconButton('autosend', t('chat.autoSend')),
+    mic: h('button', { title: t('chat.record') }, '🎤'),
+    readAloud: h('button.ghost', {}, '🔇'),
+    autoSend: h('button.ghost', {}, '🖐'),
     charHint: h('span.small.muted.char-hint'),
-    modelPill: h('button.model-pill', { type: 'button', title: t('chat.runSettings') }),
-    gear: iconButton('sliders', t('chat.runSettings')),
-    copyChatBtn: h('button.ghost.copy-chat-btn', { type: 'button', title: t('chat.copyChat'), 'aria-label': t('chat.copyChat') }, ico('copy', '.copy-chat-ico'), h('span.copy-chat-label', {}, t('chat.copyChatShort'))),
-    switchBtn: iconButton('history', t('chat.conversations')),
-    duetBtn: iconButton('spark', t('companion.toggle', 'Companion')),
-    sendBtn: h('button.primary.send-btn', { type: 'button', title: t('chat.send'), 'aria-label': t('chat.send') }, ico('send')),
-    stopBtn: h('button.danger.stop-btn.hidden', { type: 'button', title: t('chat.stop'), 'aria-label': t('chat.stop') }, ico('stop'), t('chat.stop')),
+    modelPill: h('span.model-pill'),
+    gear: h('button.ghost', { title: t('chat.runSettings') }, '⚙'),
+    copyChatBtn: h('button.ghost.copy-chat-btn', { title: t('chat.copyChat'), 'aria-label': t('chat.copyChat') }, h('span.copy-chat-ico', {}, '⧉'), h('span.copy-chat-label', {}, t('chat.copyChatShort'))),
+    switchBtn: h('button.ghost', { title: t('chat.conversations') }, '🗂'),
+    duetBtn: h('button.ghost', { title: t('companion.toggle', 'Companion') }, '✦'),
+    sendBtn: h('button.primary', {}, t('chat.send')),
+    stopBtn: h('button.danger.hidden', {}, t('chat.stop')),
     statusStrip: makeStatusStrip(),
   };
   // Preselect the Chat defaults chosen in the unified Settings panel (shared keys; '' = Mercury default).
@@ -1033,11 +1020,10 @@ export async function renderChat(view) {
   // ---- Empty state (fresh chat) --------------------------------------------
   ui.showEmpty = () => {
     if (ui.messages.querySelector('.msg')) return;
-    const examples = EXAMPLE_PROMPT_KEYS.map((k, i) => h('button.example', {
+    const examples = EXAMPLE_PROMPT_KEYS.map((k) => h('button.example', {
       onclick: () => { ui.input.value = t(k); autoGrow(ui.input); updateCharHint(ui); ui.input.focus(); },
-    }, ico(EXAMPLE_ICONS[i]), h('span', {}, t(k))));
+    }, t(k)));
     ui.messages.replaceChildren(h('div.empty-state', {},
-      h('img.empty-logo', { src: document.querySelector('.brand .logo')?.src ?? '/mercury_agent.png', alt: '' }),
       h('div.empty-title', {}, t('chat.emptyTitle')),
       h('div.empty-sub.muted', {}, t('chat.emptySub')),
       h('div.examples', {}, ...examples)));
@@ -1053,7 +1039,7 @@ export async function renderChat(view) {
     h('div.popover-row', {}, h('label', {}, t('chat.model')), ui.model),
     h('div.popover-row', {}, h('label', {}, t('chat.pattern')), ui.pattern),
     h('div.popover-row', {}, h('label', {}, t('chat.personality')), ui.personality));
-  ui.gear.onclick = ui.modelPill.onclick = () => togglePopover(runPopover, ui.gear);
+  ui.gear.onclick = () => togglePopover(runPopover, ui.gear);
 
   // ---- Conversation switcher -----------------------------------------------
   const switchList = h('div.switcher-list');
@@ -1077,16 +1063,16 @@ export async function renderChat(view) {
         s.updated_at ? h('span.small.muted', {}, when(s.updated_at)) : null);
       if (s.id === chat.sessionId) open.classList.add('active');
       if (running.has(s.id)) open.classList.add('session-processing');
-      const rename = h('button.ghost.icon-btn', { title: t('sessions.rename'), 'aria-label': t('sessions.rename'), onclick: safe(async () => {
+      const rename = h('button.ghost', { title: t('sessions.rename'), onclick: safe(async () => {
         const title = await promptDialog(t('sessions.rename'), { defaultValue: s.title || '' });
         if (title !== null) { await api(`/api/sessions/${s.id}`, { method: 'PATCH', body: { title } }); refreshSwitcher(); }
-      }) }, ico('edit'));
-      const del = h('button.ghost.danger.icon-btn', { title: t('common.delete'), 'aria-label': t('common.delete'), onclick: safe(async () => {
+      }) }, '✎');
+      const del = h('button.ghost.danger', { title: t('common.delete'), onclick: safe(async () => {
         if (!(await confirmDialog(t('common.confirmDelete'), { danger: true }))) return;
         await api(`/api/sessions/${s.id}`, { method: 'DELETE' });
         if (s.id === chat.sessionId) { setSession(undefined); ui.messages.replaceChildren(); ui.showEmpty(); }
         refreshSwitcher();
-      }) }, ico('trash'));
+      }) }, '🗑');
       return h('div.switch-row', {}, open, rename, del);
     }));
   });
@@ -1102,9 +1088,8 @@ export async function renderChat(view) {
   // ---- Voice toggles -------------------------------------------------------
   ui.renderReadAloud = () => {
     const on = voicePrefs.autospeak;
-    ui.readAloud.innerHTML = icon(on ? 'speaker' : 'mute');
+    ui.readAloud.textContent = on ? '🔊' : '🔇';
     ui.readAloud.classList.toggle('active', on);
-    ui.readAloud.setAttribute('aria-pressed', String(on));
     ui.readAloud.title = `${t('chat.readAloud')}: ${on ? t('chat.readAloudOn') : t('chat.readAloudOff')}`;
   };
   ui.readAloud.onclick = () => {
@@ -1116,8 +1101,8 @@ export async function renderChat(view) {
   ui.renderReadAloud();
   ui.renderAutoSend = () => {
     const on = voicePrefs.autosend;
+    ui.autoSend.textContent = on ? '🗣' : '🖐';
     ui.autoSend.classList.toggle('active', on);
-    ui.autoSend.setAttribute('aria-pressed', String(on));
     ui.autoSend.title = `${t('chat.autoSend')}: ${on ? t('chat.autoSendOn') : t('chat.autoSendOff')}`;
   };
   ui.autoSend.onclick = () => { voicePrefs.autosend = !voicePrefs.autosend; ui.renderAutoSend(); };
@@ -1127,9 +1112,9 @@ export async function renderChat(view) {
   ui.renderAttachments = () => {
     ui.attachList.replaceChildren(...chat.attachments.map((a, i) => {
       const isImg = a.kind === 'image' || /^image\//.test(a.mime || '');
-      const thumb = isImg ? h('img.attach-thumb', { src: `/api/attachments/${a.id}`, alt: a.name }) : h('span.attach-icon', {}, ico('attach'));
+      const thumb = isImg ? h('img.attach-thumb', { src: `/api/attachments/${a.id}`, alt: a.name }) : h('span.attach-icon', {}, '📎');
       const meta = h('span.attach-meta', {}, h('span.attach-name', { title: a.name }, a.name), a.size ? h('span.small.muted', {}, formatBytes(a.size)) : null);
-      const rm = h('button.ghost', { title: t('common.delete'), 'aria-label': t('common.delete'), onclick: () => (chat.attachments.splice(i, 1), ui.renderAttachments()) }, ico('close'));
+      const rm = h('button.ghost', { title: t('common.delete'), onclick: () => (chat.attachments.splice(i, 1), ui.renderAttachments()) }, '×');
       return h('span.attach-chip', {}, thumb, meta, rm);
     }));
     hydrateAttachments(ui.attachList); // swap thumbnail <img> srcs for authenticated blobs
@@ -1181,10 +1166,10 @@ export async function renderChat(view) {
     const code = btn?.closest('pre')?.querySelector('code');
     if (!code) return;
     if (!(await copyText(code.textContent))) return toast(t('common.error'), true);
-    flashCopied(btn, btn.querySelector('.ico'), btn.querySelector('.copy-code-label'));
+    flashCopied(btn, btn.querySelector('.copy-code-ico'), btn.querySelector('.copy-code-label'));
   }));
 
-  const newBtn = h('button.new-chat', { type: 'button', title: t('chat.newSession'), 'aria-label': t('chat.newSession'), onclick: () => { chat.turnSeq += 1; setSession(undefined); chat.lastUser = ''; ui.messages.replaceChildren(); ui.showEmpty(); ui.input.focus(); } }, ico('plus'), h('span.new-chat-label', {}, t('chat.newSession')));
+  const newBtn = h('button', { onclick: () => { chat.turnSeq += 1; setSession(undefined); chat.lastUser = ''; ui.messages.replaceChildren(); ui.showEmpty(); } }, t('chat.newSession'));
   // ---- Companion side panel (daemon output alongside the conversation) -------------------------
   const companion = buildCompanionAside({
     onSendToChat: (text) => {
@@ -1196,45 +1181,36 @@ export async function renderChat(view) {
     },
   });
   const layout = h('div.chat-layout', {});
-  // On a narrow screen the companion lies over the chat, so it starts closed there, whatever was chosen elsewhere.
-  const narrow = matchMedia('(max-width: 900px)');
   const applyCompanion = (collapsed) => {
     layout.classList.toggle('companion-open', !collapsed);
     ui.duetBtn.classList.toggle('active', !collapsed);
-    ui.duetBtn.setAttribute('aria-pressed', String(!collapsed));
     if (!collapsed) companion.refresh();
   };
-  const toggleCompanion = () => {
-    const next = layout.classList.contains('companion-open');
-    if (!narrow.matches) setCompanionCollapsed(next);
-    applyCompanion(next);
-  };
-  ui.duetBtn.onclick = toggleCompanion;
-  companion.closeBtn.onclick = toggleCompanion;
+  ui.duetBtn.onclick = () => { const next = !isCompanionCollapsed(); setCompanionCollapsed(next); applyCompanion(next); };
 
   layout.append(
     h('div.chat', {},
-      h('div.chat-head', {},
+      h('div.row.chat-head', {},
         h('h2', {}, t('nav.chat')),
         ui.statusStrip.el,
         h('span.grow'),
-        h('div.chat-tools', {},
-          h('span.gear-wrap', {}, ui.modelPill, ui.gear, runPopover),
-          ui.copyChatBtn,
-          ui.switchBtn, switchPopover,
-          ui.readAloud, ui.autoSend,
-          ui.duetBtn,
-          newBtn)),
+        ui.modelPill,
+        ui.copyChatBtn,
+        ui.switchBtn, switchPopover,
+        ui.readAloud, ui.autoSend,
+        ui.duetBtn,
+        h('span.gear-wrap', {}, ui.gear, runPopover),
+        newBtn),
       ui.messages,
       h('div.composer', {}, ui.attachList,
-        h('div.composer-box', {},
-          ui.input,
-          h('div.composer-row', {},
-            h('button.ghost.attach-btn', { type: 'button', title: t('chat.attach'), onclick: () => ui.file.click() }, ico('attach'), h('span', {}, t('chat.attach'))), ui.file,
-            ui.mic, h('span.grow'), ui.charHint, ui.stopBtn, ui.sendBtn)))),
+        ui.input,
+        h('div.row', {},
+          h('button', { onclick: () => ui.file.click() }, `📎 ${t('chat.attach')}`), ui.file,
+          ui.mic, ui.charHint, h('span.grow'),
+          h('span.small.muted', {}, state.user?.username ?? ''), ui.stopBtn, ui.sendBtn))),
     companion.el);
   view.append(layout);
-  applyCompanion(narrow.matches || isCompanionCollapsed());
+  applyCompanion(isCompanionCollapsed());
   // The conversation to show is the one in localStorage: the Sessions panel ("Continue") and other tabs write it there.
   chat.sessionId = localStorage.getItem('mercury.session') || undefined;
   await loadHistory(ui);

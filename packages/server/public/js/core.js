@@ -13,7 +13,6 @@ import { TOAST_VARIANTS, toastVariant, toastVariantClass, schemaToFields, buildT
 export { TOAST_VARIANTS, toastVariant, toastVariantClass, schemaToFields, buildToolArgs, needsJsonFallback };
 import { makeCache, cachedGet, CATALOG_TTL } from './cache.js';
 export { CATALOG_TTL } from './cache.js';
-import { icon } from './ui-helpers.js';
 
 // Shared client-side cache for catalog-style GETs (models / tools / locales). Any successful
 // mutating (non-GET) call under a catalog prefix busts that entry (see api() below) — a clear,
@@ -131,9 +130,6 @@ export function h(sel, attrs = {}, ...children) {
   return el;
 }
 
-/** A line icon from the icon set (ui-helpers.js); the text or label beside it says what it means. */
-export const ico = (name, cls = '') => h(`span.ico${cls}`, { html: icon(name), 'aria-hidden': 'true' });
-
 /**
  * Show a toast. Back-compat: `toast(msg)` and `toast(msg, true)` (error) still work. The second arg
  * may also be an options object: { variant: 'success'|'error'|'info', undo, undoLabel, duration }.
@@ -175,4 +171,5 @@ export function table(rows, cols) {
 
 export const badge = (on, yes = 'on', no = 'off') => h(`span.badge.${on ? 'on' : 'off'}`, {}, word('states', on ? yes : no));
 export const json = (v) => h('pre', {}, typeof v === 'string' ? v : JSON.stringify(v, null, 2));
-export const when = (iso) => (iso ? new Date(iso).toLocaleString() : '');
+/** Date and time in the user's format; no-break spaces keep them on one line in a table. */
+export const when = (iso) => (iso ? new Date(iso).toLocaleString().replace(/ /g, '\u00a0') : '');

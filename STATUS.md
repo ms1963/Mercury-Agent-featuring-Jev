@@ -1,12 +1,12 @@
-# Mercury — Build Status (honest snapshot, 2026-12-29, through v6.3.0)
+# Mercury — Build Status (honest snapshot, 2026-12-29, through v6.3.1)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is
 recorded in [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) or quoted here.
 
-Gates for v6.3.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 157 files, 3056 tests, 3053 passed, 0 failed, 3 skipped
-(one full run).
+Gates for v6.3.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 157 files, 3066 tests, 3063 passed, 0 failed, 3 skipped
+(one full run; the two checks of this file were repeated after it named the new release).
 
 This file describes the current release only. What earlier releases changed and how they were tested is in
 [CHANGELOG.md](CHANGELOG.md) (short) and [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) (in detail).
@@ -28,7 +28,7 @@ This file describes the current release only. What earlier releases changed and 
 | Earned Autonomy | receipts issued and verified, undo with a conflict and with force, mode `enforce` | 2026-12-18 | |
 | Memory providers | self-hosted Mem0, Hindsight and Supermemory | 2026-12-19 | the cloud variants of all three |
 | Web tools | `web_search` through DuckDuckGo, `web_fetch`, `web_read`, `rss_read` | 2026-12-23 | SearXNG, Brave, the Playwright browser backend, image generation |
-| Web UI | operated in Chromium and in WebKit with an iPad profile; "Delete all" for sessions on a real iPad | 2026-12-23 | "Read aloud" on a real iPad |
+| Web UI | all 28 panels in WebKit (Safari), Chromium and Firefox at desktop, tablet and phone size, dark and light, English and German; an update from two older releases behind a cache; "Delete all" for sessions on a real iPad | 2026-12-29 | the present look on a real iPad, Windows or Android device; "Read aloud" on a real iPad |
 | CI | build, lint, tests, CodeQL and the Docker image build run on GitHub | 2026-12-23 | `docker compose up` |
 
 DuckDuckGo limits automated searches: of 6,564 recorded searches on the live server 4,003 came back without results. For

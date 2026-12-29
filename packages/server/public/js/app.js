@@ -1,9 +1,9 @@
 /** Mercury web UI entry: auth screen, navigation, hash router, theme and language switching. */
-import { api, apiCached, h, ico, loadLocale, safe, setToken, state, t, translate } from './core.js';
+import { api, apiCached, h, loadLocale, safe, setToken, state, t, translate } from './core.js';
 import { ADMIN_ONLY, PANEL_NAMES, panelSpec } from './panel-registry.js';
 import { applyTheme } from './settings.js';
 import { ADMIN_GROUP, buildNavModel, isGroupCollapsed, setGroupCollapsed } from './nav-groups.js';
-import { focusTarget, icon, normalizeDensity, skeletonSpec } from './ui-helpers.js';
+import { focusTarget, normalizeDensity, skeletonSpec, visibleArea } from './ui-helpers.js';
 import { applyBrandVersion } from './brand-version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,9 +12,9 @@ function go(name) {
   location.hash = name;
 }
 
-// Every script has the release in its address, so that an update never mixes old and new files: a content
-// network may keep scripts for hours. index.html names this file as `/js/app.js?v=<release>`, panels are
-// loaded below with the same query, and the server adds it to every plain `import ... from './x.js'`
+// Every script has the same tag in its address, so that an update never mixes old and new files: a content
+// network may keep scripts for hours. index.html names this file as `/js/app.js?v=<tag>`, panels are
+// loaded below with the same query, and the server passes it on to every plain `import ... from './x.js'`
 // (packages/server/src/static-files.ts).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v');
 /** Append the app version query to a panel import specifier, preserving any existing query. Returns
@@ -58,14 +58,14 @@ async function route() {
   else view.focus({ preventScroll: true });
 }
 
-/** One entry of the menu: icon and name. */
-const navLink = (p) => h('a', { href: `#${p}`, 'data-panel': p }, ico(p), h('span.nav-label', {}, t(`nav.${p}`)));
+/** One entry of the menu. */
+const navLink = (p) => h('a', { href: `#${p}`, 'data-panel': p }, t(`nav.${p}`));
 
 /** Build one collapsible section (header + links). Divider/label for the Admin privilege boundary. */
 function navSection(group) {
   const collapsed = isGroupCollapsed(group.id, localStorage);
   const links = group.panels.map(navLink);
-  const caret = ico('chevron', '.caret');
+  const caret = h('span.caret', { 'aria-hidden': 'true' }, '▸');
   const head = h('button.nav-group-head', { type: 'button' }, caret, h('span', {}, t(`nav.groups.${group.id}`)));
   const items = h('div.nav-group-items', {}, links);
   const section = h(`div.nav-group${collapsed ? '.collapsed' : ''}`, { 'data-group': group.id }, head, items);
@@ -105,7 +105,7 @@ async function showShell() {
   state.user = me.user;
   $('auth').classList.add('hidden');
   $('shell').classList.remove('hidden');
-  $('whoami').replaceChildren(h('span.avatar', { 'aria-hidden': 'true' }, me.user.username.slice(0, 1).toUpperCase()), h('span.who', {}, h('strong', {}, me.user.username), h('span.muted.small', {}, me.user.role)));
+  $('whoami').textContent = `${me.user.username} (${me.user.role})`;
   buildNav();
   await route();
 }
@@ -142,11 +142,24 @@ function setTheme(theme) {
 
 function applyDensity(d) { document.documentElement.dataset.density = normalizeDensity(d); }
 
+/** Keep the whole interface inside the visible part of the window while a keyboard is open. */
+function followVisibleArea() {
+  const fit = () => {
+    const area = visibleArea(window.visualViewport, window.innerHeight);
+    const css = document.documentElement.style;
+    for (const [name, value] of [['--app-top', area?.top], ['--app-height', area?.height]]) {
+      if (value === undefined) css.removeProperty(name);
+      else css.setProperty(name, `${value}px`);
+    }
+  };
+  for (const event of ['resize', 'scroll']) window.visualViewport?.addEventListener(event, fit);
+}
+
 async function init() {
+  followVisibleArea();
   applyDensity(localStorage.getItem('mercury.density'));
   setTheme(localStorage.getItem('mercury.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   $('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-  for (const id of ['menu', 'theme', 'logout']) if ($(id)) $(id).innerHTML = icon(id);
   $('menu')?.addEventListener('click', openDrawer);
   $('backdrop')?.addEventListener('click', closeDrawer);
   const { locales } = await apiCached('/api/i18n');

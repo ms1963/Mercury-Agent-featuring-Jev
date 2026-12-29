@@ -127,7 +127,6 @@
   },
   "chat": {
     "placeholder": "Nachricht an Mercury… (Enter senden, Umschalt+Enter neue Zeile, /help für Befehle)",
-    "placeholderTouch": "Nachricht an Mercury",
     "send": "Senden",
     "stop": "Stopp",
     "attach": "Anhängen",
@@ -606,6 +605,14 @@
     "helped": "Was geholfen hat"
   },
   "proactive": {
+    "fields": {
+      "favouriteTeams": "Lieblingsteams",
+      "interests": "Interessen",
+      "movieGenres": "Filmgenres",
+      "watchedProducts": "Beobachtete Produkte",
+      "stocks": "Aktien",
+      "trips": "Reisen"
+    },
     "title": "Proaktiv",
     "rules": "Benachrichtigungsregeln",
     "intro": "Ereignisse werden Aktionen zugeordnet; Ereignisse mit hoher Priorität unterbrechen sofort, solche mit niedriger Priorität werden zu einer Zusammenfassung gebündelt.",

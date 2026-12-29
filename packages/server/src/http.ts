@@ -25,7 +25,7 @@ declare module 'fastify' {
 
 export const PUBLIC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
-const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 
 /** Helpers shared by route modules. */
 export interface Ctx {
@@ -156,14 +156,14 @@ export async function createServer(m: Mercury): Promise<FastifyInstance> {
   registerTelegramRoutes(app, ctx);
 
   // Static single-page app (no build step). Every file must be revalidated before a browser uses it again
-  // (`no-cache` + ETag), and a script names the release in each script it imports (see static-files.ts),
-  // so that an update never leaves a browser with a mixture of old and new files.
+  // (`no-cache` + ETag), and all files of a page are named with the same tag (see static-files.ts), so that
+  // an update never leaves a browser with a mixture of old and new files.
   app.get('/*', async (req, reply) => {
     const rel = normalize(decodeURIComponent(req.url.split('?')[0]!)).replace(/^(\.\.[/\\])+/, '');
     let file = join(PUBLIC_DIR, rel);
     if (!file.startsWith(PUBLIC_DIR) || !existsSync(file) || statSync(file).isDirectory()) file = join(PUBLIC_DIR, 'index.html');
     if (!existsSync(file)) return reply.code(404).send({ error: 'web UI not found' });
-    const { body, etag } = staticFile(file);
+    const { body, etag } = staticFile(file, PUBLIC_DIR, (req.query as { v?: unknown }).v);
     reply.header('cache-control', 'no-cache').header('etag', etag);
     const known = req.headers['if-none-match'];
     if (typeof known === 'string' && known.split(',').some((t) => t.trim().replace(/^W\//, '') === etag)) return reply.code(304).send();

@@ -7,6 +7,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.3.1] - 2026-12-29
+
+The web interface has its earlier look again, and it now looks alike on every system. Nothing else changed.
+
+### Fixed
+- **Names instead of texts and icons.** After an update the chat could show words such as `emptyTitle`, `example1` or `placeholderTouch`.
+  The browser had kept scripts of the old release and used them together with new ones. All files of the page now carry the same mark,
+  which changes with their content, so old and new files can no longer mix. After the update, reload the page once.
+- **The top of the chat was cut off on an iPad** when its keyboard or the bar with the arrows appeared. The page now takes exactly the
+  space that is visible.
+- Lists to choose from were white in the dark theme. The names of the settings in the Proactive panel are translated.
+
+### Changed
+- **The look of the releases before 6.2.0 is back:** the coloured icons, the buttons of the chat, the messages below each other, the menu,
+  the colours and the tables. The text field has one hint on every device.
+- **The same look on Windows, macOS, Linux, Android, iPhone and iPad.** Mercury brings its icons and a text font (Inter) along and loads
+  nothing from other servers. Apple devices use their own text font and their own emoji.
+- What was useful in the newer look stays: Copy buttons that are always visible, the language of a code block, translated tables, and
+  italic text, lists, quotes and headings in answers.
+- The screenshots in English and German show this look.
+
 ## [6.3.0] - 2026-12-29
 
 Mercury can now be installed with the package manager of your system. Copy the commands from the

@@ -127,7 +127,6 @@
   },
   "chat": {
     "placeholder": "Message Mercury… (Enter to send, Shift+Enter for newline, /help for commands)",
-    "placeholderTouch": "Message Mercury",
     "send": "Send",
     "stop": "Stop",
     "attach": "Attach",
@@ -707,6 +706,14 @@
     "forked": "Forked run"
   },
   "proactive": {
+    "fields": {
+      "favouriteTeams": "Favourite teams",
+      "interests": "Interests",
+      "movieGenres": "Film genres",
+      "watchedProducts": "Watched products",
+      "stocks": "Stocks",
+      "trips": "Trips"
+    },
     "title": "Proactive",
     "rules": "Notification rules",
     "intro": "Events map to actions; high-priority events interrupt immediately, low-priority ones are batched into a digest.",

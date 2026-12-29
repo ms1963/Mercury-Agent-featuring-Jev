@@ -2,13 +2,13 @@
 
 ## Supported versions
 
-Mercury's current release is `6.3.0`. Security fixes go into the latest `main` and the newest
+Mercury's current release is `6.3.1`. Security fixes go into the latest `main` and the newest
 release; older releases do not get backports, so please update before you report a problem
 (`mercury update`).
 
 | Version | Supported |
 | ------- | --------- |
-| 6.3.0 (newest release) | ✅ |
+| 6.3.1 (newest release) | ✅ |
 | any older release | ❌ |
 
 ## Reporting a vulnerability

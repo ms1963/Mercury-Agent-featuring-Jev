@@ -4,15 +4,15 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mercury</title>
-  <link rel="icon" type="image/png" href="/mercury_agent.png?v=6.3.0" />
-  <link rel="apple-touch-icon" href="/mercury_agent.png?v=6.3.0" />
-  <link rel="stylesheet" href="/styles.css?v=v6.3.0" />
+  <link rel="icon" type="image/png" href="/mercury_agent.png?v=6.3.1" />
+  <link rel="apple-touch-icon" href="/mercury_agent.png?v=6.3.1" />
+  <link rel="stylesheet" href="/styles.css?v=v6.3.1" />
 </head>
 <body>
   <a href="#view" class="skip-link" data-i18n="a11y.skipToContent">Skip to content</a>
   <div id="auth" class="auth hidden">
     <form id="auth-form" class="card auth-card">
-      <h1><img src="/mercury_agent.png?v=6.3.0" alt="" class="logo" /> <span data-i18n="app.name">Mercury</span> <span class="app-version muted" data-app-version></span></h1>
+      <h1><img src="/mercury_agent.png?v=6.3.1" alt="" class="logo" /> <span data-i18n="app.name">Mercury</span> <span class="app-version muted" data-app-version></span></h1>
       <p class="muted" data-i18n="app.tagline">Agentic AI platform</p>
       <p id="auth-hint" class="hint hidden" data-i18n="auth.firstUser"></p>
       <label><span data-i18n="auth.username">Username</span><input name="username" autocomplete="username" autofocus required /></label>
@@ -25,23 +25,23 @@
 
   <div id="shell" class="shell hidden">
     <div class="topbar">
-      <button id="menu" class="ghost icon-btn" aria-label="Menu" title="Menu" data-i18n-aria="a11y.menu"></button>
-      <span class="brand-sm"><img src="/mercury_agent.png?v=6.3.0" alt="" class="logo" /> <span data-i18n="app.name">Mercury</span> <span class="app-version muted" data-app-version></span></span>
+      <button id="menu" class="ghost" aria-label="Menu" title="Menu" data-i18n-aria="a11y.menu">☰</button>
+      <span class="brand-sm"><img src="/mercury_agent.png?v=6.3.1" alt="" class="logo" /> <span data-i18n="app.name">Mercury</span> <span class="app-version muted" data-app-version></span></span>
     </div>
     <div id="backdrop" class="backdrop hidden"></div>
     <aside class="sidebar" aria-label="Sidebar">
-      <div class="brand"><img src="/mercury_agent.png?v=6.3.0" alt="" class="logo" /> <span data-i18n="app.name">Mercury</span> <span class="app-version muted" data-app-version></span></div>
+      <div class="brand"><img src="/mercury_agent.png?v=6.3.1" alt="" class="logo" /> <span data-i18n="app.name">Mercury</span> <span class="app-version muted" data-app-version></span></div>
       <nav id="nav" role="navigation" aria-label="Primary"></nav>
       <div class="sidebar-foot">
-        <div id="whoami"></div>
         <select id="locale" aria-label="Language" data-i18n-aria="a11y.language"></select>
-        <button id="theme" class="ghost icon-btn" title="Theme" aria-label="Theme" data-i18n-aria="a11y.theme"></button>
-        <button id="logout" class="ghost icon-btn" title="Log out" aria-label="Log out" data-i18n-aria="app.logout"></button>
+        <button id="theme" class="ghost" title="Theme" aria-label="Theme" data-i18n-aria="a11y.theme">◐</button>
+        <button id="logout" class="ghost" data-i18n="app.logout">Log out</button>
+        <div id="whoami" class="muted small"></div>
       </div>
     </aside>
     <main id="view" class="view" role="main" tabindex="-1"></main>
   </div>
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="/js/app.js?v=6.3.0"></script>
+  <script type="module" src="/js/app.js?v=6.3.1"></script>
 </body>
 </html>

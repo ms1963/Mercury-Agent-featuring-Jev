@@ -436,7 +436,7 @@ describe('chat.js — per-message copy + copy-whole-chat wiring (v4.3.0, source 
   it('has a reusable copyButton factory with ✓ success feedback and an accessible label', () => {
     expect(chatJs).toMatch(/function copyButton/);
     expect(chatJs).toContain("'aria-label': label");
-    expect(chatJs).toContain("icoEl.innerHTML = icon('check')");
+    expect(chatJs).toContain("icoEl.textContent = '✓'");
     expect(chatJs).toContain("btn.classList.add('copied')");
   });
 
