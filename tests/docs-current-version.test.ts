@@ -26,6 +26,7 @@ const OTHER_PRODUCTS = [
   /^\s*version: '?\d/, // the own version of a plug-in or add-in in a code example
   /mem0ai \d/,
   /greenmail\/standalone:/,
+  /@fontsource-variable\/inter \d/, // the text font of the web interface
 ];
 
 const released = new Set([...read('CHANGELOG.md').matchAll(/^## \[(\d+\.\d+\.\d+)\]/gm)].map((m) => m[1]!));

@@ -31,7 +31,7 @@ chat showed names such as `emptyTitle` instead of texts, and its top was cut off
 The look was compared with pictures of v5.16.0 and v6.1.0 and with v6.0.0 running next to it. All ran on Linux. The page was not
 opened on a real iPad, Windows or Android device before the release.
 
-Release record: 157 test files, 3066 tests, 3063 passed, 3 skipped, none failed. CI, CodeQL and the install check on `main` were green before the
+Release record: 157 test files, 3067 tests, 3064 passed, 3 skipped, none failed. CI, CodeQL and the install check on `main` were green before the
 tag `v6.3.1`.
 
 **v6.3.0 (2026-12-29): packages for Homebrew, winget, Scoop, apt, dnf and zypper (GAPS §2cn).** Every package was installed with the real
