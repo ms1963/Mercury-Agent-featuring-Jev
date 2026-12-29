@@ -22,6 +22,10 @@ describe the current release only. A statement in this file was true on its date
 the browser engine of Safari (WebKit) with the sizes of an iPad and an iPhone. A real iPad was not used. Issue #2 (Discord) and issue
 #3 (Slack) were not tested against the real services, because no server and no workspace were connected.
 
+Release record: 155 test files, 3016 tests, 3013 passed, 3 skipped, none failed. CI, CodeQL and the install check on `main` were green before the tag
+`v6.2.0`. The live server answered `/health` with 6.2.0 after the restart, and the help address no longer returns other files. All 27 reports
+of the code check that were left after the changes were reviewed and closed with their reason.
+
 **v6.1.0 (2026-12-28): briefing and companion show updates, not notes about the user (GAPS §2ck).** Checked on 2026-12-28 with a copy of
 the database and profile of an installation in daily use, and with a real model (`chatllm/route-llm`) in a throwaway home:
 
