@@ -32,7 +32,8 @@ server was driven over HTTP with signed requests, as Discord and Slack send them
 Against the real Discord: token, address and `/ask` are confirmed. A message from the bot to its owner was refused, because
 they share no server. A conversation of a person in Discord and one in Slack are still missing.
 
-Release record: 156 test files, 3028 tests, 3025 passed, 3 skipped, none failed.
+Release record: 156 test files, 3028 tests, 3025 passed, 3 skipped, none failed. CI, CodeQL and the install check on `main` were green before the
+tag `v6.2.1`. The live server answered `/health` with 6.2.1 after the restart.
 
 **v6.2.0 (2026-12-29): open issues, new look, security (GAPS §2cl).** Checked in a throwaway home with a scripted model, in Chromium and in
 the browser engine of Safari (WebKit) with the sizes of an iPad and an iPhone. A real iPad was not used. Issue #2 (Discord) and issue
