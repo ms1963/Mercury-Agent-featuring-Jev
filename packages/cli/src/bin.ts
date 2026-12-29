@@ -131,6 +131,7 @@ Usage: mercury <command> [options]
   update [latest|next|<x.y.z>] [--check] [--dry-run]
                             Update Mercury the way it was installed: git checkout = git pull + npm install
                             + build; npm package = npm install -g mercury-agent-jev@<version> (same prefix);
+                            Homebrew = brew upgrade; winget, Scoop, apt, dnf, zypper: shows their command;
                             --check only reports installed vs available
   help [topic]              Show help (topics: mercury help)
 `;

@@ -15,7 +15,8 @@ Open **Settings → Updates**. Two checks live there:
   could not be looked up, the button says *Newest version not known* and the reason is shown.
 
 Where the answer comes from depends on the installation: an npm installation asks the
-npm registry, because that is where the update is downloaded from; a git checkout asks GitHub. The
+npm registry, because that is where the update is downloaded from; a git checkout asks GitHub; a
+package from Homebrew, winget, Scoop, apt, dnf or zypper asks what that package manager offers. The
 status is fetched when the Settings panel opens and is kept for about five minutes. **Check for
 updates** always asks again, so a release that came out a minute ago is found.
 
@@ -43,6 +44,12 @@ installed.
    for a local install. No git and no build step are needed.
 3. Checks that the installed package reports version A.B.C.
 4. Restarts so the new version is the one running.
+
+**Installed with Homebrew:** the button runs `brew update` and `brew upgrade ms1963/mercury/mercury-agent`, checks the
+installed version and restarts Mercury.
+
+**Installed with winget, Scoop, apt, dnf or zypper:** there is no button. These package managers replace Mercury's files
+while it is stopped, or need an administrator, so the panel shows the command to run in a terminal.
 
 The panel polls progress and shows each phase (*Fetching… → Switching… → Installing… → Building… →
 Restarting… → Update complete*). **The service restarts during the update**, so the Web UI will
@@ -98,6 +105,25 @@ directory (`~/.mercury`) is not touched; config migrations run on the next start
 - Every push to `main` runs the install-smoke workflow on GitHub-hosted Linux, macOS and Windows runners:
   fresh `npm install -g` of the packed tarball, `mercury update --check` / `--dry-run`, and (after each npm
   publish) a real `mercury update` from an older release to the newest one.
+
+**Installed with a package manager** — the package manager does the update:
+
+| Installed with | Update | Remove |
+|---|---|---|
+| Homebrew | `mercury update` | `brew uninstall mercury-agent` |
+| winget | `winget upgrade --id ms1963.MercuryAgent` | `winget uninstall --id ms1963.MercuryAgent` |
+| Scoop | `scoop update mercury-agent` | `scoop uninstall mercury-agent` |
+| apt | `sudo apt update && sudo apt install --only-upgrade mercury-agent` | `sudo apt remove mercury-agent` |
+| dnf | `sudo dnf upgrade --refresh mercury-agent` | `sudo dnf remove mercury-agent` |
+| zypper | `sudo zypper refresh && sudo zypper update mercury-agent` | `sudo zypper remove mercury-agent` |
+
+With Homebrew `mercury update` runs `brew` for you. With the others it shows the command, because they need an administrator or
+must replace files that are in use. `mercury update --check` tells you whether they offer something newer, and `mercury doctor`
+shows in its first line how Mercury was installed. A certain version or the `next` channel is available only with npm. Your
+settings, keys and memory in `~/.mercury` stay, also when you remove Mercury.
+
+A new release reaches GitHub and npm first and the other package managers a little later. winget comes last, because Microsoft
+checks every version.
 
 **Git checkout** (installed with `install.sh` or `git clone`) — `mercury update` updates the code in
 place:

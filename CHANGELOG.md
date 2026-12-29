@@ -7,6 +7,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.3.0] - 2026-12-29
+
+Mercury can now be installed with the package manager of your system. Copy the commands from the
+[install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/).
+
+### Added
+- **Homebrew** for macOS and Linux: `brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev`, then
+  `brew install ms1963/mercury/mercury-agent`. `brew services start mercury-agent` runs Mercury in the background.
+- **winget and Scoop** for Windows. Neither needs administrator rights or an installed Node.js. winget offers Mercury once Microsoft has
+  checked the package; Scoop does right away. The Windows zip is also attached to the release.
+- **apt, dnf and zypper** for Debian, Ubuntu, Fedora, Red Hat, Rocky Linux, AlmaLinux and openSUSE, on x86-64 and ARM64, from signed
+  repositories. The deb and rpm files are also attached to the release.
+- An install page that shows only the commands for your system, with a button to copy them.
+- `mercury doctor` says how Mercury was installed.
+
+### Changed
+- `mercury update` and Settings, Updates know the package manager. With Homebrew they do the update; with the others they show the
+  command with a Copy button. "Newest version" is what your package manager offers, so an update is announced only when you can install it.
+- Mercury is now also tested with Node.js 26.
+
 ## [6.2.1] - 2026-12-29
 
 Approval requests now work in chat platforms. Please update if you use Mercury there and marked tools yellow.

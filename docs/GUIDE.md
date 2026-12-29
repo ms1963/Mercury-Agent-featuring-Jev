@@ -109,17 +109,57 @@ on `zod`, `yaml` and Node built-ins (including `node:sqlite`).
 
 ## 1.1 Requirements
 
-- **Node.js ≥ 22.5.0.** Mercury uses the built-in `node:sqlite` module, which only exists from
+- **Node.js ≥ 22.5.0**, except with a package manager, which brings it along. Mercury uses the built-in `node:sqlite` module, which only exists from
   Node 22.5. Check with `node -v`. (`node:sqlite` is still marked *experimental* in Node 22; Mercury
   works with it but you will see an experimental-feature warning on start — this is expected.)
-- **npm** (bundled with Node). `git` to clone. A POSIX shell for `install.sh`.
+- **npm** (bundled with Node) and `git` for an install from source. A POSIX shell for `install.sh`.
 - Roughly 500 MB of disk for `node_modules` and the build output; the runtime footprint is small.
 - **Optional at install time, required to actually answer:** one LLM provider (cloud key or a local
   Ollama/LM Studio). You can install first and configure the provider afterwards.
 - **No database server needed** — Mercury stores everything in a single SQLite file in its data
   directory.
 
-## 1.2 Install from source (recommended)
+## 1.2 Install with a package manager, or from source
+
+### With a package manager (recommended)
+
+The [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/) has the complete commands for every system to copy.
+
+```bash
+# macOS, and Linux with Homebrew
+brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent
+
+# Debian, Ubuntu (after adding the package source, see the install page)
+sudo apt install mercury-agent
+
+# Fedora, Red Hat Enterprise Linux, Rocky Linux, AlmaLinux (after adding the package source)
+sudo dnf install mercury-agent
+
+# openSUSE (after adding the package source)
+sudo zypper install mercury-agent
+
+# every system with Node.js 22.5 or newer
+npm install -g mercury-agent-jev
+```
+
+```powershell
+# Windows; winget offers Mercury once Microsoft has checked the package, Scoop does right away
+winget install --id ms1963.MercuryAgent
+
+scoop bucket add mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+scoop install mercury/mercury-agent
+```
+
+The Linux packages exist for x86-64 and ARM64, the Windows package for x64. winget, Scoop, apt, dnf and zypper bring their own
+Node.js, which only Mercury uses; Homebrew uses its own `node` formula. To run Mercury in the background, use
+`brew services start mercury-agent` with Homebrew, or `systemctl --user enable --now mercury-agent` with apt, dnf and zypper
+(`loginctl enable-linger` keeps it running while you are logged out). The Linux packages are signed; the fingerprint of the key is on
+the install page. The Windows files are not signed: `mercury` starts at once
+in a terminal, but after a double click Windows asks whether you trust the file.
+
+### From source
+
 
 ```bash
 git clone <this repo> mercury && cd mercury
@@ -131,7 +171,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.2.1"
+node packages/cli/dist/bin.js version      # → "mercury 6.3.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -689,6 +729,8 @@ filter matches either an exact value or a dotted prefix, so `?action=token` retu
   restarts Mercury the same way. If the button of an old npm installation reports an error, update once with
   `mercury update`; after that the button works.
   If the update cannot start, the panel shows the reason (HTTP 409) instead of "internal error".
+- **Package managers:** with Homebrew both the button and `mercury update` run `brew upgrade`. With winget, Scoop, apt, dnf and
+  zypper they show the command to run. See `docs/help/updates.md` for the table.
 - **CLI:** `mercury update [latest|next|<x.y.z>] [--check] [--dry-run]` detects the install type. npm
   installs (global or local) are upgraded with `npm install [-g --prefix <prefix>] mercury-agent-jev@<version>`
   after a registry lookup; a git checkout runs `git pull --ff-only`, `npm install` and `npm run build`;
@@ -1761,11 +1803,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 6.2.1`). | — |
+| `version`, `-v` | Print the version (prints `mercury 6.3.0`). | — |
 
-> **Version note.** This guide documents the **6.2.1** release (every workspace `package.json` is `6.2.1`).
+> **Version note.** This guide documents the **6.3.0** release (every workspace `package.json` is `6.3.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 6.2.1` and tracks the release automatically.
+> package.json, so it reports `mercury 6.3.0` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been

@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.2.1
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.3.0
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v6.2.1**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v6.3.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -196,16 +196,57 @@ The CLI, server, gateway, scheduler and MCP server are all **thin front-ends ove
 
 | Requirement | Why | How to check |
 |---|---|---|
-| **Node.js ≥ 22.5.0** | Mercury uses the built-in `node:sqlite` module, which only exists from Node 22.5. | `node -v` |
-| **npm** | Bundled with Node; installs the workspace. | `npm -v` |
-| **git** | To clone the repository. | `git --version` |
+| **Node.js ≥ 22.5.0** | *Not needed with a package manager.* Mercury uses the built-in `node:sqlite` module, which only exists from Node 22.5. | `node -v` |
+| **npm** | *Only for npm and source installs.* Bundled with Node. | `npm -v` |
+| **git** | *Only for an install from source.* | `git --version` |
 | A POSIX shell | For the optional `install.sh`. | — |
-| ~500 MB disk | For `node_modules` + build output. The runtime footprint itself is small. | — |
+| ~500 MB disk | Mercury with its Node.js, or `node_modules` + build output. | — |
 | **One LLM provider** | *Optional at install, required to answer.* A cloud key or a local Ollama/LM Studio. | Part 2 |
 
 You will see an **"ExperimentalWarning: SQLite is an experimental feature"** on startup. That is expected with Node 22's `node:sqlite` — it is harmless. Silence it with `NODE_NO_WARNINGS=1` if you wish.
 
-## 1.2 Install from source (recommended)
+## 1.2 Install with a package manager, or from source
+
+### With a package manager (recommended)
+
+The [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/) has the complete commands for every system to copy.
+
+```bash
+# macOS, and Linux with Homebrew
+brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent
+
+# Debian, Ubuntu (after adding the package source, see the install page)
+sudo apt install mercury-agent
+
+# Fedora, Red Hat Enterprise Linux, Rocky Linux, AlmaLinux (after adding the package source)
+sudo dnf install mercury-agent
+
+# openSUSE (after adding the package source)
+sudo zypper install mercury-agent
+
+# every system with Node.js 22.5 or newer
+npm install -g mercury-agent-jev
+```
+
+```powershell
+# Windows; winget offers Mercury once Microsoft has checked the package, Scoop does right away
+winget install --id ms1963.MercuryAgent
+
+scoop bucket add mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+scoop install mercury/mercury-agent
+```
+
+The Linux packages exist for x86-64 and ARM64, the Windows package for x64. winget, Scoop, apt, dnf and zypper bring their own
+Node.js, which only Mercury uses; Homebrew uses its own `node` formula. To run Mercury in the background, use
+`brew services start mercury-agent` with Homebrew, or `systemctl --user enable --now mercury-agent` with apt, dnf and zypper
+(`loginctl enable-linger` keeps it running while you are logged out). The Linux packages are signed; the fingerprint of the key is on
+the install page. The Windows files are not signed, so Windows may ask once whether you trust them.
+
+Continue with `mercury setup` in Part 2. The rest of this chapter is only for other ways to install.
+
+### From source
+
 
 ```bash
 git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury && cd mercury
@@ -216,7 +257,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.2.1"
+node packages/cli/dist/bin.js version      # → "mercury 6.3.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -346,9 +387,9 @@ Everything Mercury knows is under `~/.mercury` (override with `MERCURY_HOME`). K
 
 ## 1.9 Updating Mercury
 
-There are three ways to update Mercury, whether it runs from a git checkout or was installed with npm. Your data in `~/.mercury` is never touched by an update; config migrations run automatically on the next start. The full help topic is [`docs/help/updates.md`](./help/updates.md).
+There are three ways to update Mercury, whether it runs from a git checkout or was installed with npm or a package manager. Your data in `~/.mercury` is never touched by an update; config migrations run automatically on the next start. The full help topic is [`docs/help/updates.md`](./help/updates.md).
 
-**1. From the Web UI — Settings → Updates (admins).** *Check for updates* (any signed-in user) asks GitHub for the latest release. Admins additionally see `Current: X.Y.Z · Latest: A.B.C` and an **Update to vA.B.C** button, enabled only when the running version is behind the latest GitHub release (the status is cached for about five minutes). Pressing it and confirming runs, in the background:
+**1. From the Web UI — Settings → Updates (admins).** *Check for updates* (any signed-in user) asks for the latest release: a git checkout asks GitHub, an npm install the npm registry, and a package what its package manager offers. Admins additionally see `Current: X.Y.Z · Latest: A.B.C` and an **Update to vA.B.C** button, enabled only when the running version is behind (the status is cached for about five minutes). For a git checkout, pressing it and confirming runs, in the background:
 
 1. fetch the release tags from `origin`;
 2. check out the latest release tag;
@@ -357,6 +398,8 @@ There are three ways to update Mercury, whether it runs from a git checkout or w
 5. restart Mercury on the new version.
 
 **Installed with npm.** For `npm install -g mercury-agent-jev` (for example with Homebrew's Node on a Mac) the button runs `npm install -g --prefix <prefix> mercury-agent-jev@<tag>` into the prefix the running copy lives in (for example `/opt/homebrew` or `/usr/local`), or `npm install mercury-agent-jev@<tag>` in the project for a project-local install, then checks that the installed version is the release and restarts Mercury the same way (table below). No git is needed. Because npm replaces the package directory, the server runs a copy of the update script from `~/.mercury/self-update.sh`. If npm cannot write to the prefix (`EACCES`), the red result shows the exact `sudo npm install -g ...` command to run once. **If the button of an old npm installation fails with *internal error***, run `mercury update` once in a terminal (option 2) and restart Mercury; after that the button works. An npx run cannot be updated in place: start `npx mercury-agent-jev@latest serve` instead.
+
+**Installed with a package manager.** With Homebrew the button runs `brew upgrade ms1963/mercury/mercury-agent`, checks the installed version and restarts Mercury. With winget, Scoop, apt, dnf and zypper the panel shows the command instead of the button, because these replace files while Mercury is stopped or need an administrator.
 
 The panel polls the progress (*Fetching… → Switching… → Installing… → Building… → Restarting… → Update complete*); the UI briefly disconnects during the restart, waits for `/health` to report the new version and then reloads itself. The result is colour-coded: **green** = restarted on the new version; **amber** = installed and built but not restarted, with the exact command to run; **red** = failed, with the reason (failures before the code is switched end with *Nothing was changed.*). Progress is written to `~/.mercury/update-status.json` (`<dataDir>/update-status.json`), the full command output to `~/.mercury/logs/self-update.log`. The API behind the panel: `GET /api/update/status` (any signed-in user), `POST /api/update` (admin, `config.manage`; `409` when already current, `503` when the latest version cannot be determined) and `GET /api/update/progress` (admin) — see `GUIDE.md` Appendix C.
 
@@ -375,12 +418,14 @@ How the restart works depends on how Mercury runs:
 |---|---|
 | **npm, global** (`npm install -g mercury-agent-jev`) | Reads the registry (`npm view mercury-agent-jev dist-tags versions`), then runs `npm install -g --prefix <prefix> mercury-agent-jev@<version>` and checks that the installed version changed: *Updated mercury-agent-jev `<old>` -> `<new>`*. |
 | **npm, local** (a dependency in a project's `node_modules`) | The same, with `npm install mercury-agent-jev@<version>` run in that project directory. |
+| **Homebrew** | `brew update`, `brew upgrade ms1963/mercury/mercury-agent`, then checks the installed version. |
+| **winget, Scoop, apt, dnf, zypper** | Shows the command to run, for example `sudo dnf upgrade --refresh mercury-agent`; `--check` reports whether something newer is offered. |
 | **git checkout** (`install.sh`, `git clone`) | `git pull --ff-only` (refuses a diverged tree or local changes), `npm install`, `npm run build`; prints *Updated. Config migrations run automatically on next start.* Follows the current branch, so a version argument is refused; use the Settings panel or option 3 for tagged releases. |
 | **npx cache** | Nothing to update in place; the message suggests `npx mercury-agent-jev@latest <command>` or `npm install -g mercury-agent-jev@latest`. |
 
 Options: `--check` reports only (npm: registry vs installed; git: commits behind upstream), `--dry-run` prints the commands without running them. For npm installs, `mercury update` alone goes to `latest` and never downgrades; `mercury update next` follows the pre-release channel; `mercury update <version>` installs exactly that version. Unknown versions and channels are refused with the list the registry has. If npm cannot write to its prefix, the error shows the `sudo` form of the command and the user-prefix alternative (`npm config set prefix ~/.npm-global`). If an old npm installation refuses `mercury update`, run `npm install -g mercury-agent-jev@latest` once.
 
-**3. By hand (always works).**
+**3. By hand (git checkouts).**
 
 ```bash
 cd <checkout> && git fetch --tags --force origin && git checkout -f vA.B.C && npm install && npm run build
@@ -2130,11 +2175,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 6.2.1**) | — |
+| `version`, `-v` | Print the version (**mercury 6.3.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v6.2.1** release (every workspace
-> `package.json` is `6.2.1`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 6.2.1** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v6.3.0** release (every workspace
+> `package.json` is `6.3.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 6.3.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

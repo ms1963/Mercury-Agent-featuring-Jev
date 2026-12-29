@@ -15,7 +15,7 @@ Facts you can quote:
 
 | Fact | Value |
 |---|---|
-| Version | v6.2.1 |
+| Version | v6.3.0 |
 | License | MIT |
 | Built-in tools | 124 (in 25 toolsets) |
 | Gateway adapters | 20 |
@@ -33,6 +33,17 @@ verified live", never just "20 gateways". The dates of the live checks are in `S
 Install lines to paste:
 
 ```bash
+# macOS, and Linux with Homebrew
+brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent
+
+# Windows (Scoop; winget install --id ms1963.MercuryAgent once Microsoft has accepted the package)
+scoop bucket add mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+scoop install mercury/mercury-agent
+
+# Debian, Ubuntu, Fedora, Red Hat, openSUSE: the commands are on the install page
+# https://ms1963.github.io/Mercury-Agent-featuring-Jev/
+
 # One line (clones, builds and links the `mercury` command; needs Node 22 and git)
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | bash
 
@@ -100,7 +111,7 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 > adapters, of which webhook, email, IRC, Matrix and Telegram are verified live. Discord and Slack
 > still need live testers; there are issues open for that.
 >
-> Install: `curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | bash`
+> Install with Homebrew, winget, Scoop, apt, dnf, zypper or npm: https://ms1963.github.io/Mercury-Agent-featuring-Jev/
 >
 > Repo: https://github.com/ms1963/Mercury-Agent-featuring-Jev
 

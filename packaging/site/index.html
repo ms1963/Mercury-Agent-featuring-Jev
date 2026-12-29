@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Mercury Agent on macOS, Windows and Linux</title>
+<meta name="description" content="Install Mercury Agent, the self-hosted AI agent, with Homebrew, winget, Scoop, apt, dnf or zypper.">
+<meta property="og:title" content="Install Mercury Agent">
+<meta property="og:description" content="The self-hosted AI agent you can govern. Homebrew, winget, Scoop, apt, dnf and zypper.">
+<meta property="og:image" content="https://ms1963.github.io/Mercury-Agent-featuring-Jev/assets/preview.jpg">
+<meta name="theme-color" content="#00072a">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<link rel="preload" href="assets/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* Colours are taken from the Mercury picture: midnight blue, chrome, and one thin gold orbit. */
+@font-face { font-family: Schibsted; src: url(assets/schibsted-grotesk.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: PlexMono; src: url(assets/ibm-plex-mono.woff2) format("woff2"); font-weight: 500; font-display: swap; }
+:root {
+  --night: #00072a; --night-2: #0a1340; --line: #26316b; --chrome: #eef1fb; --haze: #aab4dc; --gold: #ffb43b;
+  --paper: #f4f6fc; --ink: #0b1233; --ink-2: #4b5478; --rule: #d6dcef; --blue: #2742d8;
+  --sans: Schibsted, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: PlexMono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.6 var(--sans); }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
+.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+
+/* Top part: the picture and the installer */
+.top { background: var(--night); color: var(--chrome); overflow: hidden; }
+.bar { display: flex; align-items: center; gap: 12px; padding: 20px 0; font-weight: 600; position: relative; z-index: 1; }
+.bar img { width: 34px; height: 34px; border-radius: 9px; }
+.bar nav { margin-left: 30px; display: flex; gap: 26px; font-weight: 500; font-size: 16px; }
+.bar nav a { color: var(--haze); text-decoration: none; }
+.bar nav a:hover { color: var(--chrome); text-decoration: underline; }
+.hero { position: relative; padding: 56px 0 96px; }
+.planet { position: absolute; z-index: 0; right: -70px; top: -84px; width: 610px; height: auto; pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent), linear-gradient(transparent, #000 6%, #000 94%, transparent); mask-composite: intersect; }
+h1 { position: relative; margin: 0 0 18px; max-width: 12ch; font-size: clamp(44px, 7.2vw, 84px); line-height: .98; font-weight: 800; letter-spacing: -.035em; }
+.lead { position: relative; margin: 0 0 44px; max-width: 27em; font-size: 20px; line-height: 1.5; color: var(--haze); }
+
+.os { position: relative; z-index: 1; }
+.os > input, .way > input { position: absolute; opacity: 0; pointer-events: none; }
+.tabs { display: flex; gap: 6px; }
+.tabs label { padding: 14px 26px 16px; border-radius: 14px 14px 0 0; font-weight: 650; font-size: 18px; color: var(--haze); cursor: pointer; border: 1px solid transparent; border-bottom: 0; }
+.tabs label:hover { color: var(--chrome); }
+.panel { display: none; background: var(--night-2); border: 1px solid var(--line); border-radius: 0 16px 16px 16px; padding: 30px 32px 34px; }
+#mac:checked ~ .tabs [for=mac], #win:checked ~ .tabs [for=win], #lin:checked ~ .tabs [for=lin] {
+  background: var(--night-2); color: var(--chrome); border-color: var(--line); box-shadow: inset 0 3px 0 var(--gold); margin-bottom: -1px; padding-bottom: 17px; position: relative; z-index: 1; }
+#mac:checked ~ .p-mac, #win:checked ~ .p-win, #lin:checked ~ .p-lin { display: block; }
+#win:checked ~ .panel, #lin:checked ~ .panel { border-top-left-radius: 16px; }
+.os > input:focus-visible ~ .tabs { outline: 3px solid var(--gold); outline-offset: 4px; border-radius: 14px; }
+
+.pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 24px; }
+.pick label { padding: 7px 16px; border: 1px solid var(--line); border-radius: 99px; font-size: 16px; font-weight: 550; color: var(--haze); cursor: pointer; }
+.pick label:hover { color: var(--chrome); border-color: var(--haze); }
+.way > div:not(.pick) { display: none; }
+#winget:checked ~ .pick [for=winget], #scoop:checked ~ .pick [for=scoop], #zip:checked ~ .pick [for=zip],
+#apt:checked ~ .pick [for=apt], #dnf:checked ~ .pick [for=dnf], #zypper:checked ~ .pick [for=zypper], #lbrew:checked ~ .pick [for=lbrew] { background: var(--chrome); border-color: var(--chrome); color: var(--ink); }
+#winget:checked ~ .w-winget, #scoop:checked ~ .w-scoop, #zip:checked ~ .w-zip,
+#apt:checked ~ .w-apt, #dnf:checked ~ .w-dnf, #zypper:checked ~ .w-zypper, #lbrew:checked ~ .w-lbrew { display: block; }
+.way > input:focus-visible ~ .pick { outline: 3px solid var(--gold); outline-offset: 4px; border-radius: 20px; }
+
+.step { margin: 0 0 24px; }
+.step:last-child { margin-bottom: 0; }
+.step h3 { margin: 0 0 8px; font-size: 17px; font-weight: 650; color: var(--chrome); }
+.step p { margin: 8px 0 0; color: var(--haze); font-size: 16px; max-width: 46em; }
+.cmd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; background: var(--night); border: 1px solid var(--line); border-radius: 10px; }
+.cmd pre { margin: 0; padding: 14px 18px; overflow-x: auto; font: 500 15.5px/1.7 var(--mono); color: var(--chrome); }
+.cmd button { margin: 8px 8px 8px 0; min-width: 78px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--night-2); color: var(--chrome); font: 600 15px/1.4 var(--sans); cursor: pointer; }
+.cmd button:hover { border-color: var(--haze); }
+.cmd button.done { border-color: var(--gold); color: var(--gold); }
+.note { margin: 0 0 24px; padding: 13px 18px; border: 1px solid var(--gold); border-radius: 10px; color: var(--chrome); font-size: 16px; }
+
+/* Lower part: reference */
+main { padding: 80px 0 96px; }
+section + section { margin-top: 80px; }
+h2 { margin: 0 0 12px; font-size: clamp(28px, 3.6vw, 40px); line-height: 1.1; font-weight: 800; letter-spacing: -.025em; }
+section > p { margin: 0 0 24px; max-width: 42em; color: var(--ink-2); }
+.scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 14px; background: #fff; }
+table { width: 100%; border-collapse: collapse; min-width: 760px; }
+th, td { padding: 14px 20px; text-align: left; vertical-align: top; border-top: 1px solid var(--rule); }
+tr:first-child > * { border-top: 0; }
+thead th { font-weight: 600; color: var(--ink-2); font-size: 16px; }
+tbody th { font-weight: 700; }
+th { white-space: nowrap; }
+code { font: 500 .9em/1.6 var(--mono); }
+.after { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: center; }
+.after img { width: 100%; height: auto; display: block; border-radius: 14px; box-shadow: 0 24px 60px -18px rgba(0, 7, 42, .5); }
+.after p { color: var(--ink-2); margin: 0 0 16px; }
+.links { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.links li { display: grid; grid-template-columns: 13em 1fr; gap: 4px 28px; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+.links b { font-weight: 700; }
+.links code { overflow-wrap: anywhere; }
+.links a, .after a, section > p a { color: var(--blue); }
+footer { background: var(--night); color: var(--haze); padding: 36px 0 44px; font-size: 16px; }
+footer p { margin: 0 0 8px; }
+footer code { overflow-wrap: anywhere; color: var(--chrome); }
+
+@media (max-width: 900px) {
+  .planet { width: 460px; right: -170px; top: -20px; }
+  h1 { max-width: 7ch; }
+  .lead { max-width: 22em; }
+  .after { grid-template-columns: 1fr; gap: 32px; }
+}
+@media (max-width: 620px) {
+  .wrap { width: calc(100% - 32px); }
+  .bar nav { gap: 18px; margin-left: 8px; }
+  .bar span { display: none; }
+  .hero { padding: 40px 0 64px; }
+  h1 { font-size: 50px; }
+  .planet { width: 310px; right: -132px; top: 0; }
+  .lead { font-size: 18px; margin-bottom: 32px; }
+  .tabs { gap: 2px; }
+  .tabs label { flex: 1; text-align: center; padding-inline: 6px; font-size: 17px; }
+  .panel { padding: 24px 16px 26px; }
+  .cmd { grid-template-columns: minmax(0, 1fr); }
+  .cmd pre { padding: 14px 14px 4px; }
+  .cmd button { justify-self: end; }
+  main { padding: 56px 0 64px; }
+  section + section { margin-top: 60px; }
+  .links li { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .planet { animation: arrive 1.1s cubic-bezier(.2, .7, .2, 1) both; }
+  @keyframes arrive { from { transform: translate(46px, -18px) rotate(5deg); opacity: 0; } }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <img src="assets/icon.png" alt="" width="34" height="34"><span>Mercury Agent</span>
+      <nav aria-label="Links">
+        <a href="https://github.com/ms1963/Mercury-Agent-featuring-Jev">GitHub</a>
+        <a href="https://github.com/ms1963/Mercury-Agent-featuring-Jev/blob/main/docs/HANDBOOK.md">Handbook</a>
+        <a href="https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/latest">Releases</a>
+      </nav>
+    </div>
+    <div class="hero">
+      <img class="planet" src="assets/mercury.webp" alt="" width="1200" height="888">
+      <h1>Install Mercury Agent</h1>
+      <p class="lead">An AI agent that runs on your own computer, works with the model provider you choose, and asks before it does anything risky.</p>
+
+      <div class="os">
+        <input type="radio" name="os" id="mac" checked><input type="radio" name="os" id="win"><input type="radio" name="os" id="lin">
+        <div class="tabs"><label for="mac">macOS</label><label for="win">Windows</label><label for="lin">Linux</label></div>
+
+        <div class="panel p-mac">
+          <div class="step"><h3>1. Install with Homebrew</h3>
+            <div class="cmd"><pre>brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent</pre></div>
+            <p>No Homebrew yet? Get it from <a href="https://brew.sh">brew.sh</a>.</p></div>
+          <div class="step"><h3>2. Create your administrator and choose a model</h3><div class="cmd"><pre>mercury setup</pre></div></div>
+          <div class="step"><h3>3. Start Mercury</h3><div class="cmd"><pre>mercury serve</pre></div>
+            <p>Then open <a href="http://localhost:3000">http://localhost:3000</a>. To keep it running in the background, also after a restart of your Mac, use <code>brew services start mercury-agent</code> instead.</p></div>
+        </div>
+
+        <div class="panel p-win">
+          <div class="way">
+            <input type="radio" name="wway" id="winget" checked><input type="radio" name="wway" id="scoop"><input type="radio" name="wway" id="zip">
+            <div class="pick"><label for="winget">winget</label><label for="scoop">Scoop</label><label for="zip">Zip file</label></div>
+            <div class="w-winget">
+              <p class="note" id="winget-wait">Microsoft reviews every new package before winget offers it. As long as winget answers "No package found", use Scoop or the zip file.</p>
+              <div class="step"><h3>1. Install with winget</h3><div class="cmd"><pre>winget install --id ms1963.MercuryAgent</pre></div>
+                <p>winget is part of Windows 11 and of current Windows 10. Open a new terminal afterwards, so that it finds the command <code>mercury</code>.</p></div>
+            </div>
+            <div class="w-scoop">
+              <div class="step"><h3>1. Install with Scoop</h3><div class="cmd"><pre>scoop bucket add mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+scoop install mercury/mercury-agent</pre></div>
+                <p>No Scoop yet? Get it from <a href="https://scoop.sh">scoop.sh</a>, then run <code>scoop install git</code> once, because Scoop needs Git to add the bucket.</p></div>
+            </div>
+            <div class="w-zip">
+              <div class="step"><h3>1. Download and unpack</h3>
+                <p>Take <code>mercury-agent-…-windows-x64.zip</code> from the <a href="https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/latest">newest release</a>, unpack it to a folder of your choice and open a terminal there. Type <code>.\mercury.exe</code> instead of <code>mercury</code> in the next steps.</p></div>
+            </div>
+          </div>
+          <div class="step" style="margin-top:24px"><h3>2. Create your administrator and choose a model</h3><div class="cmd"><pre>mercury setup</pre></div></div>
+          <div class="step"><h3>3. Start Mercury</h3><div class="cmd"><pre>mercury serve</pre></div>
+            <p>Then open <a href="http://localhost:3000">http://localhost:3000</a>. Everything runs without administrator rights. The files are not signed, so Windows may ask once whether you trust them.</p></div>
+        </div>
+
+        <div class="panel p-lin">
+          <div class="way">
+            <input type="radio" name="lway" id="apt" checked><input type="radio" name="lway" id="dnf"><input type="radio" name="lway" id="zypper"><input type="radio" name="lway" id="lbrew">
+            <div class="pick"><label for="apt">Debian, Ubuntu</label><label for="dnf">Fedora, Red Hat</label><label for="zypper">openSUSE</label><label for="lbrew">Homebrew</label></div>
+            <div class="w-apt"><div class="step"><h3>1. Add the package source and install</h3><div class="cmd"><pre>sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL -o /etc/apt/keyrings/mercury-agent.asc https://ms1963.github.io/Mercury-Agent-featuring-Jev/mercury-agent.asc
+echo "deb [signed-by=/etc/apt/keyrings/mercury-agent.asc] https://ms1963.github.io/Mercury-Agent-featuring-Jev/apt stable main" | sudo tee /etc/apt/sources.list.d/mercury-agent.list
+sudo apt update
+sudo apt install mercury-agent</pre></div>
+              <p>Works on Debian 12, Ubuntu 22.04 and newer, on x86-64 and ARM64.</p></div></div>
+            <div class="w-dnf"><div class="step"><h3>1. Add the package source and install</h3><div class="cmd"><pre>sudo curl -fsSL -o /etc/yum.repos.d/mercury-agent.repo https://ms1963.github.io/Mercury-Agent-featuring-Jev/rpm/mercury-agent.repo
+sudo dnf install mercury-agent</pre></div>
+              <p>Works on current Fedora, and on Red Hat Enterprise Linux, Rocky Linux and AlmaLinux 9 and newer, on x86-64 and ARM64. dnf shows the fingerprint of the key once; it must be the one at the end of this page.</p></div></div>
+            <div class="w-zypper"><div class="step"><h3>1. Add the package source and install</h3><div class="cmd"><pre>sudo zypper addrepo https://ms1963.github.io/Mercury-Agent-featuring-Jev/rpm/mercury-agent.repo
+sudo zypper install mercury-agent</pre></div>
+              <p>zypper shows the fingerprint of the key once; it must be the one at the end of this page.</p></div></div>
+            <div class="w-lbrew"><div class="step"><h3>1. Install with Homebrew</h3><div class="cmd"><pre>brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent</pre></div>
+              <p>Works on every distribution that has <a href="https://brew.sh">Homebrew</a>, without administrator rights.</p></div></div>
+          </div>
+          <div class="step" style="margin-top:24px"><h3>2. Create your administrator and choose a model</h3><div class="cmd"><pre>mercury setup</pre></div></div>
+          <div class="step"><h3>3. Start Mercury</h3><div class="cmd"><pre>mercury serve</pre></div>
+            <p>Then open <a href="http://localhost:3000">http://localhost:3000</a>. To keep it running in the background, use <code>systemctl --user enable --now mercury-agent</code> instead (with Homebrew: <code>brew services start mercury-agent</code>).</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section>
+    <h2>Update or remove</h2>
+    <p>The package manager that installed Mercury also updates it. <code>mercury update</code> tells you which command that is. Your settings, keys and memory are in the folder <code>.mercury</code> of your home directory and stay there, also when you remove Mercury.</p>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">Installed with</th><th scope="col">Update</th><th scope="col">Remove</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Homebrew</th><td><code>mercury update</code></td><td><code>brew uninstall mercury-agent</code></td></tr>
+        <tr><th scope="row">winget</th><td><code>winget upgrade --id ms1963.MercuryAgent</code></td><td><code>winget uninstall --id ms1963.MercuryAgent</code></td></tr>
+        <tr><th scope="row">Scoop</th><td><code>scoop update mercury-agent</code></td><td><code>scoop uninstall mercury-agent</code></td></tr>
+        <tr><th scope="row">apt</th><td><code>sudo apt update &amp;&amp; sudo apt install --only-upgrade mercury-agent</code></td><td><code>sudo apt remove mercury-agent</code></td></tr>
+        <tr><th scope="row">dnf</th><td><code>sudo dnf upgrade --refresh mercury-agent</code></td><td><code>sudo dnf remove mercury-agent</code></td></tr>
+        <tr><th scope="row">zypper</th><td><code>sudo zypper refresh &amp;&amp; sudo zypper update mercury-agent</code></td><td><code>sudo zypper remove mercury-agent</code></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="after">
+    <div>
+      <h2>What you get</h2>
+      <p>A web interface and a command line for one agent. It can search the web, work with files, run code, remember, and work through tasks on a schedule.</p>
+      <p>You decide what it may do. Tools marked yellow wait for your approval, as in the picture. Tools marked red never run. Budgets stop a task before it gets expensive.</p>
+      <p><a href="https://github.com/ms1963/Mercury-Agent-featuring-Jev#readme">Read what Mercury can do</a></p>
+    </div>
+    <img src="assets/approval.webp" alt="Mercury chat: the agent shows Python code and waits, with the buttons Approve and Deny" width="1280" height="800" loading="lazy">
+  </section>
+
+  <section>
+    <h2>Other ways to install</h2>
+    <ul class="links">
+      <li><b>npm</b><span><code>npm install -g mercury-agent-jev</code><br>For every system with Node.js 22.5 or newer.</span></li>
+      <li><b>Package files</b><span>The deb, rpm and zip files are in the <a href="https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/latest">newest release</a>, for computers without internet access.</span></li>
+      <li><b>Docker and source code</b><span>See the <a href="https://github.com/ms1963/Mercury-Agent-featuring-Jev/blob/main/docs/INSTALL_GUIDE.md">installation guide</a>.</span></li>
+    </ul>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>The Linux packages are signed with the key <a href="mercury-agent.asc">mercury-agent.asc</a>, fingerprint <code>6900 1F03 AE82 243D 5526 3D05 80F3 2C64 52C3 CB62</code>.</p>
+  <p>Mercury Agent is open source under the <a href="https://github.com/ms1963/Mercury-Agent-featuring-Jev/blob/main/LICENSE">MIT licence</a>, by Michael Stal.</p>
+</div></footer>
+
+<script>
+// Choose the visitor's system. An address like #windows or #linux wins.
+const byHash = { '#macos': 'mac', '#windows': 'win', '#linux': 'lin' }[location.hash];
+const agent = navigator.userAgent;
+const system = byHash || (/Windows/.test(agent) ? 'win' : /Mac|iPhone|iPad/.test(agent) ? 'mac' : /Linux|Android|X11/.test(agent) ? 'lin' : 'mac');
+document.getElementById(system).checked = true;
+
+// Copy buttons.
+for (const box of document.querySelectorAll('.cmd')) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Copy';
+  button.addEventListener('click', async () => {
+    const pre = box.querySelector('pre');
+    try {
+      await navigator.clipboard.writeText(pre.textContent);
+      button.textContent = 'Copied';
+      button.classList.add('done');
+    } catch {
+      getSelection().selectAllChildren(pre); // no permission: mark the text, so that the keyboard can copy it
+      button.textContent = 'Marked';
+    }
+    setTimeout(() => { button.textContent = 'Copy'; button.classList.remove('done'); }, 1800);
+  });
+  box.append(button);
+}
+
+// Does the winget catalog have the package yet? Hide the note then, otherwise start with Scoop.
+fetch('https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/m/ms1963/MercuryAgent').then((answer) => {
+  if (answer.ok) document.getElementById('winget-wait').hidden = true;
+  else if (answer.status === 404) document.getElementById('scoop').checked = true;
+}).catch(() => {});
+</script>
+</body>
+</html>

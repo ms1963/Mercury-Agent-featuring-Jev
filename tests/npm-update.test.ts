@@ -277,7 +277,7 @@ describe('CLI wiring', () => {
     const args = readFileSync(join(root, 'packages/cli/src/args.ts'), 'utf8');
     expect(args).toMatch(/'check', 'dry-run'/);
     const cmds = readFileSync(join(root, 'packages/cli/src/commands.ts'), 'utf8');
-    expect(cmds).toContain("import { platformCommand, runUpdate } from './npm-update.js';");
+    expect(cmds).toContain("import { detectInstall, platformCommand, runUpdate } from './npm-update.js';");
     // v5.14.0: both child-process hooks go through platformCommand (npm.cmd + shell on Windows).
     expect(cmds.match(/const p = platformCommand\(cmd, args\);/g)).toHaveLength(2);
     expect(cmds).toContain('shell: p.shell');

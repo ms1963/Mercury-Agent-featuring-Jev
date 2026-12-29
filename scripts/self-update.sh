@@ -13,12 +13,14 @@
 #     plus the restart hints $MERCURY_NODE_BIN_DIR, $MERCURY_SERVER_PID, $MERCURY_SERVER_CWD,
 #     $MERCURY_SERVER_ARGV_FILE (one argv entry per line) and $MERCURY_LAUNCHD_LABEL.
 #
-# Two kinds of install (§2bw):
+# Three kinds of install (§2bw, §2cn):
 #   - git (default): git fetch, checkout of the release tag, npm install, npm run build.
 #   - npm ($MERCURY_UPDATE_KIND=npm, e.g. `npm install -g mercury-agent-jev` via Homebrew on a Mac):
 #     `npm install -g --prefix $MERCURY_NPM_PREFIX mercury-agent-jev@<tag>` (or a plain `npm install`
 #     in $MERCURY_NPM_PROJECT for a project-local install). The server runs a COPY of this script from
 #     the data dir, because npm replaces the package directory (and $MERCURY_REPO_DIR) while it runs.
+#   - brew ($MERCURY_UPDATE_KIND=brew, `brew install ms1963/mercury/mercury-agent`): `brew update` and
+#     `brew upgrade`, also from a copy of this script in the data dir.
 #
 # Restart strategy, first match wins (a restart is only reported when one was actually issued):
 #   1. $MERCURY_RESTART_CMD, if set.
@@ -60,6 +62,8 @@ UPDATE_KIND="${MERCURY_UPDATE_KIND:-git}"
 NPM_PACKAGE="${MERCURY_NPM_PACKAGE:-mercury-agent-jev}"
 NPM_PREFIX="${MERCURY_NPM_PREFIX:-}"
 NPM_PROJECT="${MERCURY_NPM_PROJECT:-}"
+BREW_PREFIX="${MERCURY_BREW_PREFIX:-}"
+BREW_FORMULA="${MERCURY_BREW_FORMULA:-ms1963/mercury/mercury-agent}"
 
 STARTED_AT="$(date +%s)000"
 TAG=""
@@ -198,6 +202,29 @@ npm_update() {
     || fail "npm finished, but $REPO_DIR/package.json reports version ${installed:-unknown}, not $TAG (see $UPDATE_LOG). Run by hand: $manual , then restart Mercury."
 }
 
+# Homebrew: let brew replace the package, then check which version it installed (§2cn).
+brew_update() {
+  local brew current installed
+  brew="$BREW_PREFIX/bin/brew"
+  [ -x "$brew" ] || brew="$(command -v brew 2>/dev/null || true)"
+  [ -n "$brew" ] || fail "Homebrew (brew) was not found. Update from a Terminal with: brew upgrade $BREW_FORMULA . Nothing was changed."
+  current="${MERCURY_CURRENT_VERSION:-}"
+  TARGET="v$TAG"
+  progress "fetching" "true" "false" "asking Homebrew for the newest version (brew update)"
+  "$brew" update >> "$UPDATE_LOG" 2>&1 || fail "brew update failed (see $UPDATE_LOG; offline?). Nothing was changed."
+  progress "installing" "true" "false" "brew upgrade $BREW_FORMULA"
+  HOMEBREW_NO_AUTO_UPDATE=1 "$brew" upgrade "$BREW_FORMULA" >> "$UPDATE_LOG" 2>&1 \
+    || fail "brew upgrade failed (see $UPDATE_LOG). Run it by hand in a Terminal: brew upgrade $BREW_FORMULA , then restart Mercury."
+  installed="$(pkg_version "${BREW_PREFIX:-$("$brew" --prefix)}/opt/mercury-agent/libexec/lib/node_modules/$NPM_PACKAGE/package.json")"
+  [ -n "$installed" ] || fail "brew finished, but the installed Mercury was not found (see $UPDATE_LOG). Run by hand: brew reinstall $BREW_FORMULA"
+  if [ -n "$current" ] && ! ver_lt "$current" "$installed"; then
+    fail "Homebrew does not offer a newer version than $installed yet. A new release reaches Homebrew a little later; try again then. Nothing was changed."
+  fi
+  TARGET="v$installed"
+  TAG="$installed"
+  DONE_WORD="installed"
+}
+
 # git checkout: fetch the release tag, check it out, install and build (§2bg).
 git_update() {
   local origin current shallow branch
@@ -304,9 +331,10 @@ reexec_server() {
     cd "$cwd" || exit 1
     unset MERCURY_UPDATE_TAG MERCURY_SERVER_PID MERCURY_SERVER_CWD MERCURY_SERVER_ARGV_FILE \
       MERCURY_UPDATE_DRYRUN MERCURY_CURRENT_VERSION MERCURY_UPDATE_PLATFORM \
-      MERCURY_UPDATE_KIND MERCURY_NPM_PACKAGE MERCURY_NPM_PREFIX MERCURY_NPM_PROJECT
-    # An npm install was started without MERCURY_REPO_DIR (that variable means "git checkout").
-    if [ "$UPDATE_KIND" = "npm" ]; then unset MERCURY_REPO_DIR; fi
+      MERCURY_UPDATE_KIND MERCURY_NPM_PACKAGE MERCURY_NPM_PREFIX MERCURY_NPM_PROJECT \
+      MERCURY_BREW_PREFIX MERCURY_BREW_FORMULA
+    # An npm or Homebrew install was started without MERCURY_REPO_DIR (that variable means "git checkout").
+    if [ "$UPDATE_KIND" != "git" ]; then unset MERCURY_REPO_DIR; fi
     exec nohup "${args[@]}" >> "$RESTART_LOG" 2>&1 < /dev/null
   ) &
   newpid=$!
@@ -404,6 +432,8 @@ main() {
   fix_path
   if [ "$UPDATE_KIND" = "npm" ]; then
     npm_update
+  elif [ "$UPDATE_KIND" = "brew" ]; then
+    brew_update
   else
     git_update
   fi

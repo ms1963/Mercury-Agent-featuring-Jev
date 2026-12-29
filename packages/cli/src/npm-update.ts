@@ -1,7 +1,7 @@
 /**
  * v5.13.2 (GAPS §2bo) — `mercury update` for every way Mercury can be installed.
  *
- * Mercury reaches a machine in one of three ways, and each one updates differently:
+ * Mercury reaches a machine in one of four ways, and each one updates differently:
  *
  *   - git checkout (install.sh, `npm link`, the VM, the macOS LaunchAgent setup):
  *       git pull --ff-only, npm install, npm run build (unchanged behaviour);
@@ -9,18 +9,22 @@
  *     install): `npm install [-g --prefix <prefix>] mercury-agent-jev@<version>` into the SAME place
  *     the running copy lives in, so the binary you run is the one that gets replaced;
  *   - the npx cache (`npx mercury-agent-jev`): nothing to update in place. npx keeps one cached copy
- *     per version, so the answer is `npx mercury-agent-jev@latest`.
+ *     per version, so the answer is `npx mercury-agent-jev@latest`;
+ *   - a package manager (§2cn: Homebrew, apt, dnf, zypper, winget, Scoop): Homebrew is run for the user,
+ *     the others are named with their exact command, because they need administrator rights or cannot
+ *     replace a program that is running.
  *
  * Every decision is a pure function, and the orchestration (`runUpdate`) takes its I/O (fs, child
  * processes, logging) as injected dependencies, so the tests run without git, npm or a network.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { detectPackageChannel, HOMEBREW_FORMULA, PACKAGE_NAME, type PackageChannel } from '@mercury/core';
 
 /** The name Mercury is published under on the npm registry (see scripts/npm-stage.mjs). */
 export const NPM_PACKAGE = 'mercury-agent-jev';
 
-export type InstallKind = 'git' | 'npm-global' | 'npm-local' | 'npx' | 'unknown';
+export type InstallKind = 'git' | 'npm-global' | 'npm-local' | 'npx' | 'package' | 'unknown';
 
 export interface InstallInfo {
   kind: InstallKind;
@@ -32,6 +36,8 @@ export interface InstallInfo {
   prefix?: string;
   /** npm-local only: the project directory whose node_modules holds the copy. */
   projectDir?: string;
+  /** package only: the package manager that installed the copy. */
+  channel?: PackageChannel;
 }
 
 /** The two file operations detection needs (injectable for tests). */
@@ -58,12 +64,15 @@ function readPkg(root: string, fs: FsLike): { name?: string; version?: string } 
  *   <prefix>/node_modules/mercury-agent-jev         global, Windows (no lib/ level, no package.json)
  *   <project>/node_modules/mercury-agent-jev        local (the parent holds a package.json)
  *   .../_npx/<hash>/node_modules/mercury-agent-jev  the npx cache
+ * A copy that a package manager installed is recognised by detectPackageChannel (install-channel.ts).
  */
 export function detectInstall(root: string, fs: FsLike = realFs): InstallInfo {
   const pkg = readPkg(root, fs);
   if (fs.exists(join(root, '.git'))) return { kind: 'git', root, version: pkg?.version };
   if (pkg?.name !== NPM_PACKAGE) return { kind: 'unknown', root, version: pkg?.version };
   const version = pkg.version;
+  const channel = detectPackageChannel(root, fs);
+  if (channel) return { kind: 'package', root, version, channel };
   if (/[\\/]_npx[\\/]/.test(root)) return { kind: 'npx', root, version };
   const nodeModules = dirname(root);
   if (basename(nodeModules) !== 'node_modules') return { kind: 'unknown', root, version };
@@ -212,7 +221,7 @@ export interface UpdateOptions {
   dryRun?: boolean;
 }
 
-export type UpdateAction = 'updated' | 'current' | 'ahead' | 'check' | 'dry-run' | 'mismatch';
+export type UpdateAction = 'updated' | 'current' | 'ahead' | 'check' | 'dry-run' | 'mismatch' | 'manual';
 
 export interface UpdateResult {
   kind: InstallKind;
@@ -233,6 +242,8 @@ export function runUpdate(root: string, opts: UpdateOptions, deps: UpdateDeps): 
     case 'npm-global':
     case 'npm-local':
       return npmUpdate(info, opts, deps, fs);
+    case 'package':
+      return packageUpdate(info, info.channel!, opts, deps, fs);
     case 'npx':
       throw new Error(
         `Mercury is running from the npx cache (${root}). npx keeps one cached copy per version, so there is ` +
@@ -246,6 +257,70 @@ export function runUpdate(root: string, opts: UpdateOptions, deps: UpdateDeps): 
           `checkout, or pull a newer image when you run Mercury in Docker.`,
       );
   }
+}
+
+/**
+ * A copy installed by a package manager. Homebrew works without administrator rights and next to a running
+ * Mercury, so it is run here. For the others the exact command is printed and nothing is changed.
+ */
+function packageUpdate(info: InstallInfo, channel: PackageChannel, opts: UpdateOptions, deps: UpdateDeps, fs: FsLike): UpdateResult {
+  const from = info.version;
+  if (opts.spec) {
+    throw new Error(
+      `Mercury was installed with ${channel.label}, which always offers the newest release, so \`mercury update ${opts.spec}\` ` +
+        `cannot choose a version. To stay on a certain version use the npm package: npm install -g ${NPM_PACKAGE}@${opts.spec}`,
+    );
+  }
+  deps.log(`Mercury ${from ?? '(unknown version)'} (installed with ${channel.label})`);
+  if (channel.channel !== 'homebrew') {
+    const address = /^https:/.test(channel.update);
+    deps.log(address ? 'Download the newest version from:' : `${channel.label} does the update. Run:`);
+    deps.log(`  ${channel.update}`);
+    deps.log(info.root.includes('\\') ? 'Stop Mercury first: Windows cannot replace a program that is running.' : 'Then restart a running `mercury serve` to load the new version.');
+    return { kind: 'package', action: opts.check ? 'check' : 'manual', from };
+  }
+
+  const linked = join(channel.prefix ?? '', 'bin', 'brew');
+  const brew = fs.exists(linked) ? linked : 'brew';
+  const offered = (): string | undefined => {
+    const out = JSON.parse(deps.capture(brew, ['info', '--json=v2', HOMEBREW_FORMULA], {})) as { formulae?: Array<{ versions?: { stable?: string } }> };
+    return out.formulae?.[0]?.versions?.stable;
+  };
+  const steps = [['update'], ['upgrade', HOMEBREW_FORMULA]];
+  if (opts.dryRun) {
+    for (const args of steps) deps.log(`$ brew ${args.join(' ')}`);
+    return { kind: 'package', action: 'dry-run', from };
+  }
+  let to: string | undefined;
+  try {
+    deps.log('$ brew update');
+    if (opts.check) deps.capture(brew, ['update', '--quiet'], {});
+    else deps.run(brew, ['update'], {});
+    to = offered();
+  } catch (e) {
+    throw new Error(`Homebrew could not look for a new version: ${msg(e)}`);
+  }
+  if (!to || (from && compareVersions(to, from) <= 0)) {
+    deps.log('Up to date.');
+    return { kind: 'package', action: opts.check ? 'check' : 'current', from, to: to ?? from };
+  }
+  if (opts.check) {
+    deps.log(`Update available: ${from ?? '?'} -> ${to}. Run: mercury update`);
+    return { kind: 'package', action: 'check', from, to };
+  }
+  deps.log(`$ brew upgrade ${HOMEBREW_FORMULA}`);
+  try {
+    deps.run(brew, ['upgrade', HOMEBREW_FORMULA], {});
+  } catch (e) {
+    throw new Error(`brew upgrade failed (${msg(e)}). Run it by hand to see the reason: ${channel.update}`);
+  }
+  const now = readPkg(join(channel.prefix ?? '', 'opt', PACKAGE_NAME, 'libexec', 'lib', 'node_modules', NPM_PACKAGE), fs)?.version;
+  if (now !== to) {
+    deps.log(`brew finished, but the installed version is ${now ?? 'not readable'} instead of ${to}. Run: ${channel.update}`);
+    return { kind: 'package', action: 'mismatch', from, to: now };
+  }
+  deps.log(`Updated Mercury ${from ?? '?'} -> ${to}. Your data directory is not touched. Restart Mercury to load the new version (as a service: brew services restart ${PACKAGE_NAME}).`);
+  return { kind: 'package', action: 'updated', from, to };
 }
 
 const GIT_STEPS: ReadonlyArray<readonly [string, string[]]> = [

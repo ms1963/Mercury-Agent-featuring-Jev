@@ -4,12 +4,13 @@
  *  is no duplicated state. */
 import { api, apiCached, badge, h, invalidateCatalog, loadLocale, safe, state, t, toast } from './core.js';
 import { applyTheme, settings } from './settings.js';
+import { copyButton } from './chat.js';
 import { isAdmin } from './panels-common.js';
 import { confirmDialog } from './modal.js';
 import { autonomyIncidentText, autonomyProgressText, pinChoices, trackedTools } from './receipt-format.js';
 import { createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, loadVoices, rankVoices, resolveSpeechLang, serverCan, speechRequest, supportsSpeechRecognition, supportsSpeechSynthesis } from './voice.js';
 import { fetchUpdateStatus, formatUpdateMessage } from './update-check.js';
-import { fetchVersionStatus, fetchUpdateProgress, triggerUpdate, isUpdateAvailable, isUpdateInProgress, formatVersionLine, updateButtonLabel, formatProgressMessage, progressSeverity, waitForVersionChange } from './self-update.js';
+import { fetchVersionStatus, fetchUpdateProgress, triggerUpdate, isUpdateAvailable, isUpdateInProgress, formatVersionLine, updateButtonLabel, formatProgressMessage, progressSeverity, updateByPackageManager, waitForVersionChange } from './self-update.js';
 
 const card = (title, ...children) => h('div.card', {}, title ? h('h3', {}, title) : null, ...children);
 const fieldRow = (label, control) => h('label.settings-row', {}, h('span', {}, label), control);
@@ -355,6 +356,30 @@ export async function renderSettings(view) {
     const originLine = h('p.small.warn', { hidden: true }, '');
     const progressLine = h('p.small.muted', {}, '');
     const updateBtn = h('button.primary', { disabled: true }, t('update.button', 'Update'));
+    const selfNotes = [
+      h('p.small.muted', {}, t('update.selfIntro', 'Installs the newest release and restarts Mercury. The button is active only when a newer version is available; your data and settings are kept.')),
+      h('p.small.muted', {}, t('update.macNote', 'Mercury restarts itself after the update: through launchd or systemd when it runs as a service, otherwise by starting the same command again in the background. If neither is possible, this panel shows the exact restart step.')),
+    ];
+    // Installed by a package manager that Mercury cannot run itself (§2cn): its command instead of the button.
+    const packageBox = h('div.update-command', { hidden: true });
+    const showPackageManager = (pm) => {
+      packageBox.hidden = !pm;
+      updateBtn.hidden = !!pm;
+      for (const note of selfNotes) note.hidden = !!pm;
+      if (!pm) return;
+      const address = /^https:/.test(pm.command);
+      packageBox.replaceChildren(
+        h('p.small', {}, t(address ? 'update.packageDownload' : 'update.packageManager', address
+          ? 'Mercury was installed from the Windows zip. Stop Mercury, download the newest zip and unpack it over the old folder:'
+          : 'Mercury was installed with {name}, so {name} does the update. Stop Mercury, run this command in a terminal and start Mercury again:').replaceAll('{name}', pm.label)),
+        address
+          ? h('a', { href: pm.command, target: '_blank', rel: 'noopener' }, pm.command)
+          : h('pre.code-block', {},
+            h('span.code-head', {}, h('span.code-lang', {}, pm.label), copyButton(() => pm.command, t('update.copyCommand', 'Copy command'), 'copy-code')),
+            // A line may break between two words only, never inside an option such as --only-upgrade.
+            h('code', {}, ...pm.command.split(' ').flatMap((word, i) => [i ? ' ' : '', h('span', {}, word)]))),
+        h('p.small.muted', {}, t('update.packageKeep', 'Your data and settings are kept.')));
+    };
     const SEVERITY_CLASS = { success: 'ok', warning: 'warn', error: 'error', info: 'muted' };
     const showProgress = (text, severity) => {
       progressLine.textContent = text;
@@ -374,6 +399,7 @@ export async function renderSettings(view) {
       updateBtn.disabled = !isUpdateAvailable(status) || polling;
       originLine.textContent = status && status.originWarning ? `${t('update.originWarning', 'Warning:')} ${status.originWarning}` : '';
       originLine.hidden = !originLine.textContent;
+      showPackageManager(updateByPackageManager(status));
     };
     // After a real restart: wait (tolerating downtime) until /health reports a new version, then reload
     // so the browser runs the new UI too.
@@ -444,12 +470,13 @@ export async function renderSettings(view) {
       .catch(() => { versionLine.textContent = t('update.unavailable', 'Version status unavailable.'); });
     selfUpdateBlock = h('div', {},
       h('hr'),
-      h('p.small.muted', {}, t('update.selfIntro', 'Installs the newest release and restarts Mercury. The button is active only when a newer version is available; your data and settings are kept.')),
+      selfNotes[0],
       versionLine,
       originLine,
+      packageBox,
       updateBtn,
       progressLine,
-      h('p.small.muted', {}, t('update.macNote', 'Mercury restarts itself after the update: through launchd or systemd when it runs as a service, otherwise by starting the same command again in the background. If neither is possible, this panel shows the exact restart step.')));
+      selfNotes[1]);
   }
 
   // Decision layer (v5.12.0, admins): is Jev really used? GET /api/decisions/status shows the chain,

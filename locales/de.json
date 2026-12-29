@@ -30,7 +30,11 @@
     "notBack": "Mercury ist nicht wieder erreichbar. Starten Sie es erneut (mercury serve oder launchctl kickstart -k gui/$(id -u)/com.mercury.agent) und prüfen Sie ~/.mercury/logs/self-update.log und ~/.mercury/logs/mercury-server.log.",
     "timeout": "Nach 15 Minuten kein Endstatus. Prüfen Sie ~/.mercury/update-status.json und ~/.mercury/logs/self-update.log.",
     "originWarning": "Warnung:",
-    "buttonUnknown": "Neueste Version nicht bekannt"
+    "buttonUnknown": "Neueste Version nicht bekannt",
+    "packageManager": "Mercury wurde mit {name} installiert, deshalb übernimmt {name} die Aktualisierung. Beenden Sie Mercury, führen Sie diesen Befehl in einem Terminal aus und starten Sie Mercury wieder:",
+    "packageDownload": "Mercury wurde aus der ZIP-Datei für Windows installiert. Beenden Sie Mercury, laden Sie die neueste ZIP-Datei und entpacken Sie sie über den alten Ordner:",
+    "packageKeep": "Ihre Daten und Einstellungen bleiben erhalten.",
+    "copyCommand": "Befehl kopieren"
   },
   "app": {
     "name": "Mercury",

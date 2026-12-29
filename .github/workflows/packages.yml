@@ -1,0 +1,234 @@
+name: Packages
+
+# Builds the packages for Homebrew, winget, Scoop, apt, dnf and zypper and installs each of them with the
+# real package manager (packaging/README.md, GAPS §2cn).
+#
+#   push to main that touches the packaging   build and test only, nothing is published
+#   after "Publish to npm" of a release tag   build from the published npm package, test, attach the
+#   or by hand with a tag                     files to the GitHub release, and put the signed apt and
+#                                             rpm repositories and the install page on GitHub Pages
+#
+# The formula and the Scoop and winget manifests are updated afterwards with scripts/package-manifests.mjs,
+# because the token of a workflow cannot push to the protected main branch (see CONTRIBUTING.md).
+#
+# Needs the repository secret PACKAGE_SIGNING_KEY: the private OpenPGP key that belongs to
+# packaging/site/mercury-agent.asc. Settings -> Pages -> Source must be "GitHub Actions".
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packaging/**'
+      - '!packaging/winget/**'
+      - '!packaging/README.md'
+      - 'scripts/npm-stage.mjs'
+      - 'scripts/package-manifests.mjs'
+      - 'packages/core/src/install-channel.ts'
+      - '.github/workflows/packages.yml'
+  workflow_run:
+    workflows: ['Publish to npm']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish, e.g. v6.3.0 (empty: build and test this branch)'
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.event_name }}-${{ inputs.tag || github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TEST_URL: http://172.17.0.1:8899 # where packaging/linux/ci-test.sh serves the repositories
+
+jobs:
+  npm-package:
+    name: npm package
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - id: meta
+        env:
+          TAG: ${{ inputs.tag || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch) || '' }}
+        run: |
+          if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::not a release tag: $TAG"; exit 1; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.meta.outputs.tag == ''
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Pack this branch
+        if: steps.meta.outputs.tag == ''
+        run: npm ci && npm run build && node scripts/npm-stage.mjs --pack
+      - name: Take the published package
+        if: steps.meta.outputs.tag != ''
+        run: npm pack "mercury-agent-jev@${{ steps.meta.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: mercury-agent-jev-*.tgz
+          if-no-files-found: error
+          retention-days: 3
+
+  homebrew:
+    name: Homebrew (${{ matrix.os }})
+    needs: npm-package
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.npm-package.outputs.tag || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: dist
+      - name: Install, test, update and remove with brew
+        run: |
+          if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"; fi
+          brew update
+          packaging/homebrew/ci-test.sh dist/mercury-agent-jev-*.tgz
+
+  windows:
+    name: winget and Scoop
+    needs: npm-package
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.npm-package.outputs.tag || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the zip
+        shell: pwsh
+        run: packaging/windows/build.ps1 -PackageTgz (Get-Item dist\mercury-agent-jev-*.tgz).FullName -OutDir out
+      - name: Install, use, upgrade and remove with winget and Scoop
+        shell: pwsh
+        run: packaging/windows/ci-test.ps1 -Zip (Get-Item out\*.zip).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-package
+          path: out/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  linux:
+    name: deb and rpm
+    needs: npm-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.npm-package.outputs.tag || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and sign
+        env:
+          PACKAGE_SIGNING_KEY: ${{ secrets.PACKAGE_SIGNING_KEY }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq createrepo-c apt-utils
+          export RPM_SIGNING_KEY="$RUNNER_TEMP/signing-key.asc"
+          (umask 077; printf '%s\n' "$PACKAGE_SIGNING_KEY" > "$RPM_SIGNING_KEY")
+          trap 'rm -f "$RPM_SIGNING_KEY"' EXIT
+          packaging/linux/build.sh dist/mercury-agent-jev-*.tgz out
+          SITE_URL="$TEST_URL" packaging/linux/build-repo.sh out test-site
+          packaging/linux/build-repo.sh out site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: out/*
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-site
+          path: test-site
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-pages-artifact@v3
+        if: needs.npm-package.outputs.tag != ''
+        with:
+          path: site
+
+  linux-test:
+    name: apt, dnf, zypper (${{ matrix.arch }})
+    needs: [npm-package, linux]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: x86-64 }
+          - { os: ubuntu-24.04-arm, arch: ARM64 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.npm-package.outputs.tag || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-site
+          path: test-site
+      - run: packaging/linux/ci-test.sh test-site
+
+  release:
+    name: attach to the GitHub release
+    needs: [npm-package, homebrew, windows, linux, linux-test]
+    if: needs.npm-package.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.npm-package.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-package*'
+          path: files
+          merge-multiple: true
+      - run: |
+          gh release view "$TAG" >/dev/null || { echo "::error::there is no GitHub release $TAG yet: create it, then run this job again"; exit 1; }
+          cd files
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" --clobber -- *
+
+  pages:
+    name: package repositories and install page
+    needs: [npm-package, release]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

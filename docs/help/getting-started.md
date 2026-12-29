@@ -3,11 +3,45 @@
 Install, set up an admin and talk to Mercury in under five minutes.
 
 ## Install
+
+On a Mac, and on Linux with Homebrew:
+
 ```
-git clone <repo> mercury && cd mercury
+brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent
+```
+
+On Windows with winget:
+
+```
+winget install --id ms1963.MercuryAgent
+```
+
+or, as long as winget answers "No package found", with Scoop:
+
+```
+scoop bucket add mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+scoop install mercury/mercury-agent
+```
+
+For Debian, Ubuntu, Fedora, Red Hat and openSUSE the commands are on the install page:
+https://ms1963.github.io/Mercury-Agent-featuring-Jev/
+
+With Node.js 22.5 or newer, on every system:
+
+```
+npm install -g mercury-agent-jev
+```
+
+Or from the source code, which also needs Git:
+
+```
+git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury && cd mercury
 npm install && npm run build
 npm link            # optional: puts `mercury` on your PATH
 ```
+
+How to update each of them is in `/help updates`.
 
 ## First run
 ```

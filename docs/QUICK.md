@@ -16,7 +16,10 @@ see **GUIDE.md**.
 
 ## Before you start (one‑time check)
 
-Mercury needs a free program called **Node.js** (version 22.5 or newer). To check if you have it:
+If you use one of the package managers in Step 1, there is nothing to check: they bring everything along.
+
+Only for the long way, from the source code, Mercury needs a free program called **Node.js** (version 22.5 or newer). To check if you
+have it:
 
 1. Open a **terminal** (on Mac: open the *Terminal* app; on Windows: open *PowerShell*; on Linux: your
    terminal).
@@ -30,11 +33,41 @@ Mercury needs a free program called **Node.js** (version 22.5 or newer). To chec
    to **https://nodejs.org**, download the "LTS" version, install it (just click Next/Next/Finish), then
    check again.
 
-That's the only thing you need to install by hand. Everything else is automatic.
-
 ---
 
 ## Step 1 — Install Mercury
+
+### The short way
+
+The [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/) shows the lines for your computer, with a button to copy them.
+
+**On a Mac** (with [Homebrew](https://brew.sh)):
+
+```
+brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent
+```
+
+**On Windows**, in PowerShell:
+
+```
+winget install --id ms1963.MercuryAgent
+```
+
+If winget answers "No package found", Microsoft is still checking the package. Use [Scoop](https://scoop.sh) until then:
+
+```
+scoop bucket add mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+scoop install mercury/mercury-agent
+```
+
+**On Linux:** open the [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#linux), choose your distribution and copy the commands.
+
+Then close the terminal and open a new one. Type `mercury --version`; if you see a number, Mercury is installed.
+
+Go on with **Step 2**.
+
+### The long way (from the source code)
 
 In your terminal, go to the Mercury folder (the one you downloaded/unzipped) and run these three lines,
 one at a time, pressing Enter after each. Each may take a minute.

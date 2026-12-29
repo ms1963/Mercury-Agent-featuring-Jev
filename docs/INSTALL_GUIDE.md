@@ -35,9 +35,47 @@ That's it. Four steps. Grab a coffee ☕ and let's go.
 
 ---
 
-## Step 0 — The one thing to check first (2 minutes)
+## Step 0 — The short way: let your computer's package manager do it ✨
 
-Mercury runs on a free, widely-used program called **Node.js**. It's the engine under the hood. You
+A package manager is an app store you talk to by typing. It brings Mercury and everything Mercury needs, and later it updates it too.
+Open a terminal (press `Cmd + Space` and type **Terminal** on a Mac, or type **PowerShell** in the Windows Start menu) and paste the
+lines for your computer. The [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/) has them with a Copy button.
+
+**On a Mac** (with [Homebrew](https://brew.sh)):
+
+```
+brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent
+```
+
+**On Windows**, in PowerShell:
+
+```
+winget install --id ms1963.MercuryAgent
+```
+
+If winget answers "No package found", Microsoft is still checking the package. Use [Scoop](https://scoop.sh) until then:
+
+```
+scoop bucket add mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+scoop install mercury/mercury-agent
+```
+
+**On Linux:** open the [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#linux), choose your distribution and copy the commands.
+
+Then close the terminal and open a new one. Type `mercury --version`; if you see a number, Mercury is installed.
+
+✅ That worked? Then skip Step 1 and go straight to **Step 2**.
+
+---
+
+## Step 1 — The long way: from the source code
+
+Only if you don't want to use a package manager, or if you want to change Mercury itself.
+
+### First, check Node.js (2 minutes)
+
+This way Mercury runs on a free, widely-used program called **Node.js**. It's the engine under the hood. You
 need version **22.5 or newer**. Let's check if you already have it.
 
 **Open a terminal.** Don't panic — a terminal is just a text box where you type commands:
@@ -52,16 +90,12 @@ Now type this and press Enter:
 node -v
 ```
 
-- If you see something like **`v22.5.0`** or higher → 🎉 you're ready, skip to Step 1.
+- If you see something like **`v22.5.0`** or higher → 🎉 you're ready, go on with the next part.
 - If you see an error, or a *smaller* number (like `v18.x`) → pop over to **https://nodejs.org**,
   download the big green **"LTS"** button, install it (Next → Next → Finish, like any app), then
   run `node -v` again to confirm.
 
-That's the only thing you ever install by hand. Everything else, Mercury handles for you. 🙌
-
----
-
-## Step 1 — Install Mercury (one time only)
+### Then install Mercury (one time only)
 
 First, make sure you have the Mercury folder on your computer (the one you downloaded or unzipped).
 In your terminal, "walk into" that folder and run three lines, **one at a time**, pressing Enter after

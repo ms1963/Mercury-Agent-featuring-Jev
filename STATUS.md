@@ -1,11 +1,11 @@
-# Mercury — Build Status (honest snapshot, 2026-12-29, through v6.2.1)
+# Mercury — Build Status (honest snapshot, 2026-12-29, through v6.3.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is
 recorded in [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) or quoted here.
 
-Gates for v6.2.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 156 files, 3028 tests, 3025 passed, 0 failed, 3 skipped
+Gates for v6.3.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 157 files, 3056 tests, 3053 passed, 0 failed, 3 skipped
 (one full run).
 
 This file describes the current release only. What earlier releases changed and how they were tested is in
@@ -23,6 +23,7 @@ This file describes the current release only. What earlier releases changed and 
 | Discord | endpoint verification and registration of `/ask` accepted by Discord | 2026-12-18 | a complete `/ask` round trip |
 | Voice | Mercury's own voice in Chromium and on Linux x64, macOS Apple silicon and Windows x64; Piper and Whisper; speech and transcription through OpenRouter | 2026-12-23 | the sound by ear, a real Mac microphone, Intel Mac, ARM Linux and Windows, edge-tts, direct OpenAI speech |
 | Isolation | `terminal` and `execute_code` in Docker on the live server and in `tests/isolation.test.ts` | 2026-12-17 | the refusal without Docker (unit-tested only), the SSH backend |
+| Package managers | Homebrew on macOS (Apple silicon) and Ubuntu; winget and Scoop on Windows Server; apt, dnf and zypper on seven Linux systems, x86-64 and ARM64: install, use, update, remove | 2026-12-29 | a Mac or PC in daily use, Intel Macs, the warnings of Windows for unsigned files |
 | Self-update | the button in Settings and `mercury update` for npm installs on Ubuntu and macOS, `mercury update` on Windows, and a git checkout; the tag workflow publishes to npm | 2026-12-23 | |
 | Earned Autonomy | receipts issued and verified, undo with a conflict and with force, mode `enforce` | 2026-12-18 | |
 | Memory providers | self-hosted Mem0, Hindsight and Supermemory | 2026-12-19 | the cloud variants of all three |

@@ -25,11 +25,16 @@
  *     dir and runs with MERCURY_UPDATE_KIND=npm, so it runs `npm install -g --prefix <prefix>
  *     mercury-agent-jev@<tag>` into the same place and restarts the same way. The npx cache cannot be
  *     updated in place; that case gets a clear 409 message instead of a masked 500.
+ *   - package managers (§2cn): with Homebrew the same script runs `brew update` and `brew upgrade`
+ *     (MERCURY_UPDATE_KIND=brew). apt, dnf, zypper, winget and Scoop need administrator rights or a
+ *     stopped Mercury, so the panel shows their command instead of a button. "Latest" is what that
+ *     package manager offers, not the newest GitHub release: it can be a little behind.
  */
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { detectPackageChannel, HOMEBREW_FORMULA, type PackageChannel } from '@mercury/core';
 import { compareSemver } from './update-check.js';
 
 /** The default GitHub repository (owner/name) whose releases are the source of truth for "latest". */
@@ -214,6 +219,26 @@ export async function fetchLatestNpmVersion(
   }
 }
 
+/** The newest version the package manager offers (its formula, manifest or catalog). Never throws. */
+export async function fetchLatestPackageVersion(
+  channel: PackageChannel,
+  opts: { fetchFn?: typeof fetch } = {},
+): Promise<{ tag: string | null; error?: string }> {
+  const host = new URL(channel.latest.url).host;
+  try {
+    const res = await (opts.fetchFn ?? fetch)(channel.latest.url, {
+      headers: { 'User-Agent': 'Mercury-Agent' },
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+    });
+    if (res?.status === 404) return { tag: null, error: `${channel.label} does not list Mercury yet` };
+    if (!res || !res.ok) return { tag: null, error: `${host} returned ${res ? res.status : 'no response'}` };
+    const tag = channel.latest.read(await res.text());
+    return tag ? { tag } : { tag: null, error: `${channel.label} names no version` };
+  } catch (err) {
+    return { tag: null, error: networkError(host, err) };
+  }
+}
+
 /** One readable line for a failed lookup ("fetch failed" alone does not say what was not reachable). */
 function networkError(host: string, err: unknown): string {
   const e = err as { name?: string; message?: string; cause?: { code?: string } } | undefined;
@@ -224,23 +249,24 @@ function networkError(host: string, err: unknown): string {
 
 /**
  * Compare the running version to the newest release. Never throws. `source: 'npm'` asks the npm registry
- * (npm installs), otherwise the GitHub releases are used (git checkouts). Successful lookups are cached
+ * (npm installs), `channel` asks the package manager's own list, otherwise the GitHub releases are used
+ * (git checkouts). Successful lookups are cached
  * for 5 minutes; `refresh` skips a cache entry older than 10 seconds. `updateAvailable` is always
  * recomputed against the live `current`. When a lookup fails, `error` says why and the last known
  * `latest` (if any) is kept, so one failed request does not grey out the button.
  */
 export async function getVersionStatus(
   current: string,
-  opts: { fetchFn?: typeof fetch; repo?: string; token?: string; now?: () => number; source?: 'github' | 'npm'; npmPackage?: string; refresh?: boolean } = {},
+  opts: { fetchFn?: typeof fetch; repo?: string; token?: string; now?: () => number; source?: 'github' | 'npm'; npmPackage?: string; channel?: PackageChannel; refresh?: boolean } = {},
 ): Promise<VersionStatus> {
   const now = opts.now ?? Date.now;
-  const key = opts.source === 'npm' ? `npm:${opts.npmPackage ?? NPM_PACKAGE}` : `github:${opts.repo ?? DEFAULT_REPO}`;
+  const key = opts.channel ? `package:${opts.channel.channel}` : opts.source === 'npm' ? `npm:${opts.npmPackage ?? NPM_PACKAGE}` : `github:${opts.repo ?? DEFAULT_REPO}`;
   const available = (latest: string | null): boolean => (latest ? compareSemver(latest, current) > 0 : false);
   const cached = statusCache.get(key);
   if (cached && now() - cached.at < (opts.refresh ? REFRESH_MIN_MS : STATUS_CACHE_TTL_MS)) {
     return { current, latest: cached.latest, updateAvailable: available(cached.latest), lastChecked: cached.at };
   }
-  const { tag, error } = opts.source === 'npm' ? await fetchLatestNpmVersion(opts) : await fetchLatestTag(opts);
+  const { tag, error } = opts.channel ? await fetchLatestPackageVersion(opts.channel, opts) : opts.source === 'npm' ? await fetchLatestNpmVersion(opts) : await fetchLatestTag(opts);
   if (!tag) {
     const known = cached?.latest ?? null;
     return { current, latest: known, updateAvailable: available(known), lastChecked: cached?.at ?? now(), error };
@@ -360,7 +386,7 @@ export function defaultRepoDir(
 }
 
 /** How the running server was installed (mirrors detectInstall in packages/cli/src/npm-update.ts). */
-export type InstallKind = 'git' | 'npm-global' | 'npm-local' | 'npx' | 'unknown';
+export type InstallKind = 'git' | 'npm-global' | 'npm-local' | 'npx' | 'package' | 'unknown';
 
 /** Where the running server lives and how `startUpdate` has to update it (§2bw). */
 export interface SelfUpdateInstall {
@@ -371,6 +397,8 @@ export interface SelfUpdateInstall {
   prefix?: string;
   /** npm-local only: the project whose node_modules holds the package. */
   projectDir?: string;
+  /** package only: the package manager that installed the copy (§2cn). */
+  channel?: PackageChannel;
 }
 
 /**
@@ -400,6 +428,8 @@ export function detectServerInstall(
     name = undefined;
   }
   if (name !== NPM_PACKAGE) return { kind: 'unknown', root: cwd };
+  const channel = detectPackageChannel(root, fs);
+  if (channel) return { kind: 'package', root, channel };
   if (/[\\/]_npx[\\/]/.test(root)) return { kind: 'npx', root };
   const nodeModules = dirname(root);
   if (basename(nodeModules) !== 'node_modules') return { kind: 'unknown', root: cwd };
@@ -499,26 +529,32 @@ export function startUpdate(opts: StartUpdateOpts): UpdateProgress {
       const existsFn = opts.existsFn ?? existsSync;
       const install = opts.install;
       const npmMode = install?.kind === 'npm-global' || install?.kind === 'npm-local';
+      const brew = install?.kind === 'package' && install.channel?.inPlace ? install.channel : undefined;
+      if (install?.channel && !brew) {
+        const { label, update } = install.channel;
+        throw new Error(`Mercury was installed with ${label}, so ${label} has to do the update: ${update} . Then start Mercury again.`);
+      }
+      const packaged = npmMode || !!brew;
       if (install?.kind === 'npx') {
         throw new Error('Mercury runs from the npx cache, which cannot be updated in place. Stop it and start the new version with: npx mercury-agent-jev@latest serve');
       }
       if ((opts.platform ?? process.platform) === 'win32') {
         throw new Error('the Web UI update needs bash, which Windows does not have. Update from a terminal with: mercury update, then restart Mercury.');
       }
-      const repoDir = npmMode ? install.root : opts.repoDir;
+      const repoDir = packaged ? install!.root : opts.repoDir;
       const script = join(repoDir, 'scripts', 'self-update.sh');
       if (!existsFn(script)) {
         throw new Error(
-          npmMode
+          packaged
             ? `this npm install has no update script (${script}). Update once from a terminal with: mercury update, then restart Mercury.`
             : `self-update script not found at ${script}. Installed from npm? Update from a terminal with: mercury update. ` +
                 'Running a git checkout elsewhere? Set MERCURY_REPO_DIR to it and restart Mercury.',
         );
       }
-      // npm replaces the package directory while the update runs, so npm mode runs a copy of the
+      // npm and Homebrew replace the package directory while the update runs, so they run a copy of the
       // script from the data dir, with the data dir as cwd (never inside the package being replaced).
       let runScript = script;
-      if (npmMode) {
+      if (packaged) {
         mkdirSync(opts.dataDir, { recursive: true });
         runScript = join(opts.dataDir, UPDATE_SCRIPT_COPY);
         (opts.copyFileFn ?? copyFileSync)(script, runScript);
@@ -555,8 +591,16 @@ export function startUpdate(opts: StartUpdateOpts): UpdateProgress {
         MERCURY_LAUNCHD_LABEL: resolveLaunchdLabel(baseEnv),
         ...(argvOk ? { MERCURY_SERVER_ARGV_FILE: argvFile } : {}),
         ...(opts.currentVersion ? { MERCURY_CURRENT_VERSION: opts.currentVersion } : {}),
-        MERCURY_UPDATE_KIND: npmMode ? 'npm' : 'git',
-        ...(npmMode
+        MERCURY_UPDATE_KIND: brew ? 'brew' : npmMode ? 'npm' : 'git',
+        ...(brew
+          ? {
+              MERCURY_BREW_PREFIX: brew.prefix ?? '',
+              MERCURY_BREW_FORMULA: HOMEBREW_FORMULA,
+              // `brew services` on Linux starts a systemd user unit of this name.
+              MERCURY_SERVICE_NAME: baseEnv.MERCURY_SERVICE_NAME ?? 'homebrew.mercury-agent',
+            }
+          : {}),
+        ...(npmMode && install
           ? {
               MERCURY_NPM_PACKAGE: NPM_PACKAGE,
               ...(install.prefix ? { MERCURY_NPM_PREFIX: install.prefix } : {}),
@@ -564,7 +608,7 @@ export function startUpdate(opts: StartUpdateOpts): UpdateProgress {
             }
           : {}),
       };
-      const child = spawnFn('bash', [runScript], { cwd: npmMode ? opts.dataDir : repoDir, detached: true, stdio: 'ignore', env });
+      const child = spawnFn('bash', [runScript], { cwd: packaged ? opts.dataDir : repoDir, detached: true, stdio: 'ignore', env });
       // If the script dies before reporting anything (e.g. bash missing), don't leave the UI on "queued".
       const markFailed = (message: string): void => {
         const cur = readUpdateProgress(opts.dataDir);

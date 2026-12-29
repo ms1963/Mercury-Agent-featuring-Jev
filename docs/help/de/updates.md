@@ -16,7 +16,8 @@ selbst auf diese Version aktualisieren.
   Schaltfläche *Neueste Version nicht bekannt*, und der Grund wird angezeigt.
 
 Woher die Antwort kommt, hängt von der Installation ab: Eine npm-Installation fragt die
-npm-Registry, denn von dort wird das Update geladen; ein Git-Checkout fragt GitHub. Der Status wird beim
+npm-Registry, denn von dort wird das Update geladen; ein Git-Checkout fragt GitHub; ein Paket aus
+Homebrew, winget, Scoop, apt, dnf oder zypper fragt, was dieser Paketmanager anbietet. Der Status wird beim
 Öffnen des Einstellungsbereichs abgerufen und etwa fünf Minuten behalten. **Nach Updates suchen** fragt
 immer neu, sodass auch ein eben erst erschienenes Release gefunden wird.
 
@@ -45,6 +46,12 @@ ausführt, hängt davon ab, wie es installiert wurde.
    sind nicht nötig.
 3. Prüfung, dass das installierte Paket die Version A.B.C meldet.
 4. Neustart, damit die neue Version läuft.
+
+**Mit Homebrew installiert:** Die Schaltfläche führt `brew update` und `brew upgrade ms1963/mercury/mercury-agent` aus, prüft
+die installierte Version und startet Mercury neu.
+
+**Mit winget, Scoop, apt, dnf oder zypper installiert:** Es gibt keine Schaltfläche. Diese Paketmanager ersetzen die Dateien,
+während Mercury beendet ist, oder brauchen Administratorrechte. Deshalb zeigt der Bereich den Befehl für das Terminal.
 
 Der Bereich fragt den Fortschritt ab und zeigt jede Phase (*Abrufen… → Wechsel… → Installieren… →
 Bauen… → Neustart… → Update abgeschlossen*). **Der Dienst wird während des Updates neu gestartet**,
@@ -109,6 +116,25 @@ Start.
   Windows-Runnern: frische `npm install -g`-Installation des gepackten Tarballs, `mercury update --check` /
   `--dry-run` und (nach jeder npm-Veröffentlichung) ein echtes `mercury update` von einem älteren Release auf
   das neueste.
+
+**Mit einem Paketmanager installiert** — der Paketmanager übernimmt das Update:
+
+| Installiert mit | Aktualisieren | Entfernen |
+|---|---|---|
+| Homebrew | `mercury update` | `brew uninstall mercury-agent` |
+| winget | `winget upgrade --id ms1963.MercuryAgent` | `winget uninstall --id ms1963.MercuryAgent` |
+| Scoop | `scoop update mercury-agent` | `scoop uninstall mercury-agent` |
+| apt | `sudo apt update && sudo apt install --only-upgrade mercury-agent` | `sudo apt remove mercury-agent` |
+| dnf | `sudo dnf upgrade --refresh mercury-agent` | `sudo dnf remove mercury-agent` |
+| zypper | `sudo zypper refresh && sudo zypper update mercury-agent` | `sudo zypper remove mercury-agent` |
+
+Bei Homebrew ruft `mercury update` selbst `brew` auf. Bei den anderen zeigt es den Befehl, weil sie Administratorrechte brauchen
+oder Dateien ersetzen müssen, die gerade benutzt werden. `mercury update --check` sagt, ob sie etwas Neueres anbieten, und
+`mercury doctor` zeigt in der ersten Zeile, wie Mercury installiert wurde. Eine bestimmte Version oder den Kanal `next` gibt es nur
+mit npm. Ihre Einstellungen, Schlüssel und Erinnerungen in `~/.mercury` bleiben erhalten, auch wenn Sie Mercury entfernen.
+
+Ein neues Release kommt zuerst zu GitHub und npm und etwas später zu den anderen Paketmanagern. winget ist der letzte, weil
+Microsoft jede Version prüft.
 
 **Git-Checkout** (installiert mit `install.sh` oder `git clone`) — `mercury update` aktualisiert den
 Code an Ort und Stelle:

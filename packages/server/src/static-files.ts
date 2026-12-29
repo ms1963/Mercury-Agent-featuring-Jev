@@ -21,7 +21,7 @@ export interface StaticFile {
 
 const cache = new Map<string, StaticFile & { stamp: string }>();
 
-/** Add the release to the scripts this script imports: `from './core.js'` becomes `from './core.js?v=6.2.1'`. */
+/** Add the release to the scripts this script imports: `from './core.js'` becomes `from './core.js?v=6.3.0'`. */
 export function versionImports(source: string, version: string = MERCURY_VERSION): string {
   return source.replace(/^((?:import|export|\})[^'"\n]*)(['"])(\.\/[\w-]+\.js)\2/gm, (_m, before: string, quote: string, path: string) => `${before}${quote}${path}?v=${version}${quote}`);
 }

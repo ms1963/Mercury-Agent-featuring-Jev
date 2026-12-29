@@ -83,12 +83,19 @@ Use short, imperative, type-prefixed subjects — e.g. `feat: add X`, `fix: hand
 3. The tag starts the GitHub Actions workflow **Publish to npm** (`.github/workflows/npm-publish.yml`). It
    refuses a tag that does not match `package.json`, skips a version that is already on the registry,
    builds, lints, runs the release tests, stages the package with `scripts/npm-stage.mjs` and runs
-   `npm publish --provenance` (dist-tag `latest`, or `next` for a pre-release such as `6.2.1-rc.1`). It
+   `npm publish --provenance` (dist-tag `latest`, or `next` for a pre-release such as `6.3.0-rc.1`). It
    needs the repository secret `NPM_TOKEN`: an npm automation or granular access token with publish
    rights (and 2FA bypass) for `mercury-agent-jev`. Update the secret whenever the token is rotated.
    A failed run can be repeated from the Actions tab (*Run workflow*, with the tag).
-4. Create the GitHub release for the tag and attach the `.tgz` from `npm run npm:stage -- --pack`.
-5. Manual fallback when Actions is unavailable: `node scripts/npm-stage.mjs`, then
+4. Create the GitHub release for the tag right away and attach the `.tgz` from `npm run npm:stage -- --pack`.
+5. When npm has the version, the workflow **Packages** (`.github/workflows/packages.yml`) starts by itself. It builds the Windows zip and
+   the deb and rpm packages from the npm package, installs them with the real package managers, attaches them to the GitHub release and
+   publishes the apt and rpm repositories and the install page. It needs the secret `PACKAGE_SIGNING_KEY`. By hand: *Run workflow*,
+   with the tag.
+6. When it is green, run `node scripts/package-manifests.mjs X.Y.Z`, commit `Formula/`, `bucket/` and `packaging/winget/`, and push. This
+   releases the version for Homebrew and Scoop. Then open the pull request for winget. The details are in
+   [packaging/README.md](packaging/README.md).
+7. Manual fallback when Actions is unavailable: `node scripts/npm-stage.mjs`, then
    `npm publish --access public` inside `.npm-stage/` with an npm token in a temporary `.npmrc`.
 
 ## Reporting bugs and requesting features

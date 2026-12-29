@@ -1,0 +1,74 @@
+# The deb and rpm package, built by packaging/linux/build.sh (which sets the variables) with nfpm.
+name: mercury-agent
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${MERCURY_VERSION}
+release: "1"
+section: utils
+priority: optional
+maintainer: Michael Stal <67170731+ms1963@users.noreply.github.com>
+vendor: Michael Stal
+homepage: https://github.com/ms1963/Mercury-Agent-featuring-Jev
+license: MIT
+description: |-
+  Self-hosted AI agent with tool approvals, policies, budgets and run replay
+  Mercury Agent runs on your own computer and works with the model provider of
+  your choice. It offers a web interface and a command line, asks before risky
+  actions, and keeps budgets and an audit log. The package contains its own
+  copy of Node.js. Settings and data are stored in ~/.mercury of each user.
+
+contents:
+  - src: ${STAGE}/lib/
+    dst: /usr/lib/mercury-agent
+    expand: true
+    type: tree
+  - src: packaging/linux/mercury
+    dst: /usr/bin/mercury
+    file_info: { mode: 0755 }
+  - src: packaging/linux/mercury-agent.service
+    dst: /usr/lib/systemd/user/mercury-agent.service
+    file_info: { mode: 0644 }
+  - src: ${STAGE}/completions/mercury.bash
+    dst: /usr/share/bash-completion/completions/mercury
+    expand: true
+    file_info: { mode: 0644 }
+  - src: ${STAGE}/completions/_mercury
+    dst: ${ZSH_COMPLETIONS}/_mercury
+    expand: true
+    file_info: { mode: 0644 }
+  - src: ${STAGE}/completions/mercury.fish
+    dst: /usr/share/fish/vendor_completions.d/mercury.fish
+    expand: true
+    file_info: { mode: 0644 }
+  - src: ${STAGE}/copyright
+    dst: /usr/share/doc/mercury-agent/copyright
+    expand: true
+    file_info: { mode: 0644 }
+
+scripts:
+  postinstall: packaging/linux/postinstall.sh
+
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.28)
+      - libstdc++6 (>= 8)
+      - libatomic1
+      - ca-certificates
+    suggests:
+      - git
+  rpm:
+    depends:
+      - libc.so.6(GLIBC_2.28)(64bit)
+      - libstdc++.so.6(GLIBCXX_3.4.21)(64bit)
+      - libatomic.so.1()(64bit)
+      - ca-certificates
+    suggests:
+      - git
+
+deb:
+  compression: xz
+rpm:
+  group: Applications/Productivity
+  compression: xz
+  summary: Self-hosted AI agent with tool approvals, policies, budgets and run replay

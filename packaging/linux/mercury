@@ -1,0 +1,7 @@
+#!/bin/sh
+# Mercury Agent from the deb or rpm package: runs it with the Node.js the package contains.
+# That Node.js comes last on the PATH, so MCP servers can use npx, and your own Node.js wins if you have one.
+lib=/usr/lib/mercury-agent
+PATH="${PATH:-/usr/bin:/bin}:$lib/node/bin"
+export PATH
+exec "$lib/node/bin/node" "$lib/app/bin/mercury.js" "$@"

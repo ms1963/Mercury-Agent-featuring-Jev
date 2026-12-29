@@ -17,12 +17,22 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v6.2.1-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v6.3.0-6f42c1.svg)
+
+[![Install on macOS with Homebrew](https://img.shields.io/badge/macOS-Homebrew-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white&logo=apple)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#macos)
+[![Install on Windows with winget or Scoop](https://img.shields.io/badge/Windows-winget_%C2%B7_Scoop-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#windows)
+[![Install on Linux with apt, dnf, zypper or Homebrew](https://img.shields.io/badge/Linux-apt_%C2%B7_dnf_%C2%B7_zypper-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white&logo=linux)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#linux)
+[![Install with npm](https://img.shields.io/badge/npm-mercury--agent--jev-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white&logo=npm)](https://www.npmjs.com/package/mercury-agent-jev)
+
+On a Mac, or on Linux with Homebrew:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
+brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent
 mercury setup && mercury serve        # web UI on http://localhost:3000
 ```
+
+The [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/) has the commands for every system to copy; they are also in [Install](#install) below.
 
 This README describes the current release. Release notes for every version are in
 [CHANGELOG.md](CHANGELOG.md); the honest tested-vs-untested breakdown is in [STATUS.md](STATUS.md).
@@ -157,34 +167,106 @@ the Jev decision engine is verified live with `mercury decisions check`. See [ST
 
 ## Install
 
-Requires **Node.js ≥ 22.5** (Mercury uses the built-in `node:sqlite`).
+[![The install page: choose macOS, Windows or Linux and copy the commands](docs/screenshots/install-page.png)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/)
+
+The [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/) shows only the commands for your system. Here are all of them.
+
+| System | Package manager | Update later with |
+| --- | --- | --- |
+| macOS | [Homebrew](#macos) | `mercury update` |
+| Windows | [winget or Scoop](#windows) | `winget upgrade --id ms1963.MercuryAgent`, `scoop update mercury-agent` |
+| Debian, Ubuntu | [apt](#debian-ubuntu) | `sudo apt update && sudo apt install --only-upgrade mercury-agent` |
+| Fedora, Red Hat | [dnf](#fedora-red-hat-opensuse) | `sudo dnf upgrade --refresh mercury-agent` |
+| openSUSE | [zypper](#fedora-red-hat-opensuse) | `sudo zypper refresh && sudo zypper update mercury-agent` |
+| Any system with Node.js | [npm](#npm) | `mercury update` |
+
+The package managers bring everything Mercury needs, including Node.js. `mercury update` always tells you the command that fits
+your installation.
+
+#### macOS
 
 ```bash
-# 1. From npm: the prebuilt package, no clone, no build
-npm install -g mercury-agent-jev
-
-# 2. Or try it without installing
-npx mercury-agent-jev version
-
-# 3. Or the one-line installer: clones into ~/.mercury-src, builds, and links the `mercury` command
-curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
+brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent
 ```
 
-The npm package is [`mercury-agent-jev`](https://www.npmjs.com/package/mercury-agent-jev); the same
-tarball is attached to every GitHub release (`npm install -g <release .tgz URL>` works offline from a
-mirror). Update any install from the terminal with `mercury update` (npm installs: `--check`,
-`--dry-run`, `next` or an exact version; git checkouts: pull and rebuild). The Settings → Updates
-button works for npm installs and git checkouts (on Windows use `mercury update`). If `mercury update` does not work on an old npm
-installation, update once with `npm i -g mercury-agent-jev@latest`.
+`brew services start mercury-agent` runs Mercury in the background, also after a restart of your Mac.
 
-Then, with any install:
+#### Windows
+
+```powershell
+winget install --id ms1963.MercuryAgent
+```
+
+Microsoft reviews every new package before winget offers it. As long as winget answers "No package found", use
+[Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+scoop install mercury/mercury-agent
+```
+
+Both work without administrator rights. Open a new terminal afterwards. The files are not signed, so Windows may ask once whether
+you trust them. The zip file is also in every [release](https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/latest).
+
+#### Debian, Ubuntu
+
+For Debian 12, Ubuntu 22.04 and newer, on x86-64 and ARM64:
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL -o /etc/apt/keyrings/mercury-agent.asc https://ms1963.github.io/Mercury-Agent-featuring-Jev/mercury-agent.asc
+echo "deb [signed-by=/etc/apt/keyrings/mercury-agent.asc] https://ms1963.github.io/Mercury-Agent-featuring-Jev/apt stable main" | sudo tee /etc/apt/sources.list.d/mercury-agent.list
+sudo apt update
+sudo apt install mercury-agent
+```
+
+#### Fedora, Red Hat, openSUSE
+
+For current Fedora, Red Hat Enterprise Linux, Rocky Linux and AlmaLinux 9 and newer:
+
+```bash
+sudo curl -fsSL -o /etc/yum.repos.d/mercury-agent.repo https://ms1963.github.io/Mercury-Agent-featuring-Jev/rpm/mercury-agent.repo
+sudo dnf install mercury-agent
+```
+
+For openSUSE:
+
+```bash
+sudo zypper addrepo https://ms1963.github.io/Mercury-Agent-featuring-Jev/rpm/mercury-agent.repo
+sudo zypper install mercury-agent
+```
+
+`systemctl --user enable --now mercury-agent` runs an apt, dnf or zypper installation in the background.
+
+#### npm
+
+With **Node.js 22.5 or newer** (Mercury uses the built-in `node:sqlite`):
+
+```bash
+npm install -g mercury-agent-jev
+npx mercury-agent-jev version           # or try it without installing
+```
+
+The same package is attached to every GitHub release for computers without internet access.
+
+### First start
 
 ```bash
 mercury setup            # interactive: admin user + LLM provider
 mercury serve            # web UI + API on http://localhost:3000
 ```
 
+Then open <http://localhost:3000>. Settings, keys and memory are in the folder `.mercury` of your home directory. They stay there
+when you update or remove Mercury.
+
+`mercury update` works for every installation: it updates npm, Homebrew and git installations itself, and shows the command of
+winget, Scoop, apt, dnf and zypper. In the web UI the same is under **Settings → Updates**. Details are in
+[docs/help/updates.md](docs/help/updates.md).
+
 ### From source
+
+Needs Git and Node.js 22.5 or newer.
 
 ```bash
 git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury && cd mercury
@@ -211,7 +293,13 @@ and voice, then deploys an auto-starting service (systemd/launchd/Scheduled Task
 teardown (`scripts/mercury-teardown.{sh,ps1}`) that stops and completely erases it — see those scripts
 under `scripts/`.
 
-Or run `./install.sh` (builds and `npm link`s a global `mercury` binary), or use Docker:
+The one-line installer clones into `~/.mercury-src`, builds, and links the `mercury` command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
+```
+
+In a checkout run `./install.sh` instead. Or use Docker:
 
 ```bash
 docker compose up -d        # data persists in the mercury-data volume
@@ -492,7 +580,8 @@ npx eslint .       # lint
 
 Configuration lives in `$MERCURY_HOME/config.yaml` (default `~/.mercury`). Use
 `mercury config get|set <key>` to manage it. Deployment files: `Dockerfile`, `Dockerfile.voice` (offline voice baked in), `docker-compose.yml`,
-`deploy/mercury.service` (systemd), `install.sh`.
+`deploy/mercury.service` (systemd), `install.sh`. How the packages for the package managers are built is in
+[packaging/README.md](packaging/README.md).
 
 ## License
 

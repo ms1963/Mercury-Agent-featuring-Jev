@@ -56,7 +56,15 @@ pip3 install -U piper-tts
 
 ---
 
-## STEP 2 — Download and build Mercury
+## STEP 2 — Install Mercury
+
+```zsh
+brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent
+```
+
+That is all; go on with "Test it" below. On Linux use the commands of the [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#linux). If you want to change Mercury
+itself, build it from the source code instead:
 
 ```zsh
 cd ~

@@ -30,7 +30,11 @@
     "notBack": "Mercury did not come back. Start it again (mercury serve, or launchctl kickstart -k gui/$(id -u)/com.mercury.agent) and check ~/.mercury/logs/self-update.log and ~/.mercury/logs/mercury-server.log.",
     "timeout": "No final status after 15 minutes. Check ~/.mercury/update-status.json and ~/.mercury/logs/self-update.log.",
     "originWarning": "Warning:",
-    "buttonUnknown": "Newest version not known"
+    "buttonUnknown": "Newest version not known",
+    "packageManager": "Mercury was installed with {name}, so {name} does the update. Stop Mercury, run this command in a terminal and start Mercury again:",
+    "packageDownload": "Mercury was installed from the Windows zip. Stop Mercury, download the newest zip and unpack it over the old folder:",
+    "packageKeep": "Your data and settings are kept.",
+    "copyCommand": "Copy command"
   },
   "app": {
     "name": "Mercury",

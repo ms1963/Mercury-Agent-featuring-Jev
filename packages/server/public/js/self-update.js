@@ -67,6 +67,16 @@ export function isUpdateAvailable(status) {
   return !!(status && status.updateAvailable === true && status.latest);
 }
 
+/**
+ * Pure: the package manager that has to do the update, or null when the button can do it (§2cn). winget,
+ * Scoop, apt, dnf and zypper need administrator rights or a stopped Mercury, so the panel shows their
+ * command. Homebrew is run by the button (`inPlace`).
+ */
+export function updateByPackageManager(status) {
+  const pm = status && status.packageManager;
+  return pm && pm.inPlace === false && pm.label && pm.command ? { label: String(pm.label), command: String(pm.command) } : null;
+}
+
 /** Pure: the version summary line, e.g. "Current: 5.8.0 · Latest: 5.9.0". */
 export function formatVersionLine(status, t) {
   const s = status || {};

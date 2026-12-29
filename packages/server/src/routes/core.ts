@@ -28,12 +28,13 @@ const updateRepoDir = (): string => process.env.MERCURY_REPO_DIR ?? defaultRepoD
 const updateInstall = () => (process.env.MERCURY_REPO_DIR ? undefined : detectServerInstall());
 /**
  * The one version lookup behind the Settings panel, the notice bar and the update itself, so the three
- * can never disagree. An npm install asks the npm registry (what it can really be updated to), a git
- * checkout asks the GitHub releases. `refresh` ("Check for updates") does not answer from the cache.
+ * can never disagree. An npm install asks the npm registry (what it can really be updated to), a copy
+ * from a package manager asks for what that one offers, a git checkout asks the GitHub releases. `refresh` ("Check for updates") does not answer from the cache.
  */
 const versionStatus = (refresh = false): Promise<VersionStatus> => {
-  const npm = /^npm-/.test(updateInstall()?.kind ?? '');
-  return getVersionStatus(VERSION, { token: readGithubToken(), source: npm ? 'npm' : 'github', refresh });
+  const install = updateInstall();
+  const npm = /^npm-/.test(install?.kind ?? '');
+  return getVersionStatus(VERSION, { token: readGithubToken(), source: npm ? 'npm' : 'github', channel: install?.channel, refresh });
 };
 
 /** Where the notice bar and the Settings panel link to for "what is new". */
@@ -97,8 +98,11 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
   app.get('/api/update/status', async (req) => {
     const p = auth(req);
     const status = await versionStatus(wantsRefresh(req.query));
-    const warning = p.role === 'admin' ? originWarning(readOriginUrl(updateRepoDir())) : undefined;
-    return warning ? { ...status, originWarning: warning } : status;
+    // Installed by a package manager that Mercury cannot run itself (§2cn): the panel shows its command.
+    const channel = updateInstall()?.channel;
+    const packageManager = channel ? { packageManager: { label: channel.label, command: channel.update, inPlace: channel.inPlace } } : {};
+    const warning = p.role === 'admin' && !channel ? originWarning(readOriginUrl(updateRepoDir())) : undefined;
+    return { ...status, ...packageManager, ...(warning ? { originWarning: warning } : {}) };
   });
   // Progress of an in-flight/last self-update (admin only — exposes server-side operation detail).
   app.get('/api/update/progress', async (req) => {

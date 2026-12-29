@@ -1,0 +1,16 @@
+# Runs Mercury in the background for your own user account:
+#   systemctl --user enable --now mercury-agent     start now and at every login
+#   loginctl enable-linger                          also run while you are logged out
+[Unit]
+Description=Mercury Agent
+Documentation=https://github.com/ms1963/Mercury-Agent-featuring-Jev
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h
+ExecStart=/usr/bin/mercury serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

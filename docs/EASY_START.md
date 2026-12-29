@@ -34,7 +34,8 @@ a working AI assistant — in your terminal **and** in a web page — in about t
 
 ## 1. Before you start
 
-You need **two** free things on your computer. If you already have them, skip ahead.
+Most people need nothing: with a package manager (section 2, the short way) everything comes along. You need these **two** free things
+only if you install Mercury from its source code:
 
 **a) Node.js version 22.5 or newer.** This is what Mercury runs on.
 - Download the "LTS" or "Current" installer from <https://nodejs.org> and run it.
@@ -53,6 +54,38 @@ That's it. You do **not** need to be a programmer.
 ---
 
 ## 2. Install Mercury
+
+### The short way: with a package manager
+
+The [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/) shows the lines for your computer, with a button to copy them. The most common ones:
+
+**On a Mac** (with [Homebrew](https://brew.sh)):
+
+```
+brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+brew install ms1963/mercury/mercury-agent
+```
+
+**On Windows**, in PowerShell:
+
+```
+winget install --id ms1963.MercuryAgent
+```
+
+If winget answers "No package found", Microsoft is still checking the package. Use [Scoop](https://scoop.sh) until then:
+
+```
+scoop bucket add mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
+scoop install mercury/mercury-agent
+```
+
+**On Linux:** open the [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#linux), choose your distribution and copy the commands.
+
+Then close the terminal and open a new one. Type `mercury --version`; if you see a number, Mercury is installed.
+
+Now go on with section 3.
+
+### The long way: from the source code
 
 Open your terminal and copy-paste these lines **one block at a time**, pressing Enter after each.
 

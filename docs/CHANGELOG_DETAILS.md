@@ -18,6 +18,31 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.3.0 (2026-12-29): packages for Homebrew, winget, Scoop, apt, dnf and zypper (GAPS §2cn).** Every package was installed with the real
+package manager, used (setup, doctor, server, web interface), updated and removed again, on machines of GitHub and in containers:
+
+| Package manager | Tested on |
+|---|---|
+| Homebrew | macOS (Apple silicon), Ubuntu |
+| winget, Scoop | Windows Server, x64 |
+| apt | Debian 12 and 13, Ubuntu 22.04 and 24.04, x86-64 and ARM64 |
+| dnf | Fedora, Rocky Linux 9, x86-64 and ARM64 |
+| zypper | openSUSE Leap 15.6, x86-64 and ARM64 |
+
+These tests found five faults before the release: the zip was refused by winget, because very small files became larger when compressed
+(CVE-2018-18384 is about such files); the build script for Windows stopped at a parameter; the test in the formula waited for an answer,
+because `mercury setup` asks when it has a terminal; the uninstall test did not expect two installed versions; and Mercury took a copy
+installed by Scoop for an unpacked zip, because Scoop now gives its own files other names.
+
+winget marks the files as coming from the internet. In a terminal `mercury` starts at once; started through the Windows shell (a double
+click, or `Start-Process` without redirected output) Windows asks first, because the files are not signed. The test waited there, unseen.
+
+Not checked: a Mac or a PC in daily use, a Mac with an Intel processor, Windows 11 on a desktop with its warnings for unsigned files, and
+the background services after a restart of the computer.
+
+Release record: 157 test files, 3056 tests, 3053 passed, 3 skipped, none failed. The workflow "Packages" passed on a branch with this code,
+with every system in the table, before the tag `v6.3.0`.
+
 **v6.2.1 (2026-12-29): approval requests in chat platforms (GAPS §2cm).** Found in a rehearsal of the open live tests (issues #2 and #3): the real
 server was driven over HTTP with signed requests, as Discord and Slack send them, against stand-ins of their programming interfaces.
 
@@ -4040,6 +4065,25 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cn — Release v6.3.0: packages for Homebrew, winget, Scoop, apt, dnf and zypper
+
+- **Gap:** Mercury could be installed with npm, from the source code or with Docker. People without Node.js had to install that first, and
+  `mercury update` knew only npm and git.
+- **Closed, packages:** all are made from the published npm package. The Windows zip, deb and rpm contain Node.js 26.15.1 (SHA-256
+  checked); Homebrew uses its own. `mercury.exe` is a small launcher in C#, compiled in the workflow; it passes on the input, the output
+  and the exit code, and ends Node.js together with itself. `packaging/README.md` describes the files.
+- **Closed, updates:** the packages contain `install-channel.json`. `packages/core/src/install-channel.ts` reads it, so `mercury update`, the
+  Settings panel and `mercury doctor` know the package manager, its command and where to ask for its newest version.
+- **Options for the Linux packages.** (A) Depend on the Node.js of the distribution; Debian 12 and Ubuntu 24.04 have 18, Mercury needs 22.5.
+  (B) Depend on NodeSource; a second foreign package source. (C) Bring Node.js along; about 45 MB to download. C was chosen.
+- **Options for where the files are.** (A) A repository of its own for Homebrew and Scoop; two more repositories to keep in step.
+  (B) This repository, with the address in the `tap` and `bucket add` command. B was chosen.
+- **Options for updates from the panel.** (A) Run every package manager; apt, dnf and zypper need an administrator, and winget and Scoop
+  cannot replace files that are in use. (B) Only Homebrew; the others show their command. B was chosen.
+- **Not possible or not done:** the main list of Homebrew takes only well-known programs; Chocolatey and the AUR need accounts of the
+  maintainer. The Windows files are not signed, which needs a paid certificate.
+- **Tests:** `tests/install-channel.test.ts`, and the workflows `packages.yml` and `packages-public.yml`. The next free anchor is §2co.
 
 ### §2cm — Release v6.2.1: approval requests in chat platforms
 

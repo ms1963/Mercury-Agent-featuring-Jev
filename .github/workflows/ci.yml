@@ -2,7 +2,7 @@ name: CI
 
 # Build, lint and test the monorepo on every push to main and on every pull
 # request, plus a manual trigger. Node engines require >=22.5.0, so the matrix
-# covers the current and next LTS-line majors. Tests run fully offline: the
+# covers the LTS lines; 26 is the one the packages for Windows and Linux contain. Tests run fully offline: the
 # vitest config enables the mock providers internally (MERCURY_ENABLE_MOCK=1).
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        node: [22, 24, 26]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -161,7 +161,7 @@ function flashCopied(btn, icoEl, labelEl) {
  * button and in a toast. On failure it shows an error toast and leaves the button unchanged. Accessible:
  * title + aria-label + keyboard-focusable (native <button>).
  */
-function copyButton(getText, label = t('chat.copy'), cls = 'msg-action') {
+export function copyButton(getText, label = t('chat.copy'), cls = 'msg-action') {
   const icoEl = ico('copy', '.msg-action-ico');
   const txt = h('span.msg-action-label', {}, label);
   const btn = h('button', { class: cls, type: 'button', title: label, 'aria-label': label }, icoEl, txt);
