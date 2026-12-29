@@ -5,8 +5,8 @@
 class MercuryAgent < Formula
   desc "Self-hosted AI agent with tool approvals, policies, budgets and run replay"
   homepage "https://github.com/ms1963/Mercury-Agent-featuring-Jev"
-  url "https://registry.npmjs.org/mercury-agent-jev/-/mercury-agent-jev-6.3.0.tgz"
-  sha256 "b335ee47f6f8487bb76a5ff0bced0be3064e3b13bde154d4541865822fa826ad"
+  url "https://registry.npmjs.org/mercury-agent-jev/-/mercury-agent-jev-6.3.1.tgz"
+  sha256 "ea84971c906127d170d485ad4776e9a68cf6f9d64af5d711cd5b326c9eb8c3d4"
   license "MIT"
 
   depends_on "node"
