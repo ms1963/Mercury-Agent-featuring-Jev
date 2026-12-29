@@ -3,7 +3,7 @@
  *
  * Front-ends either register an interactive handler for their platform (the CLI
  * prompts in the terminal) or resolve pending requests through the API (web UI,
- * chat gateway replies "/approve <id>"). Unanswered requests are denied on timeout.
+ * the chat gateway: "approve 7f3a"). Unanswered requests are denied on timeout.
  */
 import type { EventBus } from '../events/bus.js';
 import { newId } from '../types/common.js';
@@ -15,6 +15,13 @@ export interface PendingApproval extends ApprovalRequest {
   userId: string;
   platform: string;
   createdAt: string;
+}
+
+const APPROVAL_CODE_LENGTH = 4;
+
+/** The short form of a request id for a chat, e.g. "7f3a". */
+export function approvalCode(id: string): string {
+  return id.slice(-APPROVAL_CODE_LENGTH);
 }
 
 export type ApprovalHandler = (req: PendingApproval) => Promise<boolean>;
@@ -36,6 +43,8 @@ export class ApprovalService {
   private readonly noHandlerTimeoutMs: number;
   /** Platforms declared answerable through the HTTP approvals API even without an in-process handler. */
   private readonly apiAnswerable: Set<string>;
+  /** Set by the chat gateway: can this user be asked in a chat of this platform right now? */
+  chatAnswerable?: (platform: string, userId: string) => boolean;
 
   constructor(private bus: EventBus, opts: ApprovalOptions | number = {}) {
     // Backwards compatible: a number was historically the single timeout argument.
@@ -52,9 +61,9 @@ export class ApprovalService {
     else this.handlers.delete(platform);
   }
 
-  /** True if an approval on this platform can realistically be answered (interactive handler or API). */
-  isAnswerable(platform: string): boolean {
-    return this.handlers.has(platform) || this.apiAnswerable.has(platform);
+  /** True if an approval on this platform can realistically be answered (interactive handler, API, or a chat with this user). */
+  isAnswerable(platform: string, userId?: string): boolean {
+    return this.handlers.has(platform) || this.apiAnswerable.has(platform) || (!!userId && !!this.chatAnswerable?.(platform, userId));
   }
 
   /** True if an in-process interactive handler is registered for the platform (e.g. the CLI prompt). */
@@ -64,7 +73,6 @@ export class ApprovalService {
 
   async request(req: ApprovalRequest, meta: { runId?: string; userId: string; platform: string }): Promise<boolean> {
     const full: PendingApproval = { ...req, ...meta, id: newId('apr'), createdAt: new Date().toISOString() };
-    this.bus.emit({ type: 'approval.request', runId: meta.runId, userId: meta.userId, data: { ...full } });
     const handler = this.handlers.get(meta.platform);
     // With a handler we await it directly. Without one we register a pending request that an API/UI
     // resolver (POST /api/approvals/:id) can answer, falling back to a timeout-deny — now a short,
@@ -72,11 +80,15 @@ export class ApprovalService {
     // (e.g. the code-execution gate's longer window) overrides the service default when provided.
     const baseWait = handler ? this.timeoutMs : this.noHandlerTimeoutMs;
     const waitMs = typeof req.timeoutMs === 'number' && req.timeoutMs > 0 ? req.timeoutMs : baseWait;
+    // Listeners hear about the request after it can be answered.
+    const announce = () => this.bus.emit({ type: 'approval.request', runId: meta.runId, userId: meta.userId, data: { ...full, waitMs } });
+    if (handler) announce();
     const decision = handler
       ? await handler(full).catch(() => false)
       : await new Promise<boolean>((resolve) => {
           const timer = setTimeout(() => this.resolve(full.id, false, 'timeout'), waitMs);
           this.pending.set(full.id, { req: full, resolve, timer });
+          announce();
         });
     this.bus.emit({ type: 'approval.resolved', runId: meta.runId, userId: meta.userId, data: { id: full.id, approved: decision, tool: req.tool } });
     return decision;
@@ -101,6 +113,20 @@ export class ApprovalService {
     if (p.req.userId !== actor.userId && actor.role !== 'admin') return false;
     if (p.req.requireAdmin && actor.role !== 'admin') return false;
     return this.resolve(id, approved, actor.userId);
+  }
+
+  /**
+   * The pending request a person means in a chat: its id, or the end of it (`approvalCode`), which can be typed on
+   * a phone. Only requests this person may decide are looked at, their own first. Undefined unless exactly one fits.
+   */
+  findFor(ref: string, actor: { userId: string; role: string }): string | undefined {
+    const wanted = ref.toLowerCase();
+    if (this.pending.has(wanted)) return wanted;
+    if (wanted.length < APPROVAL_CODE_LENGTH) return undefined;
+    const fits = this.list().filter((r) => r.id.endsWith(wanted) && (r.userId === actor.userId || actor.role === 'admin'));
+    const own = fits.filter((r) => r.userId === actor.userId);
+    const found = own.length ? own : fits;
+    return found.length === 1 ? found[0]!.id : undefined;
   }
 
   /** Owner of a pending approval (undefined when unknown). */

@@ -83,7 +83,7 @@ Use short, imperative, type-prefixed subjects — e.g. `feat: add X`, `fix: hand
 3. The tag starts the GitHub Actions workflow **Publish to npm** (`.github/workflows/npm-publish.yml`). It
    refuses a tag that does not match `package.json`, skips a version that is already on the registry,
    builds, lints, runs the release tests, stages the package with `scripts/npm-stage.mjs` and runs
-   `npm publish --provenance` (dist-tag `latest`, or `next` for a pre-release such as `6.2.0-rc.1`). It
+   `npm publish --provenance` (dist-tag `latest`, or `next` for a pre-release such as `6.2.1-rc.1`). It
    needs the repository secret `NPM_TOKEN`: an npm automation or granular access token with publish
    rights (and 2FA bypass) for `mercury-agent-jev`. Update the secret whenever the token is rotated.
    A failed run can be repeated from the Actions tab (*Run workflow*, with the tag).

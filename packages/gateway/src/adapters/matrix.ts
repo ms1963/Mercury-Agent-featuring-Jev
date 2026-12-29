@@ -11,7 +11,7 @@
  * history does not make the bot answer old messages.
  */
 import { BaseAdapter, chunkText } from '../base.js';
-import type { OutboundMessage } from '../types.js';
+import type { InboundMessage, OutboundMessage } from '../types.js';
 
 interface SyncResponse {
   next_batch: string;
@@ -23,6 +23,7 @@ interface SyncResponse {
 
 export class MatrixAdapter extends BaseAdapter {
   readonly type = 'matrix';
+  override readonly canApprove = true;
   private since?: string;
   private txn = Date.now();
   private startedAt = 0;
@@ -43,10 +44,11 @@ export class MatrixAdapter extends BaseAdapter {
     this.since = first.next_batch;
     await this.acceptInvites(first);
     this.state.detail = 'sync long polling';
-    this.poll((signal) => this.pollOnce(signal));
+    this.poll((signal) => this.pollOnce(signal, (m) => this.inOrder(m.chatId, m.text, () => this.receive(m))));
   }
 
-  async pollOnce(signal?: AbortSignal): Promise<void> {
+  /** Fetch new messages (exposed for tests, which wait for the answers). */
+  async pollOnce(signal?: AbortSignal, take: (m: Omit<InboundMessage, 'platform'>) => Promise<void> = (m) => this.receive(m)): Promise<void> {
     const url = `${this.base}/sync?timeout=25000${this.since ? `&since=${encodeURIComponent(this.since)}` : ''}`;
     const data = await (await this.deps.transport.request(url, { headers: this.headers, signal, timeoutMs: 35_000 })).json<SyncResponse>();
     this.since = data.next_batch;
@@ -55,7 +57,7 @@ export class MatrixAdapter extends BaseAdapter {
       for (const ev of room.timeline?.events ?? []) {
         if (ev.type !== 'm.room.message' || ev.sender === this.opt('userId') || !ev.content?.body) continue;
         if (typeof ev.origin_server_ts === 'number' && ev.origin_server_ts < this.startedAt) continue;
-        await this.receive({ userId: ev.sender, chatId: roomId, text: ev.content.body, messageId: ev.event_id });
+        await take({ userId: ev.sender, chatId: roomId, text: ev.content.body, messageId: ev.event_id });
       }
     }
   }

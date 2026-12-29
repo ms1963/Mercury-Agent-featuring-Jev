@@ -42,7 +42,7 @@ describe('gateway /receipt and /undo', () => {
   /** A turn whose model calls write_file; returns the receipt id from the reply's receipt line. */
   async function writeTurn(rel: string, content: string): Promise<string> {
     const reply = await say(`call:write_file ${JSON.stringify({ path: rel, content })}`);
-    const m = /Receipt (r_[0-9a-f]{6}): 1 action, 0 approvals, \$0\.0000\. Reply \/undo (r_[0-9a-f]{6}) to revert file changes\./.exec(reply);
+    const m = /Receipt (r_[0-9a-f]{6}): 1 action, 0 approvals, \$0\.0000\. Reply undo (r_[0-9a-f]{6}) to revert file changes\./.exec(reply);
     expect(m, reply).toBeTruthy();
     expect(m![1]).toBe(m![2]);
     return m![1]!;
@@ -60,7 +60,7 @@ describe('gateway /receipt and /undo', () => {
     const text = await say(`/receipt ${id}`);
     expect(text).toMatch(new RegExp(`^Receipt ${id} for run \\S+ \\(chat\\), status issued`));
     expect(text).toContain('1. write_file (moderate): ok, no prompt, reversible');
-    expect(text).toContain(`Undo: /undo ${id}`);
+    expect(text).toContain(`Undo: undo ${id}`);
     // Telegram-style bot suffix and the run id work too.
     const runId = ctx.m.receipts.get(id)!.runId;
     expect(await say(`/receipt@mercury_bot ${runId}`)).toMatch(new RegExp(`^Receipt ${id}`));

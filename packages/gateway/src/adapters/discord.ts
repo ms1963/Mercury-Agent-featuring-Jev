@@ -79,11 +79,19 @@ const ASK_COMMAND = {
 
 export class DiscordAdapter extends BaseAdapter {
   readonly type = 'discord';
+  override readonly canApprove = true;
   /** Latest deferred interaction per channel id. */
   private readonly interactions = new Map<string, PendingInteraction>();
+  /** The last message of each chat that is still on its way. */
+  private readonly sending = new Map<string, Promise<void>>();
 
   private get api(): string {
     return this.opt('apiBase') ?? 'https://discord.com/api/v10';
+  }
+
+  /** Discord hands over nothing but the command `/ask`. */
+  override typed(command: string): string {
+    return `/ask ${command}`;
   }
 
   protected override async connect(): Promise<void> {
@@ -149,7 +157,21 @@ export class DiscordAdapter extends BaseAdapter {
     return { status: 200, body: { type: 5 } };
   }
 
+  /**
+   * One message of a chat after the other: "Request approved." and the answer of the run it releases come almost
+   * together, and both would replace the same deferred response, so the later one would wipe out the other.
+   */
   async send(out: OutboundMessage): Promise<void> {
+    const next = (this.sending.get(out.chatId) ?? Promise.resolve()).catch(() => undefined).then(() => this.sendNow(out));
+    this.sending.set(out.chatId, next);
+    try {
+      await next;
+    } finally {
+      if (this.sending.get(out.chatId) === next) this.sending.delete(out.chatId);
+    }
+  }
+
+  private async sendNow(out: OutboundMessage): Promise<void> {
     const chunks = chunkText(out.text, 2000);
     const pending = this.freshInteraction(out.chatId);
     for (const content of chunks) {

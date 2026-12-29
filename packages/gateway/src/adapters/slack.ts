@@ -79,6 +79,7 @@ export function toSlackText(markdown: string): string {
 
 export class SlackAdapter extends BaseAdapter {
   readonly type = 'slack';
+  override readonly canApprove = true;
   private botUserId?: string;
   private readonly seen = new Set<string>();
 
@@ -96,6 +97,11 @@ export class SlackAdapter extends BaseAdapter {
       if (err instanceof AdapterError && err.code === 'unauthorized') throw err;
       this.deps.logger.warn('slack: the bot account could not be checked', { error: this.safeError(err) });
     }
+  }
+
+  /** In a channel (an id that does not start with D) Slack hands over only messages that mention the bot. */
+  override typed(command: string, chatId: string): string {
+    return chatId.startsWith('D') ? command : `${this.state.account ?? '@Mercury'} ${command}`;
   }
 
   async handleWebhook(req: WebhookRequest): Promise<WebhookResponse> {

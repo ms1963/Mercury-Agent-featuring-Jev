@@ -3,11 +3,12 @@
  * messages into agent turns.
  *
  * Pipeline for each inbound message:
- *   group filter → identity lookup (unknown → DM pairing code) → /approve /deny
+ *   group filter → identity lookup (unknown → DM pairing code) → answer to an approval request
  *   → attachments saved (voice memos transcribed) → optional Jev triage
  *   (low confidence → human review queue) → agent turn (session continuity) → reply.
  */
 import {
+  approvalCode,
   newId,
   nowIso,
   NotFoundError,
@@ -26,6 +27,7 @@ import {
   type UserService,
   type VoiceService,
 } from '@mercury/core';
+import { approvalReply } from './base.js';
 import { adapterFactory } from './registry.js';
 import { FetchTransport } from './transport.js';
 import type { Adapter, AdapterStatus, HttpTransport, InboundMessage, WebhookRequest, WebhookResponse } from './types.js';
@@ -69,7 +71,9 @@ export class Gateway {
   private lastChat = new Map<string, string>();
   private unsubscribe?: () => void;
 
-  constructor(private deps: GatewayDeps) {}
+  constructor(private deps: GatewayDeps) {
+    deps.approvals.chatAnswerable = (platform, userId) => this.canAsk(platform, userId);
+  }
 
   /** True after start() until stop(): approval prompts are being routed to chats. */
   get running(): boolean {
@@ -97,9 +101,25 @@ export class Gateway {
       const platform = String(e.data.platform ?? '');
       const chat = this.lastChat.get(`${platform}:${e.userId}`);
       if (!this.adapters.has(platform) || !chat) return;
-      const text = `Approval needed: ${String(e.data.title ?? e.data.tool)}\n${String(e.data.detail ?? '').slice(0, 500)}\nReply /approve ${String(e.data.id)} or /deny ${String(e.data.id)}${e.data.requireAdmin ? '\n(Only an admin can approve this request.)' : ''}`;
+      const code = approvalCode(String(e.data.id));
+      const seconds = Math.round(Number(e.data.waitMs) / 1000);
+      const text = [
+        `Approval needed: ${String(e.data.title ?? e.data.tool)}`,
+        String(e.data.detail ?? '').slice(0, 500),
+        `Reply ${this.typed(platform, chat, `approve ${code}`)} or ${this.typed(platform, chat, `deny ${code}`)}${seconds > 0 ? ` within ${seconds} seconds` : ''}.`,
+        ...(e.data.requireAdmin ? ['(Only an admin can approve this request.)'] : []),
+      ].join('\n');
       void this.deliver(platform, chat, text).catch((err: unknown) => this.deps.logger.warn('approval request could not be delivered', { platform, error: String(err) }));
     });
+  }
+
+  /** Can this user be asked for an approval in a chat of this platform? */
+  private canAsk(platform: string, userId: string): boolean {
+    return this.running && !!this.adapters.get(platform)?.canApprove && this.lastChat.has(`${platform}:${userId}`);
+  }
+
+  private typed(platform: string, chatId: string, command: string): string {
+    return this.adapters.get(platform)?.typed?.(command, chatId) ?? command;
   }
 
   /** Add and start one adapter (also used by plugins and tests). */
@@ -219,15 +239,16 @@ export class Gateway {
     this.lastChat.set(`${msg.platform}:${user.id}`, msg.chatId);
 
     // Approval replies from chat.
-    const ap = /^\/(approve|deny)\s+(\S+)/i.exec(msg.text.trim());
-    if (ap) {
-      const ok = this.deps.approvals.resolveAs(ap[2]!, ap[1]!.toLowerCase() === 'approve', principal);
-      return this.reply(msg, ok ? `Request ${ap[1]!.toLowerCase()}d.` : 'No pending approval with that id.');
+    const answer = approvalReply(msg.text);
+    if (answer) {
+      const id = this.deps.approvals.findFor(answer.ref, principal);
+      const ok = !!id && this.deps.approvals.resolveAs(id, answer.approve, principal);
+      return this.reply(msg, ok ? `Request ${answer.approve ? 'approved' : 'denied'}.` : 'No pending approval with that id. It may have expired.');
     }
 
     // Run receipts and undo (v5.16.0). Paired users only (checked above); the run owner or an admin.
-    const rc = /^\/(receipt|undo)(?:@\S+)?(?:\s+(\S+))?(?:\s+(force|--force))?\s*$/i.exec(msg.text.trim());
-    if (rc) return this.reply(msg, this.receiptCommand(rc[1]!.toLowerCase() as 'receipt' | 'undo', rc[2], !!rc[3], principal));
+    const rc = /^(?:@\S+\s+)?(?:\/(receipt|undo)(?:@\S+)?(?:\s+(\S+))?|(receipt|undo)\s+(r_\w+|run_\w+))(?:\s+(force|--force))?\s*$/i.exec(msg.text.trim());
+    if (rc) return this.reply(msg, this.undoHint(msg, this.receiptCommand((rc[1] ?? rc[3])!.toLowerCase() as 'receipt' | 'undo', rc[2] ?? rc[4], !!rc[5], principal)));
 
     const { text, attachments } = await this.prepare(msg, user.id);
     if (!text.trim() && !attachments.length) return;
@@ -249,9 +270,14 @@ export class Gateway {
     const result = await this.deps.handleTurn(principal, text, { platform: msg.platform, chatId: msg.chatId, sessionId: prev, attachments });
     this.deps.db.run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', key, result.sessionId);
     // One plain-text receipt line under a reply whose run used tools (v5.16.0).
-    const line = result.receipt && this.deps.receipts ? ReceiptService.summaryLine(result.receipt) : '';
+    const line = result.receipt && this.deps.receipts ? this.undoHint(msg, ReceiptService.summaryLine(result.receipt)) : '';
     const out = [result.output, line].filter(Boolean).join('\n\n');
     if (out) await this.reply(msg, out);
+  }
+
+  /** Receipts name the command as "/undo r_..."; show it as it has to be typed in this chat. */
+  private undoHint(msg: InboundMessage, text: string): string {
+    return text.replace(/\/(undo r_\w+)/g, (_all, command: string) => this.typed(msg.platform, msg.chatId, command));
   }
 
   /** `/receipt <id>` and `/undo <id> [force]` from chat. Another user's receipt reads as not found. */

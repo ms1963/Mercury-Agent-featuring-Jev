@@ -21,6 +21,7 @@ interface FbPayload {
 
 export class FacebookAdapter extends BaseAdapter {
   readonly type = 'facebook';
+  override readonly canApprove = true;
 
   private get api(): string {
     return this.opt('apiBase') ?? 'https://graph.facebook.com/v21.0';

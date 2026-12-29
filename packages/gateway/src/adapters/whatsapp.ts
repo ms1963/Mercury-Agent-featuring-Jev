@@ -22,6 +22,7 @@ interface WaPayload {
 
 export class WhatsAppAdapter extends BaseAdapter {
   readonly type = 'whatsapp';
+  override readonly canApprove = true;
 
   private get api(): string {
     return this.opt('apiBase') ?? 'https://graph.facebook.com/v21.0';

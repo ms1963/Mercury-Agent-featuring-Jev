@@ -72,9 +72,9 @@ terminal of that server.
 5. Type `/ask` and a question. The bot answers with a **pairing code**. Approve it in **Integrations** or with
    `mercury gateway pair CODE`, then ask again.
 
-The bot sees only what you write after `/ask`. It does not read other messages, so it needs no Message Content intent.
-To let Mercury write to a channel on its own (reminders, reports), add the bot to the server with the permission
-**Send Messages**.
+If you added the bot to your account, `/ask` works in every chat. It needs no server for that. The bot sees only what you write after `/ask`. It does not read other messages, so it needs no Message Content intent.
+To let Mercury write on its own (reminders, reports), add the bot to a server with the permission **Send Messages**.
+Discord refuses messages from a bot to a person who shares no server with it.
 
 ## Slack, step by step
 
@@ -116,5 +116,17 @@ the human review queue.
 
 A reply whose run used tools ends with a short receipt line
 (`Receipt <id>: <n> actions, <n> approvals, <cost>.`, plus an undo hint when files changed).
-`/receipt <id>` shows the full receipt and `/undo <id> [force]` reverts the run's workspace file
-changes. `/approve <id>` and `/deny <id>` resolve pending tool approvals. See `/help autonomy`.
+`receipt <id>` shows the full receipt and `undo <id> [force]` reverts the run's workspace file changes. See `/help autonomy`.
+
+## When Mercury asks for permission
+
+A tool marked yellow waits for you. Mercury writes what it wants to do and a short code, for example
+`Reply approve 7f3a or deny 7f3a within 60 seconds.` Send one of the two. Without an answer the tool does not run.
+
+- **Discord:** `/ask approve 7f3a`.
+- **Slack channel, Telegram group:** mention the bot, for example `@mercury approve 7f3a`.
+- **Everywhere else:** `approve 7f3a`.
+
+The words also work with a slash in front, but Slack, Mattermost and Matrix programs keep such messages for themselves.
+Mercury asks in Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Mattermost, Teams and Messenger. It does not ask by
+SMS, IRC or email, because a sender's name can be forged there. `tools.approvals.timeoutMs` sets how long it waits.

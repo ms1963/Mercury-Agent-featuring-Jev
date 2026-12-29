@@ -4,7 +4,7 @@
  * Config: url (SIGNAL_API_URL, default http://localhost:8080), number (SIGNAL_NUMBER).
  */
 import { BaseAdapter, chunkText } from '../base.js';
-import type { InboundAttachment, OutboundMessage } from '../types.js';
+import type { InboundAttachment, InboundMessage, OutboundMessage } from '../types.js';
 
 interface SignalEnvelope {
   envelope: {
@@ -18,6 +18,7 @@ interface SignalEnvelope {
 
 export class SignalAdapter extends BaseAdapter {
   readonly type = 'signal';
+  override readonly canApprove = true;
 
   private get base(): string {
     return this.opt('url', 'SIGNAL_API_URL') ?? 'http://localhost:8080';
@@ -28,10 +29,11 @@ export class SignalAdapter extends BaseAdapter {
 
   protected override async connect(): Promise<void> {
     this.state.detail = `polling ${this.base}`;
-    this.poll((signal) => this.pollOnce(signal), Number(this.config.intervalMs ?? 2000));
+    this.poll((signal) => this.pollOnce(signal, (m) => this.inOrder(m.chatId, m.text, () => this.receive(m))), Number(this.config.intervalMs ?? 2000));
   }
 
-  async pollOnce(signal?: AbortSignal): Promise<void> {
+  /** Fetch new messages (exposed for tests, which wait for the answers). */
+  async pollOnce(signal?: AbortSignal, take: (m: Omit<InboundMessage, 'platform'>) => Promise<void> = (m) => this.receive(m)): Promise<void> {
     const res = await this.deps.transport.request(`${this.base}/v1/receive/${encodeURIComponent(this.number)}`, { signal });
     for (const { envelope: e } of (await res.json<SignalEnvelope[]>()) ?? []) {
       const dm = e.dataMessage;
@@ -43,7 +45,7 @@ export class SignalAdapter extends BaseAdapter {
         attachments.push({ name: a.filename ?? a.id, mime: a.contentType, data, voice: a.contentType.startsWith('audio/') });
       }
       const group = dm.groupInfo?.groupId;
-      await this.receive({ userId: from, chatId: group ? `group.${group}` : from, text: dm.message ?? '', displayName: e.sourceName, messageId: String(e.timestamp ?? ''), attachments, isGroup: Boolean(group), mentioned: !group });
+      await take({ userId: from, chatId: group ? `group.${group}` : from, text: dm.message ?? '', displayName: e.sourceName, messageId: String(e.timestamp ?? ''), attachments, isGroup: Boolean(group), mentioned: !group });
     }
   }
 

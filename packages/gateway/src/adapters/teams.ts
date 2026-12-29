@@ -19,6 +19,7 @@ interface TeamsActivity {
 
 export class TeamsAdapter extends BaseAdapter {
   readonly type = 'teams';
+  override readonly canApprove = true;
   private waiting = new Map<string, (text: string) => void>();
 
   protected override async connect(): Promise<void> {

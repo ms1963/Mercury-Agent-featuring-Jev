@@ -7,6 +7,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.2.1] - 2026-12-29
+
+Approval requests now work in chat platforms. Please update if you use Mercury there and marked tools yellow.
+
+### Security
+- **A yellow tool did not wait for you in Telegram, Discord, Slack and other chats.** Mercury took for granted that nobody could answer
+  there. Tools that are not dangerous were then released by the automatic check, and all others were refused. Now the person in the
+  chat is asked, and without an answer the tool does not run.
+
+### Fixed
+- **The answer to an approval request could not be typed in Discord and Slack.** Mercury asked for `/approve <long id>`, but Discord passes on
+  only `/ask`, and Slack keeps messages with a slash for itself. Mercury now shows what works in that chat, with a code of four
+  characters: `/ask approve 7f3a`, `approve 7f3a`, or `@mercury approve 7f3a` in a channel. The same holds for `undo`.
+- Signal and Matrix did not read an approval while the task that asked for it was waiting.
+- Discord: "Request approved." and the answer could overwrite each other.
+
 ## [6.2.0] - 2026-12-29
 
 The open issues that could be solved here are solved, the web interface has a new look, and several security problems are closed.

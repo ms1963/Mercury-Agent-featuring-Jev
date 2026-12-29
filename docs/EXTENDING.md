@@ -357,6 +357,8 @@ interface Adapter {
   readonly name: string;                         // the config instance name (e.g. "telegram")
   readonly type: string;                         // the adapter type (e.g. "telegram")
   readonly textOnly?: boolean;                   // true → platform renders plain text only
+  readonly canApprove?: boolean;                 // true -> people here are asked for approvals
+  typed?(command: string, chatId: string): string; // how "approve 7f3a" has to be typed here
   start(sink: InboundSink): Promise<void>;       // begin polling / connect; push InboundMessage to sink
   stop(): Promise<void>;                         // stop loops and disconnect
   send(out: OutboundMessage): Promise<void>;     // deliver a reply
@@ -395,6 +397,11 @@ Most adapters extend `BaseAdapter` instead of implementing the raw interface. It
 - **`chunkText(text, max)`** (exported from `base.ts`) — split a long reply on paragraph/line/space
   boundaries so it fits the platform's size limit.
 - `textOnly` defaults to `true`; set it to `false` when the platform renders rich markdown.
+- `canApprove` defaults to `false`. Set it to `true` only when a person reads the platform and the platform vouches for
+  the sender. Then a yellow tool asks in the chat. Otherwise `tools.approvals.unattended` decides.
+- `typed(command, chatId)` returns the command itself. Override it when the platform needs a prefix (Discord: `/ask`).
+- `inOrder(chat, text, handle)` - for adapters that poll: answers without holding up the next fetch, one chat in order,
+  and lets the answer to an approval request go ahead.
 - `send(out)` stays **abstract** — you must implement it.
 
 ### Two inbound patterns

@@ -1,11 +1,11 @@
-# Mercury — Build Status (honest snapshot, 2026-12-29, through v6.2.0)
+# Mercury — Build Status (honest snapshot, 2026-12-29, through v6.2.1)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is
 recorded in [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) or quoted here.
 
-Gates for v6.2.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 155 files, 3016 tests, 3013 passed, 0 failed, 3 skipped
+Gates for v6.2.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 156 files, 3028 tests, 3025 passed, 0 failed, 3 skipped
 (one full run).
 
 This file describes the current release only. What earlier releases changed and how they were tested is in

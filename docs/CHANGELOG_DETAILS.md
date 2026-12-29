@@ -18,6 +18,22 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.2.1 (2026-12-29): approval requests in chat platforms (GAPS §2cm).** Found in a rehearsal of the open live tests (issues #2 and #3): the real
+server was driven over HTTP with signed requests, as Discord and Slack send them, against stand-ins of their programming interfaces.
+
+| Step in the chat | v6.2.0 | v6.2.1 |
+|---|---|---|
+| Unknown person gets a pairing code | yes | yes |
+| Yellow tool asks first | no, it ran | yes |
+| The answer can be typed there | no | yes |
+| `undo` can be typed there | no | yes |
+| Slack channel: only mentions are answered | yes | yes |
+
+Against the real Discord: token, address and `/ask` are confirmed. A message from the bot to its owner was refused, because
+they share no server. A conversation of a person in Discord and one in Slack are still missing.
+
+Release record: 156 test files, 3028 tests, 3025 passed, 3 skipped, none failed.
+
 **v6.2.0 (2026-12-29): open issues, new look, security (GAPS §2cl).** Checked in a throwaway home with a scripted model, in Chromium and in
 the browser engine of Safari (WebKit) with the sizes of an iPad and an iPhone. A real iPad was not used. Issue #2 (Discord) and issue
 #3 (Slack) were not tested against the real services, because no server and no workspace were connected.
@@ -4023,6 +4039,25 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cm — Release v6.2.1: approval requests in chat platforms
+
+- **Gap 1, nobody was asked:** `ApprovalService.isAnswerable` knew only registered handlers and `apiAnswerablePlatforms` (default `['web']`).
+  For a chat platform the executor took the path for unattended runs: the fast gate released a yellow tool that is not
+  dangerous. **Closed:** the gateway answers `chatAnswerable(platform, userId)`. It is true when the adapter has `canApprove` and this user
+  has written in a chat since the start.
+- **Gap 2, the instruction could not be typed:** `Reply /approve apr_...`. Discord sends only `/ask`; Slack, Mattermost and Matrix programs keep
+  a leading slash. **Closed:** `Adapter.typed(command, chatId)` returns the text for that chat. `approvalReply` accepts the word with and
+  without slash and after a mention; without a slash it needs a request id or four hexadecimal characters, so sentences such as
+  "approve the budget" stay questions. `ApprovalService.findFor` finds a request by the end of its id, among those the person may decide.
+- **Gap 3, the answer was not read:** Signal and Matrix waited for a turn before they fetched the next message. **Closed:** the
+  order rule of Telegram moved to `BaseAdapter.inOrder` and serves all three.
+- **Gap 4, Discord:** two messages at the same time both replaced the deferred response. **Closed:** one message of a chat after the other.
+- **Options for who is asked.** (A) Every platform; in IRC and SMS a sender can be forged, so a stranger could approve. (B) Add the
+  platforms to `apiAnswerablePlatforms`; every installation would have to know that. (C) The adapter says whether the platform vouches for
+  the sender. C was chosen. Plugins without `canApprove` behave as before.
+- **Order of events:** `approval.request` is sent after the request can be answered, so a fast listener is not too early.
+- **Tests:** `tests/chat-approvals.test.ts`. The next free anchor is §2cn.
 
 ### §2cl — Release v6.2.0: open issues, new look, security
 

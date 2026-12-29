@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.2.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.2.1
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v6.2.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v6.2.1**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -216,7 +216,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.2.0"
+node packages/cli/dist/bin.js version      # → "mercury 6.2.1"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -1681,7 +1681,9 @@ In the default autonomy mode `track` steps 7 and 10 never apply: levels are reco
 
 **Levels and the traffic lights.** Levels change the decision only in mode `enforce`. A GREEN tool already runs without asking at level 1, so for GREEN only level 0 changes anything (it then asks). A YELLOW tool asks at levels 0 and 1, runs at level 2 unless the call is dangerous, and runs at level 3. RED stays blocked at every level. Out of the box every tool is GREEN except the `exec` toolset and `delete_file`, so mark a tool YELLOW if it should earn its way out of prompts.
 
-**When nobody can answer** (no interactive handler and the platform is not listed in `tools.approvals.apiAnswerablePlatforms`, default `['web']`), `tools.approvals.unattended` decides: `gate` (default) denies host, dangerous and untrusted-derived calls and lets the fast judgment gate decide the rest; `deny` refuses every such call; `wait` waits `noHandlerTimeoutMs` for an API answer, then denies. An answerable approval times out after `tools.approvals.timeoutMs` (default 60 s). See [`PERMISSIONS.md`](PERMISSIONS.md) for the configuration reference.
+**In a chat platform** Mercury asks the person in the chat and gives a short code to answer with (`approve 7f3a`; in Discord `/ask approve 7f3a`). It does so in Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Mattermost, Teams and Messenger, not by SMS, IRC or email, where a sender can be forged.
+
+**When nobody can answer** (no interactive handler, no such chat, and the platform is not listed in `tools.approvals.apiAnswerablePlatforms`, default `['web']`), `tools.approvals.unattended` decides: `gate` (default) denies host, dangerous and untrusted-derived calls and lets the fast judgment gate decide the rest; `deny` refuses every such call; `wait` waits `noHandlerTimeoutMs` for an API answer, then denies. An answerable approval times out after `tools.approvals.timeoutMs` (default 60 s). See [`PERMISSIONS.md`](PERMISSIONS.md) for the configuration reference.
 
 ### Two more operational knobs
 
@@ -2128,11 +2130,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 6.2.0**) | — |
+| `version`, `-v` | Print the version (**mercury 6.2.1**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v6.2.0** release (every workspace
-> `package.json` is `6.2.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 6.2.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v6.2.1** release (every workspace
+> `package.json` is `6.2.1`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 6.2.1** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

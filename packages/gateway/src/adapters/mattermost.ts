@@ -9,6 +9,7 @@ import type { OutboundMessage, WebhookRequest, WebhookResponse } from '../types.
 
 export class MattermostAdapter extends BaseAdapter {
   readonly type = 'mattermost';
+  override readonly canApprove = true;
 
   protected override async connect(): Promise<void> {
     this.need('url', 'MATTERMOST_URL');

@@ -131,7 +131,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.2.0"
+node packages/cli/dist/bin.js version      # → "mercury 6.2.1"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1761,11 +1761,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 6.2.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 6.2.1`). | — |
 
-> **Version note.** This guide documents the **6.2.0** release (every workspace `package.json` is `6.2.0`).
+> **Version note.** This guide documents the **6.2.1** release (every workspace `package.json` is `6.2.1`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 6.2.0` and tracks the release automatically.
+> package.json, so it reports `mercury 6.2.1` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been
@@ -2061,7 +2061,7 @@ build them. The whole subsystem is a hard no-op while `enabled` is false. Manage
 | `tools.approvals.permissionMode` | `'default'` | `plan` (read-only), `default`, `auto-edit`, or `yolo`. |
 | `tools.approvals.rules` | `[]` | Admin approval rules `{ tool?, toolset?, risk?, appliesTo, decision }`; first match wins; `decision` = `allow` \| `deny` \| `gate` \| `ask`. |
 | `tools.approvals.unattended` | `'gate'` | When no approver can answer: `gate`, `deny`, or `wait`. |
-| `tools.approvals.apiAnswerablePlatforms` | `['web']` | Platforms whose approvals are answered via the HTTP API / web UI. |
+| `tools.approvals.apiAnswerablePlatforms` | `['web']` | Platforms whose approvals are answered via the HTTP API / web UI. Chat platforms where a person can answer need no entry. |
 | `tools.approvals.timeoutMs` | `60000` | How long an answerable approval waits. |
 | `tools.codeExecution.approval` | `'ask'` | Code-execution gate: `ask`, `allow`, or `deny`. |
 | `tools.hostAccess.nonAdmin` | `'approve'` | Host-access tools for non-admins: `approve` (admin must approve), `deny`, or `allow`. |

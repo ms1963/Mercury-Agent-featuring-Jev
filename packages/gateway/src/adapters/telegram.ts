@@ -85,9 +85,8 @@ interface TgUpdate {
 
 export class TelegramAdapter extends BaseAdapter {
   readonly type = 'telegram';
+  override readonly canApprove = true;
   private offset = 0;
-  /** Messages being answered, one chain per chat. */
-  private chats = new Map<string, Promise<void>>();
 
   private get api(): string {
     return `${this.opt('apiBase') ?? API}/bot${this.need('token', 'TELEGRAM_BOT_TOKEN')}`;
@@ -97,26 +96,12 @@ export class TelegramAdapter extends BaseAdapter {
     const me = await apiResult<{ username?: string } | undefined>('getMe', await this.deps.transport.request(`${this.api}/getMe`));
     this.state.detail = 'long polling';
     this.state.account = me?.username ? `@${me.username}` : undefined;
-    this.poll((signal) => this.pollOnce(signal, (m) => this.dispatch(m)));
+    this.poll((signal) => this.pollOnce(signal, (m) => this.inOrder(String(m.chat.id), m.text ?? '', () => this.handle(m))));
   }
 
-  /**
-   * Answer a message without holding up the next poll. One chat stays in order, but /approve and /deny
-   * go ahead: the turn in front of them may be waiting for exactly that answer.
-   */
-  private dispatch(m: TgMessage): Promise<void> {
-    const run = (): Promise<void> => this.handle(m).catch((err: unknown) => this.deps.logger.warn(`${this.name} message failed`, { error: this.safeError(err) }));
-    if (/^\/(approve|deny)\b/i.test((m.text ?? '').trim())) {
-      void run();
-      return Promise.resolve();
-    }
-    const chat = String(m.chat.id);
-    const next = (this.chats.get(chat) ?? Promise.resolve()).then(run);
-    this.chats.set(chat, next);
-    void next.then(() => {
-      if (this.chats.get(chat) === next) this.chats.delete(chat);
-    });
-    return Promise.resolve();
+  /** In a group (a negative id) the gateway answers only messages that mention the bot. */
+  override typed(command: string, chatId: string): string {
+    return chatId.startsWith('-') && this.state.account ? `${this.state.account} ${command}` : command;
   }
 
   /** Fetch one batch of updates (exposed for tests, which wait for the answers). */

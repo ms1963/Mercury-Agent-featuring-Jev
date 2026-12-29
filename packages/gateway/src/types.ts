@@ -73,6 +73,13 @@ export interface Adapter {
   readonly type: string;
   /** Platform renders plain text only (no markdown tables etc.). */
   readonly textOnly?: boolean;
+  /**
+   * A person reads this platform and can answer an approval request within a minute, and the platform vouches for who
+   * wrote the answer. Without it nobody is asked, and `tools.approvals.unattended` decides.
+   */
+  readonly canApprove?: boolean;
+  /** What a person has to type in this chat so that Mercury receives `command` ("approve 7f3a"). Default: the command itself. */
+  typed?(command: string, chatId: string): string;
   start(sink: InboundSink): Promise<void>;
   stop(): Promise<void>;
   send(out: OutboundMessage): Promise<void>;

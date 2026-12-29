@@ -76,9 +76,10 @@ Terminal dieses Servers.
 5. Schreiben Sie `/ask` und eine Frage. Der Bot antwortet mit einem **Kopplungscode**. Bestätigen Sie ihn unter
    **Integrationen** oder mit `mercury gateway pair CODE` und fragen Sie noch einmal.
 
-Der Bot sieht nur, was Sie nach `/ask` schreiben. Andere Nachrichten liest er nicht und braucht deshalb keinen Message
-Content Intent. Soll Mercury von sich aus in einen Kanal schreiben (Erinnerungen, Berichte), fügen Sie den Bot dem
-Server mit der Berechtigung **Nachrichten senden** hinzu.
+Haben Sie den Bot Ihrem Konto hinzugefügt, funktioniert `/ask` in jedem Chat, auch ohne Server. Der Bot sieht nur, was Sie nach `/ask` schreiben. Andere Nachrichten liest er nicht und braucht deshalb keinen Message
+Content Intent. Soll Mercury von sich aus schreiben (Erinnerungen, Berichte), fügen Sie den Bot einem Server mit der
+Berechtigung **Nachrichten senden** hinzu. Discord lehnt Nachrichten eines Bots an Personen ab, mit denen er keinen
+Server teilt.
 
 ## Slack Schritt für Schritt
 
@@ -121,6 +122,20 @@ der menschlichen Prüfungs-Warteschlange.
 
 Eine Antwort, deren Lauf Werkzeuge benutzt hat, endet mit einer kurzen Belegzeile
 (`Receipt <id>: <n> actions, <n> approvals, <cost>.`, dazu ein Rückgängig-Hinweis, wenn Dateien
-geändert wurden). `/receipt <id>` zeigt den vollständigen Beleg, `/undo <id> [force]` macht die
-Dateiänderungen des Laufs im Arbeitsbereich rückgängig. `/approve <id>` und `/deny <id>` lösen
-ausstehende Tool-Freigaben. Siehe `/help autonomy`.
+geändert wurden). `receipt <id>` zeigt den vollständigen Beleg, `undo <id> [force]` macht die
+Dateiänderungen des Laufs im Arbeitsbereich rückgängig. Siehe `/help autonomy`.
+
+## Wenn Mercury um Erlaubnis fragt
+
+Ein gelb markiertes Werkzeug wartet auf Sie. Mercury schreibt, was es tun will, und einen kurzen Code, zum Beispiel
+`Reply approve 7f3a or deny 7f3a within 60 seconds.` Senden Sie eines von beiden: `approve` erlaubt, `deny` lehnt ab.
+Ohne Antwort läuft das Werkzeug nicht.
+
+- **Discord:** `/ask approve 7f3a`.
+- **Slack-Kanal, Telegram-Gruppe:** Erwähnen Sie den Bot, zum Beispiel `@mercury approve 7f3a`.
+- **Überall sonst:** `approve 7f3a`.
+
+Die Wörter funktionieren auch mit einem Schrägstrich davor. Die Programme von Slack, Mattermost und Matrix behalten
+solche Nachrichten aber für sich. Mercury fragt in Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Mattermost, Teams
+und Messenger. Per SMS, IRC und E-Mail fragt es nicht, weil sich dort ein Absender fälschen lässt.
+`tools.approvals.timeoutMs` legt fest, wie lange es wartet.

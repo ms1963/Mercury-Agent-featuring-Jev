@@ -19,6 +19,12 @@ export function chunkText(text: string, max: number): string[] {
   return out;
 }
 
+/** A person answers an approval request: "approve 7f3a", "/deny apr_...", "@bot approve 7f3a". */
+export function approvalReply(text: string): { approve: boolean; ref: string } | undefined {
+  const m = /^(?:@\S+\s+)?(?:\/(approve|deny)(?:@\S+)?\s+(\S+)|(approve|deny)\s+(apr_\w+|[0-9a-f]{4}))\s*$/i.exec(text.trim());
+  return m ? { approve: (m[1] ?? m[3])!.toLowerCase() === 'approve', ref: (m[2] ?? m[4])! } : undefined;
+}
+
 /** An adapter failure with a machine-readable reason; `code` ends up in `AdapterStatus.code`. */
 export class AdapterError extends Error {
   constructor(message: string, readonly code: string) {
@@ -61,9 +67,12 @@ function pauseMs(res: HttpResponse, body: string): number {
 export abstract class BaseAdapter implements Adapter {
   abstract readonly type: string;
   readonly textOnly: boolean = true;
+  readonly canApprove: boolean = false;
   protected sink?: InboundSink;
   protected state: AdapterStatus = { connected: false };
   private loops: AbortController[] = [];
+  /** The last message of each chat that is still being answered. */
+  private readonly chats = new Map<string, Promise<void>>();
   private sendFailed = false;
   /** Tokens and passwords this adapter has read; they never reach a status or a log line. */
   private sensitive = new Set<string>();
@@ -109,6 +118,11 @@ export abstract class BaseAdapter implements Adapter {
     this.state = { ...this.state, connected: false };
   }
 
+  /** Many chat programs keep a message that starts with "/" for themselves, so commands are shown without it. */
+  typed(command: string, _chatId: string): string {
+    return command;
+  }
+
   status(): AdapterStatus {
     return this.state;
   }
@@ -150,6 +164,24 @@ export abstract class BaseAdapter implements Adapter {
     if (!this.sendFailed) return;
     this.sendFailed = false;
     this.state = { ...this.state, error: undefined, code: undefined };
+  }
+
+  /**
+   * For adapters that fetch their messages: answer one without holding up the next fetch. One chat stays in order, but
+   * the answer to an approval request goes ahead, because the turn in front of it may be waiting for exactly that answer.
+   */
+  protected inOrder(chat: string, text: string, handle: () => Promise<void>): Promise<void> {
+    const run = (): Promise<void> => handle().catch((err: unknown) => this.deps.logger.warn(`${this.name} message failed`, { error: this.safeError(err) }));
+    if (approvalReply(text)) {
+      void run();
+      return Promise.resolve();
+    }
+    const next = (this.chats.get(chat) ?? Promise.resolve()).then(run);
+    this.chats.set(chat, next);
+    void next.then(() => {
+      if (this.chats.get(chat) === next) this.chats.delete(chat);
+    });
+    return Promise.resolve();
   }
 
   /** Push an inbound message to the gateway. */
