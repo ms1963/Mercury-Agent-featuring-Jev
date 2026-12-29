@@ -40,8 +40,8 @@ click, or `Start-Process` without redirected output) Windows asks first, because
 Not checked: a Mac or a PC in daily use, a Mac with an Intel processor, Windows 11 on a desktop with its warnings for unsigned files, and
 the background services after a restart of the computer.
 
-Release record: 157 test files, 3056 tests, 3053 passed, 3 skipped, none failed. The workflow "Packages" passed on a branch with this code,
-with every system in the table, before the tag `v6.3.0`.
+Release record: 157 test files, 3056 tests, 3053 passed, 3 skipped, none failed. CI, CodeQL, the install check and the workflow "Packages"
+(every system in the table) were green on `main` before the tag `v6.3.0`. The live server answered `/health` with 6.3.0 after the restart.
 
 **v6.2.1 (2026-12-29): approval requests in chat platforms (GAPS §2cm).** Found in a rehearsal of the open live tests (issues #2 and #3): the real
 server was driven over HTTP with signed requests, as Discord and Slack send them, against stand-ins of their programming interfaces.

@@ -1,0 +1,88 @@
+name: Packages (public check)
+
+# Installs the published Mercury with the documented commands from the public addresses, on macOS, Linux and
+# Windows. Runs when the formula or the Scoop manifest in main points at a new release, and by hand.
+# winget is checked only once Microsoft has the package in its catalog.
+on:
+  push:
+    branches: [main]
+    paths: ['Formula/**', 'bucket/**', '.github/workflows/packages-public.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REPO: https://github.com/ms1963/Mercury-Agent-featuring-Jev
+  SITE_URL: https://ms1963.github.io/Mercury-Agent-featuring-Jev
+
+jobs:
+  homebrew:
+    name: Homebrew (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    steps:
+      - name: Install, test and remove
+        run: |
+          if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"; fi
+          export PATH="$(brew --prefix)/bin:$PATH"
+          brew update
+          brew tap ms1963/mercury "$REPO"
+          brew install ms1963/mercury/mercury-agent
+          mercury --version
+          mercury doctor | grep "installed with: Homebrew"
+          mercury update --check | tee check.txt
+          grep "Up to date" check.txt
+          brew test ms1963/mercury/mercury-agent
+          brew audit --strict --online ms1963/mercury/mercury-agent
+          brew services start mercury-agent || [ "$RUNNER_OS" = Linux ] # a Linux runner has no login session for systemd
+          if [ "$RUNNER_OS" = macOS ]; then curl -fsS --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/health; brew services stop mercury-agent; fi
+          brew uninstall mercury-agent
+          brew untap ms1963/mercury
+
+  linux:
+    name: apt, dnf, zypper (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: x86-64 }
+          - { os: ubuntu-24.04-arm, arch: ARM64 }
+    steps:
+      - uses: actions/checkout@v4
+      - run: packaging/linux/ci-test.sh -
+
+  windows:
+    name: Scoop and winget
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Scoop
+        shell: pwsh
+        run: |
+          Invoke-Expression "& {$(Invoke-RestMethod https://get.scoop.sh)} -RunAsAdmin"
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
+          scoop bucket add mercury $env:REPO
+          scoop install mercury/mercury-agent
+          mercury --version
+          $doctor = mercury doctor | Out-String
+          if ($doctor -notmatch 'installed with: Scoop') { throw $doctor }
+          scoop uninstall mercury-agent
+          if (Get-Command mercury -ErrorAction SilentlyContinue) { throw 'mercury is still on the PATH' }
+          exit 0
+      - name: winget
+        shell: pwsh
+        run: |
+          winget show --id ms1963.MercuryAgent --exact --source winget --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { Write-Host '::notice::ms1963.MercuryAgent is not in the winget catalog yet'; exit 0 }
+          winget install --id ms1963.MercuryAgent --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { throw 'winget install failed' }
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
+          mercury --version
+          if ($LASTEXITCODE -ne 0) { throw 'mercury does not start' }
