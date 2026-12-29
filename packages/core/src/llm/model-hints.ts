@@ -19,7 +19,7 @@ export const UNRATED_QUALITY = 0.5;
 
 /** Coarse quality tier (0..1) from the model family in the name, or undefined for an unknown family. */
 export function guessQuality(model: string): number | undefined {
-  const m = model.toLowerCase();
+  const m = model.slice(0, 200).toLowerCase();
   // Small models first: "gpt-5-nano" must not be read as "gpt-5".
   if (/nano|tiny|(^|[^\d.])[1-9](\.\d)?b\b|phi-?[234]|gemma|flash-lite|embed/.test(m)) return 0.55;
   if (/gpt-4o-mini|gpt-4\.1-mini|haiku|flash|mistral-(small|medium|nemo)|ministral|llama.*(70b|scout)|qwen.*(14b|30b|32b)|gpt-3\.5|gpt-oss-20b/.test(m)) return 0.72;

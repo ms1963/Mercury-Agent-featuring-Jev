@@ -4,7 +4,7 @@ import { api, badge, h, json, markdown, safe, setToken, state, t, table, toast, 
 import { confirmDialog, dangerConfirm, modal } from './modal.js';
 import { card, field, isAdmin, panel } from './panels-common.js';
 import { fill, forgetTests, priceText, qualityText, routePreview, testButton } from './llm-tools.js';
-import { telegramCard } from './telegram-setup.js?v=5.21.0';
+import { telegramCard } from './telegram-setup.js';
 
 export const renderScheduler = (view) => panel(view, t('scheduler.title'), async (reload) => {
   const r = await api('/api/schedules');
@@ -87,7 +87,7 @@ export const renderIntegrations = (view) => panel(view, t('integrations.title'),
         ['Package', (p) => h('code.small', {}, p.pkg)],
         ['Source', (p) => provBadge(p.provenance)],
         [t('common.status'), (p) => badge(p.enabled, p.connected ? 'connected' : 'enabled', 'off')],
-        ['Env vars', (p) => h('span.small', {}, p.requiredEnv.join(', ') || '(none)', p.enabled && p.missingEnv && p.missingEnv.length ? h('div.small', { style: 'color:#c0392b' }, '⚠ missing: ' + p.missingEnv.join(', ')) : null)],
+        ['Env vars', (p) => h('span.small', {}, p.requiredEnv.join(', ') || '—', p.enabled && p.missingEnv && p.missingEnv.length ? h('div.small.error', {}, `${t('integrations.missingEnv')}: ${p.missingEnv.join(', ')}`) : null)],
         ['', (p) => isAdmin() ? (p.enabled
           ? h('button.danger', { onclick: toggleInt(p.name, false) }, t('common.disable', 'Disable'))
           : h('button.primary', { onclick: toggleInt(p.name, true) }, t('common.enable', 'Enable'))) : null],
@@ -99,11 +99,11 @@ export const renderIntegrations = (view) => panel(view, t('integrations.title'),
         ['', (a) => isAdmin() ? (a.enabled === false
           ? h('button.primary', { onclick: toggleAdapter(a.name, true) }, t('common.enable', 'Enable'))
           : h('button.danger', { onclick: toggleAdapter(a.name, false) }, t('common.disable', 'Disable'))) : null]]),
-      h('p.small.muted', {}, 'Webhook URL pattern: ', h('code', {}, `${location.origin}/webhooks/<adapter>`))),
+      h('p.small.muted', {}, `${t('integrations.webhookPattern')}: `, h('code', {}, `${location.origin}/webhooks/<adapter>`))),
     card(t('integrations.pairCode'), h('div.row', {}, code, h('button.primary', { onclick: safe(async () => (await api(`/api/gateway/pair/${code.value.trim()}`, { body: {} }), toast(t('common.saved')), reload())) }, t('integrations.pairCode')))),
     card(t('integrations.identities'), table(r.identities, [['Platform', (i) => i.platform], ['External id', (i) => i.externalId ?? i.external_id], ['Name', (i) => i.displayName ?? i.display_name]])),
     isAdmin() ? card(t('integrations.pairing'), table(r.pairing, [['Code', (p) => h('code', {}, p.code)], ['Platform', (p) => p.platform], ['User', (p) => p.displayName || p.externalId], ['Created', (p) => when(p.createdAt)],
-      ['', (p) => h('span', {}, h('button.primary', { onclick: safe(async () => (await api(`/api/gateway/pair/${p.code}`, { body: {} }), reload())) }, 'Link to me'), h('button.danger', { onclick: safe(async () => (await api(`/api/gateway/pair/${p.code}`, { body: { reject: true } }), reload())) }, '×'))]])) : null,
+      ['', (p) => h('span', {}, h('button.primary', { onclick: safe(async () => (await api(`/api/gateway/pair/${p.code}`, { body: {} }), reload())) }, t('integrations.linkToMe')), h('button.danger', { onclick: safe(async () => (await api(`/api/gateway/pair/${p.code}`, { body: { reject: true } }), reload())) }, '×'))]])) : null,
     isAdmin() ? card(t('integrations.review'), table(r.review, [['Platform', (x) => x.item?.platform], ['Message', (x) => h('span.small', {}, x.item?.text)], ['Jev', (x) => h('span.small', {}, JSON.stringify(x.decision?.answers ?? x.decision ?? '').slice(0, 200))],
       ['', (x) => h('span', {}, ...['respond', 'dismiss'].map((action) => h('button', { onclick: safe(async () => (await api(`/api/gateway/review/${x.id}`, { body: { action } }), reload())) }, t(`integrations.${action}`))))]])) : null,
   ];
@@ -585,7 +585,7 @@ export async function renderDebug(view) {
       d ? card(t('debug.breakpoints'), h('div.row', {}, ...['llm', 'tool'].map((k) => h('button', { onclick: setBp({ [k]: !bp[k] }) }, `${k}: `, badge(bp[k])))), json(bp)) : null,
       d ? card(t('debug.paused'), table(d.paused, [['Step', (s) => s.id], ['Run', (s) => s.runId], ['Kind', (s) => s.kind], ['Payload', (s) => h('span.small', {}, JSON.stringify(s.payload).slice(0, 300))],
         ['', (s) => h('span', {}, h('button.primary', { onclick: resume(s.id, 'continue') }, t('debug.continue')), h('button.danger', { onclick: resume(s.id, 'abort') }, t('debug.abort')))]])) : null,
-      audit ? card(`${t('debug.audit')} — integrity: ${audit.integrity.ok ? 'OK' : `broken at ${audit.integrity.brokenAt}`}`, table(audit.entries.slice(0, 50), [['Time', (a) => when(a.ts)], ['Actor', (a) => a.actor], ['Action', (a) => a.action], ['Target', (a) => a.target]])) : null,
+      audit ? card(`${t('debug.audit')} — ${audit.integrity.ok ? t('debug.integrityOk') : `${t('debug.integrityBroken')} ${audit.integrity.brokenAt}`}`, table(audit.entries.slice(0, 50), [['Time', (a) => when(a.ts)], ['Actor', (a) => a.actor], ['Action', (a) => a.action], ['Target', (a) => a.target]])) : null,
       card(t('debug.metrics'), h('details', {}, h('summary', {}, '/metrics'), json(metrics))),
     ];
   });

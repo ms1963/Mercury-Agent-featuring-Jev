@@ -94,6 +94,8 @@ const McpServerSchema = z.object({
   exclude: z.array(z.string()).default([]),
   trust: z.enum(['trusted', 'untrusted']).default('untrusted'),
   allowSampling: z.boolean().default(false),
+  /** How long one call to a tool of this server may take. Unset: `agent.toolTimeoutMs`. */
+  timeoutMs: z.number().int().min(1_000).max(6 * 60 * 60_000).optional(),
   enabled: z.boolean().default(true),
 });
 
@@ -621,6 +623,8 @@ export const ConfigSchema = z.object({
         .object({
           searchProvider: z.enum(['duckduckgo', 'searxng', 'brave']).default('duckduckgo'),
           searxngUrl: z.string().optional(),
+          /** Base address of the Brave Search API. Change it for a gateway that speaks the same API. */
+          braveUrl: z.string().regex(/^https?:\/\//, 'must start with http:// or https://').default('https://api.search.brave.com'),
           allowPrivateNetworks: z.boolean().default(false),
           maxBytes: z.number().default(2_000_000),
           // Default backend for web_read: false = plain HTTP + HTML extraction (safe, no deps).
@@ -1017,6 +1021,8 @@ export const ConfigSchema = z.object({
       enabled: z.boolean().default(true),
       /** Wiki root directory. Empty → `<dataDir>/wiki`, resolved in the runtime. */
       dir: z.string().default(''),
+      /** `shared`: one wiki for all users. `user`: every user has a wiki of their own. */
+      scope: z.enum(['shared', 'user']).default('shared'),
       /** Schema/convention file name inside the wiki dir. */
       schemaFile: z.string().default('SCHEMA.md'),
       /** Pages whose body is shorter than this (chars) are flagged as stubs by lint. */

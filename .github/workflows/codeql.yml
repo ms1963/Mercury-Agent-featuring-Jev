@@ -35,6 +35,7 @@ jobs:
           # which failed CodeQL at init. Pinning the language keeps the scan on the
           # TypeScript/JavaScript sources this project is written in.
           languages: ${{ matrix.language }}
+          config-file: ./.github/codeql/codeql-config.yml
           # The TS/JS extractor analyses the sources directly; no build required.
           build-mode: none
       - name: Perform CodeQL analysis

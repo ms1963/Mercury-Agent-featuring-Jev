@@ -18,6 +18,7 @@ import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { promisify } from 'node:util';
+import { decodeEntities, elements, stripTags } from '../text/markup.js';
 import type { AttachmentKind } from '../types/messages.js';
 
 const run = promisify(execFile);
@@ -145,18 +146,6 @@ export async function extractText(path: string, mime: string): Promise<string> {
   return readFileSync(path, 'utf8').slice(0, EXTRACT_CHAR_CAP);
 }
 
-/** Minimal XML entity decode for the handful of entities OOXML uses in text runs. */
-function decodeXml(s: string): string {
-  return s
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&amp;/g, '&');
-}
-
 /** List the entries inside a zip/OOXML container via `unzip -Z1`. */
 async function zipEntries(path: string): Promise<string[]> {
   const { stdout } = await run('unzip', ['-Z1', path], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
@@ -187,32 +176,27 @@ async function extractOoxml(
   }
 }
 
-/** Pull the decoded text of every `<tag>…</tag>` run, joined. Used where only run text is safe. */
+/** Pull the decoded text of every `<tag>...</tag>` run, joined. Used where only run text is safe. */
 function textRuns(xml: string, tag: string, joiner = ''): string {
-  const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'g');
-  const out: string[] = [];
-  for (const m of xml.matchAll(re)) out.push(decodeXml(m[1]!));
-  return out.join(joiner);
+  return [...elements(xml, [tag])].map((e) => decodeEntities(e.inner)).join(joiner);
 }
 
 /** Drop every remaining tag (keeping text nodes) and decode entities. Decode AFTER stripping. */
-function stripTags(xml: string): string {
-  return decodeXml(xml.replace(/<[^>]+>/g, ''));
-}
+const plainText = (xml: string): string => decodeEntities(stripTags(xml));
 
 /** Collapse runs of 3+ newlines and trailing spaces for readable output. */
 function tidy(text: string): string {
-  return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return text.split('\n').map((l) => l.trimEnd()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /** Word: text from word/document.xml. Tabs/breaks/paragraphs become whitespace, then strip tags. */
 async function extractDocx(path: string, _entries: string[]): Promise<string> {
   let xml = await zipEntry(path, 'word/document.xml');
   xml = xml
-    .replace(/<w:tab\b[^>]*\/?>/g, '\t')
-    .replace(/<w:br\b[^>]*\/?>/g, '\n')
+    .replace(/<w:tab\b[^<>]*>/g, '\t')
+    .replace(/<w:br\b[^<>]*>/g, '\n')
     .replace(/<\/w:p>/g, '\n');
-  return tidy(stripTags(xml));
+  return tidy(plainText(xml));
 }
 
 /** PowerPoint: text per slide (ppt/slides/slideN.xml) in numeric order; strip tags per slide. */
@@ -222,8 +206,8 @@ async function extractPptx(path: string, entries: string[]): Promise<string> {
     .sort((a, b) => Number(a.match(/(\d+)/)![1]) - Number(b.match(/(\d+)/)![1]));
   const out: string[] = [];
   for (const s of slides) {
-    const xml = (await zipEntry(path, s)).replace(/<a:br\b[^>]*\/?>/g, '\n').replace(/<\/a:p>/g, '\n');
-    const text = tidy(stripTags(xml));
+    const xml = (await zipEntry(path, s)).replace(/<a:br\b[^<>]*>/g, '\n').replace(/<\/a:p>/g, '\n');
+    const text = tidy(plainText(xml));
     if (text) out.push(text);
   }
   return out.join('\n\n');
@@ -239,8 +223,8 @@ async function extractXlsx(path: string, entries: string[]): Promise<string> {
   if (entries.includes('xl/sharedStrings.xml')) {
     const xml = await zipEntry(path, 'xl/sharedStrings.xml');
     // Each <si> is one cell string (possibly several runs); one shared string per line.
-    for (const m of xml.matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g)) {
-      const text = textRuns(m[1]!, 't', '').trim();
+    for (const si of elements(xml, ['si'])) {
+      const text = textRuns(si.inner, 't', '').trim();
       if (text) parts.push(text);
     }
   }

@@ -22,7 +22,10 @@ export class HelpSystem {
    */
   constructor(private dirs: string[], private defaultLocale = 'en') {}
 
-  private file(name: string, locale?: string): string | undefined {
+  private file(name: string, wanted?: string): string | undefined {
+    // The language comes from the address of a page that needs no sign-in: only a language code may
+    // become part of a path ("../../personalities" would read files outside the help folder).
+    const locale = wanted && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/i.test(wanted) ? wanted : undefined;
     for (const dir of [...this.dirs].reverse()) {
       const candidates = [locale && locale !== 'en' ? join(dir, locale, `${name}.md`) : '', join(dir, `${name}.md`)].filter(Boolean);
       const hit = candidates.find((c) => existsSync(c));

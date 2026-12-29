@@ -36,6 +36,10 @@ Getting Mercury running, talking to it, and tuning its behaviour.
 ### Chatting & sessions
 - [WEB_UI.md](WEB_UI.md) — using the web UI instead of the CLI: start the server, sign in, and which
   panel replaces which command.
+- The main views in German: [approval of a tool call](screenshots/de/tool-approval.png),
+  [tools with their colours](screenshots/de/tool-states.png), [rules](screenshots/de/policy-as-code.png),
+  [models and budgets](screenshots/de/budgets.png), [run replay](screenshots/de/run-replay.png). English:
+  [the same files](screenshots/).
 - Help: [`sessions`](help/sessions.md) (conversations, continue-in-chat), [`commands`](help/commands.md)
   (slash commands), [`models`](help/models.md) and [`route`](help/route.md) (per-session/per-request
   model selection), [`fallback`](help/fallback.md) (ordered provider/model fallback),

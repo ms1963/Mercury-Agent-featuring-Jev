@@ -150,8 +150,10 @@ export function safeJsonParse<T = unknown>(text: string): T | undefined {
 
 /** Extract the first JSON object/array from text (LLMs often wrap JSON in prose or fences). */
 export function extractJson<T = unknown>(text: string): T | undefined {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
-  const candidates = [fenced?.[1], text];
+  const open = text.indexOf('```');
+  const end = open < 0 ? -1 : text.indexOf('```', open + 3);
+  const fenced = end < 0 ? undefined : text.slice(open + 3, end).replace(/^json/, '');
+  const candidates = [fenced, text];
   for (const c of candidates) {
     if (!c) continue;
     const direct = safeJsonParse<T>(c.trim());

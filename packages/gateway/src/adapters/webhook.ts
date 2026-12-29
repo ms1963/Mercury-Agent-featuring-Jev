@@ -44,7 +44,7 @@ export class WebhookAdapter extends BaseAdapter {
     const url = this.opt('outboundUrl');
     if (!url) return;
     const body = JSON.stringify({ chat: out.chatId, text: out.text });
-    await this.deps.transport.request(url, {
+    await this.post(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-mercury-signature': `sha256=${hmacHex(this.need('secret'), body)}` },
       body,

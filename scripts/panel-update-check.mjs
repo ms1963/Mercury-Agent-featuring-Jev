@@ -56,11 +56,21 @@ await page.locator('input:visible').first().fill(user);
 await page.locator('input[type=password]:visible').first().fill(pass);
 await page.keyboard.press('Enter');
 await page.waitForTimeout(2500);
-await page.evaluate(() => { location.hash = '#settings'; });
 const button = page.getByRole('button', { name: `Update to v${to}` });
-try {
-  await button.waitFor({ state: 'visible', timeout: 30_000 });
-} catch {
+// The lookup of the newest version can fail or lag for a while (a request limit on a shared address, a
+// registry that still names the previous release). A person opens Settings again; so does this script.
+let found = false;
+for (let i = 1; i <= 12 && !found; i++) {
+  await page.evaluate(() => { location.hash = '#settings'; });
+  found = await button.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false);
+  if (found) break;
+  const line = await page.evaluate(() => [...document.querySelectorAll('p.small')].map((e) => e.textContent ?? '').find((x) => x.includes('Latest')) ?? 'no version line');
+  log(`try ${i}: no button yet (${line})`);
+  await page.waitForTimeout(15_000);
+  await page.reload();
+  await page.waitForTimeout(2500);
+}
+if (!found) {
   await page.screenshot({ path: join(shots, 'no-button.png') });
   fail(`Settings has no button "Update to v${to}"`);
 }

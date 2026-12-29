@@ -1,8 +1,8 @@
 name: Dependency Review
 
-# On every pull request, inspect added or changed dependencies and fail the
-# check if any introduce a known vulnerability or a disallowed license. This is
-# a GitHub-native action and needs no external services or secrets.
+# On every pull request: fail when the locked dependencies have a known vulnerability of high or critical
+# severity. This asks the npm registry; GitHub's own review action needs the dependency graph of the
+# repository, which is switched off, and failed on every pull request.
 on:
   pull_request:
     branches: [main]
@@ -16,7 +16,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Dependency review
-        uses: actions/dependency-review-action@v4
+      - uses: actions/setup-node@v4
         with:
-          fail-on-severity: high
+          node-version: 22
+          cache: npm
+      - name: Install exactly what the lockfile names
+        run: npm ci --ignore-scripts
+      - name: Known vulnerabilities
+        run: npm audit --audit-level=high

@@ -1,9 +1,9 @@
 /** Mercury web UI entry: auth screen, navigation, hash router, theme and language switching. */
-import { api, apiCached, h, loadLocale, safe, setToken, state, t, translate } from './core.js';
+import { api, apiCached, h, ico, loadLocale, safe, setToken, state, t, translate } from './core.js';
 import { ADMIN_ONLY, PANEL_NAMES, panelSpec } from './panel-registry.js';
 import { applyTheme } from './settings.js';
 import { ADMIN_GROUP, buildNavModel, isGroupCollapsed, setGroupCollapsed } from './nav-groups.js';
-import { focusTarget, normalizeDensity, skeletonSpec } from './ui-helpers.js';
+import { focusTarget, icon, normalizeDensity, skeletonSpec } from './ui-helpers.js';
 import { applyBrandVersion } from './brand-version.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,13 +12,10 @@ function go(name) {
   location.hash = name;
 }
 
-// §2ae cache-bust: the platform CDN serves our JS to browsers with a multi-hour cache and no
-// version query, so after a release a normal reload kept running STALE dynamically-imported panels.
-// index.html is never CDN-cached, so it loads this module as `/js/app.js?v=<appVersion>` — a new URL
-// every release → a guaranteed cache miss → fresh app.js. We read that same `v` from our OWN module
-// URL (import.meta.url) and append it to every dynamic panel import, so the panels bust from the one
-// single source of truth (the index.html ?v=). Static ES imports above resolve relative to app.js
-// WITHOUT inheriting the query and stay unversioned — acceptable; the reported bug is in a panel.
+// Every script has the release in its address, so that an update never mixes old and new files: a content
+// network may keep scripts for hours. index.html names this file as `/js/app.js?v=<release>`, panels are
+// loaded below with the same query, and the server adds it to every plain `import ... from './x.js'`
+// (packages/server/src/static-files.ts).
 const APP_VERSION = new URL(import.meta.url).searchParams.get('v');
 /** Append the app version query to a panel import specifier, preserving any existing query. Returns
  *  the path unchanged when no version is known (e.g. app.js loaded without a ?v=). */
@@ -61,11 +58,14 @@ async function route() {
   else view.focus({ preventScroll: true });
 }
 
+/** One entry of the menu: icon and name. */
+const navLink = (p) => h('a', { href: `#${p}`, 'data-panel': p }, ico(p), h('span.nav-label', {}, t(`nav.${p}`)));
+
 /** Build one collapsible section (header + links). Divider/label for the Admin privilege boundary. */
 function navSection(group) {
   const collapsed = isGroupCollapsed(group.id, localStorage);
-  const links = group.panels.map((p) => h('a', { href: `#${p}`, 'data-panel': p }, t(`nav.${p}`)));
-  const caret = h('span.caret', {}, '▸');
+  const links = group.panels.map(navLink);
+  const caret = ico('chevron', '.caret');
   const head = h('button.nav-group-head', { type: 'button' }, caret, h('span', {}, t(`nav.groups.${group.id}`)));
   const items = h('div.nav-group-items', {}, links);
   const section = h(`div.nav-group${collapsed ? '.collapsed' : ''}`, { 'data-group': group.id }, head, items);
@@ -85,7 +85,7 @@ function buildNav() {
     nodes.push(navSection(group));
   }
   if (model.foot.length) {
-    nodes.push(h('div.nav-foot', {}, model.foot.map((p) => h('a', { href: `#${p}`, 'data-panel': p }, t(`nav.${p}`)))));
+    nodes.push(h('div.nav-foot', {}, model.foot.map(navLink)));
   }
   $('nav').replaceChildren(...nodes);
 }
@@ -105,7 +105,7 @@ async function showShell() {
   state.user = me.user;
   $('auth').classList.add('hidden');
   $('shell').classList.remove('hidden');
-  $('whoami').textContent = `${me.user.username} (${me.user.role})`;
+  $('whoami').replaceChildren(h('span.avatar', { 'aria-hidden': 'true' }, me.user.username.slice(0, 1).toUpperCase()), h('span.who', {}, h('strong', {}, me.user.username), h('span.muted.small', {}, me.user.role)));
   buildNav();
   await route();
 }
@@ -146,6 +146,7 @@ async function init() {
   applyDensity(localStorage.getItem('mercury.density'));
   setTheme(localStorage.getItem('mercury.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   $('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  for (const id of ['menu', 'theme', 'logout']) if ($(id)) $(id).innerHTML = icon(id);
   $('menu')?.addEventListener('click', openDrawer);
   $('backdrop')?.addEventListener('click', closeDrawer);
   const { locales } = await apiCached('/api/i18n');

@@ -21,7 +21,7 @@ function errMsg(e: unknown): string {
 /** Strip a semver range prefix (^, ~, >=, etc.) to a bare version, or undefined if not a concrete pin. */
 export function cleanVersion(spec: string | undefined): string | undefined {
   if (!spec) return undefined;
-  const m = /(\d+\.\d+\.\d+(?:-[\w.]+)?)/.exec(spec.trim());
+  const m = /(\d{1,10}\.\d{1,10}\.\d{1,10}(?:-[\w.]+)?)/.exec(spec.trim());
   return m ? m[1] : undefined;
 }
 

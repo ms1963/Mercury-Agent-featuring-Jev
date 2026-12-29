@@ -3,7 +3,7 @@
 import { api, badge, h, json, markdown, safe, setToken, state, t, table, toast, when } from './core.js';
 import { confirmDialog, dangerConfirm, promptDialog } from './modal.js';
 import { card, field, isAdmin, panel } from './panels-common.js';
-import { filePicker } from './file-picker.js?v=5.21.2';
+import { filePicker } from './file-picker.js';
 
 export const renderVerification = (view) => panel(view, t('verification.title', 'Verification'), async (reload) => {
   const [v, esc] = await Promise.all([api('/api/verifications').catch(() => null), api('/api/escalations?status=open').catch(() => ({ escalations: [] }))]);
@@ -624,12 +624,12 @@ export const renderReplay = (view) => panel(view, t('replay.title', 'Run Replay'
   const stateAt = await api(`/api/runs/${sel.runId}/state?step=${step}`).catch(() => null);
 
   const timeline = card(`${t('replay.timeline', 'Timeline')} — ${sel.runId.slice(0, 18)} (${total} ${t('replay.steps', 'steps')})`,
-    h('input', { type: 'range', min: 0, max: String(total), value: String(step), style: 'width:100%',
+    h('input.replay-range', { type: 'range', min: 0, max: String(total), value: String(step), 'aria-label': t('replay.timeline', 'Timeline'),
       oninput: safe(async (e) => { state.replaySel = { ...sel, step: Number(e.target.value) }; await reload(); }) }),
     h('p.small.muted', {}, `${t('replay.atStep', 'Step')} ${step} / ${total}`),
-    h('ol.small', { style: 'list-style:none;padding-left:0' }, trace.steps.map((s) => h(`li${s.seq === step ? '.active' : ''}`, {},
-      h('a', { href: '#', onclick: safe(async (e) => { e.preventDefault(); state.replaySel = { ...sel, step: s.seq }; await reload(); }) },
-        `${s.seq}. [${s.category}] ${s.summary}`)))));
+    h('ol.replay-steps', {}, trace.steps.map((s) => h('li', {},
+      h(`button.ghost.replay-step${s.seq === step ? '.active' : ''}`, { type: 'button', 'aria-current': s.seq === step ? 'step' : 'false', onclick: safe(async () => { state.replaySel = { ...sel, step: s.seq }; await reload(); }) },
+        h('span.replay-no', {}, s.seq), h('span.replay-kind', { 'data-kind': s.category }, s.category), h('span.replay-text', {}, s.summary))))));
   // After "Open", the timeline/state/fork cards render below the runs table (often below the fold),
   // so the user sees "nothing happens". Scroll the opened timeline into view once it is in the DOM.
   requestAnimationFrame(() => { try { timeline.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* jsdom */ } });
@@ -637,7 +637,7 @@ export const renderReplay = (view) => panel(view, t('replay.title', 'Run Replay'
   const stateCard = card(t('replay.state', 'Reconstructed state at step'),
     stateAt ? h('div', {},
       h('p.small', {}, `${t('replay.llm', 'LLM calls')}: ${stateAt.llmCalls} · ${t('replay.tools', 'tool calls')}: ${stateAt.toolCalls} · ${t('replay.cost', 'cost $')}: ${Number(stateAt.cost).toFixed(5)} · ${t('replay.tokens', 'tokens')}: ${stateAt.tokens}${stateAt.tainted ? ' · ⚠ tainted' : ''}`),
-      h('pre.small', { style: 'max-height:220px;overflow:auto' }, (stateAt.messages || []).map((msgp) => `${msgp.role}: ${(msgp.content || '').slice(0, 200)}`).join('\n') || '—'))
+      h('pre.replay-state', {}, (stateAt.messages || []).map((msgp) => `${msgp.role}: ${(msgp.content || '').slice(0, 200)}`).join('\n') || '—'))
       : h('p.muted', {}, '—'));
 
   const forkCard = card(t('replay.fork', 'Re-run from here (fork)'),

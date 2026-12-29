@@ -1,5 +1,5 @@
 /** Small helpers shared by built-in tools. */
-import type { JsonSchema, ToolContext } from '@mercury/core';
+import { attribute, decodeEntities, dropElements, elements, firstElement, stripTags, type JsonSchema, type ToolContext } from '@mercury/core';
 
 /** Build an object JSON schema: `params({ path: str('File path') }, ['path'])`. */
 export function params(properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema {
@@ -35,18 +35,13 @@ export function requireAdmin(ctx: ToolContext, what: string): void {
 
 /** Strip HTML to readable text (good enough for web pages and emails). */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style|noscript|svg|head)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|tr|section|article)>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+  const text = stripTags(
+    dropElements(html, ['script', 'style', 'noscript', 'svg', 'head']).replace(/<br\s*\/?>|<\/(p|div|li|h[1-6]|tr|section|article)>/gi, '\n'),
+    ' ',
+  );
+  return decodeEntities(text)
     .replace(/[ \t]+/g, ' ')
-    .replace(/\n\s*\n\s*/g, '\n\n')
+    .replace(/\n\s+/g, (gap) => (gap.indexOf('\n', 1) < 0 ? gap : '\n\n'))
     .trim();
 }
 
@@ -56,24 +51,22 @@ export function htmlToText(html: string): string {
  * footer, aside, forms) removed. Returns plain text via {@link htmlToText}.
  */
 export function extractMainContent(html: string): { title: string; text: string } {
-  const title = (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] ?? '').trim();
+  const title = (firstElement(html, 'title') ?? firstElement(html, 'h1') ?? '').trim();
   // Strip obvious boilerplate regions before picking the main region.
-  const cleaned = html.replace(/<(nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi, ' ');
-  const region =
-    /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(cleaned)?.[1] ??
-    /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(cleaned)?.[1] ??
-    /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(cleaned)?.[1] ??
-    cleaned;
+  const cleaned = dropElements(html, ['nav', 'header', 'footer', 'aside', 'form']);
+  const region = firstElement(cleaned, 'main') ?? firstElement(cleaned, 'article') ?? firstElement(cleaned, 'body') ?? cleaned;
   return { title: htmlToText(title), text: htmlToText(region) };
 }
 
 /** Extract `[text](href)` style links from HTML. */
 export function extractLinks(html: string, base: string): Array<{ text: string; href: string }> {
   const out: Array<{ text: string; href: string }> = [];
-  for (const m of html.matchAll(/<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+  for (const a of elements(html, ['a'])) {
+    const target = attribute(a.tag, 'href');
+    if (!target) continue;
     try {
-      const href = new URL(m[1]!, base).toString();
-      const text = htmlToText(m[2]!).slice(0, 80);
+      const href = new URL(decodeEntities(target), base).toString();
+      const text = htmlToText(a.inner).slice(0, 80);
       if (href.startsWith('http')) out.push({ text: text || href, href });
     } catch {
       /* ignore malformed links */

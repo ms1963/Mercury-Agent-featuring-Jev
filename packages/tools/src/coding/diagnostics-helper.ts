@@ -23,7 +23,7 @@ export interface Diagnostic {
 /** Parse `tsc --noEmit --pretty false` output into structured diagnostics (pure; unit-tested). */
 export function parseTscOutput(text: string): Diagnostic[] {
   const out: Diagnostic[] = [];
-  const re = /^(.+?)\((\d+),(\d+)\):\s+(error|warning|info)\s+(TS\d+):\s+(.*)$/;
+  const re = /^(.+?)\((\d+),(\d+)\):\s+(error|warning|info)\s+(TS\d+):\s(.*)$/;
   for (const line of text.split('\n')) {
     const m = re.exec(line.trimEnd());
     if (!m) continue;
@@ -33,7 +33,7 @@ export function parseTscOutput(text: string): Diagnostic[] {
       col: Number(m[3]),
       severity: m[4] as DiagnosticSeverity,
       code: m[5]!,
-      message: m[6]!,
+      message: m[6]!.trimStart(),
     });
   }
   return out;

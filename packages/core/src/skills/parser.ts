@@ -174,7 +174,7 @@ export function formatSkillIssues(issues: SkillValidationIssue[]): string {
 
 /** Turn arbitrary text into a valid skill name. */
 export function slugify(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'skill';
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64) || 'skill';
 }
 
 function firstLine(body: string): string {

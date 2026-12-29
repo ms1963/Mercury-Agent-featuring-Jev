@@ -88,8 +88,13 @@ export function isFallbackError(err: unknown): boolean {
 
 /** Message-level signals that a (provider, model) is unavailable (used only when status is absent). */
 function messageSignalsUnavailable(msg: string): boolean {
-  if (/model.*(not found|does not exist|unknown|unavailable|deprecated)|no such model|unknown model/.test(msg)) return true;
-  if (/api key|unauthorized|invalid key|missing .*key|authentication fail/.test(msg)) return true;
+  for (const line of msg.split('\n')) {
+    const model = line.indexOf('model');
+    if (model >= 0 && /not found|does not exist|unknown|unavailable|deprecated/.test(line.slice(model + 5))) return true;
+    const missing = line.indexOf('missing ');
+    if (missing >= 0 && line.includes('key', missing + 8)) return true;
+  }
+  if (/no such model|unknown model|api key|unauthorized|invalid key|authentication fail/.test(msg)) return true;
   if (/connection refused|econnrefused|network error|fetch failed|socket hang ?up|etimedout|enotfound|ehostunreach/.test(msg)) return true;
   return false;
 }

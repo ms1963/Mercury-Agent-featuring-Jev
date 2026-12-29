@@ -28,7 +28,7 @@ export class MattermostAdapter extends BaseAdapter {
 
   async send(out: OutboundMessage): Promise<void> {
     for (const message of chunkText(out.text, 15_000)) {
-      await this.deps.transport.request(`${this.need('url', 'MATTERMOST_URL').replace(/\/$/, '')}/api/v4/posts`, {
+      await this.post(`${this.need('url', 'MATTERMOST_URL').replace(/\/$/, '')}/api/v4/posts`, {
         method: 'POST',
         headers: { authorization: `Bearer ${this.need('token', 'MATTERMOST_TOKEN')}`, 'content-type': 'application/json' },
         body: JSON.stringify({ channel_id: out.chatId, message, root_id: out.replyTo }),

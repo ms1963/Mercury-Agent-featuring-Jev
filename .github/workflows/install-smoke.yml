@@ -26,8 +26,8 @@ on:
         description: Release the upgrade job starts from
         default: '5.13.2'
       panel_from:
-        description: Release the panel job starts from (5.19.1 or newer)
-        default: '5.20.1'
+        description: Release the panel job starts from (5.21.0 or newer; older ones ask GitHub without a key, and shared runners often get no answer there)
+        default: '6.0.0'
   workflow_run:
     workflows: ['Publish to npm']
     types: [completed]
@@ -203,7 +203,7 @@ jobs:
       run:
         shell: bash
     env:
-      FROM: ${{ inputs.panel_from || '5.20.1' }}
+      FROM: ${{ inputs.panel_from || '6.0.0' }}
       PANEL_USER: ciadmin
       PANEL_PASS: ci-password-123
       URL: http://localhost:3999

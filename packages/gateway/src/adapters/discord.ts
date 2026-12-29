@@ -13,12 +13,13 @@
  * server with Send Messages. Chunks are 2000 characters; mentions in replies are
  * disabled (`allowed_mentions.parse = []`), so model output cannot ping @everyone.
  * Failed Discord calls throw with the API's error text instead of being dropped.
+ * On start the adapter checks token and public key and registers `/ask` when it is missing.
  * (A persistent Gateway websocket for reading all channel messages is not
  * implemented — see STATUS.md.)
  * Config: token (DISCORD_BOT_TOKEN), publicKey (DISCORD_PUBLIC_KEY), apiBase.
  */
 import { createPublicKey, verify } from 'node:crypto';
-import { BaseAdapter, chunkText } from '../base.js';
+import { AdapterError, BaseAdapter, chunkText, refusalText } from '../base.js';
 import type { OutboundMessage, WebhookRequest, WebhookResponse } from '../types.js';
 
 /** Verify a Discord interaction signature (Ed25519 over timestamp + body). */
@@ -59,6 +60,23 @@ const INTERACTION_TTL_MS = 14 * 60_000;
 const EDIT_RETRIES = 3;
 const EDIT_RETRY_DELAY_MS = 500;
 
+interface Application {
+  id?: string;
+  name?: string;
+  verify_key?: string;
+  interactions_endpoint_url?: string | null;
+}
+
+/** `/ask text:<...>` in servers, in the bot's direct messages and for people who added the bot to their account. */
+const ASK_COMMAND = {
+  name: 'ask',
+  type: 1,
+  description: 'Ask Mercury a question',
+  options: [{ type: 3, name: 'text', description: 'Your question or task', required: true }],
+  integration_types: [0, 1],
+  contexts: [0, 1, 2],
+};
+
 export class DiscordAdapter extends BaseAdapter {
   readonly type = 'discord';
   /** Latest deferred interaction per channel id. */
@@ -70,7 +88,45 @@ export class DiscordAdapter extends BaseAdapter {
 
   protected override async connect(): Promise<void> {
     this.need('token', 'DISCORD_BOT_TOKEN');
+    const publicKey = this.need('publicKey', 'DISCORD_PUBLIC_KEY');
     this.state.detail = 'interactions webhook + REST';
+    try {
+      const app = await this.ask<Application>('GET', '/applications/@me');
+      if (app.verify_key && app.verify_key !== publicKey.toLowerCase()) {
+        throw new AdapterError('discord: the public key belongs to another application than the bot token. Copy both from the same application in the Discord Developer Portal', 'public-key');
+      }
+      if (app.name) this.state.account = app.name;
+      if (!app.interactions_endpoint_url) {
+        const address = this.deps.publicUrl ? `${this.deps.publicUrl.replace(/\/$/, '')}/webhooks/${this.name}` : `https://<your server>/webhooks/${this.name}`;
+        this.state.detail = `not reachable for Discord yet: enter ${address} as Interactions Endpoint URL in the Developer Portal`;
+      }
+      if (app.id) await this.registerAsk(app.id);
+    } catch (err) {
+      // A wrong token or key can never work. Anything else (Discord is down, no network) may pass, and questions still come in.
+      if (err instanceof AdapterError && err.code !== 'api') throw err;
+      this.deps.logger.warn('discord: the bot account could not be checked', { error: this.safeError(err) });
+    }
+  }
+
+  /** Discord shows a slash command only after it was registered; an existing `/ask` is left as it is. */
+  private async registerAsk(appId: string): Promise<void> {
+    const known = await this.ask<Array<{ name?: string }>>('GET', `/applications/${appId}/commands`);
+    if (!Array.isArray(known) || known.some((c) => c.name === 'ask')) return;
+    await this.ask('POST', `/applications/${appId}/commands`, ASK_COMMAND);
+    this.deps.logger.info('discord: registered the command /ask');
+  }
+
+  /** A call about the application itself, with the bot token. */
+  private async ask<T>(method: string, path: string, body?: object): Promise<T> {
+    const res = await this.deps.transport.request(`${this.api}${path}`, {
+      method,
+      headers: { authorization: `Bot ${this.need('token', 'DISCORD_BOT_TOKEN')}`, 'content-type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      timeoutMs: 15_000,
+    });
+    if (res.ok) return res.json<T>();
+    const reason = refusalText(await res.text().catch(() => ''));
+    throw new AdapterError(res.status === 401 ? 'discord: the bot token was not accepted (HTTP 401)' : `discord: HTTP ${res.status}${reason ? ` (${reason})` : ''}`, res.status === 401 ? 'unauthorized' : 'api');
   }
 
   async handleWebhook(req: WebhookRequest): Promise<WebhookResponse> {
@@ -127,11 +183,7 @@ export class DiscordAdapter extends BaseAdapter {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     // Interaction webhooks are authorised by the token in the URL; channel messages need the bot token.
     if (withBotToken) headers.authorization = `Bot ${this.need('token', 'DISCORD_BOT_TOKEN')}`;
-    const res = await this.deps.transport.request(url, { method, headers, body });
-    if (!res.ok) {
-      const detail = (await res.text().catch(() => '')).slice(0, 300);
-      throw new Error(`discord ${method} ${res.status}: ${detail || 'request failed'}`);
-    }
+    await this.post(url, { method, headers, body });
   }
 
   private freshInteraction(chatId: string): PendingInteraction | undefined {

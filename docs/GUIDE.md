@@ -16,8 +16,7 @@ topic files in [`docs/help/`](help/)).
 > accounting — is laid out, honestly scoped and tested-vs-untested, in [COMPARISON.md](COMPARISON.md).
 
 > **Honest-status note.** Mercury's seven packages compile, and `npm install && npm run build && npm test`
-> runs **about 2,500 tests offline in about 140 files** with the deterministic offline mock LLM; one of them (SC-24, a
-> documented residual risk) fails by design. Against real services these parts were run: the agent loop (Abacus
+> runs **about 3,000 tests offline in about 155 files** with the deterministic offline mock LLM. Against real services these parts were run: the agent loop (Abacus
 > RouteLLM and OpenRouter), the Jev decision API, Telegram, webhook, email, IRC and Matrix (the last four with local servers), speech and transcription
 > through OpenRouter, Docker isolation, the self-update and the self-hosted memory providers. **Not** run against the
 > real service: the other chat platforms, direct Anthropic and direct OpenAI, SearXNG and Brave search, the
@@ -132,7 +131,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.1.0"
+node packages/cli/dist/bin.js version      # → "mercury 6.2.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1762,11 +1761,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 6.1.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 6.2.0`). | — |
 
-> **Version note.** This guide documents the **6.1.0** release (every workspace `package.json` is `6.1.0`).
+> **Version note.** This guide documents the **6.2.0** release (every workspace `package.json` is `6.2.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 6.1.0` and tracks the release automatically.
+> package.json, so it reports `mercury 6.2.0` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been
@@ -2074,6 +2073,9 @@ build them. The whole subsystem is a hard no-op while `enabled` is false. Manage
 | `tools.terminal.timeoutMs` | `60000` | Terminal command timeout. |
 | `tools.web.searchProvider` | `'duckduckgo'` | `duckduckgo`, `searxng`, or `brave`. (`mock` removed.) |
 | `tools.web.searxngUrl` | *(unset)* | SearXNG instance URL. |
+| `tools.web.braveUrl` | `https://api.search.brave.com` | Base address of the Brave Search API. Change it for a gateway that speaks the same API. The key is `BRAVE_API_KEY`. |
+| `mcp.servers.<name>.timeoutMs` | *(unset)* | How long one call to a tool of this MCP server may take. Unset: `agent.toolTimeoutMs`. |
+| `wiki.scope` | `'shared'` | `shared`: one wiki for all users. `user`: one wiki per user. See [WIKI.md](WIKI.md). |
 | `tools.web.allowPrivateNetworks` | `false` | SSRF guard: allow private ranges. |
 | `tools.web.maxBytes` | `2000000` | Max fetch size. |
 | `tools.web.render` | `false` | `web_read` default backend: `false` = HTTP + HTML extraction; `true` = render via `tools.browser.backend` first. A per-call `render` arg overrides it. |

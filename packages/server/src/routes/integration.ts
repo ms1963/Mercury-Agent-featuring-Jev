@@ -8,7 +8,8 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
 export function registerIntegrationRoutes(app: FastifyInstance, { m, auth }: Ctx): void {
   const metricsAllowed = (req: FastifyRequest): boolean => {
-    const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')?.[1]?.trim();
+    const header = req.headers.authorization ?? '';
+    const bearer = /^bearer\s/i.test(header) ? header.slice(7).trim() : undefined;
     const token = m.config.observability.metricsToken;
     if (token && bearer) {
       const a = Buffer.from(bearer), b = Buffer.from(token);

@@ -131,7 +131,7 @@ describe('```media fence wiring in markdown()', () => {
     expect(html).not.toContain('<script>');
   });
   it('regular (non-media) fenced code is unaffected', () => {
-    expect(markdown('```js\nconst x = 1;\n```')).toContain('<pre><code>');
+    expect(markdown('```js\nconst x = 1;\n```')).toContain('<pre data-lang="js"><code>');
   });
 });
 

@@ -2,7 +2,7 @@
  * HTTP server (Fastify): body parsing (raw bodies kept for webhook signatures),
  * authentication, error mapping, static web UI and route registration.
  */
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
@@ -14,6 +14,7 @@ import { registerIntegrationRoutes } from './routes/integration.js';
 import { registerAutonomyRoutes } from './routes/autonomy.js';
 import { registerLlmRoutes } from './routes/llm.js';
 import { registerTelegramRoutes } from './routes/telegram.js';
+import { staticFile } from './static-files.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -88,14 +89,16 @@ export async function createServer(m: Mercury): Promise<FastifyInstance> {
   app.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
 
   app.addHook('onRequest', async (req, reply) => {
-    if (req.url.startsWith('/api/') && !limiter.hit(req.ip)) return reply.code(429).send({ error: 'rate limit exceeded' });
+    // The matched route counts, not only the address as it was sent: `/%61pi/settings` is `/api/settings`.
+    const isRoute = (paths: RegExp): boolean => paths.test(req.url) || paths.test(req.routeOptions.url ?? '');
+    if (isRoute(/^\/api\//) && !limiter.hit(req.ip)) return reply.code(429).send({ error: 'rate limit exceeded' });
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'no-referrer');
     reply.header('x-frame-options', 'DENY');
     reply.header('content-security-policy', CSP);
     reply.header('cross-origin-opener-policy', 'same-origin');
     // API responses carry user data and tokens → never cache them.
-    if (/^\/(api\/|mcp|metrics|webhooks?\/)/.test(req.url)) reply.header('cache-control', 'no-store');
+    if (isRoute(/^\/(api\/|mcp|metrics|webhooks?\/)/)) reply.header('cache-control', 'no-store');
   });
 
   app.setErrorHandler((err: Error & { status?: number; statusCode?: number; code?: string; helpTopic?: string }, _req, reply) => {
@@ -152,32 +155,19 @@ export async function createServer(m: Mercury): Promise<FastifyInstance> {
   registerLlmRoutes(app, ctx);
   registerTelegramRoutes(app, ctx);
 
-  // Static single-page app (no build step).
-  //
-  // Cache freshness (§2am): the SPA's ES modules import each other WITHOUT a ?v= query, so if the
-  // browser were allowed to cache them heuristically it would serve a mixed stale/fresh set after a
-  // Mercury update — which left the image-render path (chat.js/markdown.js/media-embed.js) broken.
-  // We therefore make every served static file revalidate on each load: `Cache-Control: no-cache`
-  // (store is fine, but MUST revalidate before use), a strong `ETag` + `Last-Modified` validator
-  // derived cheaply from the file stat (mtimeMs + size, no read/hash of large files), and a `304 Not
-  // Modified` short-circuit for conditional requests. This guarantees the browser gets fresh bytes
-  // when a file changed and a cheap 304 when it did not — no per-import version query needed.
+  // Static single-page app (no build step). Every file must be revalidated before a browser uses it again
+  // (`no-cache` + ETag), and a script names the release in each script it imports (see static-files.ts),
+  // so that an update never leaves a browser with a mixture of old and new files.
   app.get('/*', async (req, reply) => {
     const rel = normalize(decodeURIComponent(req.url.split('?')[0]!)).replace(/^(\.\.[/\\])+/, '');
     let file = join(PUBLIC_DIR, rel);
     if (!file.startsWith(PUBLIC_DIR) || !existsSync(file) || statSync(file).isDirectory()) file = join(PUBLIC_DIR, 'index.html');
     if (!existsSync(file)) return reply.code(404).send({ error: 'web UI not found' });
-    const st = statSync(file);
-    const etag = `"${Math.round(st.mtimeMs).toString(36)}-${st.size.toString(36)}"`;
-    const lastModified = new Date(st.mtimeMs).toUTCString();
-    reply.header('cache-control', 'no-cache').header('etag', etag).header('last-modified', lastModified);
-    const inm = req.headers['if-none-match'];
-    const ims = req.headers['if-modified-since'];
-    const notModified =
-      (typeof inm === 'string' && inm.split(',').some((t) => t.trim() === etag)) ||
-      (!inm && typeof ims === 'string' && !Number.isNaN(Date.parse(ims)) && Math.floor(st.mtimeMs / 1000) <= Math.floor(Date.parse(ims) / 1000));
-    if (notModified) return reply.code(304).send();
-    return reply.type(MIME[extname(file)] ?? 'application/octet-stream').send(readFileSync(file));
+    const { body, etag } = staticFile(file);
+    reply.header('cache-control', 'no-cache').header('etag', etag);
+    const known = req.headers['if-none-match'];
+    if (typeof known === 'string' && known.split(',').some((t) => t.trim().replace(/^W\//, '') === etag)) return reply.code(304).send();
+    return reply.type(MIME[extname(file)] ?? 'application/octet-stream').send(body);
   });
   return app;
 }

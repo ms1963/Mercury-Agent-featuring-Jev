@@ -28,12 +28,11 @@ export interface WikiContextDeps {
 export async function wikiContext(deps: WikiContextDeps, ctx: ToolContext, state: RunSecurityState, input: string, history: ChatMessage[]): Promise<string> {
   try {
     const cfg = deps.config.wiki;
-    const wiki = ctx.services.wiki;
     const args = { question: input };
-    if (ctx.depth > 0 || !cfg.enabled || !cfg.autoContext || !wiki || !deps.executor.runsUnasked(WIKI_TOOL, args, ctx, state)) return '';
+    if (ctx.depth > 0 || !cfg.enabled || !cfg.autoContext || !ctx.services.wiki || !deps.executor.runsUnasked(WIKI_TOOL, args, ctx, state)) return '';
 
     const started = Date.now();
-    const found = await wiki.contextFor(input, { maxPages: cfg.autoContextPages, maxChars: cfg.autoContextChars, previous: previousQuestion(history) });
+    const found = await ctx.services.wiki.forUser(ctx.principal.userId).contextFor(input, { maxPages: cfg.autoContextPages, maxChars: cfg.autoContextChars, previous: previousQuestion(history) });
     if (!found.total || !found.searched) return '';
 
     const { admitted, withheld } = found.pages.length

@@ -31,7 +31,7 @@ export function gapKey(requested: string): string {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
+    .replace(/^_|_$/g, '')
     .slice(0, 64) || 'unknown';
 }
 

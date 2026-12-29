@@ -7,6 +7,39 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.2.0] - 2026-12-29
+
+The open issues that could be solved here are solved, the web interface has a new look, and several security problems are closed.
+Please update: two of the security problems can be used without signing in.
+
+### Security
+- **The help address gave out other Markdown files without a sign-in.** The language of a help topic was used as a part of a file
+  name, so `../` led to other `.md` files of the installation. The language is now checked.
+- **The request limit could be avoided** by writing the address in another form, for example `/%61pi/`. The limit now follows
+  the route that answers.
+- **Hostile web pages, feeds and commands could block the server for minutes.** All expressions that needed much more time for longer
+  text were replaced or bounded. The text helpers are in `packages/core/src/text/markup.ts`.
+- An administrator could change the base object of JavaScript through the settings address. Such keys are refused.
+
+### Added
+- **New look of the web interface.** Line icons instead of emoji, one bar at the top of the chat, a text field with its buttons in
+  one box, your messages on the right, quieter colours in light and dark. On a narrow screen the companion lies over the chat.
+- Answers show italic text, numbered and nested lists, quotes and headings. Files that Mercury made can be saved from the answer.
+- Run replay shows each step as a row with its kind. Column heads and states of all tables are translated.
+- `wiki.scope: user` gives every user a wiki of their own. Your rules in `SCHEMA.md` are sent along with every source.
+- `tools.web.braveUrl` for a gateway that speaks the Brave Search API, and `mcp.servers.<name>.timeoutMs`.
+- Slack: `docs/slack-app-manifest.yaml` creates the Slack app with all settings. Discord and Slack help are rewritten.
+- The screenshots of the main views are available in German (issue #4).
+
+### Fixed
+- **After an update with npm the browser kept the old interface.** npm gives every file the same time, and two releases can have
+  files of the same size, so the browser was told that nothing had changed. The check now uses the content of the file.
+- **Copy buttons were invisible on touch screens.** The button of a code block appeared only under a mouse pointer, and "Copy chat"
+  lost its label on a phone. Both are always visible now.
+- Wiki check: a page that only the index lists counts as an orphan, and a source counts as changed when its file has changed.
+- Messages that a chat service refuses are reported instead of being lost.
+- German texts written without umlauts.
+
 ## [6.1.0] - 2026-12-28
 
 The morning briefing and the companion panel now show real updates with their sources instead of notes about the user.

@@ -40,7 +40,8 @@ import {
   JevDecisionProvider,
   Judgment,
   LLMService,
-  WikiService,
+  WikiSet,
+  type WikiService,
   createWikiLlm,
   LlmDecisionProvider,
   resolveJevKey,
@@ -300,7 +301,9 @@ export class Mercury {
   readonly scheduler: Scheduler;
   readonly mcp: McpClientManager;
   readonly gateway: Gateway;
+  /** The shared wiki. `wikis` finds the one of a user. */
   readonly wiki: WikiService;
+  readonly wikis: WikiSet;
   /** Built-in verification: evidence-based completion checks + confidence + escalation. */
   readonly verifier: Verifier;
   /** Reliability: opt-in chaos fault injection into the tool path (off by default). */
@@ -468,12 +471,13 @@ export class Mercury {
     // LLM-Wiki subsystem. The LLM work is injected as a WikiLlm backed by the real
     // LLMService (so it inherits the circuit-breaker + retry); tests inject a
     // deterministic implementation instead — no mock provider runs in this path.
-    this.wiki = new WikiService({
+    this.wikis = new WikiSet({
       dir: config.wiki.dir || join(dataDir, 'wiki'),
       schemaFile: config.wiki.schemaFile,
       stubMinChars: config.wiki.stubMinChars,
       llm: this.buildWikiLlm(),
-    });
+    }, config.wiki.scope);
+    this.wiki = this.wikis.shared;
 
     // Built-in verification. The critic is a real second-model pass via the decision engine
     // (reused as a classifier/judge, exactly like governance injection scoring) — never a mock
@@ -572,7 +576,7 @@ export class Mercury {
     this.services = {
       config, logger: this.logger, llm: this.llm, memory: this.memory, skills: this.skills, decisions: this.decisions,
       judgment: this.judgment, jail: this.jail, checkpoints: this.checkpoints, attachments: this.attachments,
-      voice: this.voice, tools: this.tools, executor: this.executor, wiki: config.wiki.enabled ? this.wiki : undefined,
+      voice: this.voice, tools: this.tools, executor: this.executor, wiki: config.wiki.enabled ? this.wikis : undefined,
       learning: this.learning, distiller: this.distiller, composition: this.composer, gaps: this.gaps, extra: {},
     };
     this.agent = new Agent({

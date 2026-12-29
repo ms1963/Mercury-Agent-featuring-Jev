@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 import { defineTool, errorMessage, safeFetch, secretResolverFromConfig, defaultSecretRunner, type AnyTool, type MercuryConfig, type ToolContext, type ToolResult } from '@mercury/core';
 import { bool, num, params, resolvePath, str, strEnum } from '../util.js';
-import { webSearch } from './web.js';
+import { braveGet, webSearch } from './web.js';
 
 /**
  * Rich-media playback (v4.0.0): tools that FIND existing media on the web and return a reference the
@@ -93,13 +93,10 @@ async function proxyImage(ctx: ToolContext, url: string, name: string): Promise<
 }
 
 /** Brave image search → first usable image URL. Requires BRAVE_API_KEY. */
-async function braveImage(query: string): Promise<{ url: string; title: string } | null> {
-  const key = process.env.BRAVE_API_KEY;
-  if (!key) throw new Error('image search needs a web search key: set BRAVE_API_KEY (Brave image search) and restart.');
-  const res = await safeFetch(`https://api.search.brave.com/res/v1/images/search?q=${encodeURIComponent(query)}&count=5&safesearch=strict`, {
-    headers: { 'X-Subscription-Token': key, Accept: 'application/json' },
-  });
-  const data = (await res.json()) as { results?: Array<{ title?: string; url?: string; properties?: { url?: string }; thumbnail?: { src?: string } }> };
+async function braveImage(ctx: ToolContext, query: string): Promise<{ url: string; title: string } | null> {
+  if (!process.env.BRAVE_API_KEY) throw new Error('image search needs a web search key: set BRAVE_API_KEY (Brave image search) and restart.');
+  const data = await braveGet<{ results?: Array<{ title?: string; url?: string; properties?: { url?: string }; thumbnail?: { src?: string } }> }>(
+    ctx.services.config.tools.web.braveUrl, 'images/search', { q: query, count: '5', safesearch: 'strict' });
   for (const r of data.results ?? []) {
     const url = r.properties?.url || r.thumbnail?.src;
     if (url && /^https:\/\//.test(url)) return { url, title: r.title || query };
@@ -348,7 +345,7 @@ export const showImage = defineTool<{ query: string; animated?: boolean }>({
   async execute(a, ctx) {
     const query = a.query.trim();
     if (!query) return { content: 'No image query given.', isError: true, untrusted: false };
-    const hit = await braveImage(a.animated ? `${query} animated gif` : query);
+    const hit = await braveImage(ctx, a.animated ? `${query} animated gif` : query);
     if (!hit) return { content: `No image found for "${query}".`, isError: true, untrusted: false };
     const { attUrl } = await proxyImage(ctx, hit.url, `image-${query.replace(/[^a-z0-9]+/gi, '_').slice(0, 40)}`);
     const ref: MediaRef = { kind: a.animated ? 'animation' : 'image', url: attUrl, title: hit.title || query, source: 'Web image search' };
@@ -416,10 +413,10 @@ const LOCAL_MEDIA_MIME: Record<string, string> = {
 function osOpen(path: string): boolean {
   const hasDisplay = process.platform === 'darwin' || process.platform === 'win32' || !!process.env.DISPLAY || !!process.env.WAYLAND_DISPLAY;
   if (!hasDisplay) return false;
-  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
-  const args = process.platform === 'win32' ? ['/c', 'start', '', path] : [path];
+  // Not `cmd /c start`: cmd would run what follows an "&" in the file name.
+  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer.exe' : 'xdg-open';
   try {
-    const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+    const child = spawn(cmd, [path], { detached: true, stdio: 'ignore' });
     child.on('error', () => {});
     child.unref();
     return true;

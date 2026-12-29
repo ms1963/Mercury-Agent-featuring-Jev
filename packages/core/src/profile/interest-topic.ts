@@ -30,6 +30,7 @@ const MAX_LENGTH = 80;
 /** The subject of a learned interest, or undefined when the text is not about a subject. */
 export function interestTopic(text: string): string | undefined {
   const value = text.trim();
+  if (value.length > 500) return undefined;
   const announced = ANNOUNCES.exec(value)?.[1];
   if (!announced && (ABOUT_THE_USER.test(value) || value.split(/\s+/).length > 6)) return undefined;
 

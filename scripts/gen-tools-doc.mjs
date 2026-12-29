@@ -92,7 +92,7 @@ for (const ts of order) {
   lines.push('| Tool | Description |');
   lines.push('| --- | --- |');
   for (const t of byToolset.get(ts)) {
-    const desc = t.description.replace(/\|/g, '\\|');
+    const desc = t.description.replace(/[\\|]/g, '\\$&');
     lines.push(`| \`${t.name}\` | ${desc} |`);
   }
   lines.push('');

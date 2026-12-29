@@ -56,7 +56,7 @@ export class FacebookAdapter extends BaseAdapter {
 
   async send(out: OutboundMessage): Promise<void> {
     for (const text of chunkText(out.text, 1900)) {
-      await this.deps.transport.request(`${this.api}/${this.need('pageId', 'FACEBOOK_PAGE_ID')}/messages`, {
+      await this.post(`${this.api}/${this.need('pageId', 'FACEBOOK_PAGE_ID')}/messages`, {
         method: 'POST',
         headers: { authorization: `Bearer ${this.need('token', 'FACEBOOK_PAGE_TOKEN')}`, 'content-type': 'application/json' },
         body: JSON.stringify({ recipient: { id: out.chatId }, messaging_type: 'RESPONSE', message: { text } }),

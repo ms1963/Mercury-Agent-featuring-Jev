@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import type { PathJail } from '../security/paths.js';
 import { safeFetch } from '../security/ssrf.js';
 import { spotlight } from '../security/injection.js';
+import { decodeEntities, dropElements, stripTags } from '../text/markup.js';
 import { errorMessage, truncate } from '../types/common.js';
 
 const run = promisify(execFile);
@@ -41,7 +42,7 @@ export async function expandReferences(input: string, opts: { workdir: string; j
         blocks.push(`<git-${kind}>\n${truncate(stdout || '(no changes)', 30_000)}\n</git-${kind}>`);
       } else if (kind === 'url') {
         const res = await safeFetch(arg, {}, { allowPrivate: opts.allowPrivateNetworks });
-        const text = (await res.text()).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+        const text = decodeEntities(stripTags(dropElements(await res.text(), ['script', 'style']), ' ')).replace(/\s+/g, ' ');
         blocks.push(spotlight(truncate(text, 20_000), `url:${arg}`));
         untrusted = true;
       }

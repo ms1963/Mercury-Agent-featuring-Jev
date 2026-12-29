@@ -6,7 +6,7 @@
  * incoming webhook). Full Bot Framework support is out of scope (see STATUS.md).
  * Config: securityToken (base64 HMAC key from Teams), incomingWebhookUrl, syncTimeoutMs.
  */
-import { verifyTeamsSignature } from '@mercury/core';
+import { decodeEntities, dropElements, stripTags, verifyTeamsSignature } from '@mercury/core';
 import { BaseAdapter } from '../base.js';
 import type { OutboundMessage, WebhookRequest, WebhookResponse } from '../types.js';
 
@@ -33,7 +33,7 @@ export class TeamsAdapter extends BaseAdapter {
     const act = JSON.parse(req.body) as TeamsActivity;
     if (!act.from || !act.conversation) return { status: 400, body: 'bad activity' };
     const chatId = act.conversation.id;
-    const text = (act.text ?? '').replace(/<at>[^<]*<\/at>\s*/g, '').replace(/<[^>]+>/g, '').trim();
+    const text = decodeEntities(stripTags(dropElements(act.text ?? '', ['at']))).trim();
     const reply = new Promise<string>((resolve) => this.waiting.set(chatId, resolve));
     void this.receive({ userId: act.from.id, chatId, text, displayName: act.from.name, messageId: act.id });
     const timeout = new Promise<string>((r) => setTimeout(() => r(''), Number(this.config.syncTimeoutMs ?? 4500)));
@@ -47,6 +47,6 @@ export class TeamsAdapter extends BaseAdapter {
     if (waiter) return waiter(out.text);
     const url = this.opt('incomingWebhookUrl', 'TEAMS_INCOMING_WEBHOOK_URL');
     if (!url) throw new Error('teams: no incomingWebhookUrl configured for proactive messages');
-    await this.deps.transport.request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: out.text }) });
+    await this.post(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: out.text }) });
   }
 }

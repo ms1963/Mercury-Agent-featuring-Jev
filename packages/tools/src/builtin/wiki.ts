@@ -4,7 +4,7 @@
  * - wiki_query:  answer a question grounded in the wiki, citing raw sources
  * - wiki_lint:   quality checks (orphans, broken links, stubs, staleness, contradictions)
  *
- * All three delegate to the runtime WikiService (ctx.services.wiki), which uses the
+ * All three delegate to the wiki of the calling user (ctx.services.wiki), which uses the
  * real LLM service for synthesis/answering/contradiction-detection.
  */
 import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
@@ -14,7 +14,7 @@ import { resolvePath } from '../util.js';
 function wikiOf(ctx: ToolContext) {
   const wiki = ctx.services.wiki;
   if (!wiki) throw new Error('The wiki subsystem is disabled (set wiki.enabled=true in config).');
-  return wiki;
+  return wiki.forUser(ctx.principal.userId);
 }
 
 export const wikiIngest = defineTool<{ text?: string; path?: string; name?: string; instruction?: string }>({
@@ -67,7 +67,7 @@ export const wikiQuery = defineTool<{ question: string; k?: number }>({
 export const wikiLint = defineTool<{ delta?: boolean; no_llm?: boolean }>({
   name: 'wiki_lint',
   description:
-    'Run quality checks over the LLM Wiki: orphan pages, broken internal links, stub/gap pages, stale pages (a raw source newer than the page) and (LLM-assisted) contradictions. delta only checks pages touched since the last lint; no_llm skips the contradiction check.',
+    'Run quality checks over the LLM Wiki: orphan pages, broken internal links, stub/gap pages, stale pages (a source file changed after it was read) and (LLM-assisted) contradictions. delta only checks pages touched since the last lint; no_llm skips the contradiction check.',
   toolset: 'wiki',
   risk: 'safe',
   parameters: params({ delta: bool('Only check pages changed since the last lint'), no_llm: bool('Skip the LLM contradiction check') }, []),

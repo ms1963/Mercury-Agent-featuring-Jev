@@ -19,7 +19,7 @@ export function isGitUrl(source: string): boolean {
  * sources and git transport tricks (ext::, file://, fd::) that could execute commands.
  */
 export function assertSafeGitUrl(source: string): void {
-  const ok = /^https:\/\/[\w.-]+(:\d+)?\/[\w./~%-]+$/.test(source) || /^ssh:\/\/[\w.-]+@?[\w.-]*(:\d+)?\/[\w./~%-]+$/.test(source) || /^git@[\w.-]+:[\w./~-]+$/.test(source);
+  const ok = /^https:\/\/[\w.-]+(:\d+)?\/[\w./~%-]+$/.test(source) || /^ssh:\/\/(?:[\w.-]+@)?[\w.-]+(:\d+)?\/[\w./~%-]+$/.test(source) || /^git@[\w.-]+:[\w./~-]+$/.test(source);
   if (!ok || source.startsWith('-') || source.includes('::')) throw new MercuryError(`Refusing git source (use https://…): ${source}`, 'install_failed', 'skills');
 }
 

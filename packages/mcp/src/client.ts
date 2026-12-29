@@ -52,6 +52,13 @@ export function mcpContentToText(content: unknown): string {
     .join('\n');
 }
 
+/**
+ * The MCP library ends every request after 60 seconds on its own. The limit of a tool call belongs to
+ * the executor (`timeoutMs` of the server, else `agent.toolTimeoutMs`), which aborts the call through
+ * its signal, so the library gets the longest time a timer can hold.
+ */
+const NO_LIBRARY_LIMIT_MS = 2_147_483_647;
+
 export const mcpToolName = (server: string, tool: string) => `mcp_${server}_${tool}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
 
 export class McpClientManager {
@@ -119,8 +126,9 @@ export class McpClientManager {
       sensitive: !readOnly,
       untrustedOutput: cfg.trust !== 'trusted',
       source: `mcp:${server}`,
+      ...(cfg.timeoutMs ? { timeoutMs: cfg.timeoutMs } : {}),
       async execute(args, ctx) {
-        const res = await client.callTool({ name: t.name, arguments: args as Record<string, unknown> }, undefined, { signal: ctx.signal });
+        const res = await client.callTool({ name: t.name, arguments: args as Record<string, unknown> }, undefined, { signal: ctx.signal, timeout: NO_LIBRARY_LIMIT_MS });
         return { content: mcpContentToText(res.content), isError: res.isError === true, data: res.structuredContent };
       },
     };

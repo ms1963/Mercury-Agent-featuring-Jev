@@ -27,7 +27,7 @@ export class LinkedInAdapter extends BaseAdapter {
 
   async send(out: OutboundMessage): Promise<void> {
     const author = this.need('authorUrn', 'LINKEDIN_AUTHOR_URN');
-    const res = await this.deps.transport.request(`${this.api}/ugcPosts`, {
+    await this.post(`${this.api}/ugcPosts`, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${this.need('token', 'LINKEDIN_TOKEN')}`,
@@ -46,6 +46,5 @@ export class LinkedInAdapter extends BaseAdapter {
         visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC' },
       }),
     });
-    if (!res.ok) throw new Error(`linkedin: post failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
   }
 }

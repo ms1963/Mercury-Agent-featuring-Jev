@@ -5,7 +5,7 @@
  */
 import { join, sep } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { assertBundleShape, installSkills, insights, redactDeep, redactSecrets, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, isLookupWithoutResult, readableTitle, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
+import { assertBundleShape, installSkills, insights, redactDeep, redactSecrets, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, isLookupWithoutResult, isPrototypeKey, readableTitle, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -1531,8 +1531,10 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (scope !== 'gateway' && scope !== 'mcp') throw new HttpError(400, 'scope must be "gateway" or "mcp"');
     const base = scope === 'gateway' ? 'gateway.adapters' : 'mcp.servers';
     const live = scope === 'gateway' ? m.config.gateway.adapters : m.config.mcp.servers;
-    const target = live[name] as Record<string, unknown> | undefined;
+    const target = Object.hasOwn(live, name) ? (live[name] as Record<string, unknown>) : undefined;
     if (!target) throw new HttpError(404, `no configured ${scope === 'gateway' ? 'adapter' : 'integration'} "${name}"`);
+    const bad = Object.keys(settings).find((k) => k.split('.').some(isPrototypeKey));
+    if (bad) throw new HttpError(400, `"${bad}" is not a setting`);
     let file = m.configFile;
     const applied: string[] = [];
     for (const [k, v] of Object.entries(settings)) {

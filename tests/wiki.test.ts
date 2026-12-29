@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync, statSync, utimesSync, writeFileSync, mkdirSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { WikiService, type WikiLlm } from '@mercury/core';
+import { createWikiLlm, WikiService, WikiSet, type WikiLlm, type WikiSynthesisInput } from '@mercury/core';
 import { readFile } from 'node:fs/promises';
 
 const dirs: string[] = [];
@@ -198,13 +198,13 @@ describe('WikiService.status', () => {
 });
 
 describe('WikiService.lint (deterministic, no LLM)', () => {
-  it('flags orphan pages not linked from anywhere', async () => {
+  it('flags pages that no other page links to; the generated index does not count as a link', async () => {
     const dir = tmp();
     const svc = new WikiService({ dir });
     await svc.init();
-    writeFileSync(join(dir, 'index.md'), '# Wiki Index\n\n- [Foo](wiki/foo.md)\n', 'utf8');
+    writeFileSync(join(dir, 'index.md'), '# Wiki Index\n\n- [Foo](wiki/foo.md)\n- [Bar](wiki/bar.md)\n', 'utf8');
     writePage(dir, { slug: 'foo', body: LONG });
-    writePage(dir, { slug: 'bar', body: LONG });
+    writePage(dir, { slug: 'bar', body: `${LONG}\n\nMore in [Foo](foo.md).` });
     const report = await svc.lint({ noLlm: true });
     expect(report.llmUsed).toBe(false);
     const orphans = report.issues.filter((i) => i.type === 'orphan').map((i) => i.page);
@@ -248,6 +248,34 @@ describe('WikiService.lint (deterministic, no LLM)', () => {
     const stale = report.issues.filter((i) => i.type === 'stale');
     expect(stale).toHaveLength(1);
     expect(stale[0]!.related).toContain('raw/src.txt');
+  });
+
+  it('flags pages whose source file changed after it was read, until the new version is taken over', async () => {
+    const dir = tmp();
+    const file = join(tmp(), 'plan.md');
+    writeFileSync(file, 'The budget is 55,000 EUR.', 'utf8');
+    let slug = 'budget';
+    const svc = new WikiService({ dir, llm: fakeLlm({ synthesize: async (i) => [{ slug, title: slug, content: `${LONG} ${i.sourceText}` }] }) });
+    await svc.ingest(file);
+    const stale = async () => (await svc.lint({ noLlm: true })).issues.filter((i) => i.type === 'stale');
+    expect(await stale()).toEqual([]);
+
+    writeFileSync(file, 'The budget is 70,000 EUR.', 'utf8');
+    expect((await stale()).map((i) => i.detail)).toEqual([expect.stringMatching(/^The file "plan\.md" has changed since it was read on .* Ingest it again\.$/)]);
+
+    // The new version went to another page only: the old page still rests on the old version.
+    slug = 'decisions';
+    await svc.ingest(file);
+    const left = await stale();
+    expect(left.map((i) => i.page)).toEqual(['budget']);
+    expect(left[0]!.related).toEqual(['raw/plan.md', 'raw/plan-1.md']);
+
+    slug = 'budget';
+    await svc.ingest(file);
+    expect((await stale()).map((i) => i.page)).toEqual([]);
+    // A file that is gone says nothing about its pages.
+    rmSync(file);
+    expect(await stale()).toEqual([]);
   });
 
   it('delta mode only checks pages touched since the last lint', async () => {
@@ -300,5 +328,47 @@ describe('WikiService.lint (LLM contradiction check)', () => {
     const report = await svc.lint({ noLlm: true });
     expect(report.llmUsed).toBe(false);
     expect(report.issues.filter((i) => i.type === 'contradiction')).toHaveLength(0);
+  });
+});
+
+describe('SCHEMA.md holds the rules of the owner', () => {
+  it('is sent to the model once the owner has changed it, and is cut at 8,000 characters with a warning', async () => {
+    const dir = tmp();
+    const seen: Array<string | undefined> = [];
+    const svc = new WikiService({ dir, llm: fakeLlm({ synthesize: async (i: WikiSynthesisInput) => { seen.push(i.conventions); return [{ slug: 'a', title: 'A', content: LONG }]; } }) });
+    await svc.ingest('one', { asText: true });
+    writeFileSync(join(dir, 'SCHEMA.md'), '# Rules\nWrite every page in German.\n', 'utf8');
+    const second = await svc.ingest('two', { asText: true });
+    writeFileSync(join(dir, 'SCHEMA.md'), 'x'.repeat(9_000), 'utf8');
+    const third = await svc.ingest('three', { asText: true });
+    expect(seen.slice(0, 2)).toEqual([undefined, '# Rules\nWrite every page in German.']);
+    expect(seen[2]).toHaveLength(8_000);
+    expect(second.warnings).toBeUndefined();
+    expect(third.warnings).toEqual(['only the first 8000 characters of SCHEMA.md were used']);
+  });
+
+  it('reaches the prompt as rules that cannot change the reply format', async () => {
+    const prompts: string[] = [];
+    const llm = createWikiLlm(async (_system, user) => { prompts.push(user); return { content: '{"pages":[]}' }; });
+    const input = { sourceRef: 'raw/a.md', sourceText: 'text', existingPages: [] };
+    await llm.synthesize({ ...input, conventions: 'Titles are questions.' });
+    await llm.synthesize(input);
+    expect(prompts[0]).toMatch(/Rules of this wiki, written by its owner[\s\S]*do not change the JSON format[\s\S]*Titles are questions\./);
+    expect(prompts[1]).not.toContain('Rules of this wiki');
+  });
+});
+
+describe('WikiSet', () => {
+  it('gives every user the same wiki with scope "shared" and a wiki of their own with scope "user"', async () => {
+    const dir = tmp();
+    const shared = new WikiSet({ dir });
+    expect(shared.forUser('usr_a')).toBe(shared.shared);
+    const own = new WikiSet({ dir, llm: fakeLlm() }, 'user');
+    expect(own.forUser('usr_a')).toBe(own.forUser('usr_a'));
+    await own.forUser('usr_a').ingest('secret of a', { asText: true });
+    expect((await own.forUser('usr_a').status()).pages).toBe(1);
+    expect((await own.forUser('usr_b').status()).pages).toBe(0);
+    expect((await own.shared.status()).pages).toBe(0);
+    expect(() => own.forUser('../usr_a')).toThrow(/not a valid directory name/);
   });
 });

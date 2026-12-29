@@ -35,11 +35,14 @@ export interface MdDoc {
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
 const ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])(?:\s+|$)/;
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 const HR = /^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
 
 export function isTableRule(line: string): boolean {
-  return line.includes('|') && TABLE_RULE.test(line);
+  if (!line.includes('|') || /[^\s|:-]/.test(line)) return false;
+  const cells = line.trim().split('|').map((c) => c.trim());
+  if (!cells[0]) cells.shift();
+  if (!cells[cells.length - 1]) cells.pop();
+  return cells.length > 0 && cells.every((c) => /^:?-+:?$/.test(c));
 }
 
 export function isRule(line: string): boolean {

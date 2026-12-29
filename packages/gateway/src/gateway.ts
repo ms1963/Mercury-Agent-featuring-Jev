@@ -98,7 +98,7 @@ export class Gateway {
       const chat = this.lastChat.get(`${platform}:${e.userId}`);
       if (!this.adapters.has(platform) || !chat) return;
       const text = `Approval needed: ${String(e.data.title ?? e.data.tool)}\n${String(e.data.detail ?? '').slice(0, 500)}\nReply /approve ${String(e.data.id)} or /deny ${String(e.data.id)}${e.data.requireAdmin ? '\n(Only an admin can approve this request.)' : ''}`;
-      void this.deliver(platform, chat, text).catch(() => undefined);
+      void this.deliver(platform, chat, text).catch((err: unknown) => this.deps.logger.warn('approval request could not be delivered', { platform, error: String(err) }));
     });
   }
 
@@ -107,7 +107,7 @@ export class Gateway {
     const type = String(config.type ?? name);
     if (!adapter) {
       const factory = adapterFactory(type);
-      if (!factory) throw new Error(`unknown adapter type "${type}"`);
+      if (typeof factory !== 'function') throw new Error(`unknown adapter type "${type}"`);
       adapter = factory(name, config, { transport: this.transport, logger: this.deps.logger, publicUrl: this.deps.config.server.publicUrl });
     }
     await adapter.start((msg) => this.onInbound(msg));

@@ -111,7 +111,7 @@ export async function sendMail(opts: SmtpOptions, msg: MailMessage): Promise<voi
       const token = Buffer.from(`\0${opts.user}\0${opts.pass ?? ''}`).toString('base64');
       await cmd(`AUTH PLAIN ${token}`, [235]);
     }
-    const addr = (s: string) => s.match(/<([^>]+)>/)?.[1] ?? s.trim();
+    const addr = (s: string) => s.match(/<([^<>]+)>/)?.[1] ?? s.trim();
     await cmd(`MAIL FROM:<${addr(msg.from)}>`, [250]);
     await cmd(`RCPT TO:<${addr(msg.to)}>`, [250, 251]);
     await cmd('DATA', [354]);

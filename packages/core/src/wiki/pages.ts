@@ -118,17 +118,25 @@ const decode = (s: string): string => {
   }
 };
 
+/** `page.md "Title"` → `page.md`. */
+function withoutTitle(target: string): string {
+  const quote = target.at(-1);
+  if (quote !== '"' && quote !== "'") return target;
+  const open = target.lastIndexOf(quote, target.length - 2);
+  return open > 0 && /\s/.test(target[open - 1]!) ? target.slice(0, open) : target;
+}
+
 /** File name of the page a markdown link leads to. Undefined for web addresses, anchors and raw sources. */
 function pageFile(target: string): string | undefined {
   const t = target.trim();
-  const href = (/^<([^>]*)>/.exec(t)?.[1] ?? t.replace(/\s+(?:"[^"]*"|'[^']*')$/, '')).trim();
+  const href = (/^<([^<>]*)>/.exec(t)?.[1] ?? withoutTitle(t)).trim();
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('//')) return undefined;
-  const path = decode(href.replace(/[?#].*$/, ''));
+  const path = decode(href.split(/[?#]/, 1)[0]!);
   if (!/\.md$/i.test(path) || /(?:^|\/)raw\//.test(path)) return undefined;
-  return path.replace(/^.*\//, '');
+  return path.slice(path.lastIndexOf('/') + 1);
 }
 
-const LINK = /\[((?:\\.|[^\]\\])*)\]\((<[^>]*>[^()]*|(?:[^()]|\([^()]*\))+)\)/g;
+const LINK = /\[((?:\\.|[^[\]\\])*)\]\((<[^<>]*>[^()]*|(?:[^()]|\([^()]*\))+)\)/g;
 
 /** Parse the links of index.md to page files into entries. */
 export function parseIndex(raw: string): WikiIndexEntry[] {
@@ -161,7 +169,7 @@ export function extractBodyLinks(body: string): string[] {
     const file = pageFile(m[2]!);
     if (file) out.add(slugFor(file));
   }
-  for (const m of body.matchAll(/\[\[([^\]]+)\]\]/g)) out.add(slugFor(m[1]!.replace(/[|#].*$/, '')));
+  for (const m of body.matchAll(/\[\[([^[\]]+)\]\]/g)) out.add(slugFor(m[1]!.split(/[|#]/, 1)[0]!));
   out.delete('');
   return [...out];
 }

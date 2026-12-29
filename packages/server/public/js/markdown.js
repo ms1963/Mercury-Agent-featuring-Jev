@@ -8,8 +8,9 @@
  *
  * SECURITY: every piece of untrusted source text is passed through esc() BEFORE any markup is
  * inserted, so raw HTML in model/user content can never be injected. Only the fixed tag set this
- * module emits (p, br, strong, em, code, pre, a, ul, li, table, thead, tbody, tr, th, td) ever
- * reaches innerHTML, and link hrefs are restricted to http(s).
+ * module emits (p, br, h3, strong, em, code, pre, a, ul, ol, li, blockquote, hr, table, thead, tbody,
+ * tr, th, td) ever reaches innerHTML, and link hrefs are restricted to http(s) and Mercury's own
+ * attachments.
  *
  * The one apparent exception is the ```media fenced block (v4.0.0 rich-media playback): it is handed
  * to mediaFenceToHtml(), the dedicated, source-whitelisted media renderer in media-embed.js. That
@@ -34,25 +35,41 @@ export function normalizeAttachmentUrl(url) {
   return m ? m[1] : s;
 }
 
+/** The address of an attachment as a model writes it (`attachment:att_1`, `sandbox:/api/attachments/att_1`), or ''. */
+function attachmentPath(url) {
+  const s = normalizeAttachmentUrl(url).replace(/^attachment:(?:\/\/)?(?=[A-Za-z0-9_-]+$)/i, '/api/attachments/');
+  return /^\/api\/attachments\/[A-Za-z0-9_-]+$/.test(s) ? s : '';
+}
+
 /** Inline formatting applied to an ALREADY-ESCAPED string: images, code, bold, italics, links. */
 function inline(escaped) {
-  return escaped
-    // Images FIRST (before links): `![alt](url)` whose url — after stripping a bogus sandbox:/file:
+  // Code first, and out of the way: nothing inside `...` is formatting.
+  const codes = [];
+  const text = escaped.replace(/`([^`]+)`/g, (_m, code) => `\uE000${codes.push(code) - 1}\uE001`);
+  return text
+    // Images before links: `![alt](url)` whose url — after stripping a bogus sandbox:/file:
     // prefix — is a renderable image (same-origin /api/attachments/<id> or a whitelisted https image
     // host) becomes an <img>. The same-origin attachment itself is loaded by the authenticated blob
     // hydrator in chat.js (an <img> cannot send the bearer token). Any other image URL is left as the
     // original text so the link rule / escaping below handles it exactly as before (no img injected).
-    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, rawUrl) => {
+    .replace(/!\[([^\]]{0,500})\]\(([^)\s]{1,2000})\)/g, (m, alt, rawUrl) => {
       const url = normalizeAttachmentUrl(rawUrl);
       if (!isAllowedImageUrl(url)) return m;
       return `<img src="${url}" alt="${alt}" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" />`;
     })
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|\s)\*([^*]+)\*/g, '$1<em>$2</em>')
+    // _word_ only with a boundary on both sides, so that names like read_file stay as they are.
+    .replace(/(^|[\s(;>])_([^_\s](?:[^_\n]*[^_\s])?)_(?=$|[\s).,;:!?&<])/g, '$1<em>$2</em>')
     // Links: the href was escaped (so " → &quot;) which keeps it safe inside the attribute; the
     // scheme is constrained to http(s) by the pattern, blocking javascript:/data: URLs.
-    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    .replace(/\[([^\]]{1,500})\]\((https?:[^)\s]{1,2000})\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    // Files Mercury offers for download. chat.js fetches them, because a plain link cannot sign in.
+    .replace(/\[([^\]]{1,500})\]\(([^)\s]{1,2000})\)/g, (m, label, url) => {
+      const path = attachmentPath(url);
+      return path ? `<a href="${path}" class="attachment-link" download>${label}</a>` : m;
+    })
+    .replace(/\uE000(\d+)\uE001/g, (m, n) => (codes[Number(n)] === undefined ? m : `<code>${codes[Number(n)]}</code>`));
 }
 
 /** True when `sep` is a GitHub table separator row, e.g. `| --- | :--: |`. */
@@ -102,24 +119,84 @@ function renderTable(lines) {
   return `<div class="table-wrap"><table>${head}${body}</table></div>`;
 }
 
+const BULLET = /^\s*[-*+] +(.*)$/;
+const NUMBER = /^\s*(\d{1,4})[.)] +(.*)$/;
+
+const indent = (line) => line.length - line.trimStart().length;
+const kindOf = (line) => (BULLET.test(line) ? 'ul' : NUMBER.test(line) ? 'ol' : /^\s{0,3}> ?/.test(line) ? 'quote' : 'text');
+
+/** Lines of one list → HTML. Items further to the right form a list inside the item above them. */
+function renderList(lines) {
+  const kind = kindOf(lines[0]);
+  const base = indent(lines[0]);
+  const items = [];
+  for (const line of lines) {
+    const isItem = kindOf(line) === 'ul' || kindOf(line) === 'ol';
+    const last = items[items.length - 1];
+    if (last && isItem && indent(line) >= base + 2) last.inner.push(line);
+    else if (isItem) items.push({ text: (BULLET.exec(line)?.[1] ?? NUMBER.exec(line)[2]).trim(), inner: [] });
+    else if (last?.inner.length) last.inner.push(line);
+    else last.text += `\n${line.trim()}`;
+  }
+  // A single "1. ..." stays a paragraph: the entries of a briefing are written that way.
+  if (kind === 'ol' && items.length === 1 && !items[0].inner.length) return `<p>${withBreaks(lines)}</p>`;
+  const start = kind === 'ol' ? ` start="${Number(NUMBER.exec(lines[0])[1])}"` : '';
+  return `<${kind}${start}>${items.map((it) => `<li>${withBreaks([it.text])}${it.inner.length ? renderList(it.inner) : ''}</li>`).join('')}</${kind}>`;
+}
+
+/** Text lines → safe HTML with the line breaks kept. */
+const withBreaks = (lines) => inline(esc(lines.join('\n'))).replace(/\n(?!<)/g, '<br>');
+
 /** A single blank-line-delimited block → HTML. */
 function renderBlock(block) {
-  const lines = block.split('\n');
-  // Table: first line has a pipe and the second line is a separator row.
-  if (lines.length >= 2 && lines[0].includes('|') && isTableSeparator(lines[1])) {
-    return renderTable(lines);
+  const lines = block.split('\n').filter((l) => l.trim());
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    // Table: this line has a pipe and the next one is a separator row.
+    if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      let end = i + 2;
+      while (end < lines.length && lines[end].includes('|')) end++;
+      out.push(renderTable(lines.slice(i, end)));
+      i = end;
+      continue;
+    }
+    const heading = /^\s{0,3}#{1,6} +(.*?)(?: +#+)?$/.exec(line);
+    if (heading) {
+      out.push(`<h3 class="md-h"><strong>${inline(esc(heading[1])).replace(/<\/?strong>/g, '')}</strong></h3>`);
+      i++;
+      continue;
+    }
+    if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+      out.push('<hr>');
+      i++;
+      continue;
+    }
+    // Everything up to the next heading or table belongs together; so do an item and what is indented below it.
+    const kind = kindOf(line);
+    const isList = kind === 'ul' || kind === 'ol';
+    const base = indent(line);
+    const belongs = (n) => {
+      if (/^\s{0,3}#{1,6} /.test(lines[n]) || (lines[n].includes('|') && n + 1 < lines.length && isTableSeparator(lines[n + 1]))) return false;
+      const other = kindOf(lines[n]);
+      return other === kind || (isList && (other === 'text' || indent(lines[n]) >= base + 2));
+    };
+    let end = i + 1;
+    while (end < lines.length && belongs(end)) end++;
+    const part = lines.slice(i, end);
+    i = end;
+    if (isList) out.push(renderList(part));
+    else if (kind === 'quote') out.push(`<blockquote>${withBreaks(part.map((l) => l.replace(/^\s{0,3}> ?/, '')))}</blockquote>`);
+    else out.push(`<p>${withBreaks(part)}</p>`);
   }
-  let html = inline(esc(block)).replace(/^#{1,6} (.*)$/gm, '<strong>$1</strong>');
-  if (/^\s*[-*] /m.test(html)) {
-    html = html.replace(/^\s*[-*] (.*)$/gm, '<li>$1</li>').replace(/(<li>[\s\S]*<\/li>)/, '<ul>$1</ul>');
-    return html;
-  }
-  return html.trim() ? `<p>${html.replace(/\n(?!<)/g, '<br>')}</p>` : '';
+  return out.join('');
 }
 
 /**
- * Minimal, safe Markdown: fenced code blocks, inline code, bold, italics, links, headings (as bold),
- * unordered lists, GitHub-style pipe tables, and paragraphs. All untrusted text is HTML-escaped.
+ * Minimal, safe Markdown: fenced code blocks (with the name of their language), inline code, bold,
+ * italics, links, headings, lists, quotations, rules, GitHub-style pipe tables, and paragraphs. All
+ * untrusted text is HTML-escaped.
  */
 export function markdown(src) {
   const parts = String(src ?? '').split(/```/);
@@ -129,9 +206,11 @@ export function markdown(src) {
         // A ```media fence carries a single JSON media reference → dedicated whitelisted renderer.
         const media = /^media[ \t]*\r?\n/.exec(part);
         if (media) return mediaFenceToHtml(part.slice(media[0].length));
-        return `<pre><code>${esc(part.replace(/^\w*\n/, ''))}</code></pre>`;
+        const lang = /^([\w+#.-]*)[ \t]*\r?\n/.exec(part);
+        const code = (lang ? part.slice(lang[0].length) : part).replace(/\n$/, '');
+        return `<pre${lang?.[1] ? ` data-lang="${esc(lang[1])}"` : ''}><code>${esc(code)}</code></pre>`;
       }
-      return part.split(/\n{2,}/).map(renderBlock).join('');
+      return part.split(/\n(?:[ \t]*\n)+/).map(renderBlock).join('');
     })
     .join('');
 }

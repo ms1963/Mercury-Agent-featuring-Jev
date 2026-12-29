@@ -18,6 +18,10 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.2.0 (2026-12-29): open issues, new look, security (GAPS §2cl).** Checked in a throwaway home with a scripted model, in Chromium and in
+the browser engine of Safari (WebKit) with the sizes of an iPad and an iPhone. A real iPad was not used. Issue #2 (Discord) and issue
+#3 (Slack) were not tested against the real services, because no server and no workspace were connected.
+
 **v6.1.0 (2026-12-28): briefing and companion show updates, not notes about the user (GAPS §2ck).** Checked on 2026-12-28 with a copy of
 the database and profile of an installation in daily use, and with a real model (`chatllm/route-llm`) in a throwaway home:
 
@@ -4015,6 +4019,26 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cl — Release v6.2.0: open issues, new look, security
+
+- **Gap 1, updates:** the tag of a static file was made from its time and size. npm sets the time of every packaged file to
+  1985-10-26, and `index.html` had 2781 bytes in v6.0.0 and in v6.1.0. The browser got the answer 304 and kept the old interface.
+  **Closed:** `packages/server/src/static-files.ts` makes the tag from the content. `Last-Modified` is no longer sent. Every import between
+  the scripts gets the version of the release when it is sent, so the source has no version numbers to keep in step.
+- **Gap 2, copy buttons:** `.copy-code` had `opacity: 0` until a mouse was over it, and `.copy-chat-label` was hidden below 680 px.
+  **Closed:** the code block has a head with the language and the button. No rule hides one of the copy buttons.
+- **Gap 3, security:** `GET /api/help` used the parameter `locale` as a directory; the request limit compared the raw address; many
+  expressions had quadratic or exponential run time on hostile text; the settings route accepted `__proto__`. **Closed** in the
+  modules concerned. `text/markup.ts` reads HTML and XML in linear time.
+- **Look:** `ui-helpers.js` holds the icons, `styles.css` the new colours and the layout. The layout of the chat bar depends on the width of
+  the chat (`@container`), because the companion takes a part of it.
+- **Options for the versions of the scripts.** (A) Write them into every import by hand, as before; one was forgotten more than once.
+  (B) A build step; the interface has none on purpose. (C) Add them when the file is sent. C was chosen.
+- **Not changed:** the reports of the code check about paths that are already confined, and the one tool that runs a command an
+  administrator wrote, stay as they are.
+- **Tests:** `tests/webui-look.test.ts`, `tests/hostile-input.test.ts`, `tests/gateway-refused-messages.test.ts`,
+  `tests/web-search-brave.test.ts`, `tests/wiki.test.ts`, `tests/server.test.ts`. The next free anchor is §2cm.
 
 ### §2ck — Release v6.1.0: briefing and companion show updates, not notes about the user
 

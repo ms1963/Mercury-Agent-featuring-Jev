@@ -190,7 +190,7 @@ export function npmInstallCommand(info: InstallInfo, target: string): { args: st
  */
 export function platformCommand(cmd: string, args: string[], platform: string = process.platform): { file: string; args: string[]; shell: boolean } {
   if (platform !== 'win32' || cmd !== 'npm') return { file: cmd, args, shell: false };
-  const quote = (a: string) => (/^[\w@.,/:\\=+-]+$/.test(a) ? a : `"${a.replace(/"/g, '\\"')}"`);
+  const quote = (a: string) => (/^[\w@.,/:\\=+-]+$/.test(a) ? a : `"${a.replace(/(\\*)("|$)/g, (_, slashes: string, end: string) => slashes + slashes + (end && '\\"'))}"`);
   return { file: 'npm.cmd', args: args.map(quote), shell: true };
 }
 

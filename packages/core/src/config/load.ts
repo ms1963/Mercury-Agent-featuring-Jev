@@ -61,9 +61,13 @@ export function loadDotEnv(file: string): void {
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** Names that lead from a plain object to the prototype all objects share. They are never settings. */
+export const isPrototypeKey = (key: string): boolean => key === '__proto__' || key === 'constructor' || key === 'prototype';
+
 export function deepMerge(base: Obj, over: Obj): Obj {
   const out: Obj = { ...base };
   for (const [k, v] of Object.entries(over)) {
+    if (isPrototypeKey(k)) continue;
     out[k] = isObj(v) && isObj(out[k]) ? deepMerge(out[k] as Obj, v) : v;
   }
   return out;
@@ -75,6 +79,7 @@ export function getPath(obj: unknown, path: string): unknown {
 
 export function setPath(obj: Obj, path: string, value: unknown): void {
   const keys = path.split('.');
+  if (keys.some(isPrototypeKey)) throw new Error(`"${path}" is not a setting`);
   let cur = obj;
   for (const k of keys.slice(0, -1)) {
     if (!isObj(cur[k])) cur[k] = {};

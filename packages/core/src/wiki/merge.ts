@@ -43,7 +43,7 @@ function isFiller(line: string): boolean {
   if (!s || s.length > 90) return false;
   if (/^[([<!\-\s]*(?:\.{3,}|…)[)\]>\-\s]*$/.test(s)) return true;
   const says = /\b(?:unchanged|no changes?|omitted|unveraendert|as (?:is|before|above)|the same)\b/;
-  if (/^(?:\(.*\)|\[.*\]|<!--.*-->)[.\s]*$/.test(s)) return says.test(s) || /^[([<!\-\s]*(?:\.{3}|…)/.test(s);
+  if (/^(?:\(.*\)|\[.*\]|<!--.*-->)[.\s]*$/s.test(s)) return says.test(s) || /^[([<!\-\s]*(?:\.{3}|…)/.test(s);
   if (/^(?:unchanged|no changes?|unveraendert)[.!]?$/.test(s)) return true;
   return says.test(s) && /^(?:the )?(?:(?:rest|remainder) of (?:the |this )?|existing |previous |remaining |other |all other )(?:page|file|content|contents|text|section|sections|entries|items|article|document)\b[^,;:]{0,30}$/.test(s);
 }

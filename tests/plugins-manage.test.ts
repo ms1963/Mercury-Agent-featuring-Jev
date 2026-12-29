@@ -59,7 +59,7 @@ function fakeGitRunner(): { runner: CommandRunner; calls: Array<{ cmd: string; a
   const runner: CommandRunner = (cmd, args, opts) => {
     calls.push({ cmd, args, cwd: opts.cwd });
     if (cmd === 'git' && args[0] === 'clone') {
-      const dest = args[2]!; // git clone <url> <dest>
+      const dest = args.at(-1)!; // git clone -- <url> <dest>
       mkdirSync(dest, { recursive: true });
       writeFileSync(join(dest, 'index.js'), 'export function setup(){}\n');
       writeFileSync(join(dest, 'package.json'), JSON.stringify({ name: 'cloned', version: '2.0.0' }));

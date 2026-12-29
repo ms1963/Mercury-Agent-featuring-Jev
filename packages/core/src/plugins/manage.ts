@@ -29,6 +29,7 @@ import {
 import { execFileSync } from 'node:child_process';
 import { basename, extname, join, resolve } from 'node:path';
 import { assetsDir } from '../config/load.js';
+import { trimEndOf } from '../text/markup.js';
 import { errorMessage } from '../types/common.js';
 
 /** Filename of the per-plugin install manifest written into each managed plugin directory. */
@@ -110,7 +111,7 @@ export function parseSource(src: string): PluginSource {
 
 /** Strip a trailing `.git` and any `#ref`/trailing slashes from a git location for name derivation. */
 function gitRepoBase(location: string): string {
-  let loc = location.replace(/#.*$/, '').replace(/\/+$/, '');
+  let loc = trimEndOf(location.split('#', 1)[0]!, '/');
   loc = loc.replace(/\.git$/, '');
   // Take the last path segment (handles both `/` and scp-style `:` separators).
   const seg = loc.split(/[/:]/).filter(Boolean).pop() ?? '';
@@ -322,9 +323,11 @@ export function installPlugin(pluginsDir: string, src: string, opts: PluginInsta
 
   // Place the files.
   if (source.type === 'git') {
+    // `ext::<command>` is a git address that runs a command, and one starting with "-" is an option.
+    if (source.location.startsWith('-') || source.location.includes('::')) throw new Error(`refusing git address "${source.location}"`);
     mkdirSync(pluginsDir, { recursive: true });
     try {
-      runner('git', ['clone', source.location, dir], { cwd: pluginsDir });
+      runner('git', ['clone', '--', source.location, dir], { cwd: pluginsDir });
     } catch (err) {
       throw new Error(`git clone failed: ${errorMessage(err)}`);
     }

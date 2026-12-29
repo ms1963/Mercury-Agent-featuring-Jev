@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createServer } from '@mercury/server';
+import { MERCURY_VERSION } from '@mercury/core';
 import { makeMercury } from './helpers.js';
 
 let ctx: Awaited<ReturnType<typeof makeMercury>>;
@@ -452,14 +453,22 @@ describe('server', () => {
 
   // §2am: static assets must revalidate on every load so a Mercury update never serves a mixed
   // stale/fresh set of unversioned ES modules (which broke the inline image-render path). Each
-  // served file carries Cache-Control: no-cache + a strong ETag (+ Last-Modified), and a matching
+  // served file carries Cache-Control: no-cache + a strong ETag made from its content, and a matching
   // If-None-Match yields a cheap 304.
   it('serves static JS with Cache-Control: no-cache and an ETag (§2am)', async () => {
     const res = await call('GET', '/js/chat.js');
     expect(res.statusCode).toBe(200);
     expect(res.headers['cache-control']).toBe('no-cache');
     expect(res.headers.etag).toMatch(/^"[^"]+"$/);
-    expect(res.headers['last-modified']).toBeTruthy();
+    // npm gives every packaged file the same time stamp, so a time must not decide whether a file is new.
+    expect(res.headers['last-modified']).toBeUndefined();
+  });
+
+  it('sends every script import with the version of this release', async () => {
+    const res = await call('GET', '/js/chat.js');
+    const imports = [...res.body.matchAll(/from '(\.\/[^']+)'/g)].map((m) => m[1]!);
+    expect(imports.length).toBeGreaterThan(4);
+    for (const i of imports) expect(i).toBe(`${i.split('?')[0]}?v=${MERCURY_VERSION}`);
   });
 
   it('answers a matching If-None-Match with 304 and no body (§2am)', async () => {

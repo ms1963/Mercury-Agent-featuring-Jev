@@ -36,7 +36,7 @@ export function deriveSkillName(trigger: string, toolNames: string[]): string {
   const base = (trigger || '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-|-$/g, '')
     .split('-')
     .filter((w) => w.length >= 3 && !STOPWORDS.has(w))
     .slice(0, 4)

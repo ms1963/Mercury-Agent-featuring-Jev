@@ -157,7 +157,7 @@ export class TelegramAdapter extends BaseAdapter {
 
   async send(out: OutboundMessage): Promise<void> {
     for (const text of chunkText(out.text, 4096)) {
-      await this.deps.transport.request(`${this.api}/sendMessage`, {
+      await this.post(`${this.api}/sendMessage`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ chat_id: out.chatId, text, reply_to_message_id: out.replyTo ? Number(out.replyTo) : undefined }),

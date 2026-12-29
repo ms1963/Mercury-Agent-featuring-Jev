@@ -102,7 +102,7 @@ function commandOf(tool: PermissionToolInfo, args: Record<string, unknown>): str
  * or shared-state-destroying actions, so they are never auto-approved regardless of mode.
  */
 const HARD_DENY: Array<[string, RegExp]> = [
-  ['recursive delete outside the workspace (rm -rf on /, ~, $HOME or ..)', /\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)+(\/|~|\$HOME|\/\*|\.\.)(\s|$)/],
+  ['recursive delete outside the workspace (rm -rf on /, ~, $HOME or ..)', /\brm\s+(?:(?:-[a-eg-qs-zA-QS-Z]*[rRf][a-zA-Z]*|--(?:recursive|force|no-preserve-root)?)\s+)+(\/|~|\$HOME|\/\*|\.\.)(\s|$)/],
   ['force git push (rewrites shared history)', /\bgit\s+push\b[^\n]*\s(--force(-with-lease)?\b|-[a-zA-Z]*f[a-zA-Z]*\b)/],
   ['disk format/overwrite', /\b(mkfs(\.\w+)?|fdisk|parted|wipefs)\b|\bdd\s+[^|]*of=\/dev\//],
   ['fork bomb', /:\(\)\s*\{\s*:\|:&\s*\};:/],

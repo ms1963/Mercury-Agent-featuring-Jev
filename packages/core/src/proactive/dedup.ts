@@ -19,6 +19,7 @@
  * No I/O, no LLM, no network — deterministic and unit-testable.
  */
 import { createHash } from 'node:crypto';
+import { trimEndOf } from '../text/markup.js';
 
 /** Sentinel a proactive subagent replies with when it found nothing new since the last delivery. */
 export const NO_NEW_ITEMS = 'NO_NEW_ITEMS';
@@ -56,13 +57,13 @@ const TRACKING_PARAM = /^(utm_[a-z]+|ref|ref_src|fbclid|gclid|mc_cid|mc_eid|cmpi
 
 /** Normalise a URL for comparison: lowercase host without www, no fragment/tracking params/trailing slash. */
 export function normUrl(raw: string): string {
-  const trimmed = raw.replace(/[.,;:!?*_>)\]]+$/, '');
+  const trimmed = trimEndOf(raw, '.,;:!?*_>)]');
   try {
     const u = new URL(trimmed);
     const host = u.hostname.toLowerCase().replace(/^www\./, '');
     const params = [...u.searchParams.entries()].filter(([k]) => !TRACKING_PARAM.test(k)).sort(([a], [b]) => a.localeCompare(b));
     const query = params.length ? `?${params.map(([k, v]) => `${k}=${v}`).join('&')}` : '';
-    const path = u.pathname.replace(/\/+$/, '');
+    const path = trimEndOf(u.pathname, '/');
     return `${host}${path}${query}`;
   } catch {
     return trimmed.toLowerCase();
@@ -79,19 +80,24 @@ export function extractUrls(text: string): string[] {
   return out;
 }
 
-const SOURCES_LINE = /^\s*(?:[-*]\s*)?(?:\*\*|__)?\s*sources?\s*(?:\(s\))?\s*:?\s*(?:\*\*|__)?\s*:?\s*$/i;
+/** "Sources:", also as a list item or in bold, alone on its line. */
+function isSourcesLine(line: string): boolean {
+  const s = line.trim();
+  return s.length <= 60 && /^(?:[-*]\s)?[\s*_]*sources?\s?(?:\(s\))?[\s*_:]*$/i.test(s);
+}
 
 /** Generic sub-labels inside an item ("**Why it matters:**") that must never start a new item. */
 const LABELS = new Set(['what happened', 'why it matters', 'context', 'implications', 'likely implications', 'who is affected', 'background', 'details', 'summary', 'key takeaways', 'takeaway', 'takeaways', 'bottom line', 'analysis', 'outlook', 'what s next', 'what to watch', 'impact', 'next steps']);
 
 /** The headline text of a line that starts an item (bold lead-in or Markdown heading), if any. */
 function headlineOf(line: string): string | undefined {
-  if (SOURCES_LINE.test(line)) return undefined;
-  const bold = /^\s*(?:[-*]|\d+[.)])?\s*(?:\*\*|__)(.+?)(?:\*\*|__)(\s*:)?/.exec(line);
-  const heading = /^\s*#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+  if (isSourcesLine(line)) return undefined;
+  const s = line.trim();
+  const bold = /^(?:(?:[-*]|\d{1,9}[.)])\s*)?(?:\*\*|__)(.+?)(?:\*\*|__)(\s*:)?/.exec(s);
+  const heading = /^#{1,6}\s(.+)$/.exec(s);
   // A bold lead-in that ends in a colon ("**Why it matters:**" / "**Context**:") is a label, not an item.
-  if (bold && !heading && (bold[2] || /:\s*$/.test(bold[1]!))) return undefined;
-  const text = (bold?.[1] ?? heading?.[1] ?? '').trim();
+  if (bold && !heading && (bold[2] || bold[1]!.trimEnd().endsWith(':'))) return undefined;
+  const text = (bold?.[1] ?? trimEndOf(heading?.[1] ?? '', '# \t')).trim();
   const norm = normText(text);
   if (!text || norm.length < 8 || LABELS.has(norm)) return undefined;
   if (/^sources?\b/i.test(text)) return undefined;
@@ -202,7 +208,7 @@ export function dropSeenItems(body: string, history: DeliveryFingerprint[]): { b
   // Trailing "Sources:" section (optionally opened by a code fence on the previous line).
   let tail = lines.length;
   for (let i = lines.length - 1; i > starts[starts.length - 1]!; i--) {
-    if (SOURCES_LINE.test(lines[i]!)) {
+    if (isSourcesLine(lines[i]!)) {
       tail = i > 0 && /^\s*```/.test(lines[i - 1]!) ? i - 1 : i;
       break;
     }

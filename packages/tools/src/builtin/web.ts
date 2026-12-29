@@ -2,7 +2,7 @@
  * Web tools (toolset "web"): search, fetch/extract, raw HTTP, RSS and weather.
  * Every request goes through `safeFetch` (SSRF protection); all output is untrusted.
  */
-import { defineTool, safeFetch, type AnyTool, type ToolContext, type ToolResult } from '@mercury/core';
+import { attribute, decodeEntities, defineTool, elements, firstElement, safeFetch, startTags, unwrapCdata, type AnyTool, type ToolContext, type ToolResult } from '@mercury/core';
 import { renderPage } from '../browser/backends.js';
 import { anyObj, arr, bool, extractLinks, extractMainContent, htmlToText, num, params, str, strEnum, truncate } from '../util.js';
 
@@ -40,22 +40,54 @@ function ddgUrl(raw: string): string {
   return uddg ? decodeURIComponent(uddg[1]!) : raw;
 }
 
+const hasClass = (tag: string, name: string): boolean => (attribute(tag, 'class') ?? '').split(/\s/).includes(name);
+
 /** Parse the main html.duckduckgo.com result page. */
 function parseDdgHtml(html: string, n: number): SearchHit[] {
   const hits: SearchHit[] = [];
-  const re = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
-  for (const m of html.matchAll(re)) {
-    hits.push({ title: htmlToText(m[2]!), url: ddgUrl(m[1]!), snippet: htmlToText(m[3]!) });
-    if (hits.length >= n) break;
+  let open: { title: string; url: string } | undefined;
+  for (const a of elements(html, ['a'])) {
+    if (hasClass(a.tag, 'result__a')) open = { title: htmlToText(a.inner), url: ddgUrl(decodeEntities(attribute(a.tag, 'href') ?? '')) };
+    else if (open?.url && hasClass(a.tag, 'result__snippet')) {
+      hits.push({ ...open, snippet: htmlToText(a.inner) });
+      open = undefined;
+      if (hits.length >= n) break;
+    }
   }
   return hits;
 }
 
 /** Parse the lite.duckduckgo.com result page (table-based; separate infrastructure). */
 function parseDdgLite(html: string, n: number): SearchHit[] {
-  const links = [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*class=['"]result-link['"][^>]*>([\s\S]*?)<\/a>/g)];
-  const snippets = [...html.matchAll(/<td[^>]*class=['"]result-snippet['"][^>]*>([\s\S]*?)<\/td>/g)].map((m) => htmlToText(m[1]!));
-  return links.slice(0, n).map((m, i) => ({ title: htmlToText(m[2]!), url: ddgUrl(m[1]!), snippet: snippets[i] ?? '' }));
+  const links = [...elements(html, ['a'])].filter((a) => hasClass(a.tag, 'result-link') && attribute(a.tag, 'href'));
+  const snippets = [...elements(html, ['td'])].filter((c) => hasClass(c.tag, 'result-snippet')).map((c) => htmlToText(c.inner));
+  return links.slice(0, n).map((a, i) => ({ title: htmlToText(a.inner), url: ddgUrl(decodeEntities(attribute(a.tag, 'href')!)), snippet: snippets[i] ?? '' }));
+}
+
+/** Brave allows one request per second on its smallest plan, so one refusal for speed is repeated after this wait. */
+const BRAVE_RETRY_MS = 1_200;
+
+/**
+ * One call to the Brave Search API. A refused key or an exhausted plan is an error with its reason,
+ * never an empty result list: "no results" would read as "there is nothing about this".
+ */
+export async function braveGet<T>(base: string, path: string, query: Record<string, string>): Promise<T> {
+  const key = process.env.BRAVE_API_KEY;
+  if (!key) throw new Error('Brave search needs a key: set BRAVE_API_KEY and restart the server');
+  let root = base;
+  while (root.endsWith('/')) root = root.slice(0, -1);
+  const url = `${root}/res/v1/${path}?${new URLSearchParams(query)}`;
+  for (let attempt = 1; ; attempt++) {
+    // The address comes from the configuration, so a gateway in the own network is allowed. No redirects: the key goes only there.
+    const res = await safeFetch(url, { headers: { 'X-Subscription-Token': key, Accept: 'application/json' } }, { allowPrivate: true, maxRedirects: 0 });
+    if (res.ok) return (await res.json()) as T;
+    if (res.status === 429 && attempt === 1) {
+      await new Promise((r) => setTimeout(r, BRAVE_RETRY_MS));
+      continue;
+    }
+    const why = res.status === 401 || res.status === 403 || res.status === 422 ? 'the key was refused' : res.status === 429 ? 'too many searches for this key' : 'the search service failed';
+    throw new Error(`Brave search: HTTP ${res.status}, ${why}`);
+  }
 }
 
 /** Search providers. DuckDuckGo (HTML endpoint) needs no key; SearXNG/Brave require config. */
@@ -68,11 +100,13 @@ export async function webSearch(ctx: ToolContext, query: string, n: number): Pro
     return (data.results ?? []).slice(0, n).map((r) => ({ title: r.title, url: r.url, snippet: r.content ?? '' }));
   }
   if (cfg.searchProvider === 'brave') {
-    const key = process.env.BRAVE_API_KEY;
-    if (!key) throw new Error('BRAVE_API_KEY is not set');
-    const res = await safeFetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=${n}`, { headers: { 'X-Subscription-Token': key, Accept: 'application/json' } });
-    const data = (await res.json()) as { web?: { results?: Array<{ title: string; url: string; description?: string }> } };
-    return (data.web?.results ?? []).slice(0, n).map((r) => ({ title: r.title, url: r.url, snippet: htmlToText(r.description ?? '') }));
+    const data = await braveGet<{ web?: { results?: Array<{ title: string; url: string; description?: string; age?: string }> } }>(cfg.braveUrl, 'web/search', { q: query, count: String(n) });
+    return (data.web?.results ?? []).slice(0, n).map((r) => ({
+      title: htmlToText(r.title),
+      url: r.url,
+      // Brave names the age of news ("2 days ago", "December 27, 2026"); a news look-up needs it to judge how fresh a hit is.
+      snippet: [r.age ? `(${r.age})` : '', htmlToText(r.description ?? '')].filter(Boolean).join(' '),
+    }));
   }
   // Keyless DuckDuckGo scraping. The main HTML endpoint aggressively rate-limits rapid or
   // automated queries (e.g. a scheduled roundup firing several searches at once), returning
@@ -242,17 +276,25 @@ export const httpRequest = defineTool<{ url: string; method?: string; headers?: 
 
 /** Minimal RSS/Atom parser (title, link, date, summary). */
 export function parseFeed(xml: string): Array<{ title: string; link: string; date?: string; summary?: string }> {
-  const items = [...xml.matchAll(/<(item|entry)\b[\s\S]*?<\/\1>/g)].map((m) => m[0]);
-  const tag = (s: string, t: string) => {
-    const m = new RegExp(`<${t}\\b[^>]*>([\\s\\S]*?)<\\/${t}>`).exec(s);
-    return m ? htmlToText(m[1]!.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')) : undefined;
+  const text = (item: string, name: string): string | undefined => {
+    const inner = firstElement(item, name);
+    return inner === undefined ? undefined : htmlToText(unwrapCdata(inner));
   };
-  return items.map((it) => ({
-    title: tag(it, 'title') ?? '(untitled)',
-    link: tag(it, 'link') || /<link[^>]+href="([^"]+)"/.exec(it)?.[1] || '',
-    date: tag(it, 'pubDate') ?? tag(it, 'updated') ?? tag(it, 'published'),
-    summary: (tag(it, 'description') ?? tag(it, 'summary'))?.slice(0, 300),
+  return [...elements(xml, ['item', 'entry'])].map(({ inner }) => ({
+    title: text(inner, 'title') ?? '(untitled)',
+    link: text(inner, 'link') || feedLink(inner),
+    date: text(inner, 'pubdate') ?? text(inner, 'updated') ?? text(inner, 'published'),
+    summary: (text(inner, 'description') ?? text(inner, 'summary'))?.slice(0, 300),
   }));
+}
+
+/** Atom keeps the address of an entry in an attribute: `<link href="...">`. */
+function feedLink(item: string): string {
+  for (const tag of startTags(item, 'link')) {
+    const href = attribute(tag, 'href');
+    if (href) return decodeEntities(href);
+  }
+  return '';
 }
 
 export const rssRead = defineTool<{ url: string; max_items?: number }>({

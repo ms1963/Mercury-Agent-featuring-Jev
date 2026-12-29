@@ -118,8 +118,10 @@ export class UndoStore {
       for (const line of text.split(/\r?\n/)) {
         const m = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/.exec(line) ?? /^\*\*\* Move to: (.+)$/.exec(line);
         if (m) out.push(m[1]!.trim());
-        const mv = /^\*\*\* Move File: (.+?) -> (.+)$/.exec(line);
-        if (mv) out.push(mv[1]!.trim(), mv[2]!.trim());
+        if (line.startsWith('*** Move File: ')) {
+          const [from, ...to] = line.slice(15).split(' -> ');
+          if (from && to.length) out.push(from.trim(), to.join(' -> ').trim());
+        }
       }
       return out;
     }

@@ -98,7 +98,7 @@ describe('no panel shows a native file input', () => {
 
   it('the bundle picker does not filter by type, so the iPad file picker cannot grey a bundle out', () => {
     const src = readFileSync(join(publicJs, 'panels-admin-advanced.js'), 'utf8');
-    expect(src).toContain("from './file-picker.js?v=");
+    expect(src).toContain("from './file-picker.js'");
     expect(src).not.toMatch(/accept:/);
     expect(readFileSync(join(publicJs, 'file-picker.js'), 'utf8')).not.toMatch(/accept:/);
   });

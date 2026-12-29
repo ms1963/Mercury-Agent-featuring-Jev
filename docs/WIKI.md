@@ -36,9 +36,10 @@ wiki/
   wiki/             LLM-authored markdown pages, one topic per file (<slug>.md)
   index.md          table of contents (regenerated deterministically on every ingest)
   log.md            append-only log of ingest and lint operations
-  SCHEMA.md         page conventions / schema (seeded once; configurable name)
+  SCHEMA.md         your rules for the pages (seeded once; sent to the model once you have changed it)
   history/          earlier versions of each page (<slug>/<time>.md, the newest 50 are kept)
   .wiki-state.json  small state file (last-ingest / last-lint markers)
+  users/<user id>/  a complete wiki per user, only with `wiki.scope: user`
   .wiki-lock        present while an ingest writes, so that two processes do not overwrite each other
 ```
 
@@ -101,10 +102,10 @@ are answered once (single-flight).
 
 | Check | How it works | LLM? |
 |---|---|---|
-| **orphan** | a page nothing links to (not in `index.md`, not linked by any page); skipped when there is only one page | no |
+| **orphan** | a page that no other page links to (`index.md` lists every page and does not count); skipped when there is only one page | no |
 | **broken-link** | an outgoing link (frontmatter `links` or body `[t](slug.md)` / `[[slug]]`) to a page that does not exist | no |
 | **stub** | body shorter than `wiki.stubMinChars`, or containing a placeholder marker (TODO/TBD/FIXME/WIP/…) | no |
-| **stale** | a raw source whose mtime is newer than the page's `synthesized` timestamp | no |
+| **stale** | the file a source was read from has changed since, or it was read again and the page still rests on the older version | no |
 | **contradiction** | the LLM is asked whether any pages factually conflict | **yes** |
 
 The four deterministic checks never call the LLM. The contradiction check is the only
@@ -142,7 +143,8 @@ Add a `wiki` section to your config (all keys are optional and backward-compatib
 |---|---|---|
 | `wiki.enabled` | `true` | Master switch for the tools + CLI. When `false`, the tools report the subsystem as disabled. |
 | `wiki.dir` | `""` → `<dataDir>/wiki` | Wiki root directory. |
-| `wiki.schemaFile` | `"SCHEMA.md"` | Name of the schema/convention file inside the wiki dir. |
+| `wiki.scope` | `"shared"` | `shared`: one wiki for all users. `user`: every user has a wiki of their own and never sees pages of others. Changing it moves nothing. |
+| `wiki.schemaFile` | `"SCHEMA.md"` | Name of the file with your rules inside the wiki dir. Its text goes along with every ingest once you have edited it. |
 | `wiki.stubMinChars` | `200` | Pages whose body is shorter than this are flagged as stubs. |
 | `wiki.autoContext` | `true` | Add the pages that match a message to the context of the answer. |
 | `wiki.autoContextPages` | `3` | At most this many pages per answer (1 to 20). |
@@ -172,6 +174,7 @@ mercury wiki query "how do I configure providers?"
 mercury wiki lint                      # full lint (incl. LLM contradiction check)
 mercury wiki lint --delta --no-llm     # only changed pages, deterministic checks only
 mercury wiki lint --json               # machine-readable report
+mercury wiki status --user michael     # with wiki.scope user: the wiki of this user
 ```
 
 `lint` prints a report grouped by issue type and **exits non-zero when any issue is

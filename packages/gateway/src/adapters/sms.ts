@@ -31,7 +31,7 @@ export class SmsAdapter extends BaseAdapter {
     const sid = this.need('accountSid', 'TWILIO_ACCOUNT_SID');
     const auth = Buffer.from(`${sid}:${this.need('authToken', 'TWILIO_AUTH_TOKEN')}`).toString('base64');
     for (const Body of chunkText(out.text, 1500)) {
-      await this.deps.transport.request(`${this.opt('apiBase') ?? 'https://api.twilio.com'}/2010-04-01/Accounts/${sid}/Messages.json`, {
+      await this.post(`${this.opt('apiBase') ?? 'https://api.twilio.com'}/2010-04-01/Accounts/${sid}/Messages.json`, {
         method: 'POST',
         headers: { authorization: `Basic ${auth}`, 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ To: out.chatId, From: this.need('from', 'TWILIO_FROM'), Body }).toString(),

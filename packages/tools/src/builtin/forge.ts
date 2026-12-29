@@ -54,9 +54,9 @@ async function ghAvailable(cwd: string): Promise<boolean> {
 export function parseRepoSlug(remoteUrl: string): { owner: string; repo: string } | undefined {
   const url = remoteUrl.trim();
   // git@github.com:owner/repo.git  |  ssh://git@github.com/owner/repo.git  |  https://github.com/owner/repo(.git)
-  const m = /github\.com[:/]+([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url);
-  if (!m) return undefined;
-  return { owner: m[1]!, repo: m[2]! };
+  const m = /github\.com[:/]+([^/:][^/]*)\/([^/]+)\/?$/.exec(url);
+  const repo = m?.[2]!.replace(/\.git$/, '');
+  return m && repo ? { owner: m[1]!, repo } : undefined;
 }
 
 /** Resolve the origin repo slug for a working directory. */

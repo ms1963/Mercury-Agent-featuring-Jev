@@ -50,7 +50,7 @@ export function findMatches(hay: string, needle: string): Match[] {
  * match (collapsed runs of spaces/tabs) and per-line-trimmed match (leading/trailing whitespace).
  */
 export function diagnoseMiss(hay: string, needle: string): string {
-  const normWs = (s: string): string => s.replace(/[ \t]+/g, ' ').replace(/[ \t]+$/gm, '');
+  const normWs = (s: string): string => s.replace(/[ \t]+/g, ' ').replace(/ $/gm, '');
   if (normWs(hay).includes(normWs(needle))) {
     return 'a near-match exists but differs in whitespace (spaces vs tabs, or trailing spaces). Re-read the file and copy the exact bytes, or adjust old_text to match the file whitespace.';
   }

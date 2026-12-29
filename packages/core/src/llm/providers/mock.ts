@@ -16,6 +16,7 @@
  * Tests can also queue scripted responses with `enqueue()`.
  */
 import type { ChatMessage, DeltaHandler, LLMRequest, LLMResponse, ModelCapabilities, ModelInfo, ToolCall } from '../../types/messages.js';
+import { dropElements } from '../../text/markup.js';
 import { estimateTokens, newId, safeJsonParse } from '../../types/common.js';
 import { DEFAULT_CAPS, type LLMProvider } from '../provider.js';
 
@@ -92,14 +93,14 @@ export class MockProvider implements LLMProvider {
 }
 
 function stripUntrusted(text: string): string {
-  return text.replace(/<untrusted_content[\s\S]*?<\/untrusted_content[^>]*>/g, '').trim();
+  return dropElements(text, ['untrusted_content'], '').trim();
 }
 
 function trailingToolResults(messages: ChatMessage[]): string {
   const out: string[] = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    if (m.role === 'tool') out.unshift(`- ${m.name ?? 'tool'}: ${m.content.replace(/<\/?untrusted_content[^>]*>/g, '').trim().slice(0, 400)}`);
+    if (m.role === 'tool') out.unshift(`- ${m.name ?? 'tool'}: ${m.content.replace(/<\/?untrusted_content[^<>]*>/g, '').trim().slice(0, 400)}`);
     else if (m.role === 'user' && m.content.startsWith('Observation:')) out.unshift(`- ${m.content.slice(12).trim().slice(0, 400)}`);
     else break;
   }
@@ -126,7 +127,7 @@ function jsonAnswer(messages: ChatMessage[], userText: string): Record<string, u
   const prompt = messages.map((m) => m.content).join('\n');
   if (/"steps"/.test(prompt)) {
     const goal = /GOAL:\s*(.+)/.exec(prompt)?.[1] ?? userText;
-    const parts = goal.split(/\s+(?:and then|then|and)\s+/i).filter(Boolean).slice(0, 4);
+    const parts = goal.split(/\s(?:and then|then|and)\s/i).map((s) => s.trim()).filter(Boolean).slice(0, 4);
     return { steps: parts.length ? parts : [goal] };
   }
   if (/"approaches"/.test(prompt)) return { approaches: ['Direct answer', 'Step-by-step analysis', 'Use tools to verify'] };

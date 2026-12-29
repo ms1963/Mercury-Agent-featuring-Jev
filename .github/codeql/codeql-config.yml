@@ -1,0 +1,10 @@
+name: Mercury CodeQL configuration
+
+# js/missing-rate-limiting looks for a limiter on each single route. Mercury has one limiter in an
+# onRequest hook that Fastify runs for every address under /api (packages/server/src/http.ts), which the
+# query does not recognise: it reported every route. tests/hostile-input.test.ts proves the limit, also for
+# addresses in another spelling, and that no route is registered before the hook. The two routes outside
+# /api it also reported are the MCP endpoint, which needs a token, and the files of the web interface.
+query-filters:
+  - exclude:
+      id: js/missing-rate-limiting

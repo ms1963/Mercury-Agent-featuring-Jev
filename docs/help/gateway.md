@@ -45,6 +45,70 @@ mercury config set gateway.adapters.telegram.enabled true
 
 `mercury gateway status` must list `telegram`. Approve the pairing code with `mercury gateway pair CODE`.
 
+## Discord, step by step
+
+Discord sends each question to your server, so Mercury needs a public https address. You need the administrator's
+terminal of that server.
+
+1. Open https://discord.com/developers/applications and press **New Application**. Copy the **Public Key** from
+   **General Information**, and the token from **Bot** (press **Reset Token**).
+2. Add both to `~/.mercury/.env`, run the commands, and restart Mercury:
+
+   ```sh
+   # in ~/.mercury/.env
+   DISCORD_BOT_TOKEN=<your token>
+   DISCORD_PUBLIC_KEY=<your public key>
+
+   # in the terminal
+   mercury config set gateway.enabled true
+   mercury config set gateway.adapters.discord.type discord
+   ```
+
+   Mercury checks both values when it starts, and registers the command `/ask`.
+3. Back in **General Information**, enter `https://<your server>/webhooks/discord` as **Interactions Endpoint URL** and
+   save. Discord accepts it only while Mercury is running.
+4. Open `https://discord.com/oauth2/authorize?client_id=<application id>` and add the bot to your account or to a
+   server. The application id is in **General Information**.
+5. Type `/ask` and a question. The bot answers with a **pairing code**. Approve it in **Integrations** or with
+   `mercury gateway pair CODE`, then ask again.
+
+The bot sees only what you write after `/ask`. It does not read other messages, so it needs no Message Content intent.
+To let Mercury write to a channel on its own (reminders, reports), add the bot to the server with the permission
+**Send Messages**.
+
+## Slack, step by step
+
+Slack also needs the public https address of your server.
+
+1. Open https://api.slack.com/apps, press **Create New App** and **From a manifest**, and choose your workspace. Paste
+   the text of [docs/slack-app-manifest.yaml](https://github.com/ms1963/Mercury-Agent-featuring-Jev/blob/main/docs/slack-app-manifest.yaml)
+   with your address in place of `mercury.example.com`.
+2. Press **Install to Workspace**. Copy the **Bot User OAuth Token** from **OAuth & Permissions** and the
+   **Signing Secret** from **Basic Information**.
+3. Add both to `~/.mercury/.env`, run the commands, and restart Mercury:
+
+   ```sh
+   # in ~/.mercury/.env
+   SLACK_BOT_TOKEN=<your bot token>
+   SLACK_SIGNING_SECRET=<your signing secret>
+
+   # in the terminal
+   mercury config set gateway.enabled true
+   mercury config set gateway.adapters.slack.type slack
+   ```
+
+4. In Slack's app settings open **Event Subscriptions** and press **Retry** next to the request URL until it says
+   **Verified**. This works only while Mercury is running with the signing secret.
+5. Write a direct message to the bot. It answers with a **pairing code**. Approve it in **Integrations** or with
+   `mercury gateway pair CODE`, then write again.
+
+In a channel, invite the bot with `/invite @Mercury` and mention it. It ignores messages that do not mention it.
+
+## When a message does not arrive
+
+**Integrations** shows the last reason a platform gave for refusing a message, for example
+`missing_scope, the app needs the permission chat:write`. The note disappears when a message gets through again.
+
 ## Voice memos and triage
 
 Voice memos are transcribed automatically. Messages the Jev triage is unsure about land in

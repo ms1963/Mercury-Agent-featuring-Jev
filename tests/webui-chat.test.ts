@@ -359,9 +359,8 @@ describe('chat.js — read-aloud button on every answer (v5.23.0)', () => {
   });
 
   it('loads the same voice.js as the settings panel', () => {
-    const version = (js: string) => /from '\.\/voice\.js\?v=([\d.]+)'/.exec(js)?.[1];
-    expect(version(chatJs)).toBeTruthy();
-    expect(version(readFileSync(join(publicJs, 'panels-settings.js'), 'utf8'))).toBe(version(chatJs));
+    // No version in the source: the server adds the one of the running release to every import.
+    for (const js of [chatJs, readFileSync(join(publicJs, 'panels-settings.js'), 'utf8')]) expect(js).toMatch(/from '\.\/voice\.js'/);
   });
 });
 
@@ -437,7 +436,7 @@ describe('chat.js — per-message copy + copy-whole-chat wiring (v4.3.0, source 
   it('has a reusable copyButton factory with ✓ success feedback and an accessible label', () => {
     expect(chatJs).toMatch(/function copyButton/);
     expect(chatJs).toContain("'aria-label': label");
-    expect(chatJs).toContain("btn.textContent = '✓'");
+    expect(chatJs).toContain("icoEl.innerHTML = icon('check')");
     expect(chatJs).toContain("btn.classList.add('copied')");
   });
 

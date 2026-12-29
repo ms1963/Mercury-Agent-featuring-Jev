@@ -4,21 +4,21 @@
  * DOM-bound wiring stays in chat.js and is covered by source-level guards in the tests.
  */
 import { esc, markdown } from './markdown.js';
+import { icon } from './ui-helpers.js';
 
-/** The copy-code button markup injected into each <pre>. `label` is used as the accessible title. */
+/** The copy-code button markup injected into each <pre>: icon and label, always visible. */
 export function copyCodeButtonHtml(label = 'Copy') {
-  // Icon-only (⧉) like the other chat icon buttons (🔊/🎤); the translated label rides as title/aria.
-  return `<button type="button" class="copy-code" title="${esc(label)}" aria-label="${esc(label)}">⧉</button>`;
+  return `<button type="button" class="copy-code" title="${esc(label)}" aria-label="${esc(label)}"><span class="ico">${icon('copy')}</span><span class="copy-code-label">${esc(label)}</span></button>`;
 }
 
 /**
- * Post-render pass as a PURE string transform: insert a copy-code button into every <pre> emitted
- * by markdown(). Kept string-based (rather than DOM) so "post-render adds a button to each code
- * block" is directly testable. A single delegated click handler in chat.js copies the <code> text.
+ * Post-render pass as a PURE string transform: give every <pre> emitted by markdown() a bar with the
+ * language and a copy button. Kept string-based (rather than DOM) so "post-render adds a button to each
+ * code block" is directly testable. A single delegated click handler in chat.js copies the <code> text.
  */
 export function wrapCodeBlocks(html, label = 'Copy') {
   const btn = copyCodeButtonHtml(label);
-  return String(html ?? '').replace(/<pre>/g, `<pre class="code-block">${btn}`);
+  return String(html ?? '').replace(/<pre(?: data-lang="([^"]*)")?>/g, (_m, lang) => `<pre class="code-block"><span class="code-head"><span class="code-lang">${lang ?? ''}</span>${btn}</span>`);
 }
 
 /**

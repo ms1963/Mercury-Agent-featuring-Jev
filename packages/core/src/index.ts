@@ -113,6 +113,7 @@ export * from './skills/composer.js';
 export * from './skills/installer.js';
 export * from './skills/parser.js';
 export * from './skills/registry.js';
+export * from './text/markup.js';
 export * from './tools/approvals.js';
 export * from './tools/executor.js';
 export * from './tools/registry.js';
@@ -136,6 +137,7 @@ export { LocalVoice, type LocalVoiceJob, type LocalVoiceOptions, type LocalVoice
 export { LOCAL_VOICES, VOICE_MANIFEST, type VoiceManifest } from './voice/local/manifest.js';
 export * from './voice/providers/openrouter.js';
 export * from './wiki/service.js';
+export { WikiSet, type WikiScope } from './wiki/set.js';
 export { createWikiLlm, type WikiAsk } from './wiki/llm.js';
 export { applyEdit, mergeAppend, mergeContent } from './wiki/merge.js';
 export { WikiSearch, excerptOf, type WikiHit } from './wiki/search.js';

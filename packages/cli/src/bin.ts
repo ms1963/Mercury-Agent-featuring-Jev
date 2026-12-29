@@ -38,7 +38,7 @@ Usage: mercury <command> [options]
   learn [stats [bucket]|hints <task>|playbooks]   What the agent learned from its runs (routing, hints, playbooks)
   schedule [list|add|pause|resume|delete|run]   e.g. schedule add --when "every day at 9am" Summarise news
   workflow [list|run <name> <input>|edit <name> --description d|delete <name>]
-  wiki [init|status|ingest <path|->|query "<q>"|lint [--delta] [--no-llm]]
+  wiki [init|status|ingest <path|->|query "<q>"|lint [--delta] [--no-llm]] [--user <name>]
   addin [list|scaffold <name>]   Manage declarative add-ins (tools/personalities/permissions)
   bundle [list|export <name>|inspect <file>|install <file>]
                             Export/install a signed, versioned agent bundle ("Mercury pack")

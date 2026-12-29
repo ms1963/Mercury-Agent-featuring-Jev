@@ -1240,7 +1240,8 @@ export async function evalCmd(m: Mercury, a: Args): Promise<void> {
 }
 
 export async function wikiCmd(m: Mercury, a: Args): Promise<void> {
-  const wiki = m.wiki;
+  // With one wiki per user the command works on the wiki of --user, or of the local user.
+  const wiki = m.wikis.scope === 'shared' ? m.wikis.shared : m.wikis.forUser((flag(a, 'user') ? m.principalFor(flag(a, 'user')) : await m.localPrincipal()).userId);
   const [, sub = 'status', arg] = a._;
   switch (sub) {
     case 'init': {
@@ -1294,7 +1295,7 @@ export async function wikiCmd(m: Mercury, a: Args): Promise<void> {
       return;
     }
     default:
-      throw new Error('usage: mercury wiki init|status|ingest <path|->|query "<q>"|lint [--delta] [--no-llm]');
+      throw new Error('usage: mercury wiki init|status|ingest <path|->|query "<q>"|lint [--delta] [--no-llm] [--user <name>]');
   }
 }
 

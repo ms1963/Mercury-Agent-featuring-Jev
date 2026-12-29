@@ -60,7 +60,7 @@ export class XAdapter extends BaseAdapter {
 
   async send(out: OutboundMessage): Promise<void> {
     for (const text of chunkText(out.text, 9500)) {
-      await this.deps.transport.request(`${this.api}/2/dm_conversations/with/${out.chatId}/messages`, {
+      await this.post(`${this.api}/2/dm_conversations/with/${out.chatId}/messages`, {
         method: 'POST',
         headers: { authorization: `Bearer ${this.need('token', 'X_BEARER_TOKEN')}`, 'content-type': 'application/json' },
         body: JSON.stringify({ text }),

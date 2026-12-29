@@ -45,6 +45,7 @@ const unitMs = (u: string) => UNIT_MS[u.replace(/s$/, '')] ?? UNIT_MS[u];
 
 /** Returns undefined when the phrase is not understood. */
 export function parseSchedule(input: string, now = new Date()): ScheduleSpec | undefined {
+  if (input.length > 200) return undefined;
   const text = input.trim().toLowerCase().replace(/\s+/g, ' ');
   if (isValidCron(text)) return { kind: 'cron', spec: text, description: `cron "${text}"` };
 

@@ -3,7 +3,7 @@ import { api, badge, h, json, safe, stream, t, table, toast, when , apiCached} f
 import { confirmDialog, promptDialog, dangerConfirm, runToolForm, modal } from './modal.js';
 import { openSession } from './chat.js';
 import { isAdmin } from './panels-common.js';
-import { filePicker } from './file-picker.js?v=5.21.2';
+import { filePicker } from './file-picker.js';
 
 const field = (placeholder, attrs = {}) => h('input', { placeholder, ...attrs });
 const refreshBtn = (fn) => h('button', { onclick: safe(fn) }, t('common.refresh'));

@@ -15,6 +15,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { trimOf } from '../text/markup.js';
 
 /** Restrictive owner-only permissions for a user's private workspace. */
 const DIR_MODE = 0o700;
@@ -29,11 +30,7 @@ export type WorkspaceSubdir = (typeof WORKSPACE_SUBDIRS)[number];
  * back to a stable `user` segment so an exotic username never yields an empty or traversing path.
  */
 export function sanitizeUsername(username: string): string {
-  const safe = (username || '')
-    .toLowerCase()
-    .replace(/[^\w.-]+/g, '-')
-    .replace(/^[-.]+|[-.]+$/g, '')
-    .slice(0, 64);
+  const safe = trimOf((username || '').toLowerCase().replace(/[^\w.-]+/g, '-'), '-.').slice(0, 64);
   return safe || 'user';
 }
 

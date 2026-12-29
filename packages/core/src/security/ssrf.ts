@@ -30,6 +30,7 @@ for (const [net, prefix] of [
 /** Expand an IPv6 literal (incl. embedded dotted IPv4) into 8 16-bit groups. */
 function ipv6Groups(ip: string): number[] | undefined {
   let v = ip.toLowerCase().split('%')[0]!;
+  if (v.length > 64) return undefined;
   const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(v);
   if (dotted) {
     const o = dotted[1]!.split('.').map(Number);

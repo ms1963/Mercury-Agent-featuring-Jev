@@ -1,6 +1,6 @@
 /** BaseAdapter: shared plumbing (config access, status, chunking, polling loops). */
 import { redactSecrets } from '@mercury/core';
-import type { Adapter, AdapterDeps, AdapterStatus, InboundMessage, InboundSink, OutboundMessage } from './types.js';
+import type { Adapter, AdapterDeps, AdapterStatus, HttpRequestInit, HttpResponse, InboundMessage, InboundSink, OutboundMessage } from './types.js';
 
 /** Split long text into platform-sized chunks, preferring paragraph/line boundaries. */
 export function chunkText(text: string, max: number): string[] {
@@ -27,12 +27,44 @@ export class AdapterError extends Error {
   }
 }
 
+/** A platform that asks for a longer pause than this gets its error reported instead. */
+const MAX_PAUSE_MS = 30_000;
+
+/** The reason a platform gives for a refusal: the usual fields of a JSON error, else the text itself. */
+export function refusalText(body: string): string {
+  let text = body;
+  try {
+    const d = JSON.parse(body) as { description?: unknown; message?: unknown; detail?: unknown; error?: unknown; errors?: Array<{ message?: unknown }> };
+    const nested = d.error && typeof d.error === 'object' ? (d.error as { message?: unknown }).message : d.error;
+    const found = [d.description, d.message, nested, d.detail, d.errors?.[0]?.message].find((v) => typeof v === 'string' && v);
+    if (found) text = String(found);
+  } catch {
+    /* not JSON */
+  }
+  return text.replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
+/** How long a platform wants us to wait after "too many requests": the header, or the field Telegram and Discord use. */
+function pauseMs(res: HttpResponse, body: string): number {
+  let seconds = Number(res.headers['retry-after']);
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    try {
+      const d = JSON.parse(body) as { retry_after?: number; parameters?: { retry_after?: number } };
+      seconds = Number(d.parameters?.retry_after ?? d.retry_after);
+    } catch {
+      /* no hint */
+    }
+  }
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 1000;
+}
+
 export abstract class BaseAdapter implements Adapter {
   abstract readonly type: string;
   readonly textOnly: boolean = true;
   protected sink?: InboundSink;
   protected state: AdapterStatus = { connected: false };
   private loops: AbortController[] = [];
+  private sendFailed = false;
   /** Tokens and passwords this adapter has read; they never reach a status or a log line. */
   private sensitive = new Set<string>();
 
@@ -79,6 +111,45 @@ export abstract class BaseAdapter implements Adapter {
 
   status(): AdapterStatus {
     return this.state;
+  }
+
+  /**
+   * Hand something to the platform. A refused message is an error with the platform's reason, never
+   * silence: the sender would otherwise believe that it arrived. The reason also shows in the status
+   * until a message gets through again. "Too many requests" is repeated once after the pause the
+   * platform asks for.
+   */
+  protected async post(url: string, init: HttpRequestInit): Promise<HttpResponse> {
+    for (let attempt = 1; ; attempt++) {
+      const res = await this.deps.transport.request(url, { method: 'POST', ...init });
+      if (res.ok) {
+        this.delivered();
+        return res;
+      }
+      const body = await res.text().catch(() => '');
+      const pause = pauseMs(res, body);
+      if (res.status === 429 && attempt === 1 && pause <= MAX_PAUSE_MS) {
+        await new Promise((r) => setTimeout(r, pause));
+        continue;
+      }
+      const reason = refusalText(body);
+      throw this.refused(`${this.type}: message not accepted, HTTP ${res.status}${reason ? ` (${reason})` : ''}`, res.status === 401 || res.status === 403 ? 'unauthorized' : 'api');
+    }
+  }
+
+  /** Note a refused message in the status and return the error to throw. */
+  protected refused(message: string, code: string): AdapterError {
+    const error = this.safeError(message);
+    this.sendFailed = true;
+    this.state = { ...this.state, error, code };
+    return new AdapterError(error, code);
+  }
+
+  /** A message got through: a refusal noted earlier is over. */
+  protected delivered(): void {
+    if (!this.sendFailed) return;
+    this.sendFailed = false;
+    this.state = { ...this.state, error: undefined, code: undefined };
   }
 
   /** Push an inbound message to the gateway. */

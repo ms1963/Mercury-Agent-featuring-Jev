@@ -5,7 +5,7 @@
  *  - fetch:      dependency-free fallback; fetches HTML, exposes links as clickable refs
  * Pages are presented to the model as a numbered "snapshot" of text + interactive elements.
  */
-import { assertSafeUrl, safeFetch } from '@mercury/core';
+import { assertSafeUrl, firstElement, safeFetch } from '@mercury/core';
 import { extractLinks, htmlToText, truncate } from '../util.js';
 
 export interface BrowserPage {
@@ -46,7 +46,7 @@ export class FetchBrowser implements BrowserSession {
 
   private render(): BrowserPage {
     if (!this.page) throw new Error('No page open. Call browser_navigate first.');
-    const title = htmlToText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(this.page.html)?.[1] ?? '') || this.page.url;
+    const title = htmlToText(firstElement(this.page.html, 'title') ?? '') || this.page.url;
     const links = this.page.links.map((l, i) => `[${i + 1}] link "${l.text}" → ${l.href}`).join('\n');
     return { url: this.page.url, title, snapshot: truncate(`${htmlToText(this.page.html)}\n\nInteractive elements:\n${links}`, 15_000) };
   }

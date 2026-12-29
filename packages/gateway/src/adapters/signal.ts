@@ -49,7 +49,7 @@ export class SignalAdapter extends BaseAdapter {
 
   async send(out: OutboundMessage): Promise<void> {
     for (const message of chunkText(out.text, 4000)) {
-      await this.deps.transport.request(`${this.base}/v2/send`, {
+      await this.post(`${this.base}/v2/send`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ number: this.number, recipients: [out.chatId], message }),

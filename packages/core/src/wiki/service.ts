@@ -20,15 +20,16 @@
  * The model proposes changes to pages; this service carries them out so that a page never
  * loses what it says (see merge.ts).
  */
+import { createHash } from 'node:crypto';
 import { constants as FS } from 'node:fs';
 import { appendFile, chmod, copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { basename, extname, join, resolve } from 'node:path';
 import { SingleFlight } from '../reliability/index.js';
 import { errorMessage } from '../types/common.js';
 import { WikiError, WikiFormatError } from './errors.js';
 import { withWikiLock } from './lock.js';
 import { applyEdit, cleanModelText, mergeAppend, mergeContent } from './merge.js';
-import { WikiPages, exists, extractBodyLinks, parseIndex, renderIndex, slugFor, writeFileAtomic, type WikiIndexEntry, type WikiPage } from './pages.js';
+import { WikiPages, exists, extractBodyLinks, renderIndex, slugFor, writeFileAtomic, type WikiPage } from './pages.js';
 import { WikiSearch, excerptOf, fairShares, foldText, hasTopic, questionTerms, relevantHits, wikiTokens, type WikiHit, type WikiTerms } from './search.js';
 import { MAX_PARTS, MIN_PART_CHARS, OVERLAP_CHARS, looksBinary, splitSource } from './source.js';
 
@@ -44,6 +45,8 @@ export interface WikiSynthesisInput {
   existingPages: WikiPageView[];
   /** Optional caller guidance. */
   instruction?: string;
+  /** The rules the owner of the wiki wrote into SCHEMA.md. Unset while the file is the one Mercury created. */
+  conventions?: string;
   /** Set when a long source is read in parts. `before` is the end of the previous part. */
   part?: { index: number; total: number; before: string };
 }
@@ -181,6 +184,15 @@ export interface WikiStatus {
 interface WikiState {
   lastLintAt?: string;
   lastIngestAt?: string;
+  /** Where the sources that came from a file were read, by their name in raw/. */
+  origins?: Record<string, WikiOrigin>;
+}
+
+/** The file a source was copied from, and what it contained then. */
+interface WikiOrigin {
+  path: string;
+  sha256: string;
+  at: string;
 }
 
 const STATE_FILE = '.wiki-state.json';
@@ -191,6 +203,8 @@ const MAX_K = 50;
 const ANSWER_CHARS = 60_000;
 /** Below this size an excerpt says too little to be worth its place. */
 const MIN_EXCERPT_CHARS = 400;
+/** Rules of the owner that are sent along with every source. */
+const CONVENTIONS_CHARS = 8_000;
 /** Pieces of a source that may fail before an ingest gives up. */
 const MAX_FAILED_PARTS = 5;
 
@@ -259,23 +273,26 @@ export class WikiService {
     await this.init();
     if (!this.llm) throw new WikiError('ingest requires an LLM backend (no provider configured)');
 
-    const { ref, text } = await this.importSource(sourcePathOrText, opts);
+    const { ref, text, origin } = await this.importSource(sourcePathOrText, opts);
     const run: IngestRun = { ref, created: new Set(), updated: new Set(), kept: new Set(), warnings: [] };
-    const failure = await this.readSource(run, text, opts);
+    const conventions = await this.conventions();
+    if (conventions && conventions.length > CONVENTIONS_CHARS) run.warnings.push(`only the first ${CONVENTIONS_CHARS} characters of ${this.schemaName} were used`);
+    const failure = await this.readSource(run, text, { ...opts, conventions: conventions?.slice(0, CONVENTIONS_CHARS) });
     const pages = [...run.created, ...run.updated];
     if (!pages.length) throw failure ?? new WikiError('synthesis produced no pages');
 
     await this.locked(async () => {
       await this.rebuildIndex();
       await this.appendLog('ingest', `source=${ref} pages=${pages.join(',')} created=${run.created.size} updated=${run.updated.size}`);
-      await this.patchState({ lastIngestAt: this.nowIso() });
+      const origins = origin ? { origins: { ...(await this.readState()).origins, [ref]: origin } } : {};
+      await this.patchState({ lastIngestAt: this.nowIso(), ...origins });
     });
     if (failure) throw new WikiError(`${ref} was read only in part: ${errorMessage(failure)}. Already written: ${pages.join(', ')}. Ingest the source again to complete it.`);
     return { source: ref, pages, created: [...run.created], updated: [...run.updated], ...(run.warnings.length ? { warnings: run.warnings } : {}) };
   }
 
   /** Read the source part by part and write what each part adds. Returns the error that ended it early. */
-  private async readSource(run: IngestRun, text: string, opts: { instruction?: string; signal?: AbortSignal }): Promise<Error | undefined> {
+  private async readSource(run: IngestRun, text: string, opts: { instruction?: string; conventions?: string; signal?: AbortSignal }): Promise<Error | undefined> {
     const work = splitSource(text).map((part) => ({ part, repeated: false }));
     const written = (): boolean => run.created.size + run.updated.size > 0;
     let before = '';
@@ -293,6 +310,7 @@ export class WikiService {
           sourceText: piece.part,
           existingPages,
           instruction: opts.instruction,
+          ...(opts.conventions ? { conventions: opts.conventions } : {}),
           ...(total > 1 ? { part: { index: done + 1, total, before } } : {}),
         });
         if (pages.length) await this.locked(() => this.writePages(run, pages));
@@ -446,20 +464,20 @@ export class WikiService {
     const state = await this.readState();
     const previousLintAt = state.lastLintAt;
     const allPages = await this.readPages();
-    const index = await this.loadIndex();
 
     const lastLintMs = opts.delta && previousLintAt ? Date.parse(previousLintAt) : undefined;
     const targetPages = lastLintMs !== undefined ? allPages.filter((p) => p.mtimeMs > lastLintMs) : allPages;
 
     const issues: WikiLintIssue[] = [];
     const knownSlugs = new Set(allPages.map((p) => p.slug));
-    // Pages that link TO each slug (from the index or any page body/frontmatter).
-    const inbound = this.buildInboundLinks(allPages, index);
+    // Pages that link TO each slug. index.md does not count: it is generated and lists every page.
+    const inbound = this.buildInboundLinks(allPages);
+    const versions = await this.sourceVersions(state.origins ?? {}, targetPages);
 
     for (const page of targetPages) {
       // (a) Orphan: nothing links to it (and it is not the only page).
       if (allPages.length > 1 && (inbound.get(page.slug)?.size ?? 0) === 0) {
-        issues.push({ type: 'orphan', severity: 'warning', page: page.slug, detail: `Page "${page.slug}" is not linked from index.md or any other page.` });
+        issues.push({ type: 'orphan', severity: 'warning', page: page.slug, detail: `Page "${page.slug}" is not linked from any other page.` });
       }
       // (b) Broken internal links: declared/body links to non-existent pages.
       for (const target of this.outboundLinks(page)) {
@@ -468,10 +486,8 @@ export class WikiService {
       // (c) Stub / gap pages: too short or placeholder markers.
       const stub = this.stubReason(page);
       if (stub) issues.push({ type: 'stub', severity: 'warning', page: page.slug, detail: stub });
-      // (d) Stale claims: a raw source is newer than the page's synthesis time.
-      for (const stale of await this.staleSources(page)) {
-        issues.push({ type: 'stale', severity: 'warning', page: page.slug, detail: `Source "${stale}" was modified after the page was last synthesised (${page.synthesized}).`, related: [stale] });
-      }
+      // (d) Stale claims: a source has changed since the page was written.
+      for (const s of await this.staleSources(page, versions)) issues.push({ type: 'stale', severity: 'warning', page: page.slug, detail: s.detail, related: s.related });
     }
 
     // (e) Contradictions — LLM-assisted, skippable, never via a mock in runtime.
@@ -503,7 +519,7 @@ export class WikiService {
   // ---- internals -----------------------------------------------------------
 
   /** Read a source, check that it is text, and keep it in raw/ under a unique, immutable name. */
-  private async importSource(sourcePathOrText: string, opts: { asText?: boolean; name?: string }): Promise<{ ref: string; text: string }> {
+  private async importSource(sourcePathOrText: string, opts: { asText?: boolean; name?: string }): Promise<{ ref: string; text: string; origin?: WikiOrigin }> {
     let text = sourcePathOrText;
     if (!opts.asText) {
       const st = await stat(sourcePathOrText).catch(() => undefined);
@@ -532,7 +548,7 @@ export class WikiService {
         throw err;
       }
       await chmod(dest, 0o444).catch(() => undefined);
-      return { ref: `raw/${name}`, text };
+      return { ref: `raw/${name}`, text, ...(opts.asText ? {} : { origin: { path: resolve(sourcePathOrText), sha256: sha256(text), at: this.nowIso() } }) };
     }
   }
 
@@ -563,21 +579,20 @@ export class WikiService {
     await writeFileAtomic(this.indexPath, renderIndex(await this.readPages()));
   }
 
-  private async loadIndex(): Promise<WikiIndexEntry[]> {
-    if (!(await exists(this.indexPath))) return [];
-    return parseIndex(await readFile(this.indexPath, 'utf8'));
+  /** SCHEMA.md when its owner changed it; the file Mercury created says nothing the model is not told anyway. */
+  private async conventions(): Promise<string | undefined> {
+    const text = (await readFile(this.schemaPath, 'utf8').catch(() => '')).trim();
+    return text && text !== DEFAULT_SCHEMA.trim() ? text : undefined;
   }
 
-  /** Map slug -> set of slugs/sources that link to it (index entries + page links). */
-  private buildInboundLinks(pages: WikiPage[], index: WikiIndexEntry[]): Map<string, Set<string>> {
+  /** Map slug -> set of the pages that link to it. */
+  private buildInboundLinks(pages: WikiPage[]): Map<string, Set<string>> {
     const inbound = new Map<string, Set<string>>();
     const add = (target: string, from: string) => {
       const set = inbound.get(target) ?? new Set<string>();
       set.add(from);
       inbound.set(target, set);
     };
-    const byFile = new Map(pages.map((p) => [basename(p.path), p.slug]));
-    for (const e of index) add(byFile.get(e.file) ?? e.slug, 'index');
     for (const p of pages) for (const target of this.outboundLinks(p)) add(target, p.slug);
     return inbound;
   }
@@ -597,15 +612,43 @@ export class WikiService {
     return undefined;
   }
 
-  private async staleSources(page: WikiPage): Promise<string[]> {
+  /**
+   * For every file that sources of these pages came from: the newest source read from it, and whether
+   * the file says something else today. A file that is gone or cannot be read counts as unchanged.
+   */
+  private async sourceVersions(origins: Record<string, WikiOrigin>, pages: WikiPage[]): Promise<SourceVersions> {
+    const newest = new Map<string, { ref: string; origin: WikiOrigin }>();
+    for (const [ref, origin] of Object.entries(origins)) {
+      const known = newest.get(origin.path);
+      if (!known || origin.at >= known.origin.at) newest.set(origin.path, { ref, origin });
+    }
+    const changed = new Set<string>();
+    const used = new Set(pages.flatMap((p) => p.sources.map((ref) => origins[ref]?.path)));
+    for (const [path, { origin }] of newest) {
+      if (!used.has(path)) continue;
+      const now = await readFile(path, 'utf8').catch(() => undefined);
+      if (now !== undefined && sha256(now) !== origin.sha256) changed.add(path);
+    }
+    return { origins, newest, changed };
+  }
+
+  private async staleSources(page: WikiPage, v: SourceVersions): Promise<Array<{ detail: string; related: string[] }>> {
+    const stale: Array<{ detail: string; related: string[] }> = [];
+    const reported = new Set<string>();
     const synthMs = Date.parse(page.synthesized);
-    if (Number.isNaN(synthMs)) return [];
-    const stale: string[] = [];
     for (const ref of page.sources) {
-      const abs = join(this.dir, ref);
-      if (!(await exists(abs))) continue;
-      const st = await stat(abs);
-      if (st.mtimeMs > synthMs) stale.push(ref);
+      // Somebody edited the copy in raw/ by hand.
+      const copy = await stat(join(this.dir, ref)).catch(() => undefined);
+      if (copy && copy.mtimeMs > synthMs) stale.push({ detail: `Source "${ref}" was modified after the page was last synthesised (${page.synthesized}).`, related: [ref] });
+      const path = v.origins[ref]?.path;
+      if (!path || reported.has(path)) continue;
+      reported.add(path);
+      const last = v.newest.get(path)!;
+      const name = basename(path);
+      if (v.changed.has(path)) stale.push({ detail: `The file "${name}" has changed since it was read on ${last.origin.at.slice(0, 10)}. Ingest it again.`, related: [last.ref] });
+      else if (!page.sources.includes(last.ref) && last.origin.sha256 !== v.origins[ref]!.sha256) {
+        stale.push({ detail: `"${name}" was read again on ${last.origin.at.slice(0, 10)} with other content, but this page still rests on the older version.`, related: [ref, last.ref] });
+      }
     }
     return stale;
   }
@@ -639,6 +682,14 @@ export class WikiService {
 
 function toView(p: WikiPage): WikiPageView {
   return { slug: p.slug, title: p.title, sources: p.sources, content: p.body };
+}
+
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+interface SourceVersions {
+  origins: Record<string, WikiOrigin>;
+  newest: Map<string, { ref: string; origin: WikiOrigin }>;
+  changed: Set<string>;
 }
 
 function unique<T>(items: T[]): T[] {

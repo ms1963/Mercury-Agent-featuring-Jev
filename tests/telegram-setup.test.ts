@@ -301,7 +301,7 @@ describe('what the card says', () => {
 
   it('is on the Integrations page for administrators', () => {
     const page = read('packages/server/public/js/panels-admin-core.js');
-    expect(page).toMatch(/from '\.\/telegram-setup\.js\?v=\d+\.\d+\.\d+'/);
+    expect(page).toMatch(/from '\.\/telegram-setup\.js'/);
     expect(page).toContain("isAdmin() ? await api('/api/gateway/telegram')");
   });
 

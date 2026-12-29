@@ -10,7 +10,8 @@
  *  SC-24 — generic nginx example instead of a host-specific config.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkTopLevelTypes, ConfigSchema, currentBudgetOwner, SYSTEM_PRINCIPAL, ToolExecutor, withBudgetOwner } from '@mercury/core';
 import { dockerCodeArgv, executeCode, resolveExecuteCodeBackend } from '@mercury/tools';
@@ -208,7 +209,11 @@ describe('DD-01 automatic verification of completed runs', () => {
 describe('SC-24 no host-specific deployment artefacts', () => {
   it('ships a generic nginx example instead of a host-specific config', () => {
     const root = join(__dirname, '..');
-    expect(existsSync(join(root, 'deploy', '14444ce25a.conf'))).toBe(false);
+    // What ships counts. A server that runs from a checkout keeps its own (gitignored) nginx file in deploy/.
+    const listed = spawnSync('git', ['ls-files', 'deploy'], { cwd: root, encoding: 'utf8' });
+    const shipped = listed.status === 0 && listed.stdout ? listed.stdout.split('\n').filter(Boolean) : readdirSync(join(root, 'deploy')).map((f) => `deploy/${f}`);
+    expect(shipped).toContain('deploy/nginx.conf.example');
+    expect(shipped.filter((f) => f.endsWith('.conf'))).toEqual([]);
     const conf = readFileSync(join(root, 'deploy', 'nginx.conf.example'), 'utf8');
     expect(conf).not.toMatch(/14444ce25a|abacusai|x_original_host/);
     expect(conf).not.toMatch(/s-maxage|proxy_cache\s/);

@@ -35,7 +35,7 @@ import { execFileSync } from 'node:child_process';
 import { errorMessage } from '../types/common.js';
 
 /** Global matcher for `${SECRET:...}` references embedded in a string. */
-export const SECRET_REF_RE = /\$\{SECRET:([^}]+)\}/g;
+export const SECRET_REF_RE = /\$\{SECRET:([^{}]+)\}/g;
 
 /** Backend name aliases → canonical backend id. Used to disambiguate `backend:key` from a bare key. */
 export const BACKEND_ALIASES: Record<string, string> = {

@@ -71,7 +71,7 @@ export class WhatsAppAdapter extends BaseAdapter {
 
   async send(out: OutboundMessage): Promise<void> {
     for (const body of chunkText(out.text, 4000)) {
-      await this.deps.transport.request(`${this.api}/${this.need('phoneNumberId', 'WHATSAPP_PHONE_NUMBER_ID')}/messages`, {
+      await this.post(`${this.api}/${this.need('phoneNumberId', 'WHATSAPP_PHONE_NUMBER_ID')}/messages`, {
         method: 'POST',
         headers: { ...this.auth, 'content-type': 'application/json' },
         body: JSON.stringify({ messaging_product: 'whatsapp', to: out.chatId, type: 'text', text: { body } }),

@@ -102,11 +102,11 @@ export function summarizeCode(code: string): string {
     }
     return [...out];
   };
-  const imports = uniq(/^\s*(?:import|from)\s+([A-Za-z_][\w.]*)|require\(['"]([\w@/.-]+)['"]\)/gm, 10);
+  const imports = uniq(/^[ \t]*(?:import|from)\s+([A-Za-z_][\w.]*)|require\(['"]([\w@/.-]+)['"]\)/gm, 10);
   const tools = uniq(/call_tool\(\s*['"]([\w.-]+)['"]/g, 8);
   const hosts = uniq(/https?:\/\/([a-z0-9.-]+\.[a-z]{2,})/gi, 8);
-  const programs = uniq(/(?:subprocess\.\w+|os\.system|exec(?:File)?(?:Sync)?|spawn(?:Sync)?)\(\s*\[?\s*['"]([\w./-]+)/g, 8);
-  const loops = (text.match(/^\s*(?:for|while)\b|\.map\(|\.forEach\(/gm) ?? []).length;
+  const programs = uniq(/(?:subprocess\.\w+|os\.system|exec(?:File)?(?:Sync)?|spawn(?:Sync)?)\(\s*(?:\[\s*)?['"]([\w./-]+)/g, 8);
+  const loops = (text.match(/^[ \t]*(?:for|while)\b|\.map\(|\.forEach\(/gm) ?? []).length;
   const parts = [`${lines} lines`];
   if (imports.length) parts.push(`imports ${imports.join(', ')}`);
   if (tools.length) parts.push(`calls tools ${tools.join(', ')}`);

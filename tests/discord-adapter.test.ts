@@ -26,6 +26,7 @@ async function adapter(t = new MockTransport()): Promise<{ a: DiscordAdapter; t:
   const a = new DiscordAdapter('discord', { token: 'bot-token', publicKey: PUBLIC_HEX, apiBase: API }, { transport: t, logger });
   const inbound: InboundMessage[] = [];
   await a.start(async (m) => void inbound.push(m));
+  t.requests.length = 0; // the checks on start have their own tests
   return { a, t, inbound };
 }
 
@@ -100,6 +101,41 @@ describe('Discord replies', () => {
   it('throws with the Discord error instead of dropping a failed send', async () => {
     const t = new MockTransport().on('/channels/', { status: 403, body: { message: 'Missing Access', code: 50001 } });
     const { a } = await adapter(t);
-    await expect(a.send({ chatId: 'chan2', text: 'hello' })).rejects.toThrow(/discord POST 403: .*Missing Access/);
+    await expect(a.send({ chatId: 'chan2', text: 'hello' })).rejects.toThrow('discord: message not accepted, HTTP 403 (Missing Access)');
+  });
+});
+
+describe('Discord on start', () => {
+  const app = (over: object = {}) => ({ id: 'app1', name: 'Helper', verify_key: PUBLIC_HEX, interactions_endpoint_url: 'https://m.test/webhooks/discord', ...over });
+  const start = async (t: MockTransport, publicUrl?: string) => {
+    const warned: string[] = [];
+    const a = new DiscordAdapter('discord', { token: 'bot-' + 'token', publicKey: PUBLIC_HEX, apiBase: API }, { transport: t, logger: { ...logger, warn: (m) => void warned.push(m) }, publicUrl });
+    await a.start(async () => undefined);
+    return { a, warned };
+  };
+
+  it('registers /ask when it is missing, and leaves an existing one alone', async () => {
+    const missing = new MockTransport().on('/applications/@me', { body: app() }).on('/commands', (r) => (r.method === 'GET' ? { body: [] } : { status: 201, body: {} }));
+    const { a } = await start(missing);
+    const posted = missing.requests.filter((r) => r.method === 'POST');
+    expect(posted.map((r) => r.url)).toEqual([`${API}/applications/app1/commands`]);
+    expect(JSON.parse(posted[0]!.body!)).toMatchObject({ name: 'ask', contexts: [0, 1, 2], integration_types: [0, 1], options: [{ name: 'text', required: true }] });
+    expect(a.status()).toMatchObject({ connected: true, account: 'Helper' });
+    const there = new MockTransport().on('/applications/@me', { body: app() }).on('/commands', { body: [{ name: 'ask' }] });
+    await start(there);
+    expect(there.requests.some((r) => r.method === 'POST')).toBe(false);
+  });
+
+  it('refuses a wrong token and a public key of another application', async () => {
+    await expect(start(new MockTransport().on('/applications/@me', { status: 401, body: { message: '401: Unauthorized' } }))).rejects.toThrow('the bot token was not accepted');
+    await expect(start(new MockTransport().on('/applications/@me', { body: app({ verify_key: 'ab'.repeat(32) }) }))).rejects.toThrow('belongs to another application');
+  });
+
+  it('says which address is missing, and starts although Discord does not answer', async () => {
+    const t = () => new MockTransport().on('/applications/@me', { body: app({ interactions_endpoint_url: null }) }).on('/commands', { body: [{ name: 'ask' }] });
+    expect((await start(t(), 'https://m.test/')).a.status().detail).toContain('https://m.test/webhooks/discord');
+    const { a, warned } = await start(new MockTransport().on('/applications/@me', { status: 503, body: 'down' }));
+    expect(a.status().connected).toBe(true);
+    expect(warned).toHaveLength(1);
   });
 });

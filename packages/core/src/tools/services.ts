@@ -15,7 +15,7 @@ import type { VoiceService } from '../voice/voice.js';
 import type { Scheduler } from '../scheduler/scheduler.js';
 import type { Spawner } from '../workflows/spawner.js';
 import type { WorkflowEngine } from '../workflows/engine.js';
-import type { WikiService } from '../wiki/service.js';
+import type { WikiSet } from '../wiki/set.js';
 import type { LearningService } from '../learning/service.js';
 import type { DistillerService } from '../distill/distiller.js';
 import type { SkillComposer } from '../skills/composer.js';
@@ -57,7 +57,7 @@ export interface ToolServices {
   spawner?: Spawner;
   workflows?: WorkflowEngine;
   /** LLM-Wiki subsystem (ingest/query/lint). Present when `wiki.enabled`. */
-  wiki?: WikiService;
+  wiki?: WikiSet;
   /** Learning subsystem (experience hints, auto-tuned routing, failure playbooks). */
   learning?: LearningService;
   /** Self-distilling skills subsystem (distil/match/govern reusable proven paths). */

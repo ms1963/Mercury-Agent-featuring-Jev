@@ -67,7 +67,7 @@ export class MatrixAdapter extends BaseAdapter {
       if (this.joined.has(roomId)) continue;
       this.joined.add(roomId);
       try {
-        await this.deps.transport.request(`${this.base}/rooms/${encodeURIComponent(roomId)}/join`, { method: 'POST', headers: this.headers, body: '{}' });
+        await this.post(`${this.base}/rooms/${encodeURIComponent(roomId)}/join`, { method: 'POST', headers: this.headers, body: '{}' });
         this.deps.logger.info(`${this.name}: joined invited room ${roomId}`);
       } catch (e) {
         this.deps.logger.warn(`${this.name}: could not join invited room ${roomId}`, { error: String(e) });
@@ -78,7 +78,7 @@ export class MatrixAdapter extends BaseAdapter {
   async send(out: OutboundMessage): Promise<void> {
     for (const body of chunkText(out.text, 16_000)) {
       const url = `${this.base}/rooms/${encodeURIComponent(out.chatId)}/send/m.room.message/m${this.txn++}`;
-      await this.deps.transport.request(url, { method: 'PUT', headers: this.headers, body: JSON.stringify({ msgtype: 'm.text', body }) });
+      await this.post(url, { method: 'PUT', headers: this.headers, body: JSON.stringify({ msgtype: 'm.text', body }) });
     }
   }
 }

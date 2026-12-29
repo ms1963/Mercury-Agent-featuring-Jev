@@ -17,7 +17,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v6.1.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v6.2.0-6f42c1.svg)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
@@ -118,7 +118,7 @@ tokens and cost. Scrub the timeline, inspect the reconstructed state at any step
 and re-run from that step as a new linked run. `mercury replay <runId>` prints the same trace in the
 terminal, and the hash-chained audit log (`mercury audit verify`) shows it was not altered.
 
-![Run Replay panel: a 48-step trace with web_search, web_read, taint and Jev decisions, and a code call denied by the rule shell-never-when-tainted](docs/screenshots/run-replay.png)
+![Run Replay panel: a 43-step trace with model calls, thoughts and tool calls, and the state of the run at step 12](docs/screenshots/run-replay.png)
 
 ### 5. Earned autonomy: receipts, levels, undo
 

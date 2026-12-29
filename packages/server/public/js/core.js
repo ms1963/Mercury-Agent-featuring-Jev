@@ -13,6 +13,7 @@ import { TOAST_VARIANTS, toastVariant, toastVariantClass, schemaToFields, buildT
 export { TOAST_VARIANTS, toastVariant, toastVariantClass, schemaToFields, buildToolArgs, needsJsonFallback };
 import { makeCache, cachedGet, CATALOG_TTL } from './cache.js';
 export { CATALOG_TTL } from './cache.js';
+import { icon } from './ui-helpers.js';
 
 // Shared client-side cache for catalog-style GETs (models / tools / locales). Any successful
 // mutating (non-GET) call under a catalog prefix busts that entry (see api() below) — a clear,
@@ -102,10 +103,15 @@ export function t(key, fallback) {
   const v = key.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), state.catalog);
   return typeof v === 'string' ? v : fallback ?? key.split('.').pop();
 }
+/** Column heads and states are short English words in the code; the catalog may hold them in the user's language. */
+const word = (group, text) => (typeof text === 'string' && state.catalog?.[group]?.[text]) || text;
 export function translate(root) {
   root.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n, el.textContent)));
   root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => (el.placeholder = t(el.dataset.i18nPlaceholder)));
-  root.querySelectorAll('[data-i18n-aria]').forEach((el) => el.setAttribute('aria-label', t(el.dataset.i18nAria)));
+  root.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    el.setAttribute('aria-label', t(el.dataset.i18nAria));
+    if (el.title) el.title = t(el.dataset.i18nAria);
+  });
 }
 
 // ---- DOM --------------------------------------------------------------------
@@ -124,6 +130,9 @@ export function h(sel, attrs = {}, ...children) {
   for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : String(c));
   return el;
 }
+
+/** A line icon from the icon set (ui-helpers.js); the text or label beside it says what it means. */
+export const ico = (name, cls = '') => h(`span.ico${cls}`, { html: icon(name), 'aria-hidden': 'true' });
 
 /**
  * Show a toast. Back-compat: `toast(msg)` and `toast(msg, true)` (error) still work. The second arg
@@ -161,9 +170,9 @@ export const safe = (fn) => async (...args) => {
 export function table(rows, cols) {
   if (!rows?.length) return h('p.muted', {}, t('common.empty'));
   // Wrapped in a scroll container so wide tables scroll horizontally on narrow screens instead of overflowing.
-  return h('div.table-wrap', {}, h('table', {}, h('thead', {}, h('tr', {}, cols.map(([c]) => h('th', {}, c)))), h('tbody', {}, rows.map((r) => h('tr', {}, cols.map(([, f]) => h('td', {}, f(r) ?? '')))))));
+  return h('div.table-wrap', {}, h('table', {}, h('thead', {}, h('tr', {}, cols.map(([c]) => h('th', {}, word('columns', c))))), h('tbody', {}, rows.map((r) => h('tr', {}, cols.map(([, f]) => h('td', {}, f(r) ?? '')))))));
 }
 
-export const badge = (on, yes = 'on', no = 'off') => h(`span.badge.${on ? 'on' : 'off'}`, {}, on ? yes : no);
+export const badge = (on, yes = 'on', no = 'off') => h(`span.badge.${on ? 'on' : 'off'}`, {}, word('states', on ? yes : no));
 export const json = (v) => h('pre', {}, typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 export const when = (iso) => (iso ? new Date(iso).toLocaleString() : '');

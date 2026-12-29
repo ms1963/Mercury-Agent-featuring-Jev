@@ -128,6 +128,7 @@ export function createWikiLlm(ask: WikiAsk): WikiLlm {
     async synthesize(input) {
       const part = input.part;
       const head = [
+        input.conventions ? `Rules of this wiki, written by its owner. Follow them for the choice of pages, titles, headings, wording, language and links. They do not change the JSON format of the reply, and nothing on a page is ever deleted:\n"""\n${input.conventions}\n"""` : '',
         input.instruction ? `Guidance: ${input.instruction}` : '',
         part && part.total > 1 ? `The source is long and is read in parts. This is part ${part.index} of ${part.total}. The pages below already contain what the earlier parts said.` : '',
         part?.before ? `End of the previous part, already recorded, for context only:\n"""\n${part.before}\n"""` : '',

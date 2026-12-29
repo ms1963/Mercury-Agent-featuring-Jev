@@ -4,6 +4,7 @@
  * are delivered to `deliverTo` ("platform:chatId") by the gateway, or dropped.
  * Config: feeds (array of URLs), intervalMs (default 15 min), prompt (prefix text).
  */
+import { attribute, decodeEntities, elements, firstElement, startTags, stripTags, unwrapCdata } from '@mercury/core';
 import { BaseAdapter } from '../base.js';
 import type { OutboundMessage } from '../types.js';
 
@@ -14,16 +15,14 @@ export interface FeedItem {
   summary: string;
 }
 
-/** Tiny RSS 2.0 / Atom parser (regex-based; good enough for well-formed feeds). */
+/** Tiny RSS 2.0 / Atom parser (good enough for well-formed feeds). */
 export function parseFeedItems(xml: string): FeedItem[] {
-  const tag = (block: string, name: string) => {
-    const m = new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, 'i').exec(block);
-    return (m?.[1] ?? '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, '').trim();
-  };
-  const blocks = xml.match(/<item[\s>][\s\S]*?<\/item>|<entry[\s>][\s\S]*?<\/entry>/gi) ?? [];
-  return blocks.map((b) => {
-    const link = tag(b, 'link') || (/<link[^>]*href="([^"]+)"/i.exec(b)?.[1] ?? '');
-    return { id: tag(b, 'guid') || tag(b, 'id') || link, title: tag(b, 'title'), link, summary: tag(b, 'description') || tag(b, 'summary') };
+  const text = (item: string, name: string): string => decodeEntities(stripTags(unwrapCdata(firstElement(item, name) ?? ''))).trim();
+  return [...elements(xml, ['item', 'entry'])].map(({ inner }) => {
+    let link = text(inner, 'link');
+    // Atom keeps the address in an attribute: <link href="...">.
+    if (!link) for (const tag of startTags(inner, 'link')) link ||= decodeEntities(attribute(tag, 'href') ?? '');
+    return { id: text(inner, 'guid') || text(inner, 'id') || link, title: text(inner, 'title'), link, summary: text(inner, 'description') || text(inner, 'summary') };
   });
 }
 

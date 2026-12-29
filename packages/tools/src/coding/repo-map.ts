@@ -34,6 +34,9 @@ function indentOf(line: string): number {
   return m ? m[1]!.length : 0;
 }
 
+/** Longer lines are generated code (minified files) and hold no signature worth showing. */
+const MAX_LINE = 1000;
+
 // --- TypeScript / JavaScript -------------------------------------------------
 
 const TS_TOP = [
@@ -58,7 +61,9 @@ function extractTsJs(lines: string[]): string[] {
   let inClass = false;
   let classIndent = -1;
   for (const raw of lines) {
-    const line = raw.replace(/\/\/.*$/, '').trimEnd();
+    if (raw.length > MAX_LINE) continue;
+    const comment = raw.indexOf('//');
+    const line = (comment < 0 ? raw : raw.slice(0, comment)).trimEnd();
     const trimmed = line.trim();
     if (!trimmed) continue;
     const indent = indentOf(line);
@@ -100,6 +105,7 @@ function extractPython(lines: string[]): string[] {
   const out: string[] = [];
   let classIndent = -1; // indent of the enclosing top-level class, or -1 when not inside one
   for (const raw of lines) {
+    if (raw.length > MAX_LINE) continue;
     const line = raw.trimEnd();
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
@@ -132,7 +138,7 @@ function extractPython(lines: string[]): string[] {
 
 /** Normalise a captured signature head: collapse whitespace, strip a trailing `{`, cap length. */
 function sig(text: string): string {
-  const s = text.replace(/\s+/g, ' ').replace(/\s*\{?\s*$/, '').trim();
+  const s = text.replace(/\s+/g, ' ').replace(/ ?\{? ?$/, '').trim();
   return s.length > 160 ? `${s.slice(0, 157)}...` : s;
 }
 

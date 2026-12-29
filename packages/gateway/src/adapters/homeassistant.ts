@@ -31,7 +31,7 @@ export class HomeAssistantAdapter extends BaseAdapter {
 
   async send(out: OutboundMessage): Promise<void> {
     const service = this.opt('notifyService') ?? 'notify';
-    await this.deps.transport.request(`${this.need('url', 'HASS_URL').replace(/\/$/, '')}/api/services/notify/${service}`, {
+    await this.post(`${this.need('url', 'HASS_URL').replace(/\/$/, '')}/api/services/notify/${service}`, {
       method: 'POST',
       headers: { authorization: `Bearer ${this.need('token', 'HASS_TOKEN')}`, 'content-type': 'application/json' },
       body: JSON.stringify({ title: 'Mercury', message: out.text, data: { chat: out.chatId } }),

@@ -8,7 +8,7 @@ export interface CommandRisk {
 }
 
 const DANGEROUS: Array<[string, RegExp]> = [
-  ['recursive delete of root/home', /\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)+(\/|~|\$HOME|\/\*|\.\.?)(\s|$)/],
+  ['recursive delete of root/home', /\brm\s+(?:(?:-[a-eg-qs-zA-QS-Z]*[rRf][a-zA-Z]*|--(?:recursive|force|no-preserve-root)?)\s+)+(\/|~|\$HOME|\/\*|\.\.?)(\s|$)/],
   ['rm -rf', /\brm\s+-[a-zA-Z]*r[a-zA-Z]*f|\brm\s+-[a-zA-Z]*f[a-zA-Z]*r/],
   ['disk format/overwrite', /\b(mkfs(\.\w+)?|fdisk|parted|wipefs)\b|\bdd\s+[^|]*of=\/dev\//],
   ['fork bomb', /:\(\)\s*\{\s*:\|:&\s*\};:/],

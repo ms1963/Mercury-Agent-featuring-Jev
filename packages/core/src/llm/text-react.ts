@@ -30,7 +30,8 @@ export interface ParsedReact {
 }
 
 export function parseTextReact(text: string): ParsedReact {
-  const thought = /Thought:\s*([\s\S]*?)(?=\n(?:Action|Final Answer):|$)/i.exec(text)?.[1]?.trim();
+  const said = /Thought:([\s\S]*)$/i.exec(text)?.[1];
+  const thought = said?.slice(0, /\n(?:Action|Final Answer):/i.exec(said)?.index).trim();
   const final = /Final Answer:\s*([\s\S]*)$/i.exec(text);
   const action = /Action:\s*([\w.-]+)/i.exec(text);
   if (action && (!final || (final.index ?? 0) > (action.index ?? 0))) {

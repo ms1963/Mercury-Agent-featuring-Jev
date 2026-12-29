@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.1.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.2.0
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v6.1.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v6.2.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -216,7 +216,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.1.0"
+node packages/cli/dist/bin.js version      # → "mercury 6.2.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -719,11 +719,11 @@ Runs are **first-class and fully recorded**. You don't need to think about them 
 
 Mercury's web **Chat** panel can **talk and listen**. Voice mode is a ChatLLM-style layer on top of the ordinary text chat: it never changes what the agent does, only how you give it input and receive its answer. It has two parts: a **Read aloud** button below every answer, which is always there and does nothing until you press it, and three independent controls in the header, **all off by default**, for speaking and for having every new answer read by itself. What your browser cannot do, Mercury does on its server (see *How it picks an engine*). Nothing about voice is required: as long as you press nothing, the chat stays the text experience of §3.1.
 
-> **👤 For users — the one-paragraph version.** Every answer has a **🔊 Read aloud** button below it: press it to hear that answer, press it again to stop. This works at once, without switching anything on. The controls in the header of the Chat panel are for more: the **🔊 / 🔇** button makes Mercury read *every new answer* by itself. The **microphone** button lets you *speak instead of type*; while it listens the mic pulses red and a "listening…" hint appears. The **🗣 / 🖐** button decides whether what you dictate is *sent automatically* or just dropped into the input box for you to edit first. The two switches remember your choice in the browser, and all three controls start **off** — you opt in.
+> **👤 For users — the one-paragraph version.** Every answer has a **Read aloud** button below it: press it to hear that answer, press it again to stop. This works at once, without switching anything on. The controls in the header of the Chat panel are for more: the **🔊 / 🔇** button makes Mercury read *every new answer* by itself. The **microphone** button lets you *speak instead of type*; while it listens the mic pulses red and a "listening…" hint appears. The **🗣 / 🖐** button decides whether what you dictate is *sent automatically* or just dropped into the input box for you to edit first. The two switches remember your choice in the browser, and all three controls start **off** — you opt in.
 
 ### Read one answer aloud
 
-Below every answer, next to **Copy**, is the button **🔊 Read aloud**. It is there for typed and spoken questions, for the answers of older conversations, and for an answer you stopped halfway.
+Below every answer, next to **Copy**, is the button **Read aloud**. It is there for typed and spoken questions, for the answers of older conversations, and for an answer you stopped halfway.
 
 - **Start.** Press **Read aloud**. While Mercury reads, the button is filled and says **⏹ Stop**.
 - **Stop.** Press the same button again. When Mercury reaches the end, the button goes back by itself.
@@ -736,7 +736,7 @@ The button does not depend on the switches below. Starting the microphone or a n
 
 | Control | Header button | What it does | Default | Remembered as |
 |---|---|---|---|---|
-| **Read-aloud** | 🔊 (on) / 🔇 (off) | Reads each *new* answer by itself as soon as it is complete; switching it off stops the reading at once. It has no influence on the **Read aloud** button of an answer | **off** | `localStorage` key `mercury.voice.autospeak` |
+| **Read-aloud** | the loudspeaker (crossed out while it is off) | Reads each *new* answer by itself as soon as it is complete; switching it off stops the reading at once. It has no influence on the **Read aloud** button of an answer | **off** | `localStorage` key `mercury.voice.autospeak` |
 | **Hands-free mic** | 🎙 (idle) / pulsing red mic + "listening…" (active) | Captures your speech and turns it into text in the input box | **off** (press to start a turn) | — (press-to-talk) |
 | **Auto-send** | 🗣 (auto-send on) / 🖐 (hold, off) | When on, a finished spoken utterance submits itself; when off, the transcript lands in the input box so you can edit and press enter | **off** | `localStorage` key `mercury.voice.autosend` |
 
@@ -1308,7 +1308,7 @@ Every adapter is configured under `gateway.adapters.<name>`. Most secrets can be
 | Adapter | Inbound mechanism | Key config (env var) |
 |---|---|---|
 | **telegram** | long polling (no public URL needed) | `token` (`TELEGRAM_BOT_TOKEN`), `apiBase` |
-| **slack** | Events API webhook | `token` (`SLACK_BOT_TOKEN`), `signingSecret` (`SLACK_SIGNING_SECRET`) |
+| **slack** | Events API webhook; app from [slack-app-manifest.yaml](slack-app-manifest.yaml) | `token` (`SLACK_BOT_TOKEN`), `signingSecret` (`SLACK_SIGNING_SECRET`) |
 | **discord** | HTTP interactions webhook (Ed25519-verified), slash command `/ask`; the answer replaces the deferred response | `token` (`DISCORD_BOT_TOKEN`), `publicKey` (`DISCORD_PUBLIC_KEY`) |
 | **whatsapp** | Meta Cloud API webhook | `token` (`WHATSAPP_TOKEN`), `phoneNumberId`, `verifyToken`, `appSecret` |
 | **facebook** | Messenger webhook (Meta, HMAC-verified) | `pageId` (`FACEBOOK_PAGE_ID`), `token` (`FACEBOOK_PAGE_TOKEN`), `verifyToken` (`FACEBOOK_VERIFY_TOKEN`), `appSecret` (`FACEBOOK_APP_SECRET`) |
@@ -1333,6 +1333,8 @@ Webhook-based adapters (Slack, Discord, WhatsApp, Facebook, X, SMS, the generic 
 > restart, no public URL. The card tests the token, says why a bot is not connected, and switches it off, on or
 > removes it. In a terminal: set `TELEGRAM_BOT_TOKEN` in `~/.mercury/.env`, enable `gateway` and
 > `gateway.adapters.telegram`, restart, then `mercury gateway pair <CODE>` once. See `/help gateway`.
+
+Discord and Slack have step-by-step guides in `/help gateway`. Both check their account when Mercury starts: a wrong token or key stops the adapter with the reason, and Discord's `/ask` is registered if it is missing. A platform that refuses a message is reported with its reason in **Integrations** instead of being ignored.
 
 ## 7.3 The email adapter in detail
 
@@ -2126,11 +2128,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 6.1.0**) | — |
+| `version`, `-v` | Print the version (**mercury 6.2.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v6.1.0** release (every workspace
-> `package.json` is `6.1.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 6.1.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v6.2.0** release (every workspace
+> `package.json` is `6.2.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 6.2.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout
