@@ -55,6 +55,7 @@ export * from './llm/content.js';
 export * from './llm/backoff.js';
 export * from './llm/fallback.js';
 export * from './llm/connection-test.js';
+export * from './llm/generation.js';
 export * from './llm/model-hints.js';
 export * from './llm/provider.js';
 export * from './llm/providers/anthropic.js';

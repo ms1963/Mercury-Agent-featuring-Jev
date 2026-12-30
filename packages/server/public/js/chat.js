@@ -63,6 +63,16 @@ const speaker = createSpeaker({
   },
 });
 
+/** Under an answer that stops halfway: why it does, and what helps. An empty answer says so itself. */
+function showCutOff(b, cut) {
+  if (!cut || cut.empty) return;
+  const why = cut.maxTokens
+    ? t('chat.cutOff', 'The answer ends here because {model} reached its limit of {n} output tokens.').replace('{n}', Number(cut.maxTokens).toLocaleString(state.locale))
+    : t('chat.cutOffPlain', 'The answer ends here because {model} reached its output limit.');
+  b.body.after(h('p.small.cut-off', { role: 'note' }, h('strong', {}, why.replace('{model}', cut.model)), ' ',
+    t('chat.cutOffHelp', 'Write "continue" to get the rest, or raise "Maximum output tokens" for this model under Operate, LLM.')));
+}
+
 function setSession(id) {
   chat.sessionId = id || undefined;
   if (id) localStorage.setItem('mercury.session', id);
@@ -619,6 +629,7 @@ async function send(ui, text) {
         const isCmd = !!d.command && !d.runId;
         b.body.innerHTML = isCmd ? renderCommand(b.raw) : renderBody(b.raw);
         hydrateAttachments(b.body);
+        showCutOff(b, d.cutOff);
         if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));
         if (d.receipt) attachReceipt(b, d.receipt);
@@ -712,6 +723,7 @@ function attachToSession(ui, sessionId) {
           const isCmd = !!d.command && !d.runId;
           bb.body.innerHTML = isCmd ? renderCommand(bb.raw) : renderBody(bb.raw);
           hydrateAttachments(bb.body);
+          showCutOff(bb, d.cutOff);
           if (d.usage) bb.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
           if (d.runId) bb.meta.append(...feedbackButtons(d.runId));
           if (d.receipt) attachReceipt(bb, d.receipt);

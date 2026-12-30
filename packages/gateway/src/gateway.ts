@@ -26,6 +26,8 @@ import {
   type Principal,
   type UserService,
   type VoiceService,
+  cutOffNote,
+  type CutOff,
 } from '@mercury/core';
 import { approvalReply } from './base.js';
 import { adapterFactory } from './registry.js';
@@ -39,7 +41,7 @@ export interface TurnContext {
   attachments: Attachment[];
 }
 
-export type TurnHandler = (principal: Principal, text: string, ctx: TurnContext) => Promise<{ output: string; sessionId: string; receipt?: ReceiptBrief }>;
+export type TurnHandler = (principal: Principal, text: string, ctx: TurnContext) => Promise<{ output: string; sessionId: string; receipt?: ReceiptBrief; cutOff?: CutOff }>;
 
 export interface GatewayDeps {
   config: MercuryConfig;
@@ -271,7 +273,7 @@ export class Gateway {
     this.deps.db.run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', key, result.sessionId);
     // One plain-text receipt line under a reply whose run used tools (v5.16.0).
     const line = result.receipt && this.deps.receipts ? this.undoHint(msg, ReceiptService.summaryLine(result.receipt)) : '';
-    const out = [result.output, line].filter(Boolean).join('\n\n');
+    const out = [result.output, cutOffNote(result.cutOff), line].filter(Boolean).join('\n\n');
     if (out) await this.reply(msg, out);
   }
 

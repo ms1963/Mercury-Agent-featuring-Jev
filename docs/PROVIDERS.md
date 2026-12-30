@@ -60,6 +60,10 @@ mercury model ollama/llama3.1
 
 Default base URL `http://localhost:11434/v1`; override with the `baseUrl` field if remote.
 
+The context size a model really has is set in Ollama: `OLLAMA_CONTEXT_LENGTH` for the server, or `PARAMETER
+num_ctx` in a Modelfile. Enter the same number as `contextWindow` of the model in Mercury, so that long chats
+are summarised in time.
+
 ## LM Studio (local, no API key)
 
 Start the LM Studio local server (default `http://localhost:1234/v1`), load a model, then:
@@ -80,6 +84,10 @@ mercury model myapi/<model>
 `apiKeyEnv` names the environment variable that holds the key; `headers` can add any extra
 headers the endpoint needs.
 
+`maxOutputTokens` and `params` of a model (temperature, `top_p`, ...) are sent with every request. The limit goes
+out as `max_tokens`; OpenAI itself, and servers that ask for it, get `max_completion_tokens`. See
+`mercury help models`.
+
 ## Anthropic (remote)
 
 Uses Anthropic's native Messages API (not the OpenAI shape).
@@ -88,6 +96,9 @@ Uses Anthropic's native Messages API (not the OpenAI shape).
 echo 'ANTHROPIC_API_KEY=sk-ant-...' >> ~/.mercury/.env
 mercury model anthropic/claude-sonnet-4-5       # or anthropic/claude-haiku-4-5
 ```
+
+Anthropic wants an output limit with every request. Without `maxOutputTokens` on the model, Mercury asks the
+service for the maximum of the model and uses that.
 
 An Anthropic-**compatible** gateway (same API, different host) works via the `baseUrl` field:
 

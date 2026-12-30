@@ -683,7 +683,9 @@ LLM panel or the API:
   profile (the data the LLM panel renders).
 - `POST /api/llm/models` (auth `config.manage`) — register a provider (if new) and a model profile,
   persist both to `config.yaml`, and register them live so the model is immediately selectable. Body:
-  `{ provider, model, type?, baseUrl?, apiKeyEnv?, apiKey?, displayName?, params?, tags?, contextWindow?, vision?, tools? }`.
+  `{ provider, model, type?, baseUrl?, apiKeyEnv?, apiKey?, displayName?, params?, tags?, contextWindow?, maxOutputTokens?, vision?, tools? }`.
+  `params` (`temperature`, `top_p`, `seed`, ...) and `maxOutputTokens` are sent with every request to the
+  model. Fields that Mercury sets itself, such as `messages` or `stream`, are refused (400).
   Prefer `apiKeyEnv` so no secret is written to disk; a raw `apiKey`, if supplied, is persisted with
   the config file locked to `0600`. An invalid provider type/baseUrl is rejected before anything is
   persisted.

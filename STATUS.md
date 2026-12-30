@@ -1,11 +1,11 @@
-# Mercury — Build Status (honest snapshot, 2026-12-29, through v6.3.1)
+# Mercury — Build Status (honest snapshot, 2026-12-30, through v6.4.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is
 recorded in [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) or quoted here.
 
-Gates for v6.3.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 157 files, 3067 tests, 3064 passed, 0 failed, 3 skipped
+Gates for v6.4.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 158 files, 3094 tests, 3091 passed, 0 failed, 3 skipped
 (one full run; the checks of the documents were repeated after their last change).
 
 This file describes the current release only. What earlier releases changed and how they were tested is in
@@ -17,7 +17,7 @@ This file describes the current release only. What earlier releases changed and 
 
 | Area | Verified against the real thing | Date | Not verified |
 |---|---|---|---|
-| LLM providers | Abacus RouteLLM; OpenRouter with a real key, including connection tests, criteria routing and failover | 2026-12-23 | direct Anthropic, direct OpenAI, Ollama, LM Studio |
+| LLM providers | Abacus RouteLLM; OpenRouter with a real key, including connection tests, criteria routing and failover; output limit and streaming with both | 2026-12-30 | direct Anthropic, direct OpenAI, Ollama, LM Studio |
 | Jev decisions | `mercury decisions check` with Jev 1.16 on OpenRouter; injection screening of 20,000-character pages; all thresholds with about 40 texts; screening of error texts with 58 texts | 2026-12-27 | a real refusal, other decision providers |
 | Gateways | webhook, email, IRC and Matrix against real local servers; Telegram with a real bot | 2026-12-18 | Slack, WhatsApp, Signal, Mattermost, Teams, Facebook, X, LinkedIn, SMS/Twilio, Home Assistant |
 | Discord | endpoint verification and registration of `/ask` accepted by Discord | 2026-12-18 | a complete `/ask` round trip |
@@ -72,6 +72,7 @@ Tested here means covered by the vitest suite (`tests/`) and/or run by hand in t
 | Agent loop (mock LLM) | tests: plain answer + session persistence, tool call fed back, streaming deltas + run events, slash commands (/new /usage /undo /help), multi-turn continuity |
 | Tools | tests: built-in catalogue registered, safe tool runs, polyglot **Python** and **JavaScript** tools run, disabling a tool |
 | Memory | tests: facts remember/recall/forget per user, curated MEMORY.md / USER.md. External memory providers: 112 tests against mocked HTTP, plus live runs against self-hosted Mem0, Hindsight and Supermemory servers (see §0) |
+| Settings of a model | tests (`tests/llm-output-limits.test.ts`, 27, over HTTP to a stand-in server): `maxOutputTokens` and `params` in every request, `max_completion_tokens`, the maximum of Anthropic models, streams without a time limit in the middle, cut answers and cut tool calls, the API of the LLM panel |
 | Router & budgets | tests: routes to configured model, explicit model honoured, token budget blocks a user, router tag inference (code/reasoning/writing/fast) |
 | Resilience (retries) | tests: jittered exponential-backoff math with injectable RNG; a **retryable** provider error is retried on the same model and recovers (emitting `llm.retry`); a **non-retryable** error fails fast without retrying. Fault injected via the mock provider's scripted-response queue |
 | Reliability & efficiency patterns | tests (`tests/reliability.test.ts`, 36, offline + deterministic via injectable clocks/RNG): **CircuitBreaker** state machine (opens at threshold, fast-rejects with `CircuitOpenError` while open, OPEN→HALF_OPEN after cooldown, HALF_OPEN→CLOSED after successes, re-opens on a half-open failure, rolling-window pruning, non-failure predicate ignored, `onStateChange` events, `reset()`, `resetTimeoutMs` alias, `CircuitOpenError` name/`retryAfterMs`/code/503 metadata, `halfOpenMaxConcurrent` trial saturation); **Saga** success + reverse-order compensation, per-step result passed to compensate, compensation errors collected without masking the original, `onEvent` lifecycle phases, named-saga error message; **TtlCache** TTL expiry, per-entry override, LRU eviction, `wrap` memoizer, `delete`/`clear`, lazy expiry purge via `size`; **SingleFlight** concurrent-call dedup + key release **and shared-rejection error propagation**; **retry** wrapper (reuses `backoffDelay`, aborts on an aborted signal). Wired into `LLMService` as one breaker per model (only `ProviderError.retryable` trips it); declarative `llm.circuitBreaker.*` config keys (default on). See [docs/RELIABILITY.md](docs/RELIABILITY.md) |

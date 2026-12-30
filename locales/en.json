@@ -188,7 +188,10 @@
     "codeExecution": "Code execution",
     "copiedShort": "Copied",
     "approved": "approved",
-    "denied": "denied"
+    "denied": "denied",
+    "cutOff": "The answer ends here because {model} reached its limit of {n} output tokens.",
+    "cutOffPlain": "The answer ends here because {model} reached its output limit.",
+    "cutOffHelp": "Write \"continue\" to get the rest, or raise \"Maximum output tokens\" for this model under Operate, LLM."
   },
   "common": {
     "refresh": "Refresh",
@@ -1284,10 +1287,10 @@
     "toolsLong": "Can use tools",
     "visionLong": "Can read images",
     "modelEnabled": "Model enabled (auto may choose it)",
-    "qualityHint": "For auto: 0 (weak) to 1 (best). Empty = estimated from the model name.",
-    "priceIn": "Input price ($ per 1M tokens)",
-    "priceHint": "For auto and the cost display. Empty = unknown.",
-    "priceOut": "Output price ($ per 1M tokens)",
+    "qualityHint": "0 (weak) to 1 (best). Empty = estimated.",
+    "priceIn": "Input price",
+    "priceHint": "$ per 1M tokens. Empty = unknown.",
+    "priceOut": "Output price",
     "isActive": "Active",
     "activateDisabled": "This model is disabled. Enable it under Edit first.",
     "activate": "Activate",
@@ -1302,7 +1305,18 @@
     "routerHint": "With auto, Mercury estimates how hard each request is and takes the cheapest enabled model that is good enough. Easy requests can go to a local model. If the chosen model fails, the next one takes over.",
     "routerUse": "Use auto",
     "addToList": "Add to list",
-    "addToListHint": "This model is in use but has no entry of its own. Add it to edit its name, quality and prices."
+    "addToListHint": "This model is in use but has no entry of its own. Add it to edit its name, quality and prices.",
+    "contextHintEdit": "Question, history and answer together.",
+    "maxOutput": "Maximum output tokens",
+    "maxOutputHint": "How long one answer may get. Empty = as long as the provider allows.",
+    "maxOutputAuto": "automatic",
+    "maxOutputTooHigh": "The maximum output tokens must be smaller than the context window: the question and the answer share it.",
+    "maxOutputShort": "output up to {n}",
+    "temperatureShort": "temperature {n}",
+    "temperatureHint": "Set for this model in config.yaml (params).",
+    "groupSize": "Size",
+    "groupAbilities": "Abilities",
+    "groupAuto": "Quality and prices (for auto)"
   },
   "workspace": {
     "title": "Workspace",

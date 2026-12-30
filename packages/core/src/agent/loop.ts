@@ -14,12 +14,13 @@ import type { LLMService } from '../llm/service.js';
 import type { ToolExecutor } from '../tools/executor.js';
 import type { ToolRegistry } from '../tools/registry.js';
 import type { EventBus } from '../events/bus.js';
+import { generationSettings } from '../llm/generation.js';
 import { MercuryError } from '../types/common.js';
 import type { ChatMessage } from '../types/messages.js';
 import { compressMessages, needsCompression } from './compression.js';
 import type { DebugController } from './debug.js';
 import type { LoopOptions, LoopResult } from './patterns/types.js';
-import type { RunState } from './run-state.js';
+import type { CutOff, RunState } from './run-state.js';
 
 export interface LoopDeps {
   config: MercuryConfig;
@@ -77,6 +78,18 @@ export function reconcileMedia(content: string, produced: ProducedMedia[]): stri
   return content.trim() ? `${content.trimEnd()}\n\n${blocks}` : blocks;
 }
 
+/** One line for places that show a cut answer as plain text (terminal, chat platforms). Empty when it is complete. */
+export function cutOffNote(cut: CutOff | undefined): string {
+  if (!cut || cut.empty) return ''; // without any text, emptyCutOffText already is the answer
+  return `The answer ends here because ${cut.model} reached ${cut.maxTokens ? `its limit of ${cut.maxTokens} output tokens` : 'its output limit'}.`;
+}
+
+/** The answer when a model used up its output limit without writing any text. */
+export function emptyCutOffText(cut: CutOff): string {
+  const limit = cut.maxTokens ? `its limit of ${cut.maxTokens} output tokens` : 'its output limit';
+  return `The model ${cut.model} reached ${limit} before it wrote an answer. Set a higher "Maximum output tokens" for it in the LLM panel, or ask for a shorter answer.`;
+}
+
 export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMessage[], opts: LoopOptions = {}): Promise<LoopResult> {
   const max = opts.maxIterations ?? deps.config.agent.maxIterations;
   let messages = [...input];
@@ -113,7 +126,7 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
     run.addUsage(res);
 
     if (!res.toolCalls.length) {
-      const output = reconcileMedia(res.content, producedMedia);
+      const output = reconcileMedia(res.content, producedMedia) || (run.cutOff ? emptyCutOffText(run.cutOff) : '');
       const final: ChatMessage = { role: 'assistant', content: output };
       newMessages.push(final);
       return { output, newMessages, toolCalls, iterations: i + 1, exhausted: false };
@@ -131,6 +144,10 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
       let toolMsg: ChatMessage;
       if (step.action === 'skip') {
         toolMsg = { role: 'tool', toolCallId: call.id, name: call.name, content: 'Skipped by the operator (debug mode).' };
+      } else if (call.incomplete) {
+        // Half of the arguments is not a call: a file would be written with half of its text, or empty.
+        const limit = res.maxTokens ? ` of ${res.maxTokens} tokens` : '';
+        toolMsg = { role: 'tool', toolCallId: call.id, name: call.name, content: `Not run: your answer reached the output limit${limit} in the middle of this call, so its arguments are incomplete. Send the call again with shorter arguments, or split the work into several smaller calls.` };
       } else {
         const args = (step.payload?.args as Record<string, unknown> | undefined) ?? call.arguments;
         const ex = await deps.executor.execute({ ...call, arguments: args }, run.toolCtx, run.security);
@@ -150,15 +167,17 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
   const closing: ChatMessage = { role: 'user', content: 'You have reached the step limit. Give your best final answer now based on the information gathered, and say what remains undone.' };
   const res = await deps.llm.chat({ principal: run.principal, messages: [...messages, closing], model: run.model, onDelta: run.onDelta, signal: run.signal, runId: run.runId, sessionId: run.sessionId });
   run.addUsage(res);
-  const output = reconcileMedia(res.content, producedMedia);
+  const output = reconcileMedia(res.content, producedMedia) || (run.cutOff ? emptyCutOffText(run.cutOff) : '');
   newMessages.push({ role: 'assistant', content: output });
   return { output, newMessages, toolCalls, iterations: max, exhausted: true };
 }
 
 async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessage[]): Promise<ChatMessage[]> {
-  const window = deps.llm.registry.capabilities(run.lastModel ?? run.model ?? deps.config.router.fallback[0] ?? 'mock/echo').contextWindow;
+  const model = run.lastModel ?? run.model ?? deps.config.router.fallback[0] ?? 'mock/echo';
+  const window = deps.llm.registry.capabilities(model).contextWindow;
+  const { maxOutputTokens } = generationSettings(deps.llm.registry.profile(model));
   const { threshold, keepLast } = deps.config.agent.compression;
-  if (!needsCompression(messages, window, threshold)) return messages;
+  if (!needsCompression(messages, window, threshold, maxOutputTokens)) return messages;
   const out = await compressMessages(messages, keepLast, (t) => deps.summarize(run, t));
   if (out.removed) deps.bus.emit({ type: 'context.compressed', runId: run.runId, data: { removed: out.removed } });
   return out.messages;

@@ -15,12 +15,41 @@ provider entered there, or in `config.yaml` under `llm.models` / `llm.providers`
 **Delete** buttons:
 
 - **Edit** changes the model id (a rename keeps it active and updates the default and fallback entries),
-  the display name, context window, tools/vision, and the provider settings. Provider settings (type,
-  base URL, API key) are shared by every model of that provider.
+  the display name, context window, maximum output tokens, tools/vision, quality and prices, and the
+  provider settings. Provider settings (type, base URL, API key) are shared by every model of that provider.
 - The API key is never shown. Leave the field blank to keep it; tick the checkbox to remove it.
 - **The active model cannot be deleted.** Neither can the configured default or a model in the fallback
   or routing chain; switch or remove it there first. A provider that is still in use cannot be deleted.
-- Built-in models and models that come from an environment key are read-only.
+- Built-in models and models that come from an environment key are read-only. To give one of them settings
+  of your own, press "Add a model" and enter the same provider and model name.
+
+## Context window, output limit and temperature
+
+- **Context window**: the tokens that question, history and answer may take together. Mercury summarises
+  older messages when a chat reaches three quarters of it (`agent.compression.threshold`), so a value that is
+  too small makes it forget early. A value above the real size of the model makes requests fail. With
+  Ollama, the real size is set in Ollama (`OLLAMA_CONTEXT_LENGTH`, or `PARAMETER num_ctx` in a Modelfile).
+- **Maximum output tokens**: how long one answer may get. Empty means that the provider decides; for
+  Anthropic Mercury then asks for the maximum of the model. For models that think before they answer, the
+  thinking counts too. The value must be smaller than the context window.
+- An answer that ends at the limit says so below its text. Write "continue" to get the rest, or raise the limit.
+- **Temperature and other settings** go into `params` of the model in `config.yaml`. They are sent with every
+  request to this model:
+
+```yaml
+llm:
+  models:
+    - id: openrouter/openai/gpt-4o-mini
+      contextWindow: 128000
+      maxOutputTokens: 16000
+      params:
+        temperature: 0.3      # null = send none, for models that refuse it
+        top_p: 0.9            # any other field of the provider's API, unchanged
+```
+
+`max_tokens` in `params` means the same as `maxOutputTokens`; if both are there, `maxOutputTokens` counts.
+Without a temperature of the model, `agent.temperature` is used. Mercury ignores fields it sets itself (such
+as `model`, `messages` or `stream`) and writes a warning into its log.
 
 ## See also
 

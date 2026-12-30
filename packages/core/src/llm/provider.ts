@@ -51,37 +51,106 @@ export class ProviderError extends Error {
   }
 }
 
-/** POST JSON with timeout; throws ProviderError with retryable flag for 429/5xx/network. */
-export async function postJson(url: string, body: unknown, headers: Record<string, string>, signal?: AbortSignal, timeoutMs = 120_000): Promise<Response> {
-  const timeout = AbortSignal.timeout(timeoutMs);
+/** A streamed answer may take this many times `timeoutMs` in total, as long as something keeps arriving. */
+export const STREAM_TIME_FACTOR = 10;
+/** Above this output limit an answer is read as a stream even when nobody watches it (see postJson). */
+export const STREAM_ABOVE_TOKENS = 8_192;
+
+/** Time limit of a streamed answer: `timeoutMs` without a sign of life, or STREAM_TIME_FACTOR times that. */
+interface StreamClock {
+  signal: AbortSignal;
+  /** Something arrived: start counting again. */
+  alive(): void;
+  stop(): void;
+  /** Set once the time ran out. */
+  expired?: string;
+}
+const clocks = new WeakMap<Response, StreamClock>();
+
+function streamClock(host: string, timeoutMs: number): StreamClock {
+  const ctl = new AbortController();
+  const seconds = (ms: number): string => `${Math.round(ms / 100) / 10} s`;
+  const expire = (why: string) => () => {
+    clock.expired = why;
+    ctl.abort(new DOMException(why, 'TimeoutError'));
+  };
+  const silence = expire(`${host} sent nothing for ${seconds(timeoutMs)} (llm.timeoutMs)`);
+  const total = setTimeout(expire(`the answer of ${host} took longer than ${seconds(timeoutMs * STREAM_TIME_FACTOR)} (${STREAM_TIME_FACTOR} times llm.timeoutMs)`), timeoutMs * STREAM_TIME_FACTOR);
+  let quiet = setTimeout(silence, timeoutMs);
+  total.unref?.();
+  quiet.unref?.();
+  const clock: StreamClock = {
+    signal: ctl.signal,
+    alive: () => {
+      clearTimeout(quiet);
+      if (clock.expired) return;
+      quiet = setTimeout(silence, timeoutMs);
+      quiet.unref?.();
+    },
+    stop: () => {
+      clearTimeout(quiet);
+      clearTimeout(total);
+    },
+  };
+  return clock;
+}
+
+/**
+ * POST JSON with timeout; throws ProviderError with retryable flag for 429/5xx/network.
+ *
+ * Without `stream`, `timeoutMs` is the time for the whole answer. With `stream` it is the longest
+ * silence: a long answer that keeps arriving is not cut in the middle (read it with sseData).
+ */
+export async function postJson(url: string, body: unknown, headers: Record<string, string>, signal?: AbortSignal, timeoutMs = 120_000, stream = false): Promise<Response> {
+  const clock = stream ? streamClock(new URL(url).host, timeoutMs) : undefined;
+  const timeout = clock?.signal ?? AbortSignal.timeout(timeoutMs);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let res: Response;
   try {
     res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: combined });
   } catch (err) {
+    clock?.stop();
     if (signal?.aborted) throw new ProviderError('aborted', undefined, false);
     throw new ProviderError(`network error calling ${new URL(url).host}: ${String(err)}`, undefined, true);
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '');
+    clock?.stop();
     throw new ProviderError(`${res.status} from ${new URL(url).host}: ${text.slice(0, 500)}`, res.status, res.status === 429 || res.status >= 500);
   }
+  if (clock) clocks.set(res, clock);
   return res;
 }
 
+/** Whether the server really answers with a stream (some gateways ignore `stream: true`). */
+export const isEventStream = (res: Response): boolean => /event-stream/i.test(res.headers.get('content-type') ?? '');
+
 /** Iterate over Server-Sent-Events `data:` payloads of a streaming response. */
 export async function* sseData(res: Response): AsyncGenerator<string> {
-  if (!res.body) return;
+  const clock = clocks.get(res);
+  if (!res.body) {
+    clock?.stop();
+    return;
+  }
   const decoder = new TextDecoder();
   let buffer = '';
-  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-    buffer += decoder.decode(chunk, { stream: true });
-    let idx: number;
-    while ((idx = buffer.indexOf('\n')) >= 0) {
-      const line = buffer.slice(0, idx).replace(/\r$/, '');
-      buffer = buffer.slice(idx + 1);
-      if (line.startsWith('data:')) yield line.slice(5).trimStart();
+  try {
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      clock?.alive();
+      buffer += decoder.decode(chunk, { stream: true });
+      let idx: number;
+      while ((idx = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, idx).replace(/\r$/, '');
+        buffer = buffer.slice(idx + 1);
+        if (line.startsWith('data:')) yield line.slice(5).trimStart();
+      }
     }
+  } catch (err) {
+    // Not retried: part of the answer may already be on the screen of the user.
+    if (clock?.expired) throw new ProviderError(`timeout: ${clock.expired}`, undefined, false);
+    throw err;
+  } finally {
+    clock?.stop();
   }
   if (buffer.startsWith('data:')) yield buffer.slice(5).trimStart();
 }

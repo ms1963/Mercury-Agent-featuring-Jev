@@ -1,0 +1,80 @@
+/**
+ * What a model profile says about generating text: the output limit (`maxOutputTokens`) and the free
+ * `params` entry. LLMService applies both to every call, the connection test uses the same values.
+ *
+ * `params` takes the names people know from the providers. `temperature` and every spelling of the
+ * output limit are translated for the provider in use; anything else ("top_p", "seed",
+ * "reasoning_effort", ...) goes into the request as it is written. What Mercury itself decides (the
+ * model, the messages, the tools, streaming) can not be set there.
+ */
+import type { ModelProfile } from '../config/schema.js';
+
+/** Spellings of the output limit, in the order in which they count. */
+export const OUTPUT_LIMIT_KEYS = ['max_tokens', 'maxTokens', 'max_completion_tokens', 'max_output_tokens', 'maxOutputTokens', 'num_predict'] as const;
+/** Parts of the request that Mercury writes itself. */
+const RESERVED = new Set(['model', 'messages', 'system', 'tools', 'functions', 'stream', 'stream_options', 'response_format', 'n']);
+
+/** Finish reasons that mean "the model had to stop before it was done". */
+const CUT_OFF = /^(?:length|max_tokens|max_output_tokens|model_context_window_exceeded)$/i;
+export const isCutOff = (reason: string | null | undefined): boolean => CUT_OFF.test(reason ?? '');
+
+export interface GenerationSettings {
+  /** null: never send a temperature (some models refuse the parameter). */
+  temperature?: number | null;
+  maxOutputTokens?: number;
+  /** Further request fields, passed on unchanged. */
+  extra: Record<string, unknown>;
+  /** Names in `params` that can not be used, with the reason. */
+  ignored: string[];
+}
+
+const wholeNumber = (v: unknown): number | undefined => {
+  const n = typeof v === 'string' && v.trim() ? Number(v) : v;
+  return typeof n === 'number' && Number.isSafeInteger(n) && n > 0 ? n : undefined;
+};
+
+export function generationSettings(profile: Pick<ModelProfile, 'maxOutputTokens' | 'params'> | undefined): GenerationSettings {
+  const out: GenerationSettings = { extra: {}, ignored: [] };
+  const limits = new Map<string, number>();
+  for (const [key, value] of Object.entries(profile?.params ?? {})) {
+    if (value === undefined) continue;
+    if (key === 'temperature') {
+      const n = typeof value === 'string' && value.trim() ? Number(value) : value;
+      if (n === null || (typeof n === 'number' && n >= 0 && n <= 2)) out.temperature = n;
+      else out.ignored.push(`${key} (must be a number from 0 to 2, or null)`);
+    } else if ((OUTPUT_LIMIT_KEYS as readonly string[]).includes(key)) {
+      const n = wholeNumber(value);
+      if (n) limits.set(key, n);
+      else out.ignored.push(`${key} (must be a positive whole number)`);
+    } else if (RESERVED.has(key)) out.ignored.push(`${key} (set by Mercury)`);
+    else out.extra[key] = value;
+  }
+  // The field of its own counts more than the same thing said in `params`.
+  const first = OUTPUT_LIMIT_KEYS.find((k) => limits.has(k));
+  const limit = profile?.maxOutputTokens ?? (first ? limits.get(first) : undefined);
+  if (limit) out.maxOutputTokens = limit;
+  return out;
+}
+
+/** The smaller of two limits, where either may be missing. */
+export function lowerLimit(a: number | undefined, b: number | undefined): number | undefined {
+  return a === undefined ? b : b === undefined ? a : Math.min(a, b);
+}
+
+/** `params` without the output limit, for when the limit is set (or cleared) in its own field. */
+export function withoutOutputLimit(params: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!params) return undefined;
+  const rest = Object.fromEntries(Object.entries(params).filter(([k]) => !(OUTPUT_LIMIT_KEYS as readonly string[]).includes(k)));
+  return Object.keys(rest).length ? rest : undefined;
+}
+
+/**
+ * The fields of a provider request: `extra` first, then what Mercury sets. Undefined fields are left
+ * out, so they can not wipe out an extra one. Settings about tools only make sense next to tools.
+ */
+export function requestBody(extra: Record<string, unknown> | undefined, own: Record<string, unknown>): Record<string, unknown> {
+  const body: Record<string, unknown> = { ...extra };
+  for (const [k, v] of Object.entries(own)) if (v !== undefined) body[k] = v;
+  if (!body.tools) for (const k of ['tool_choice', 'parallel_tool_calls']) delete body[k];
+  return body;
+}

@@ -171,7 +171,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.3.1"
+node packages/cli/dist/bin.js version      # → "mercury 6.4.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -517,7 +517,10 @@ compatible gateways and ChatLLM base-URL overrides, are in [PROVIDERS.md](PROVID
 
 Optionally declare `llm.models[]` profiles so the **router** can filter by capability and score by
 cost/latency/quality. Each profile carries: `id`, `tags[]`, `quality` (0–1), `costPer1MInput/Output`,
-`latencyMs`, `contextWindow`, capability flags (`tools`, `vision`, `audio`, `json`) and `enabled`.
+`latencyMs`, `contextWindow`, `maxOutputTokens`, `params`, capability flags (`tools`, `vision`, `audio`,
+`json`) and `enabled`. `maxOutputTokens` limits the length of one answer. `params` holds the `temperature`
+of the model and any other field of the provider's API; both are sent with every request to the model.
+`mercury help models` explains them with an example.
 The router resolves a model as: **explicit model > `router.rules` (regex/tags) > capability filter >
 weighted score (`router.weights`) > optional Jev choice among top-k > `router.fallback` chain on
 error**. Turn routing off with `router.enabled: false` to always use `llm.defaultModel`.
@@ -1803,11 +1806,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 6.3.1`). | — |
+| `version`, `-v` | Print the version (prints `mercury 6.4.0`). | — |
 
-> **Version note.** This guide documents the **6.3.1** release (every workspace `package.json` is `6.3.1`).
+> **Version note.** This guide documents the **6.4.0** release (every workspace `package.json` is `6.4.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 6.3.1` and tracks the release automatically.
+> package.json, so it reports `mercury 6.4.0` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been
@@ -1854,11 +1857,11 @@ shown is the default applied when the key is omitted. Keys are grouped by their 
 | --- | --- | --- |
 | `llm.defaultModel` | `'auto'` | `auto` defers to the router. |
 | `llm.providers` | `{}` | Map of provider → `{ type, baseUrl?, apiKey?, apiKeyEnv?, headers?, enabled:true }`. |
-| `llm.models` | `[]` | Each: `{ id, tags[], quality:0.5, costPer1MInput:0, costPer1MOutput:0, latencyMs:1000, contextWindow:8192, tools:true, vision:false, audio:false, json:true, enabled:true }`. |
+| `llm.models` | `[]` | Each: `{ id, tags[], quality:0.5, costPer1MInput:0, costPer1MOutput:0, latencyMs:1000, contextWindow:8192, maxOutputTokens?, params?, tools:true, vision:false, audio:false, json:true, enabled:true }`. `maxOutputTokens`: longest answer (unset: the provider decides). `params`: `temperature` (`null` sends none) and further request fields. |
 | `llm.retries` | `2` | Max retries of a retryable provider error (per model, before fallback). |
 | `llm.retryBackoffMs` | `500` | Base delay for exponential backoff between retries (`base·2^attempt`). |
 | `llm.retryJitter` | `0.5` | Jitter fraction (0..1) added to each backoff delay to avoid thundering-herd retries. |
-| `llm.timeoutMs` | `120000` | LLM call timeout. |
+| `llm.timeoutMs` | `120000` | LLM call timeout. For an answer that arrives piece by piece: the longest pause; in total it may take ten times as long. |
 | `llm.circuitBreaker.enabled` | `true` | Per-model circuit breaker. A model that keeps failing with *retryable* errors (429/5xx/network) trips its breaker and is skipped fast (falling back to the next model) until it cools down; non-retryable 4xx/validation errors never trip it. Set `false` to bypass entirely. See [RELIABILITY.md](RELIABILITY.md). |
 | `llm.circuitBreaker.failureThreshold` | `5` | Retryable failures within the window needed to open the breaker. |
 | `llm.circuitBreaker.cooldownMs` | `30000` | Time the breaker stays open before allowing a trial call (ms). |
@@ -1938,10 +1941,10 @@ build them. The whole subsystem is a hard no-op while `enabled` is false. Manage
 | `agent.maxSubagents` | `3` | Max concurrent sub-agents. |
 | `agent.maxDepth` | `2` | Max sub-agent nesting depth. |
 | `agent.personality` | `'default'` | Personality profile. |
-| `agent.temperature` | `0.3` | Sampling temperature. |
+| `agent.temperature` | `0.3` | Sampling temperature. A `temperature` in `params` of the model counts more. |
 | `agent.textReactFallback` | `true` | Use text-based ReAct when native tool calling is unavailable. |
 | `agent.nudgeEvery` | `8` | Steps between progress nudges. |
-| `agent.compression.threshold` | `0.75` | Context-fraction trigger for compression. |
+| `agent.compression.threshold` | `0.75` | Context-fraction trigger for compression. It starts earlier when `maxOutputTokens` of the model needs more room. |
 | `agent.compression.keepLast` | `6` | Recent messages kept verbatim. |
 | `agent.toolTimeoutMs` | `60000` | Per-tool execution timeout. |
 
@@ -2335,8 +2338,8 @@ Admin-only routes require the `admin` role.
 | `GET` | `/api/llm/active` | Active model, configured default, fallback chain, live provider ids and model profiles. |
 | `POST` | `/api/llm/active` | Body `{ "model": "<id>"\|"auto", "persist"?: true }` switches the active model live; `persist` also writes `llm.defaultModel` (scope `config.manage`). |
 | `GET` | `/api/llm/models` | Every model and provider with `userDefined`, `source`, `active`, `inUse` (active/default/fallback/routing) and `deletable`; providers report `hasApiKey`, never the key. |
-| `POST` | `/api/llm/models` | Add a model and its provider (if new): `{ provider, model, type?, baseUrl?, apiKeyEnv?, apiKey?, displayName?, contextWindow?, tools?, vision? }`. Persisted and live (scope `config.manage`). |
-| `PUT` | `/api/llm/models/<id>` | Edit a user-entered model: `provider`, `model` (name without the provider prefix; a rename moves the active, default and fallback/routing references), `displayName` (`""` clears), `contextWindow`, `tools`, `vision`, and the provider's `type`, `baseUrl`, `apiKeyEnv`, `apiKey` (blank keeps it), `clearApiKey`. Built-in/environment models: 400; unknown: 404; rename onto an existing id: 409 (scope `config.manage`). |
+| `POST` | `/api/llm/models` | Add a model and its provider (if new): `{ provider, model, type?, baseUrl?, apiKeyEnv?, apiKey?, displayName?, contextWindow?, maxOutputTokens?, params?, tools?, vision? }`. Persisted and live (scope `config.manage`). |
+| `PUT` | `/api/llm/models/<id>` | Edit a user-entered model: `provider`, `model` (name without the provider prefix; a rename moves the active, default and fallback/routing references), `displayName` (`""` clears), `contextWindow`, `maxOutputTokens` (`""` clears; replaces a limit in `params`), `params` (`null` clears), `tools`, `vision`, and the provider's `type`, `baseUrl`, `apiKeyEnv`, `apiKey` (blank keeps it), `clearApiKey`. Built-in/environment models: 400; unknown: 404; rename onto an existing id: 409 (scope `config.manage`). |
 | `DELETE` | `/api/llm/models/<id>` | Delete a user-entered model. **409** while it is the active model, the configured default or in the fallback/routing chain (scope `config.manage`). |
 | `PUT` | `/api/llm/providers/<id>` | Edit a user-entered provider: `type`, `baseUrl`, `apiKeyEnv`, `apiKey`, `clearApiKey`, `enabled`. Disabling a provider that a referenced model uses: 409 (scope `config.manage`). |
 | `DELETE` | `/api/llm/providers/<id>` | Delete a user-entered provider; 409 while any user-entered or referenced model uses it (scope `config.manage`). |

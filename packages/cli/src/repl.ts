@@ -5,7 +5,7 @@
  * Risky tool calls prompt for approval in the terminal.
  */
 import { createInterface } from 'node:readline/promises';
-import type { Principal, AgentStatus } from '@mercury/core';
+import { cutOffNote, type AgentStatus, type Principal } from '@mercury/core';
 import type { Mercury } from '@mercury/runtime';
 import { createStatusRenderer, shouldReleaseLine } from './status-line.js';
 
@@ -50,6 +50,8 @@ export async function chatOnce(m: Mercury, principal: Principal, input: string, 
     status.stop();
     if (!streamed || r.command) process.stdout.write(r.output);
     process.stdout.write('\n');
+    const cut = cutOffNote(r.run?.cutOff);
+    if (cut) process.stderr.write(c.yellow(`  ${cut}\n`));
     if (r.run) process.stderr.write(c.dim(`  [${r.run.model ?? ''} · ${r.run.pattern} · ${r.run.usage.inputTokens + r.run.usage.outputTokens} tokens]\n`));
     return r.sessionId;
   } finally {

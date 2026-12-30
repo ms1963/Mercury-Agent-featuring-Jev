@@ -5,7 +5,8 @@
 import type { DeltaHandler, LLMRequest, LLMResponse, ModelCapabilities, ModelInfo, ToolCall } from '../../types/messages.js';
 import { MercuryError, safeJsonParse } from '../../types/common.js';
 import { nativeImages, textWithAttachments } from '../content.js';
-import { guessCapabilities, postJson, ProviderError, sseData, type LLMProvider } from '../provider.js';
+import { isCutOff, requestBody } from '../generation.js';
+import { guessCapabilities, isEventStream, postJson, ProviderError, sseData, STREAM_ABOVE_TOKENS, type LLMProvider } from '../provider.js';
 
 export interface OpenAICompatibleOptions {
   id: string;
@@ -61,9 +62,17 @@ export function isKeyMalformed(type: string, key: string): boolean {
 
 type WireMessage = Record<string, unknown>;
 
+/** One tool call from its wire form. Arguments that broke off at the output limit are marked, not guessed. */
+function toolCallOf(id: string, name: string, args: string | undefined, cutOff: boolean): ToolCall {
+  const parsed = safeJsonParse<Record<string, unknown>>(args || '{}');
+  return { id, name, arguments: parsed ?? {}, ...(cutOff && (!args || !parsed) ? { incomplete: true } : {}) };
+}
+
 export class OpenAICompatibleProvider implements LLMProvider {
   readonly id: string;
   readonly type: string;
+  /** Models that want the output limit as `max_completion_tokens`, learned from their answer. */
+  private readonly newLimitName = new Set<string>();
   constructor(private opts: OpenAICompatibleOptions) {
     this.id = opts.id;
     this.type = opts.type ?? 'openai-compatible';
@@ -157,21 +166,38 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
   async chat(req: LLMRequest, onDelta?: DeltaHandler): Promise<LLMResponse> {
     this.ensureAuth();
-    const body: Record<string, unknown> = {
-      model: req.model,
-      messages: this.toWire(req),
-      temperature: req.temperature,
-      max_tokens: req.maxTokens,
-      stop: req.stop,
+    const stream = !!onDelta || (req.maxTokens ?? 0) > STREAM_ABOVE_TOKENS;
+    const post = (): Promise<Response> => {
+      const body = requestBody(req.extra, {
+        model: req.model,
+        messages: this.toWire(req),
+        temperature: req.temperature,
+        [this.limitName(req.model)]: req.maxTokens,
+        stop: req.stop,
+        tools: req.tools?.length ? req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) : undefined,
+        response_format: req.responseFormat === 'json' ? { type: 'json_object' } : undefined,
+        ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
+      });
+      return postJson(`${this.opts.baseUrl}/chat/completions`, body, this.headers(), req.signal, this.opts.timeoutMs, stream);
     };
-    if (req.tools?.length) body.tools = req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
-    if (req.responseFormat === 'json') body.response_format = { type: 'json_object' };
-    if (onDelta) {
-      body.stream = true;
-      body.stream_options = { include_usage: true };
+    let res: Response;
+    try {
+      res = await post();
+    } catch (err) {
+      // "Unsupported parameter: 'max_tokens' ... Use 'max_completion_tokens' instead": the newer OpenAI
+      // models behind any address (Azure, a proxy). Ask once more with the other name and remember it.
+      const renamed = req.maxTokens !== undefined && err instanceof ProviderError && err.status === 400 && /max_completion_tokens/.test(err.message);
+      if (!renamed || this.limitName(req.model) !== 'max_tokens') throw err;
+      this.newLimitName.add(req.model);
+      res = await post();
     }
-    const res = await postJson(`${this.opts.baseUrl}/chat/completions`, body, this.headers(), req.signal, this.opts.timeoutMs);
-    return onDelta ? this.readStream(res, req.model, onDelta) : this.readJson(res, req.model);
+    if (onDelta) return this.readStream(res, req.model, onDelta);
+    return stream && isEventStream(res) ? this.readStream(res, req.model, () => undefined) : this.readJson(res, req.model);
+  }
+
+  /** OpenAI itself takes only `max_completion_tokens` for its newer models; most others know `max_tokens`. */
+  private limitName(model: string): 'max_tokens' | 'max_completion_tokens' {
+    return this.newLimitName.has(model) || /^https:\/\/api\.openai\.com(?:\/|$)/.test(this.opts.baseUrl) ? 'max_completion_tokens' : 'max_tokens';
   }
 
   private async readJson(res: Response, model: string): Promise<LLMResponse> {
@@ -187,17 +213,15 @@ export class OpenAICompatibleProvider implements LLMProvider {
       throw new ProviderError(`${status ?? 'error'} from ${new URL(this.opts.baseUrl).host}: ${json.error.message ?? 'no details'}`, status, status === undefined || status === 429 || status >= 500);
     }
     const choice = json.choices?.[0];
-    const toolCalls: ToolCall[] = (choice?.message?.tool_calls ?? []).map((c) => ({
-      id: c.id,
-      name: c.function.name,
-      arguments: safeJsonParse<Record<string, unknown>>(c.function.arguments || '{}') ?? {},
-    }));
+    const cutOff = isCutOff(choice?.finish_reason);
+    const toolCalls: ToolCall[] = (choice?.message?.tool_calls ?? []).map((c) => toolCallOf(c.id, c.function.name, c.function.arguments, cutOff));
     return {
       content: choice?.message?.content ?? '',
       toolCalls,
       usage: { inputTokens: json.usage?.prompt_tokens ?? 0, outputTokens: json.usage?.completion_tokens ?? 0 },
       model: json.model ?? model,
       finishReason: toolCalls.length ? 'tool_calls' : (choice?.finish_reason ?? 'stop'),
+      ...(cutOff ? { cutOff } : {}),
     };
   }
 
@@ -229,7 +253,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
       }
       if (choice.finish_reason) finish = choice.finish_reason;
     }
-    const toolCalls = [...calls.values()].map((c, i) => ({ id: c.id || `call_${i}`, name: c.name, arguments: safeJsonParse<Record<string, unknown>>(c.args || '{}') ?? {} }));
-    return { content, toolCalls, usage, model, finishReason: toolCalls.length ? 'tool_calls' : finish };
+    const cutOff = isCutOff(finish);
+    const toolCalls = [...calls.values()].map((c, i) => toolCallOf(c.id || `call_${i}`, c.name, c.args, cutOff));
+    return { content, toolCalls, usage, model, finishReason: toolCalls.length ? 'tool_calls' : finish, ...(cutOff ? { cutOff } : {}) };
   }
 }

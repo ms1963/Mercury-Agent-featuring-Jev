@@ -221,7 +221,7 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     if (isControl || sessionBusy) {
       try {
         const r = await m.commands.handle({ ...opts, onDelta: (text: string) => stream.send('delta', { text }) });
-        stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued, receipt: r.run?.receipt });
+        stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued, receipt: r.run?.receipt, cutOff: r.run?.cutOff });
       } catch (err) {
         req.log.error({ err }, 'chat stream failed');
         stream.send('error', { error: publicError(err, 'the request failed; see server logs') });

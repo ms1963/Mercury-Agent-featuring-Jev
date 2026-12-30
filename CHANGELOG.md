@@ -7,6 +7,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.4.0] - 2026-12-30
+
+The settings of a model now really reach the provider, and long answers arrive complete.
+
+**Please check before you update:** `params` in your `llm.models` had no effect so far. What stands there is now sent. Delete entries you
+no longer want.
+
+### Added
+- **"Maximum output tokens"** in the form of a model (LLM panel), next to the context window: how long one answer may get. Empty means that
+  the provider decides. In `config.yaml` it is `maxOutputTokens`.
+- **A note below an answer that ends too early**, in the web chat, the terminal and the chat platforms. A model that used up its limit
+  before it wrote anything no longer gives an empty answer; Mercury says what happened.
+- The list of models shows the output limit and the temperature.
+- `mercury help models` explains context window, output limit and temperature.
+
+### Fixed
+- **`params` of a model were ignored.** `temperature`, `max_tokens` and any other field of the provider's API are now sent with every request,
+  also by "Test connection". Mercury refuses fields that it sets itself, such as `messages`.
+- **Answers of Anthropic models ended after 4,096 tokens.** Mercury now asks for the maximum of the model.
+- **Long answers were cut off after two minutes**, even while they were still arriving. `llm.timeoutMs` is now the longest pause; in total an
+  answer may take ten times as long.
+- **Half a tool call was carried out.** When the limit came in the middle of a call, a file could be written empty. Such a call is no longer
+  run, and the model is asked to split it.
+- The newer models of OpenAI refuse `max_tokens`; they now get `max_completion_tokens`.
+- Adding an own entry for a built-in model lost what Mercury knew about it, such as that it can read images.
+- On a phone the selection of the active model ran out of its card, and the Settings panel was wider than the screen.
+
+### Changed
+- The form of a model has two columns and groups, and Save stays in view. On a phone the fields are below each other. Size, abilities,
+  quality and price of a model are small labels in the list.
+
 ## [6.3.1] - 2026-12-29
 
 The web interface has its earlier look again, and it now looks alike on every system. Nothing else changed.

@@ -15,12 +15,22 @@ export interface RunUsage {
   llmCalls: number;
 }
 
+/** The last model call of a run ended at the output limit: its text is not complete. */
+export interface CutOff {
+  model: string;
+  /** The limit Mercury asked for. Missing when the provider decided. */
+  maxTokens?: number;
+  /** The limit was used up before any text came (typical for models that think first). */
+  empty?: boolean;
+}
+
 export class RunState {
   readonly usage: RunUsage = { inputTokens: 0, outputTokens: 0, cost: 0, llmCalls: 0 };
   toolCalls = 0;
   readonly toolNames: string[] = [];
   readonly skillsUsed = new Set<string>();
   lastModel?: string;
+  cutOff?: CutOff;
 
   constructor(
     readonly runId: string,
@@ -46,5 +56,7 @@ export class RunState {
     this.usage.cost += res.cost;
     this.usage.llmCalls++;
     this.lastModel = res.modelId;
+    // Always about the latest call: an earlier cut that the model worked around is no longer of interest.
+    this.cutOff = res.cutOff ? { model: res.modelId, ...(res.maxTokens !== undefined ? { maxTokens: res.maxTokens } : {}), ...(res.content.trim() ? {} : { empty: true }) } : undefined;
   }
 }

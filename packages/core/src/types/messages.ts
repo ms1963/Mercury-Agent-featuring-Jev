@@ -35,6 +35,8 @@ export interface ToolCall {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
+  /** The answer was cut off inside this call, so its arguments are not complete. It must not run. */
+  incomplete?: boolean;
 }
 
 export interface ChatMessage {
@@ -85,6 +87,8 @@ export interface LLMRequest {
   stop?: string[];
   responseFormat?: 'text' | 'json';
   signal?: AbortSignal;
+  /** Further request fields from the model profile (`params`), passed on unchanged. */
+  extra?: Record<string, unknown>;
 }
 
 export interface LLMResponse {
@@ -93,6 +97,8 @@ export interface LLMResponse {
   usage: TokenUsage;
   model: string;
   finishReason: 'stop' | 'tool_calls' | 'length' | 'error' | string;
+  /** The model had to stop at its output limit (or at the end of its context window). */
+  cutOff?: boolean;
 }
 
 /** Called with incremental text while a response is streamed. */

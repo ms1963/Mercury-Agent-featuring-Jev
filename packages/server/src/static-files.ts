@@ -6,7 +6,7 @@
  *  - The ETag comes from the content. It used to come from the time stamp and the size, but npm gives every
  *    file of a package the same time stamp (26 October 1985), so a page that kept its size (6.0.0 and 6.1.0
  *    differ in one digit) was answered with "not modified", and the browser stayed with the old interface.
- *  - index.html names every file with a tag made from the content of all files (`app.js?v=6.3.1-1a2b3c4d`). A
+ *  - index.html names every file with a tag made from the content of all files (`app.js?v=6.4.0-1a2b3c4d`). A
  *    proxy or content network in front of Mercury can make browsers keep files for hours, whatever Mercury
  *    asks for; other content means other addresses.
  *  - A script passes the tag it was asked for with on to the scripts it imports (`./core.js`). It must not add a

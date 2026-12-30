@@ -11,6 +11,7 @@
 import { errorMessage, MercuryError, sleep } from '../types/common.js';
 import type { LLMRequest, LLMResponse } from '../types/messages.js';
 import { redactSecrets } from '../security/redact.js';
+import type { GenerationSettings } from './generation.js';
 import { ProviderError, type LLMProvider } from './provider.js';
 
 export type ConnectionStatus = 'ok' | 'warning' | 'error';
@@ -39,6 +40,8 @@ export interface ConnectionTest {
 export interface ConnectionTestOptions {
   /** Also check that the model accepts tools (for a model marked as tool-capable). */
   tools?: boolean;
+  /** The settings of the model (temperature, output limit, `params`), so the test asks the way the chat does. */
+  settings?: GenerationSettings;
   /** Limit per request, in milliseconds. */
   timeoutMs?: number;
   /** An answer slower than this is reported as a warning. */
@@ -88,12 +91,13 @@ export async function testConnection(provider: LLMProvider, model: string, opts:
   const timeoutMs = opts.timeoutMs ?? 30_000;
   const issues: ConnectionIssue[] = [];
   let latencyMs = 0;
+  const { temperature, maxOutputTokens, extra: fields } = opts.settings ?? { extra: {} };
 
   const call = async (extra: Partial<LLMRequest>): Promise<{ res: LLMResponse } | { issue: ConnectionIssue }> => {
     const signal = AbortSignal.timeout(timeoutMs);
     const started = Date.now();
     try {
-      return { res: await provider.chat({ model, messages: [{ role: 'user', content: 'Reply with the single word OK.' }], maxTokens: 1024, signal, ...extra }) };
+      return { res: await provider.chat({ model, messages: [{ role: 'user', content: 'Reply with the single word OK.' }], temperature: temperature ?? undefined, maxTokens: maxOutputTokens ?? 1024, extra: fields, signal, ...extra }) };
     } catch (err) {
       return { issue: connectionIssue(err, signal.aborted) };
     } finally {
@@ -102,8 +106,8 @@ export async function testConnection(provider: LLMProvider, model: string, opts:
   };
 
   let out = await call({});
-  // Newer OpenAI models refuse `max_tokens`. Mercury's chat never sends it, so that is not a fault.
-  if ('issue' in out && out.issue.code === 'rejected' && /max_(completion_)?tokens/.test(out.issue.detail ?? '')) out = await call({ maxTokens: undefined });
+  // A server that refuses this limit of the test itself: without a limit of the user the chat sends none.
+  if (maxOutputTokens === undefined && 'issue' in out && out.issue.code === 'rejected' && /max_(completion_)?tokens/.test(out.issue.detail ?? '')) out = await call({ maxTokens: undefined });
   if ('issue' in out && temporary(out.issue)) {
     const first = out.issue;
     await sleep(opts.retryDelayMs ?? 1500);

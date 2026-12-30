@@ -18,6 +18,20 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.4.0 (2026-12-30): the settings of a model reach the provider (GAPS §2cp).** Found while answering a question about the context window:
+`params` was in the configuration and was never sent.
+
+| Check | How |
+|---|---|
+| Limit, temperature and further fields in the request | stand-in server that keeps what it was sent; 27 new tests |
+| Limit of 60 tokens: the answer ends there and is marked | live, `chatllm/route-llm` and `openrouter/openai/gpt-6-luna-pro` |
+| Limit of 16,000 tokens, read as a stream | live, the same two models |
+| Form, list and note in the chat | WebKit and Chromium; the form also in English and German, dark and light, tablet and phone |
+| Anthropic: maximum of the model, correction after a refusal | stand-in server only; there was no Anthropic key |
+| OpenAI: `max_completion_tokens` | stand-in server only |
+
+Not checked: a real iPad, Ollama and LM Studio with these settings.
+
 **v6.3.1 (2026-12-29): the earlier look of the web interface, alike on every system (GAPS §2co).** Reported from an iPad with a picture: the
 chat showed names such as `emptyTitle` instead of texts, and its top was cut off. Both were repeated here first, then repaired.
 
@@ -809,6 +823,12 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v6.4.0
+
+A model has its own limit for the length of an answer, "Maximum output tokens" next to the context window, and `params` works: temperature
+and other settings are sent with every request (GAPS §2cp). Anthropic models are no longer held to 4,096 tokens. An answer that ends at
+the limit says so, long answers are not cut after two minutes, and half a tool call is never run.
 
 ### What's new in v6.1.0
 
@@ -4082,6 +4102,32 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2cp — Release v6.4.0: output limit and `params` of a model
+
+- **Gap 1, no effect:** `ModelProfile.params` was read from the configuration, accepted by the API and used nowhere. **Closed:**
+  `core/src/llm/generation.ts` turns `maxOutputTokens` and `params` into settings; `LLMService` applies them to every call, and
+  `testConnection` uses the same ones. Order for the temperature: the call, `params`, `agent.temperature`; `null` sends none. Order for the
+  limit: the lower one of call and model, where `maxOutputTokens` counts more than a limit in `params`. All known spellings are understood
+  (`max_tokens`, `max_completion_tokens`, `num_predict`, ...). Other fields pass through; those that Mercury sets itself do not, and are
+  reported once (`llm.params_ignored`).
+- **Gap 2, Anthropic:** `max_tokens` was fixed at 4,096. The Messages API demands a number. **Closed:** without a limit of the user Mercury
+  reads the maximum from the Models API (once per model). Without an answer it starts at 32,000 and corrects itself from the refusal.
+- **Gap 3, two minutes:** the time limit covered the whole answer, so a long one was cut while it arrived. **Closed:** for streams it is the
+  longest silence, with ten times as much in total. Above 8,192 tokens an answer is always read as a stream, because services close a
+  connection that is silent for too long.
+- **Gap 4, half a tool call:** arguments that broke off could not be read and became `{}`, and the tool ran with that. **Closed:**
+  `ToolCall.incomplete`; the loop does not run it and tells the model why.
+- **Gap 5, silent end:** nobody was told that an answer was cut. **Closed:** `cutOff` in the result of a run, shown in the web chat, the
+  terminal and the chat platforms. An answer without any text (models that think first) is replaced by an explanation.
+- **Compression** starts early enough that the longest answer still fits into the window, but never below a quarter of it.
+- **Options for the limit.** (A) Only `params`; nobody would find it. (B) Only a field; other settings stay without effect. (C) Both, and the
+  field counts. C was chosen. The field takes a limit out of `params` when it is saved, so that there is one place for it.
+- **Options for a default.** (A) A fixed number for all models; it is too small for some and refused by others. (B) None, the provider
+  decides. B was chosen.
+- **Known limit:** the note below a cut answer is not kept with the session; after loading the page again it is gone. Built-in models have
+  no form of their own; "Add a model" with the same name gives them one.
+- **Tests:** `tests/llm-output-limits.test.ts`. The next free anchor is §2cq.
+
 ### §2co — Release v6.3.1: the earlier look of the web interface, alike on every system
 
 - **Gap 1, names instead of texts:** the chat showed `emptyTitle`, `example1` and `placeholderTouch`. A process of v6.2.1 was still running
@@ -4103,7 +4149,7 @@ cache token → `v5.11.1`.
 - **Options for the tag.** (A) The release alone, as before; the same address can then stand for two contents. (B) The contents. B was chosen.
 - **Known limit:** a page that is opened in the seconds between the new files and the restart can stay empty until it is loaded again. The old
   process still names the files there.
-- **Tests:** `tests/webui-look.test.ts`, `tests/server.test.ts`. The next free anchor is §2cp.
+- **Tests:** `tests/webui-look.test.ts`, `tests/server.test.ts`.
 
 ### §2cn — Release v6.3.0: packages for Homebrew, winget, Scoop, apt, dnf and zypper
 

@@ -15,14 +15,45 @@ Schlüssel im Klartext). Alle dort oder in `config.yaml` unter `llm.models` /
 `llm.providers` eingetragenen Modelle und Provider haben die Schaltflächen **Bearbeiten** und **Löschen**:
 
 - **Bearbeiten** ändert die Modell-ID (beim Umbenennen bleibt das Modell aktiv, Standard- und
-  Fallback-Einträge werden angepasst), den Anzeigenamen, das Kontextfenster, Tools/Vision und die
-  Provider-Einstellungen. Provider-Einstellungen (Typ, Basis-URL, API-Schlüssel) gelten für alle Modelle
+  Fallback-Einträge werden angepasst), den Anzeigenamen, das Kontextfenster, die maximalen
+  Ausgabe-Token, Tools/Vision, Qualität und Preise sowie die Provider-Einstellungen. Provider-Einstellungen (Typ, Basis-URL, API-Schlüssel) gelten für alle Modelle
   dieses Providers.
 - Der API-Schlüssel wird nie angezeigt. Ein leeres Feld behält ihn; das Kontrollkästchen entfernt ihn.
 - **Das aktive Modell kann nicht gelöscht werden.** Ebenso wenig das konfigurierte Standardmodell oder
   ein Modell in der Fallback- oder Routing-Kette; wechseln oder entfernen Sie es dort zuerst. Ein Provider,
   der noch verwendet wird, kann nicht gelöscht werden.
-- Eingebaute Modelle und Modelle aus einem Umgebungsschlüssel sind schreibgeschützt.
+- Eingebaute Modelle und Modelle aus einem Umgebungsschlüssel sind schreibgeschützt. Um einem davon eigene
+  Einstellungen zu geben, wählen Sie "Modell hinzufügen" und geben denselben Anbieter und Modellnamen ein.
+
+## Kontextfenster, Ausgabegrenze und Temperatur
+
+- **Kontextfenster**: So viele Token dürfen Frage, Verlauf und Antwort zusammen belegen. Mercury fasst ältere
+  Nachrichten zusammen, sobald ein Chat drei Viertel davon erreicht (`agent.compression.threshold`); ein zu
+  kleiner Wert lässt es also früh vergessen. Ein Wert über der wahren Größe des Modells führt zu Fehlern. Bei
+  Ollama wird die wahre Größe in Ollama eingestellt (`OLLAMA_CONTEXT_LENGTH` oder `PARAMETER num_ctx` in
+  einem Modelfile).
+- **Maximale Ausgabe-Token**: So lang darf eine Antwort werden. Leer bedeutet, dass der Anbieter entscheidet;
+  bei Anthropic verlangt Mercury dann das Maximum des Modells. Bei Modellen, die vor der Antwort nachdenken,
+  zählt auch das Nachdenken. Der Wert muss kleiner sein als das Kontextfenster.
+- Eine Antwort, die an der Grenze endet, sagt das unter ihrem Text. Schreiben Sie "weiter" für den Rest, oder
+  erhöhen Sie die Grenze.
+- **Temperatur und weitere Einstellungen** gehören in `params` des Modells in `config.yaml`. Sie werden mit
+  jeder Anfrage an dieses Modell gesendet:
+
+```yaml
+llm:
+  models:
+    - id: openrouter/openai/gpt-4o-mini
+      contextWindow: 128000
+      maxOutputTokens: 16000
+      params:
+        temperature: 0.3      # null = keine senden, für Modelle, die sie ablehnen
+        top_p: 0.9            # jedes andere Feld der Provider-API, unverändert
+```
+
+`max_tokens` in `params` bedeutet dasselbe wie `maxOutputTokens`; steht beides da, zählt `maxOutputTokens`.
+Ohne Temperatur des Modells gilt `agent.temperature`. Felder, die Mercury selbst setzt (etwa `model`,
+`messages` oder `stream`), ignoriert es und schreibt eine Warnung ins Protokoll.
 
 ## Siehe auch
 

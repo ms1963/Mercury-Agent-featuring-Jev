@@ -21,7 +21,7 @@
 import { chmodSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createProvider, errorMessage, getFallbackChain, guessCapabilities, mercuryHome, normalizeProfile, readConfigFile, setConfigValue, testConnection, UNRATED_QUALITY, type ConnectionTest, type LLMProvider, type ModelProfile, type ProviderConfig } from '@mercury/core';
+import { createProvider, errorMessage, generationSettings, getFallbackChain, guessCapabilities, mercuryHome, normalizeProfile, readConfigFile, setConfigValue, testConnection, UNRATED_QUALITY, withoutOutputLimit, type ConnectionTest, type LLMProvider, type ModelProfile, type ProviderConfig } from '@mercury/core';
 import { HttpError, type Ctx } from '../http.js';
 
 type Body = Record<string, unknown>;
@@ -160,13 +160,16 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
       throw new HttpError(400, e instanceof Error ? e.message : 'invalid provider configuration');
     }
   };
-  /** Capability/label fields of a model edit, validated. */
-  const profileFields = (b: Body): Partial<ModelProfile> & { clearDisplayName?: boolean } => {
-    const out: Partial<ModelProfile> & { clearDisplayName?: boolean } = {};
+  /** Fields of a model entry that can be emptied. */
+  type Clearable = 'displayName' | 'maxOutputTokens' | 'params';
+  /** Capability/label fields of a model edit, validated. `clear` names the fields to remove. */
+  const profileFields = (b: Body, current?: ModelProfile): { set: Partial<ModelProfile>; clear: Clearable[] } => {
+    const out: Partial<ModelProfile> = {};
+    const clear: Clearable[] = [];
     if (b.displayName !== undefined) {
       const dn = b.displayName == null ? '' : String(b.displayName).trim();
       if (dn) out.displayName = dn;
-      else out.clearDisplayName = true;
+      else clear.push('displayName');
     }
     if (b.contextWindow !== undefined && b.contextWindow !== null && b.contextWindow !== '') {
       const n = Number(b.contextWindow);
@@ -201,9 +204,39 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
       if (typeof b.modelEnabled !== 'boolean') throw new HttpError(400, 'modelEnabled must be true or false');
       out.enabled = b.modelEnabled;
     }
-    if (b.params != null && typeof b.params === 'object') out.params = b.params as Record<string, unknown>;
+    if (b.params !== undefined) {
+      if (b.params !== null && !isObj(b.params)) throw new HttpError(400, 'params must be an object such as { "temperature": 0.7 }');
+      const { ignored } = generationSettings({ params: b.params ?? undefined });
+      if (ignored.length) throw new HttpError(400, `params can not contain ${ignored.join(', ')}`);
+      if (b.params && Object.keys(b.params).length) out.params = b.params;
+      else clear.push('params');
+    }
+    if (b.maxOutputTokens !== undefined) {
+      if (b.maxOutputTokens === null || b.maxOutputTokens === '') clear.push('maxOutputTokens');
+      else {
+        const n = Number(b.maxOutputTokens);
+        if (!Number.isInteger(n) || n <= 0) throw new HttpError(400, 'maximum output tokens must be a positive whole number');
+        out.maxOutputTokens = n;
+      }
+      // One place for the limit: what the field says also replaces (or clears) the same thing in `params`.
+      const params = out.params ?? (clear.includes('params') ? undefined : current?.params);
+      const rest = withoutOutputLimit(params);
+      if (rest) out.params = rest;
+      else if (params) {
+        delete out.params;
+        clear.push('params');
+      }
+    }
     if (Array.isArray(b.tags)) out.tags = b.tags.map(String);
-    return out;
+    return { set: out, clear };
+  };
+  /** The question has to fit in next to the answer; only checked when one of the two was entered. */
+  const checkLimits = (b: Body, p: ModelProfile): void => {
+    if (b.maxOutputTokens === undefined && b.params === undefined && b.contextWindow === undefined) return;
+    const { maxOutputTokens } = generationSettings(p);
+    if (maxOutputTokens && maxOutputTokens >= p.contextWindow) {
+      throw new HttpError(400, `maximum output tokens (${maxOutputTokens}) must be smaller than the context window (${p.contextWindow}), which holds the question and the answer`);
+    }
   };
 
   /**
@@ -315,6 +348,9 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
           model: splitId(p.id).model,
           tags: p.tags,
           contextWindow: p.contextWindow,
+          // As it is applied, whether it comes from the field or from `params`. null = the provider decides.
+          maxOutputTokens: generationSettings(p).maxOutputTokens ?? null,
+          ...(typeof generationSettings(p).temperature === 'number' ? { temperature: generationSettings(p).temperature } : {}),
           tools: p.tools,
           vision: p.vision,
           lane: p.lane,
@@ -354,7 +390,7 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
       result = { status: 'error', issues: [{ code: 'unknown_provider', detail: `no provider "${pid}"` }], latencyMs: 0 };
     } else {
       // A disabled provider is tested as configured, so it can be checked before it is switched on.
-      result = await testConnection(live ?? instantiate(pid, pc!), model, { tools: profile?.tools ?? false });
+      result = await testConnection(live ?? instantiate(pid, pc!), model, { tools: profile?.tools ?? false, settings: generationSettings(profile) });
       if (result.status !== 'error') {
         if (!live) result.issues.push({ code: 'provider_disabled' });
         if (profile && !profile.enabled) result.issues.push({ code: 'model_disabled' });
@@ -388,11 +424,14 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
     const fromEnv = !settings && !m.config.llm.providers[providerId] && !!m.providers.get(providerId);
     const pc = fromEnv ? undefined : buildProviderConfig({ enabled: true, ...b }, m.config.llm.providers[providerId]);
     const instance = pc ? instantiate(providerId, pc) : undefined;
-    const { clearDisplayName: _none, ...fields } = profileFields(b);
-    // Unspecified capabilities come from the model name (as for any model without a profile) instead of
-    // the schema defaults, which would give e.g. a 128k model a context window of 8k.
+    const { set: fields } = profileFields(b);
+    // Unspecified capabilities come from the built-in entry of the same model, or else from the model
+    // name (as for any model without a profile) instead of the schema defaults, which would give e.g. a
+    // 128k model a context window of 8k.
     const caps = guessCapabilities(splitId(fullId).model);
-    const profile: ModelProfile = normalizeProfile({ id: fullId, tools: caps.tools, vision: caps.vision, audio: caps.audio, contextWindow: caps.contextWindow, ...fields });
+    const known = m.providers.profilesList().find((x) => x.id === fullId);
+    const profile: ModelProfile = normalizeProfile({ ...(known ?? { tools: caps.tools, vision: caps.vision, audio: caps.audio, contextWindow: caps.contextWindow }), id: fullId, ...fields });
+    checkLimits(b, profile);
 
     persistLlm((rl) => {
       if (pc) setRawProvider(rl, providerId, pc);
@@ -411,6 +450,7 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
 
   // ---- edit a user-entered model (v5.17.0) --------------------------------------------------------
   // Body: provider, model (the name WITHOUT the provider prefix), displayName ('' clears), contextWindow,
+  // maxOutputTokens ('' clears), params (null clears),
   // tools, vision, and the shared provider settings type, baseUrl, apiKeyEnv, apiKey (write-only),
   // clearApiKey. Provider settings apply to the provider (every model of it). A rename moves the active,
   // default, fallback and routing references to the new id, live and in config.yaml.
@@ -446,11 +486,11 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
     }
     const instance = pc ? instantiate(providerId, pc) : undefined;
 
-    const fields = profileFields(b);
-    const { clearDisplayName, ...set } = fields;
+    const { set, clear } = profileFields(b, current);
     const next: Partial<ModelProfile> & { id: string } = { ...current, ...set, id: newId };
-    if (clearDisplayName) delete next.displayName;
+    for (const k of clear) delete next[k];
     const profile = normalizeProfile(next);
+    checkLimits(b, profile);
     if (current.enabled && !profile.enabled) {
       const refs = modelRefs(readRaw(), oldId);
       if (refs.length) throw new HttpError(409, `"${oldId}" cannot be disabled while it is in use as: ${refs.join(', ')}. Change that first.`);
@@ -461,7 +501,7 @@ export function registerLlmRoutes(app: FastifyInstance, { m, auth }: Ctx): void 
       const list = arr(rl.models);
       const idx = list.findIndex((e) => isObj(e) && e.id === oldId);
       const entry: Raw = idx >= 0 ? { ...(list[idx] as Raw), ...set, id: newId } : { ...profile };
-      if (clearDisplayName) delete entry.displayName;
+      for (const k of clear) delete entry[k];
       const rest = list.filter((e, i) => i !== idx && !(isObj(e) && e.id === newId));
       rest.splice(idx >= 0 ? Math.min(idx, rest.length) : rest.length, 0, entry);
       rl.models = rest;

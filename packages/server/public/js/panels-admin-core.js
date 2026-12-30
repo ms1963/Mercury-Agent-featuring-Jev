@@ -167,7 +167,10 @@ const KNOWN_PROVIDERS = [
   { id: 'lmstudio', label: 'LM Studio', type: 'lmstudio', baseUrl: 'http://localhost:1234/v1', example: 'qwen2.5-7b-instruct' },
 ];
 const modalField = (label, hint, input) => h('label.modal-field', {}, h('span.modal-label', {}, label), hint ? h('span.modal-hint.small', {}, hint) : null, input);
-const checkField = (box, label) => h('label.small', { style: 'display:flex;gap:.4rem;align-items:center;margin-bottom:.6rem' }, box, label);
+const checkField = (box, label) => h('label.small.check-field', {}, box, label);
+/** Fields that belong together: beside each other where there is room, below each other on a phone. */
+const fieldGrid = (...fields) => h('div.modal-grid', {}, ...fields);
+const fieldGroup = (title, ...nodes) => h('section.modal-group', {}, h('h4', {}, title), ...nodes);
 const modalInput = (value, attrs = {}) => {
   const el = h('input.modal-input', { autocomplete: 'off', ...attrs });
   el.value = value ?? '';
@@ -208,9 +211,10 @@ function providerFields(p, { withEnabled = false, preset } = {}) {
   const clearKey = h('input', { type: 'checkbox' });
   const enabled = h('input', { type: 'checkbox', checked: p ? p.enabled !== false : true });
   const nodes = [
-    modalField(t('llm.type', 'Type'), null, type),
+    fieldGrid(
+      modalField(t('llm.type', 'Type'), null, type),
+      modalField(t('llm.apiKeyEnv', 'API key env var (optional)'), null, keyEnv)),
     modalField(t('llm.baseUrl', 'Base URL / endpoint (optional)'), null, baseUrl),
-    modalField(t('llm.apiKeyEnv', 'API key env var (optional)'), null, keyEnv),
     modalField(t('llm.apiKey', 'API key (optional)'), t('llm.apiKeyHint', 'Write-only: a stored key is never shown. Prefer an env var so no secret is written to config.yaml.'), apiKey),
     p?.hasApiKey ? checkField(clearKey, t('llm.clearApiKey', 'Remove the stored API key')) : null,
     withEnabled ? checkField(enabled, t('llm.providerEnabled', 'Provider enabled')) : null,
@@ -248,7 +252,7 @@ function providerPicker(current, providers, onchange) {
     h('option', { value: '', selected: !listed.includes(start) || undefined }, t('llm.provOther', 'Other provider …')));
   const other = modalInput(listed.includes(start) ? '' : start, { placeholder: 'acme' });
   const otherField = modalField(t('llm.provider', 'Provider id'), t('llm.provOtherHint', 'A short name of your choice, for example acme.'), other);
-  const sync = () => { otherField.style.display = select.value === '' ? '' : 'none'; };
+  const sync = () => { otherField.hidden = select.value !== ''; };
   select.onchange = () => { sync(); onchange(); if (select.value === '') other.focus(); };
   other.onchange = onchange;
   sync();
@@ -258,12 +262,13 @@ function providerPicker(current, providers, onchange) {
       otherField,
     ],
     value: () => (select.value || other.value.trim()),
+    isOther: () => select.value === '',
   };
 }
 
 /**
  * Add a model (`r` is null) or edit a user-entered one: provider, model name, display name, context
- * window, tools/vision, what the router should know about it, and the settings of its provider (shared
+ * window, output limit, tools/vision, what the router should know about it, and the settings of its provider (shared
  * by every model of that provider). Changing the provider re-renders the provider section for the new id
  * (editable, read-only, already set up or "will be created").
  */
@@ -273,6 +278,7 @@ function openModelForm(r, providers, reload) {
     const nameIn = modalInput(r?.model);
     const dispIn = modalInput(r?.displayName && r.displayName !== r.id ? r.displayName : '', { placeholder: r?.id ?? '' });
     const ctxIn = modalInput(r?.contextWindow != null ? String(r.contextWindow) : '', { type: 'number', min: '1', step: '1' });
+    const outIn = modalInput(r?.maxOutputTokens != null ? String(r.maxOutputTokens) : '', { type: 'number', min: '1', step: '1', placeholder: t('llm.maxOutputAuto', 'automatic') });
     const toolsBox = h('input', { type: 'checkbox', checked: r ? !!r.tools : true });
     const visionBox = h('input', { type: 'checkbox', checked: !!r?.vision });
     const enabledBox = h('input', { type: 'checkbox', checked: r ? r.enabled !== false : true });
@@ -280,13 +286,15 @@ function openModelForm(r, providers, reload) {
     const qualityIn = number(r && !r.qualityEstimated ? r.rated : '', { max: '1', placeholder: r ? `≈ ${Number(r.quality).toFixed(2)}` : '' });
     const inPrice = number(r?.costPer1MInput || '', {});
     const outPrice = number(r?.costPer1MOutput || '', {});
-    const provBox = h('div.llm-provider-section');
+    const dispField = modalField(t('llm.displayName', 'Display name (optional)'), null, dispIn);
+    const provBox = h('section.modal-group.llm-provider-section');
     let prov = null; // the editable provider fields, or null when there is nothing to edit here
     const renderProvider = () => {
       const pid = picker.value();
       const p = providers.find((x) => x.id === pid);
       const preset = KNOWN_PROVIDERS.find((x) => x.id === pid);
       nameIn.placeholder = preset?.example ?? 'gpt-4o-mini';
+      dispField.classList.toggle('modal-full', !picker.isOther()); // three fields: the last one fills its row
       prov = null;
       if (p && !p.userDefined) {
         provBox.replaceChildren(h('p.modal-hint', {}, r
@@ -314,11 +322,13 @@ function openModelForm(r, providers, reload) {
         provider: picker.value(), model: nameIn.value.trim(), displayName: dispIn.value.trim(), modelEnabled: enabledBox.checked,
         quality: qualityIn.value.trim(), costPer1MInput: inPrice.value.trim(), costPer1MOutput: outPrice.value.trim(),
         ...(ctxIn.value.trim() ? { contextWindow: Number(ctxIn.value) } : {}),
+        ...(outIn.value.trim() !== String(r?.maxOutputTokens ?? '') ? { maxOutputTokens: outIn.value.trim() } : {}),
         // When adding, untouched capabilities are left out: the server derives them from the model name.
         ...(r || capsTouched ? { tools: toolsBox.checked, vision: visionBox.checked } : {}),
         ...(prov ? prov.values() : {}),
       };
-      if (!body.provider || !body.model) { err.textContent = t('llm.addMissing', 'Provider and model id are required'); return; }
+      if (!body.provider || !body.model) { err.textContent = t('llm.addMissing', 'Provider and model id are required'); showError(); return; }
+      if (ctxIn.value.trim() && outIn.value.trim() && Number(outIn.value) >= Number(ctxIn.value)) { err.textContent = t('llm.maxOutputTooHigh', 'The maximum output tokens must be smaller than the context window: the question and the answer share it.'); showError(); return; }
       try {
         if (r) {
           const res = await api(`/api/llm/models/${encodeURIComponent(r.id)}`, { method: 'PUT', body });
@@ -334,30 +344,40 @@ function openModelForm(r, providers, reload) {
         await reload();
       } catch (e) {
         err.textContent = e.message || String(e);
+        showError();
       }
     });
+    const showError = () => err.scrollIntoView({ block: 'nearest' });
     let capsTouched = false;
     toolsBox.onchange = visionBox.onchange = () => { capsTouched = true; };
     return [
       h('p.modal-body', {}, !r ? t('llm.addHint', 'The model can be used right after saving. Press "Test connection" in the list to check it.')
         : r.active ? t('llm.editActiveHint', 'This is the active model. Changes apply immediately; a rename keeps it active.') : t('llm.editHint', 'Changes apply immediately and are saved to config.yaml.')),
-      ...picker.nodes,
-      modalField(t('llm.modelName', 'Model name'), t('llm.modelNameHint', 'Exactly as the provider spells it.'), nameIn),
-      modalField(t('llm.displayName', 'Display name (optional)'), null, dispIn),
+      fieldGrid(
+        ...picker.nodes,
+        modalField(t('llm.modelName', 'Model name'), t('llm.modelNameHint', 'Exactly as the provider spells it.'), nameIn),
+        dispField),
       ...(r ? [] : [provBox]),
       h('details.llm-more', { open: Boolean(r) }, h('summary', {}, t('llm.moreSettings', 'More settings (optional)')),
-        modalField(t('llm.contextWindow', 'Context window (tokens)'), r ? null : t('llm.contextHint', 'Empty = taken from the model name.'), ctxIn),
-        checkField(toolsBox, t('llm.toolsLong', 'Can use tools')),
-        checkField(visionBox, t('llm.visionLong', 'Can read images')),
-        checkField(enabledBox, t('llm.modelEnabled', 'Model enabled (auto may choose it)')),
-        modalField(t('llm.quality', 'Quality'), t('llm.qualityHint', 'For auto: 0 (weak) to 1 (best). Empty = estimated from the model name.'), qualityIn),
-        modalField(t('llm.priceIn', 'Input price ($ per 1M tokens)'), t('llm.priceHint', 'For auto and the cost display. Empty = unknown.'), inPrice),
-        modalField(t('llm.priceOut', 'Output price ($ per 1M tokens)'), null, outPrice)),
+        fieldGroup(t('llm.groupSize', 'Size'),
+          fieldGrid(
+            modalField(t('llm.contextWindow', 'Context window (tokens)'), r ? t('llm.contextHintEdit', 'Question, history and answer together.') : t('llm.contextHint', 'Empty = taken from the model name.'), ctxIn),
+            modalField(t('llm.maxOutput', 'Maximum output tokens'), t('llm.maxOutputHint', 'How long one answer may get. Empty = as long as the provider allows.'), outIn))),
+        fieldGroup(t('llm.groupAbilities', 'Abilities'),
+          h('div.check-row', {},
+            checkField(toolsBox, t('llm.toolsLong', 'Can use tools')),
+            checkField(visionBox, t('llm.visionLong', 'Can read images')),
+            checkField(enabledBox, t('llm.modelEnabled', 'Model enabled (auto may choose it)')))),
+        fieldGroup(t('llm.groupAuto', 'Quality and prices (for auto)'),
+          h('div.modal-grid.modal-grid-3', {},
+            modalField(t('llm.quality', 'Quality'), t('llm.qualityHint', '0 (weak) to 1 (best). Empty = estimated.'), qualityIn),
+            modalField(t('llm.priceIn', 'Input price'), t('llm.priceHint', '$ per 1M tokens. Empty = unknown.'), inPrice),
+            modalField(t('llm.priceOut', 'Output price'), t('llm.priceHint', '$ per 1M tokens. Empty = unknown.'), outPrice)))),
       ...(r ? [provBox] : []),
       err,
       modalActions(done, submit),
     ];
-  }, { title: r ? `${t('llm.editModel', 'Edit model')}: ${r.id}` : t('llm.addModel', 'Add a model'), cancelValue: null });
+  }, { title: r ? `${t('llm.editModel', 'Edit model')}: ${r.id}` : t('llm.addModel', 'Add a model'), cancelValue: null, wide: true });
 }
 
 /** Edit a user-entered provider: type, base URL, API key env var, raw key (write-only), enabled. */
@@ -385,7 +405,7 @@ function openProviderForm(p, reload) {
       err,
       modalActions(done, submit),
     ];
-  }, { title: `${t('llm.editProvider', 'Edit provider')}: ${p.id}`, cancelValue: null });
+  }, { title: `${t('llm.editProvider', 'Edit provider')}: ${p.id}`, cancelValue: null, wide: true });
 }
 
 /**
@@ -472,20 +492,22 @@ export const renderLLM = (view) => panel(view, t('llm.title', 'LLM provider & mo
   const sourceLabel = (p) => ({ config: t('llm.sourceConfig', 'user-entered'), environment: t('llm.sourceEnvironment', 'environment'), 'built-in': t('llm.sourceBuiltin', 'built-in') })[p.source] || p.source || '';
   const keyCell = (p) => (p.apiKeyEnv ? h('code', {}, p.apiKeyEnv) : p.hasApiKey ? h('span.badge', {}, t('llm.keyStored', 'stored key')) : h('span.muted', {}, t('llm.keyNone', 'none')));
 
-  // Capabilities, quality and price in one small line under the name: this keeps the table narrow
+  // Size, capabilities, quality and price as small labels under the name: this keeps the table narrow
   // enough for the test and action buttons, however many models there are.
-  const modelFacts = (r) => [
-    fill(t('llm.contextShort', '{n} tokens'), { n: Number(r.contextWindow).toLocaleString() }),
-    r.tools ? t('llm.tools', 'Tools') : null,
-    r.vision ? t('llm.vision', 'Vision') : null,
-    `${t('llm.quality', 'Quality')} ${qualityText(r)}`,
-    `${t('llm.priceShort', 'Price')} ${priceText(r)}`,
-  ].filter(Boolean).join(' · ');
+  const modelFacts = (r) => h('div.llm-facts', {}, ...[
+    [fill(t('llm.contextShort', '{n} tokens'), { n: Number(r.contextWindow).toLocaleString(state.locale) }), t('llm.contextWindow', 'Context window (tokens)')],
+    r.maxOutputTokens ? [fill(t('llm.maxOutputShort', 'output up to {n}'), { n: Number(r.maxOutputTokens).toLocaleString(state.locale) }), t('llm.maxOutput', 'Maximum output tokens')] : null,
+    r.temperature != null ? [fill(t('llm.temperatureShort', 'temperature {n}'), { n: r.temperature }), t('llm.temperatureHint', 'Set for this model in config.yaml (params).')] : null,
+    r.tools ? [t('llm.tools', 'Tools'), t('llm.toolsLong', 'Can use tools')] : null,
+    r.vision ? [t('llm.vision', 'Vision'), t('llm.visionLong', 'Can read images')] : null,
+    [`${t('llm.quality', 'Quality')} ${qualityText(r)}`],
+    [`${t('llm.priceShort', 'Price')} ${priceText(r)}`],
+  ].filter(Boolean).map(([text, title]) => h('span.llm-fact', { title: title ?? null }, text)));
   const modelCols = [
     [t('llm.model', 'Model'), (r) => h('div', {},
-      r.displayName && r.displayName !== r.id ? h('div', {}, r.displayName) : null,
+      r.displayName && r.displayName !== r.id ? h('div.llm-name', {}, r.displayName) : null,
       h('code.llm-id', {}, r.id),
-      h('div.small.muted', {}, modelFacts(r)))],
+      modelFacts(r))],
     [t('llm.usage', 'In use'), usage],
     ...(isAdmin() ? [[t('llm.connection', 'Connection'), (r) => testButton(r.id)]] : []),
     ...(isAdmin() ? [[t('common.actions', 'Actions'), modelActions]] : []),

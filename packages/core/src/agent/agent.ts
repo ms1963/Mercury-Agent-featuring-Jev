@@ -38,7 +38,7 @@ import type { PatternContext } from './patterns/types.js';
 import type { Personalities } from './personalities.js';
 import { buildSystemPrompt } from './prompt.js';
 import { expandReferences } from './references.js';
-import { RunState, type RunUsage } from './run-state.js';
+import { RunState, type CutOff, type RunUsage } from './run-state.js';
 import { withBudgetOwner } from '../budgets/attribution.js';
 import { wikiContext } from './wiki-context.js';
 
@@ -121,6 +121,8 @@ export interface RunResult {
   toolNames: string[];
   usage: RunUsage;
   error?: string;
+  /** The answer ended at the output limit of the model, so it is not complete. */
+  cutOff?: CutOff;
   reflection?: Promise<Reflection | undefined>;
   /** The run receipt (v5.16.0), when the run executed at least one tool call. */
   receipt?: ReceiptBrief;
@@ -284,7 +286,7 @@ export class Agent {
     this.active.delete(run.runId);
     d.debug.clearRun(run.runId);
 
-    const result: RunResult = { runId: run.runId, sessionId: run.sessionId, output: r.output, status: r.status, pattern: r.pattern, model: run.lastModel ?? run.model, toolCalls: run.toolCalls, toolNames: run.toolNames, usage: run.usage, error: r.error };
+    const result: RunResult = { runId: run.runId, sessionId: run.sessionId, output: r.output, status: r.status, pattern: r.pattern, model: run.lastModel ?? run.model, toolCalls: run.toolCalls, toolNames: run.toolNames, usage: run.usage, error: r.error, ...(run.cutOff && r.status === 'completed' ? { cutOff: run.cutOff } : {}) };
     // Run receipt (v5.16.0): what the run did, signed and anchored in the audit chain. Never breaks a run.
     if (d.receipts) {
       try {

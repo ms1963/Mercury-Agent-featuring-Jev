@@ -22,7 +22,10 @@ const ModelProfileSchema = z.object({
   id: z.string(), // "<provider>/<model>"
   /** Human-friendly label shown in the LLM panel / model pickers (v5.5.0). */
   displayName: z.string().optional(),
-  /** Default generation params threaded into service.chat() for this model (e.g. temperature). */
+  /**
+   * Generation parameters for every call to this model, e.g. `{ temperature: 0.7, top_p: 0.9 }`. How
+   * they are read: llm/generation.ts.
+   */
   params: z.record(z.string(), z.unknown()).optional(),
   tags: z.array(z.string()).default([]),
   quality: z.number().min(0).max(1).default(0.5),
@@ -30,6 +33,8 @@ const ModelProfileSchema = z.object({
   costPer1MOutput: z.number().default(0),
   latencyMs: z.number().default(1000),
   contextWindow: z.number().default(8192),
+  /** The most tokens one answer may have. Unset: the provider decides (Anthropic: the maximum of the model). */
+  maxOutputTokens: z.number().int().positive().optional(),
   tools: z.boolean().default(true),
   vision: z.boolean().default(false),
   audio: z.boolean().default(false),

@@ -15,6 +15,7 @@ import { inferTags } from '../router/router.js';
 import { BudgetExceededError, MercuryError, PermissionDeniedError, errorMessage, estimateTokens, sleep, type Principal } from '../types/common.js';
 import type { ChatMessage, DeltaHandler, LLMResponse, ToolSpec } from '../types/messages.js';
 import type { ProviderRegistry } from './registry.js';
+import { generationSettings, lowerLimit } from './generation.js';
 import { ProviderError } from './provider.js';
 import { getFallbackChain, isFallbackError, selectModelByCriteria } from './fallback.js';
 import { backoffDelay } from './backoff.js';
@@ -49,6 +50,8 @@ export interface ChatResult extends LLMResponse {
   cost: number;
   durationMs: number;
   textMode: boolean;
+  /** The output limit Mercury asked for. Missing when the provider decides. */
+  maxTokens?: number;
 }
 
 export class LLMService {
@@ -63,6 +66,9 @@ export class LLMService {
     /** Optional per-task hard budgets; when present, over-budget tasks are halted/escalated. */
     private taskBudgets?: TaskBudgetService,
   ) {}
+
+  /** Unusable `params` already reported, so a wrong entry is named once and not with every call. */
+  private readonly reported = new Set<string>();
 
   /** One circuit breaker per model id (lazily created). */
   private readonly breakers = new Map<string, CircuitBreaker>();
@@ -168,7 +174,16 @@ export class LLMService {
     this.policy.assert(call.principal, 'model.use', { model: modelId });
     const { provider, model } = this.registry.resolve(modelId);
     const caps = this.registry.capabilities(modelId);
-    const estimate = call.messages.reduce((n, m) => n + estimateTokens(m.content), 0) + (call.maxTokens ?? 512);
+    const profile = this.registry.profile(modelId);
+    const generation = generationSettings(profile);
+    for (const name of generation.ignored) {
+      if (this.reported.has(`${modelId} ${name}`)) continue;
+      this.reported.add(`${modelId} ${name}`);
+      this.bus.emit({ type: 'llm.params_ignored', runId: call.runId, data: { model: modelId, param: name } });
+    }
+    // The limit of the model holds for every call; a call that needs less asks for less.
+    const maxTokens = lowerLimit(call.maxTokens, generation.maxOutputTokens);
+    const estimate = call.messages.reduce((n, m) => n + estimateTokens(m.content), 0) + (lowerLimit(call.maxTokens ?? 512, generation.maxOutputTokens) ?? 512);
     // An auxiliary (system) call made on behalf of a user is checked against and charged to that
     // user's budget. Security decisions (kind 'decision') stay exempt so a spent budget can never
     // disable the approval gate (they remain capped by an explicit 'system' rule).
@@ -176,7 +191,6 @@ export class LLMService {
     this.budgets.check(call.principal, modelId, estimate, call.budgetOverride);
     if (owner) this.budgets.check(owner, modelId, estimate, false);
     // Per-task hard budget: stop a task before it spends past its cap (throws to halt/escalate).
-    const profile = this.registry.profile(modelId);
     const estimatedCost = costOf(profile, { inputTokens: estimate, outputTokens: 0 });
     this.taskBudgets?.check(call.runId, estimatedCost, estimate, call.budgetOverride);
 
@@ -196,8 +210,10 @@ export class LLMService {
               model,
               messages,
               tools: textMode ? undefined : call.tools,
-              temperature: call.temperature ?? this.config.agent.temperature,
-              maxTokens: call.maxTokens,
+              // The call itself, then the model, then the general setting. `null` on the model: send none.
+              temperature: generation.temperature === null ? undefined : (call.temperature ?? generation.temperature ?? this.config.agent.temperature),
+              maxTokens,
+              extra: generation.extra,
               responseFormat: call.responseFormat,
               signal: call.signal,
               stop: textMode ? ['\nObservation:'] : undefined,
@@ -237,6 +253,7 @@ export class LLMService {
     }
     if (textMode) {
       const parsed = parseTextReact(res.content);
+      if (res.cutOff && parsed.toolCall) parsed.toolCall.incomplete = true;
       res = { ...res, content: parsed.finalAnswer ?? '', toolCalls: parsed.toolCall ? [parsed.toolCall] : [], finishReason: parsed.toolCall ? 'tool_calls' : 'stop' };
       if (parsed.thought) this.bus.emit({ type: 'thought', runId: call.runId, data: { text: parsed.thought } });
     }
@@ -250,10 +267,10 @@ export class LLMService {
       runId: call.runId,
       sessionId: call.sessionId,
       userId: call.principal.userId,
-      data: { model: modelId, inputTokens: res.usage.inputTokens, outputTokens: res.usage.outputTokens, cost, durationMs, toolCalls: res.toolCalls.map((t) => t.name), content: res.content.slice(0, 2000) },
+      data: { model: modelId, inputTokens: res.usage.inputTokens, outputTokens: res.usage.outputTokens, cost, durationMs, toolCalls: res.toolCalls.map((t) => t.name), content: res.content.slice(0, 2000), ...(res.cutOff ? { cutOff: true, maxTokens } : {}) },
     });
     await this.hooks?.run('after_llm_call', { model: modelId, response: res, runId: call.runId });
-    return { ...res, modelId, cost, durationMs, textMode };
+    return { ...res, modelId, cost, durationMs, textMode, ...(maxTokens !== undefined ? { maxTokens } : {}) };
   }
 
   /** Convenience: one-shot completion returning text (used by summaries, reflection, decisions). */

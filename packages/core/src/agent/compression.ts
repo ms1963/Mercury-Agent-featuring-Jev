@@ -13,8 +13,13 @@ export function countTokens(messages: ChatMessage[]): number {
   return messages.reduce((n, m) => n + estimateTokens(m.content) + (m.toolCalls ? estimateTokens(JSON.stringify(m.toolCalls)) : 0) + 4, 0);
 }
 
-export function needsCompression(messages: ChatMessage[], contextWindow: number, threshold: number): boolean {
-  return countTokens(messages) > contextWindow * threshold;
+/**
+ * True when the conversation is too long for the window. The answer has to fit in as well, so a large
+ * output limit starts the compression earlier (but never below a quarter of the window).
+ */
+export function needsCompression(messages: ChatMessage[], contextWindow: number, threshold: number, maxOutputTokens = 0): boolean {
+  const room = Math.max(contextWindow - maxOutputTokens, contextWindow / 4);
+  return countTokens(messages) > Math.min(contextWindow * threshold, room);
 }
 
 /**

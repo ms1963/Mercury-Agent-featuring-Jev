@@ -493,6 +493,8 @@ export class Mercury {
       return { passed: r.noul >= 0.5, confidence: r.noul, detail: `critic p(satisfies)=${r.noul.toFixed(2)} via ${r.provider}` };
     });
     // Opt-in automatic verification of completed top-level runs (verification.autoVerify).
+    // A `params` entry that can not be used would otherwise be ignored without a word.
+    this.cleanups.push(this.bus.on('llm.params_ignored', (e) => this.logger.warn(`model ${String(e.data.model)}: "params" entry ignored: ${String(e.data.param)}`)));
     this.cleanups.push(this.bus.on('run.end', (e) => this.autoVerify(e.runId, (e.data as { status?: string } | undefined)?.status)));
 
     // Reliability engineering: record completed runs (opt-in) for replay regression, a replay
@@ -704,7 +706,7 @@ export class Mercury {
       attachments: this.attachments, voice: this.voice, judgment: this.judgment, transport: opts.transport,
       handleTurn: async (principal, text, ctx) => {
         const r = await this.commands.handle({ principal, input: text, platform: ctx.platform, chatId: ctx.chatId, sessionId: ctx.sessionId, attachments: ctx.attachments, trust: 'user' });
-        return { output: r.output, sessionId: r.sessionId, ...(r.run?.receipt ? { receipt: r.run.receipt } : {}) };
+        return { output: r.output, sessionId: r.sessionId, ...(r.run?.receipt ? { receipt: r.run.receipt } : {}), ...(r.run?.cutOff ? { cutOff: r.run.cutOff } : {}) };
       },
       receipts: this.receipts,
     });

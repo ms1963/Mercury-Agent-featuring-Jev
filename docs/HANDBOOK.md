@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.3.1
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.4.0
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v6.3.1**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v6.4.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -257,7 +257,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.3.1"
+node packages/cli/dist/bin.js version      # → "mercury 6.4.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -619,7 +619,7 @@ With `llm.defaultModel: auto` and `router.enabled: true` (the default), Mercury 
 llm:
   models:
     - { id: openai/gpt-4o-mini, tags: [cheap, fast], quality: 0.7, costPer1MInput: 0.15, costPer1MOutput: 0.6, contextWindow: 128000, tools: true, vision: true }
-    - { id: anthropic/claude-sonnet-4-5, tags: [smart], quality: 0.95, costPer1MInput: 3, costPer1MOutput: 15, contextWindow: 200000, tools: true }
+    - { id: anthropic/claude-sonnet-4-5, tags: [smart], quality: 0.95, costPer1MInput: 3, costPer1MOutput: 15, contextWindow: 200000, maxOutputTokens: 32000, params: { temperature: 0.3 }, tools: true }
 router:
   weights: { quality: 1, cost: 0.3, latency: 0.2 }
   rules: []            # regex/tag → force a model
@@ -627,6 +627,8 @@ router:
   useDecisions: true   # let the decision engine pick among the top-k
   topK: 3
 ```
+
+`maxOutputTokens` is the longest answer the model may give (left out: the provider decides), and `params` holds its temperature and any other field of the provider's API. Both are sent with every request to that model. In the web interface the limit is the field "Maximum output tokens" next to the context window; `mercury help models` explains the values.
 
 The router resolves a model in this order: **explicit model > `router.rules` (regex/tags) > capability filter (does it support the tools/vision/json you need?) > weighted score (`router.weights`) > optional Jev choice among the top-k > `router.fallback` chain on error.** Turn routing off with `router.enabled: false` to always use `llm.defaultModel`.
 
@@ -2175,11 +2177,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 6.3.1**) | — |
+| `version`, `-v` | Print the version (**mercury 6.4.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v6.3.1** release (every workspace
-> `package.json` is `6.3.1`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 6.3.1** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v6.4.0** release (every workspace
+> `package.json` is `6.4.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 6.4.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

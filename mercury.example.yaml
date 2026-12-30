@@ -51,6 +51,16 @@ llm:
     #   enabled: true
     # Then set, e.g.:  defaultModel: chatllm/route-llm
 
+  # --- Settings of a single model (OPTIONAL) --------------------------------
+  # Sent with every request to this model. See: mercury help models
+  # models:
+  #   - id: openrouter/openai/gpt-4o-mini
+  #     contextWindow: 128000        # question, history and answer together
+  #     maxOutputTokens: 16000       # longest answer; leave out: the provider decides
+  #     params:
+  #       temperature: 0.3           # null = send none
+  #       top_p: 0.9                 # any other field of the provider's API
+
   # ChatLLM, OpenRouter and the OPENAI/ANTHROPIC cloud providers auto-enable
   # when their API key is present in the environment — no entry needed above.
 

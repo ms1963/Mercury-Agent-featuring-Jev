@@ -25,8 +25,9 @@ function focusableIn(root) {
 /**
  * Open a modal. `build(done)` returns the dialog body (Node or array); call `done(value)` to close
  * and resolve the promise. Esc / backdrop / unmount resolve with `cancelValue` (default undefined).
+ * `wide` is for longer forms: two columns where there is room, and Save always in view.
  */
-export function modal(build, { title, cancelValue, danger = false } = {}) {
+export function modal(build, { title, cancelValue, danger = false, wide = false } = {}) {
   return new Promise((resolve) => {
     const prevFocus = document.activeElement;
     let settled = false;
@@ -38,7 +39,7 @@ export function modal(build, { title, cancelValue, danger = false } = {}) {
       if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
       resolve(value);
     };
-    const dialog = h(`div.modal${danger ? '.danger' : ''}`, { role: 'dialog', 'aria-modal': 'true', tabindex: '-1' });
+    const dialog = h(`div.modal${danger ? '.danger' : ''}${wide ? '.modal-wide' : ''}`, { role: 'dialog', 'aria-modal': 'true', tabindex: '-1' });
     if (title) dialog.setAttribute('aria-label', title);
     const body = build(done);
     dialog.append(
