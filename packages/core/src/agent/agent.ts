@@ -128,7 +128,15 @@ export interface RunOptions {
   debug?: Partial<Breakpoints>;
 }
 
-export interface RunResult {
+/** What stands under the answer of a run. */
+export interface RunNotes {
+  /** The answer ended at the output limit of the model, so it is not complete. */
+  cutOff?: CutOff;
+  /** Whether the changed files were checked. Only in code mode, and only when files changed. */
+  check?: CheckSummary;
+}
+
+export interface RunResult extends RunNotes {
   runId: string;
   sessionId: string;
   output: string;
@@ -139,12 +147,8 @@ export interface RunResult {
   toolNames: string[];
   usage: RunUsage;
   error?: string;
-  /** The answer ended at the output limit of the model, so it is not complete. */
-  cutOff?: CutOff;
   /** The code mode the run ended in. */
   codeMode?: CodeMode;
-  /** Whether the changed files were checked. Only in code mode, and only when files changed. */
-  check?: CheckSummary;
   reflection?: Promise<Reflection | undefined>;
   /** The run receipt (v5.16.0), when the run executed at least one tool call. */
   receipt?: ReceiptBrief;
@@ -331,19 +335,18 @@ export class Agent {
         }
       }
     }
-    d.db.run('UPDATE runs SET status=?, output=?, model=?, pattern=?, ended_at=? WHERE id=?', r.status, r.output.slice(0, 20_000), run.lastModel ?? run.model, r.pattern, nowIso(), run.runId);
+    const { code } = run.toolCtx;
+    const check = code && run.depth === 0 ? code.work.summary() : undefined;
+    // Kept with the run, so that it is still there when the conversation is opened again.
+    const notes: RunNotes = { ...(run.cutOff && r.status === 'completed' ? { cutOff: run.cutOff } : {}), ...(check ? { check } : {}) };
+    d.db.run('UPDATE runs SET status=?, output=?, model=?, pattern=?, ended_at=?, notes=? WHERE id=?', r.status, r.output.slice(0, 20_000), run.lastModel ?? run.model, r.pattern, nowIso(), Object.keys(notes).length ? toJson(notes) : null, run.runId);
     d.bus.emit({ type: 'run.end', runId: run.runId, sessionId: run.sessionId, userId: run.principal.userId, data: { status: r.status, output: r.output.slice(0, 2000), usage: run.usage, toolCalls: run.toolCalls, pattern: r.pattern, error: r.error } });
     await d.hooks.run('run_end', { runId: run.runId, status: r.status, output: r.output });
     this.active.delete(run.runId);
     d.debug.clearRun(run.runId);
 
-    const result: RunResult = { runId: run.runId, sessionId: run.sessionId, output: r.output, status: r.status, pattern: r.pattern, model: run.lastModel ?? run.model, toolCalls: run.toolCalls, toolNames: run.toolNames, usage: run.usage, error: r.error, ...(run.cutOff && r.status === 'completed' ? { cutOff: run.cutOff } : {}) };
-    const { code } = run.toolCtx;
-    if (code) {
-      result.codeMode = code.mode;
-      const check = run.depth === 0 ? code.work.summary() : undefined;
-      if (check) result.check = check;
-    }
+    const result: RunResult = { runId: run.runId, sessionId: run.sessionId, output: r.output, status: r.status, pattern: r.pattern, model: run.lastModel ?? run.model, toolCalls: run.toolCalls, toolNames: run.toolNames, usage: run.usage, error: r.error, ...notes };
+    if (code) result.codeMode = code.mode;
     // Run receipt (v5.16.0): what the run did, signed and anchored in the audit chain. Never breaks a run.
     if (d.receipts) {
       try {

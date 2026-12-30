@@ -20,7 +20,7 @@ force in every mode: a tool that is blocked stays blocked, and a tool that alway
 - **Web interface**: choose a project folder. The button next to it shows the mode and changes it, also while Mercury is working.
 - **Any chat**: `/code plan`, `/code ask`, `/code auto`, `/code off`. `/code` alone shows the current mode.
 - **Command line**: `mercury code` starts in the current folder and asks. `mercury code --plan`, `mercury code --auto`, `mercury code --folder <dir>`. With a message, `mercury code "fix the failing test" --auto` does one task and ends.
-- **Editor**: an editor connected over ACP shows the modes in its own menu.
+- **Editor**: an editor connected over ACP, for example Zed, shows the modes in its own menu. How to connect it: `mercury help acp`.
 
 ## When Mercury asks
 
@@ -36,6 +36,8 @@ scheduled run, the call is refused.
 
 Mercury notes which files it changed and which checks ran afterwards. When it wants to finish with unchecked changes,
 it is told to run the checks first. Under the answer you see the result: checked and passed, failed, or not checked.
+
+"Activity" above the answer lists the steps in words, with the file or command. A click on a step shows its result.
 
 ## Taking changes back
 

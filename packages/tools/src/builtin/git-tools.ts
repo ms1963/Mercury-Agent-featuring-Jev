@@ -49,10 +49,7 @@ async function currentBranch(ctx: ToolContext, cwd: string): Promise<string | un
 export const gitBranch = defineTool<{ action: 'create' | 'switch' | 'list' | 'delete'; name?: string; from?: string; path?: string }>({
   name: 'git_branch',
   description:
-    'Manage git branches. action=list shows local branches (current marked with "*"); ' +
-    'create makes a new branch (optionally from a base ref via "from", does not switch to it); ' +
-    'switch checks out an existing branch; delete removes a branch (safe delete; refuses the current branch). ' +
-    'Returns OK/ERROR with an actionable reason.',
+    'Manage git branches: list (current marked with "*"), create (does not switch to it), switch, delete (safe delete; refuses the current branch).',
   toolset: 'git',
   risk: 'moderate',
   sensitive: true,
@@ -186,9 +183,7 @@ const LOG_SEP = '\u001f'; // unit separator between fields
 export const gitLog = defineTool<{ paths?: string[]; limit?: number; grep?: string; repo?: string }>({
   name: 'git_log',
   description:
-    'Show recent commits, one structured line each: "<hash>  <date>  <author>  <subject>". ' +
-    'Pass paths to limit history to those files, grep to filter by commit-message substring, and limit ' +
-    'to cap the number of commits (default 20).',
+    'Show recent commits, one line each: "<hash>  <date>  <author>  <subject>".',
   toolset: 'git',
   risk: 'safe',
   parameters: params(
@@ -264,8 +259,7 @@ export function parseBlamePorcelain(out: string): BlameLine[] {
 export const gitBlame = defineTool<{ path: string; start_line: number; end_line: number; repo?: string }>({
   name: 'git_blame',
   description:
-    'Show per-line commit/author attribution for a line range of a file: each line is ' +
-    '"L<n>  <hash>  <date>  <author>  <code>". Use it to find when and by whom specific lines changed.',
+    'Show who last changed each line of a range, and when: "L<n>  <hash>  <date>  <author>  <code>".',
   toolset: 'git',
   risk: 'safe',
   parameters: params(

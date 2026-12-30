@@ -1,15 +1,18 @@
 /** McpBackend implementation: what external MCP clients can do with Mercury. */
+import { isAbsolute, join } from 'node:path';
 import {
   checkLine,
   isCodeMode,
   localRunFolder,
   newId,
   runPlace,
+  safeJsonParse,
   type AcpAgent,
   type AcpClientCaller,
   type AcpModes,
   type AcpPromptOptions,
   type AcpStopReason,
+  type AcpToolKind,
   type ApprovalAnswer,
   type DeltaHandler,
   type FsBridge,
@@ -73,22 +76,49 @@ export function createBackend(m: Mercury): McpBackend {
   };
 }
 
+/** How an editor shows the calls of a tool: its kind, and the word before what the call is about. */
+const CALLS: Record<string, [kind: AcpToolKind, words: string]> = {
+  read_file: ['read', 'Read'], view_image: ['read', 'Look at'], list_dir: ['read', 'List'], repo_map: ['read', 'Map of the project'], notebook_read: ['read', 'Read'],
+  search_files: ['search', 'Search for'], find_files: ['search', 'Find'], web_search: ['fetch', 'Search the web for'], web_fetch: ['fetch', 'Open'], docs_lookup: ['fetch', 'Documentation of'], package_info: ['fetch', 'Package'],
+  write_file: ['edit', 'Write'], edit_file: ['edit', 'Edit'], multi_edit: ['edit', 'Edit'], apply_patch: ['edit', 'Edit'], notebook_edit: ['edit', 'Edit'],
+  delete_file: ['delete', 'Delete'], move_file: ['move', 'Move'],
+  run_checks: ['execute', 'Run the checks'], diagnostics: ['execute', 'Check the types'], terminal: ['execute', ''], process_start: ['execute', ''],
+  git_status: ['read', 'Git status'], git_diff: ['read', 'Git changes'], git_log: ['read', 'Git history'], git_blame: ['read', 'Git history of'], git_commit: ['other', 'Commit'],
+  todo: ['think', 'Task list'], delegate_task: ['think', 'Subagent'], ask_user: ['other', 'Question to you'],
+};
+
+/** Title, kind and file of a call for the editor, e.g. "Edit src/price.js". */
+export function acpCall(name: string, args: unknown): { title: string; kind: AcpToolKind; path?: string; command?: string } {
+  const [kind, words] = CALLS[name] ?? ['other', name.replaceAll('_', ' ')];
+  const a = (typeof args === 'string' ? safeJsonParse<Record<string, unknown>>(args) : args) as Record<string, unknown> | undefined;
+  const text = (key: string): string | undefined => (typeof a?.[key] === 'string' && (a[key] as string).trim() ? (a[key] as string) : undefined);
+  const patched = [...(text('patch')?.matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm) ?? [])].map((m) => m[1]!.trim());
+  const path = text('path') ?? patched[0];
+  const command = kind === 'execute' ? text('command') : undefined;
+  const about = command ?? (name === 'move_file' && text('from') ? `${text('from')} to ${text('to') ?? '?'}` : undefined) ?? (patched.length > 1 ? patched.join(', ') : undefined)
+    ?? text('pattern') ?? text('glob') ?? text('query') ?? text('url') ?? text('library') ?? text('name') ?? text('message') ?? text('goal') ?? path;
+  const title = [words, about?.split('\n', 1)[0]].filter(Boolean).join(' ') || name;
+  return { title: title.length > 200 ? `${title.slice(0, 197)}...` : title, kind, ...(path ? { path } : {}), ...(command ? { command } : {}) };
+}
+
 /** ACP `session/request_permission` options Mercury offers the client. "Always" says what it covers. */
 function permissionOptions({ remember }: PendingApproval): Array<{ optionId: string; name: string; kind: string }> {
   const always = !remember ? 'Allow always' : remember.kind === 'edit' ? 'Allow all file changes' : remember.kind === 'exact' ? 'Always allow this command' : `Always allow ${remember.what}`;
   return [
     { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
-    { optionId: 'allow-always', name: always, kind: 'allow_always' },
-    { optionId: 'reject-once', name: 'Reject once', kind: 'reject_once' },
-    { optionId: 'reject-always', name: 'Reject always', kind: 'reject_always' },
+    // Without something to remember, "always" would promise more than it does.
+    ...(remember ? [{ optionId: 'allow-always', name: always, kind: 'allow_always' }] : []),
+    { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' },
   ];
 }
 
-/** What the call is about, for the question in the editor: the lines that change, or the command. */
-function permissionContent({ preview, args }: PendingApproval): Array<Record<string, unknown>> | undefined {
-  const texts = preview?.map((p) => `${p.path}\n\`\`\`diff\n${p.lines.join('\n')}\n\`\`\`${p.more ? `\n... ${p.more} more lines` : ''}`)
-    ?? (typeof (args as { command?: unknown } | undefined)?.command === 'string' ? [`\`\`\`sh\n${(args as { command: string }).command}\n\`\`\``] : []);
-  return texts.length ? texts.map((text) => ({ type: 'content', content: { type: 'text', text } })) : undefined;
+/** What the call is about, for the question in the editor: the lines that change, or the whole command, and why Mercury asks. */
+function permissionContent({ preview, detail }: PendingApproval, title: string, command: string | undefined): Array<Record<string, unknown>> {
+  const why = detail.split('\n', 1)[0]!.trim();
+  // One file is already named in the title.
+  const texts = preview?.map((p) => `${title.endsWith(p.path) ? '' : `${p.path}\n`}\`\`\`diff\n${p.lines.join('\n')}\n\`\`\`${p.more ? `\n... ${p.more} more lines` : ''}`)
+    ?? [...(command && command !== title ? [`\`\`\`sh\n${command}\n\`\`\``] : []), ...(why ? [why[0]!.toUpperCase() + why.slice(1)] : [])];
+  return texts.map((text) => ({ type: 'content', content: { type: 'text', text } }));
 }
 
 /** Map a `session/request_permission` response to an allow (true) / deny (false) decision. */
@@ -113,11 +143,11 @@ export function permissionDecision(resp: unknown): boolean {
  */
 export async function requestPermissionFromClient(client: AcpClientCaller, sessionId: string, pending: PendingApproval): Promise<ApprovalAnswer> {
   try {
-    const kind = pending.kind === 'change' ? 'edit' : pending.kind === 'code' ? 'execute' : pending.tool;
-    const content = permissionContent(pending);
+    const call = pending.tool ? acpCall(pending.tool, pending.args) : { title: pending.title, kind: 'other', command: undefined };
+    const content = permissionContent(pending, call.title, call.command);
     const resp = await client('session/request_permission', {
       sessionId,
-      toolCall: { toolCallId: pending.id, title: pending.title, ...(kind ? { kind } : {}), rawInput: pending.args, ...(content ? { content } : {}) },
+      toolCall: { toolCallId: pending.callId ?? pending.id, title: call.title, kind: call.kind, rawInput: pending.args, ...(content.length ? { content } : {}) },
       options: permissionOptions(pending),
     });
     const allowed = permissionDecision(resp);
@@ -197,7 +227,10 @@ export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
         const d = ev.data as { id?: string; name?: string; args?: unknown };
         if (!d.id) return;
         started.add(d.id);
-        opts.onUpdate?.({ sessionUpdate: 'tool_call', toolCallId: d.id, title: d.name ?? 'tool', status: 'in_progress', rawInput: d.args });
+        const { title, kind, path } = acpCall(d.name ?? 'tool', d.args);
+        const root = editorFolder(m, opts.cwd)?.dir;
+        const file = path && (isAbsolute(path) ? path : root && join(root, path));
+        opts.onUpdate?.({ sessionUpdate: 'tool_call', toolCallId: d.id, title, kind, status: 'in_progress', ...(file ? { locations: [{ path: file }] } : {}), rawInput: d.args });
       });
       const onFinish = (ev: { data: unknown }) => {
         const d = ev.data as { id?: string; ok?: boolean };
@@ -210,7 +243,12 @@ export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
       // 3. Route approvals to the editor for this turn (ACP owns the 'acp' platform, so no handler to restore).
       if (opts.client) {
         const client = opts.client;
-        m.approvals.setHandler('acp', (pending) => requestPermissionFromClient(client, sessionId, pending));
+        m.approvals.setHandler('acp', async (pending) => {
+          const answer = await requestPermissionFromClient(client, sessionId, pending);
+          // The call of a subagent was not shown before the question, so its end is not reported either.
+          if (!pending.callId || !started.has(pending.callId)) opts.onUpdate?.({ sessionUpdate: 'tool_call_update', toolCallId: pending.callId ?? pending.id, status: answer === false ? 'failed' : 'completed' });
+          return answer;
+        });
       }
 
       // 4. Client-mediated fs when advertised; else Mercury's disk tools.

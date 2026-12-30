@@ -20,7 +20,7 @@ jedem Modus weiter: Ein gesperrtes Werkzeug bleibt gesperrt, und eines, das imme
 - **Weboberfläche**: Wählen Sie einen Projektordner. Die Schaltfläche daneben zeigt den Modus und ändert ihn, auch während Mercury arbeitet.
 - **In jedem Chat**: `/code plan`, `/code ask`, `/code auto`, `/code off`. `/code` allein zeigt den aktuellen Modus.
 - **Kommandozeile**: `mercury code` beginnt im aktuellen Ordner und fragt nach. `mercury code --plan`, `mercury code --auto`, `mercury code --folder <ordner>`. Mit einer Nachricht erledigt `mercury code "repariere den Test" --auto` eine Aufgabe und endet.
-- **Editor**: Ein über ACP verbundener Editor zeigt die Modi in seinem eigenen Menü.
+- **Editor**: Ein über ACP verbundener Editor, zum Beispiel Zed, zeigt die Modi in seinem eigenen Menü. So verbinden Sie ihn: `mercury help acp`.
 
 ## Wenn Mercury fragt
 
@@ -37,6 +37,8 @@ antworten, etwa bei einem geplanten Lauf, wird der Aufruf abgelehnt.
 Mercury merkt sich, welche Dateien es geändert hat und welche Prüfungen danach liefen. Will es mit ungeprüften
 Änderungen aufhören, wird es aufgefordert, zuerst die Prüfungen auszuführen. Unter der Antwort sehen Sie das Ergebnis:
 geprüft und bestanden, fehlgeschlagen oder nicht geprüft.
+
+"Aktivität" über der Antwort nennt die Schritte in Worten, mit der Datei oder dem Befehl. Ein Klick auf einen Schritt zeigt sein Ergebnis.
 
 ## Änderungen zurücknehmen
 

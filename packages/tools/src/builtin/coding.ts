@@ -101,10 +101,7 @@ function applyEdits(before: string, edits: SingleEdit[], rel: string): { text: s
 export const multiEdit = defineTool<{ path: string; edits: SingleEdit[] }>({
   name: 'multi_edit',
   description:
-    'Apply several exact-string edits to ONE file atomically (all-or-nothing). Edits are applied in order, ' +
-    'each validated with the edit_file rules (prior read required; old_string must match once, or set ' +
-    'replace_all). If any edit fails, NOTHING is written and the failing edit index + reason are returned. ' +
-    'Use this instead of multiple edit_file calls to a single file.',
+    'Apply several exact-string edits to ONE file, in order, all or nothing. The rules of edit_file hold for each: read the file first; old_string must match once, or set replace_all. Use this instead of several edit_file calls to one file.',
   toolset: 'files',
   risk: 'moderate',
   sensitive: true,
@@ -226,11 +223,7 @@ function planPatch(ctx: ToolContext, patch: string): { planned: PlannedWrite[]; 
 export const applyPatch = defineTool<{ patch: string }>({
   name: 'apply_patch',
   description:
-    'Apply a multi-file patch in the Codex envelope format atomically (all-or-nothing). Supports Update/Add/' +
-    'Delete/Move File operations. The whole patch is parsed and every hunk validated against the current files ' +
-    'BEFORE anything is written; if any hunk does not match, no file is changed and an expected-vs-actual ' +
-    'diagnostic is returned. Format: "*** Begin Patch" / "*** Update File: p" with @@ hunks of " "/"-"/"+" ' +
-    'lines / "*** Add File: p" with "+" lines / "*** Delete File: p" / "*** Move File: a -> b" / "*** End Patch".',
+    'Apply a patch to several files, all or nothing: if any hunk does not match the current files, nothing is written and you see what was expected. Format: "*** Begin Patch" / "*** Update File: p" with @@ hunks of " "/"-"/"+" lines / "*** Add File: p" with "+" lines / "*** Delete File: p" / "*** Move File: a -> b" / "*** End Patch".',
   toolset: 'files',
   risk: 'moderate',
   sensitive: true,
@@ -381,10 +374,7 @@ const CHECK_MS = 600_000;
 export const runChecks = defineTool<{ kinds?: string[]; paths?: string[]; test_filter?: string }>({
   name: 'run_checks',
   description:
-    'Run the project\'s verification commands (typecheck / lint / test / build / format) and return normalised ' +
-    'PASS/FAIL results. Commands come from .mercury/checks.json if present, else auto-detected from package.json ' +
-    'scripts, tsconfig.json, pyproject.toml, Cargo.toml, go.mod, pom.xml, build.gradle or Makefile. Pass kinds to run a subset; test_filter to ' +
-    'narrow tests. Degrades gracefully when a kind is not configured.',
+    'Run the project\'s checks (typecheck, lint, test, build, format) and return PASS/FAIL for each. The commands come from .mercury/checks.json, else from the build files of the project (package.json, pyproject.toml, Cargo.toml, go.mod, pom.xml, build.gradle, Makefile). Pass kinds to run a subset, test_filter to narrow the tests.',
   toolset: 'files',
   risk: 'moderate',
   sensitive: true,
@@ -451,9 +441,7 @@ const TYPES_MS = 300_000;
 export const diagnostics = defineTool<{ paths?: string[]; severity?: 'error' | 'warning' | 'info' }>({
   name: 'diagnostics',
   description:
-    'Report TypeScript diagnostics (type errors) for the given files, by running the project\'s own tsc --noEmit ' +
-    'and filtering to those paths. Output is "file:line:col severity code message". Pass severity to filter. ' +
-    'Use after an edit to catch type errors fast. Non-TypeScript projects return a graceful note.',
+    'Type errors of the given TypeScript files, from the project\'s own tsc --noEmit, as "file:line:col severity code message". Use it after an edit to catch type errors fast.',
   toolset: 'files',
   risk: 'moderate',
   sensitive: true,
@@ -512,9 +500,7 @@ export const checkpointList = defineTool<Record<string, never>>({
 export const checkpointRestore = defineTool<{ checkpoint_id: string; paths?: string[] }>({
   name: 'checkpoint_restore',
   description:
-    'Restore files to their state captured by a checkpoint (from checkpoint_list). Works for uncommitted and ' +
-    'non-git files. The current state is itself checkpointed first, so a restore is undoable. Pass paths to ' +
-    'restore only a subset. Confined to the workspace by the path policy.',
+    'Restore files to a checkpoint (from checkpoint_list), also uncommitted and non-git files. The current state is checkpointed first, so a restore can be undone.',
   toolset: 'files',
   risk: 'moderate',
   sensitive: true,
@@ -577,11 +563,7 @@ const REPO_MAP_MAX_FILE_BYTES = 512 * 1024;
 export const repoMap = defineTool<{ paths?: string[]; focus?: string; max_tokens?: number }>({
   name: 'repo_map',
   description:
-    'Produce a compact structural map of the workspace: for each source file, its top-level definitions ' +
-    '(classes, functions, exported consts, interfaces/types, and class methods). TypeScript/JavaScript and ' +
-    'Python get real signatures; other source files are listed by name. Respects the usual ignores ' +
-    '(node_modules, .git, dist, ...). Pass paths to scope it, focus to rank matching files first, and ' +
-    'max_tokens (default 2000) to bound the output. Use it to orient before editing an unfamiliar codebase.',
+    'A compact map of the workspace: the top-level definitions of each source file (classes, functions, exported consts, types, methods). TypeScript/JavaScript and Python get signatures; other source files are listed by name. Use it to orient yourself in an unfamiliar codebase.',
   toolset: 'files',
   risk: 'safe',
   parameters: params(

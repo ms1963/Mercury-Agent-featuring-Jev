@@ -12,7 +12,7 @@ import {
   readArguments,
 } from '@mercury/core';
 import { approvalReply } from '@mercury/gateway';
-import { createAcpAgent, requestPermissionFromClient, type Mercury } from '@mercury/runtime';
+import { acpCall, createAcpAgent, requestPermissionFromClient, type Mercury } from '@mercury/runtime';
 import { createServer } from '@mercury/server';
 import { discoverChecks, previewChange, watchFolder } from '@mercury/tools';
 import { askInTerminal, codeOptions } from '../packages/cli/src/repl.js';
@@ -661,6 +661,12 @@ describe('code mode in the front-ends', () => {
       expect((await turn).body.run).toMatchObject({ codeMode: 'ask' });
       expect(storedCode(m.memory.episodic.getSession(sessionId)!.meta)!.allow).toEqual(['edit']);
 
+      // What stands under an answer is still there when the conversation is opened again.
+      model.next = (b) => (!b.tools?.length ? 'title' : b.messages.filter((x) => x.role === 'tool').length > 1 ? 'done' : [{ name: 'write_file', args: { path: 'b.js', content: 'let b = 1;' } }]);
+      const { run } = (await call('POST', '/api/chat', { message: 'more', sessionId })).body;
+      expect(run.check).toEqual({ state: 'unchecked', checks: [], files: 1 });
+      expect((await call('GET', `/api/sessions/${sessionId}`)).body.notes).toEqual({ [run.runId]: { check: run.check } });
+
       // `/folder` brings the usual mode along, and without a folder there is none.
       const other = (await call('POST', '/api/chat', { message: '/folder app' })).body;
       expect(other.data).toEqual({ folder: 'app', code: 'ask' });
@@ -697,7 +703,8 @@ describe('code mode in the front-ends', () => {
     writeFileSync(join(dir, 'a.txt'), 'x\n');
     const agent = createAcpAgent(m, m.principalFor());
     const state = createAcpState();
-    const send = async (method: string, params: Record<string, unknown> = {}, client?: never) => (await handleAcpMessage(state, agent, { jsonrpc: '2.0', id: 1, method, params }, () => undefined, client)) as { result?: Loose; error?: { message: string } };
+    const updates: Array<Record<string, Loose>> = [];
+    const send = async (method: string, params: Record<string, unknown> = {}, client?: never) => (await handleAcpMessage(state, agent, { jsonrpc: '2.0', id: 1, method, params }, (_method: string, p: Loose) => void updates.push(p?.update ?? {}), client)) as { result?: Loose; error?: { message: string } };
     await send('initialize');
     const { sessionId, modes } = (await send('session/new', { cwd: dir })).result;
     expect(modes).toMatchObject({ currentModeId: 'ask', availableModes: [{ id: 'plan' }, { id: 'ask' }, { id: 'auto' }, { id: 'chat' }] });
@@ -715,8 +722,12 @@ describe('code mode in the front-ends', () => {
     expect((await prompt()).result).toEqual({ stopReason: 'end_turn' });
     await prompt();
     expect(asked).toHaveLength(1);
-    expect(asked[0]!.toolCall).toMatchObject({ kind: 'edit', content: [{ type: 'content', content: { text: 'n1\n```diff\n+x\n```' } }] });
+    expect(asked[0]!.toolCall).toMatchObject({ kind: 'edit', content: [{ type: 'content', content: { text: '```diff\n+x\n```' } }] });
     expect(asked[0]!.options[1].name).toBe('Allow all file changes');
+    // The question belongs to the call that the editor already shows.
+    expect(asked[0]!.toolCall).toMatchObject({ title: 'Write n1' });
+    const shown = updates.filter((u) => u.sessionUpdate === 'tool_call');
+    expect(shown[0]).toMatchObject({ toolCallId: asked[0]!.toolCall.toolCallId, title: 'Write n1', kind: 'edit', locations: [{ path: join(dir, 'n1') }] });
 
     expect((await send('session/set_mode', { sessionId, modeId: 'plan' })).result).toEqual({});
     await prompt();
@@ -726,6 +737,14 @@ describe('code mode in the front-ends', () => {
     expect(model.bodies.filter((b) => b.tools?.length).at(-1)!.messages[0]!.content).not.toContain('## Mode');
     // "Always" is only an answer where the question offered it.
     expect(await requestPermissionFromClient(client, 's', { id: 'a', title: 't', detail: '', risk: 'moderate', userId: 'u', platform: 'acp', createdAt: '' } as PendingApproval)).toBe(true);
+  });
+
+  it('editor: says what a call does, not the name of the tool', () => {
+    expect([
+      acpCall('read_file', '{"path":"src/a.js"}'), acpCall('terminal', { command: 'npm test\necho' }), acpCall('search_files', { pattern: 'x+', path: 'src' }),
+      acpCall('move_file', { from: 'a', to: 'b' }), acpCall('apply_patch', { patch: '*** Begin Patch\n*** Update File: a\n@@\n*** Add File: b\n+x\n*** End Patch' }),
+      acpCall('run_checks', {}), acpCall('pr_view', undefined), acpCall('read_file', '{"path":"cut'),
+    ].map((c) => `${c.kind}: ${c.title}`)).toEqual(['read: Read src/a.js', 'execute: npm test', 'search: Search for x+', 'move: Move a to b', 'edit: Edit a, b', 'execute: Run the checks', 'other: pr view', 'read: Read']);
   });
 
   it('chat apps: "approve 7f3a always"', () => {

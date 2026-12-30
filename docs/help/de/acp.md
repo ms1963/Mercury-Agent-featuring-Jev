@@ -52,7 +52,7 @@ der Agent während eines Turns auch Anfragen **an** den Client.
 
 | Methode | Richtung | Zweck |
 |---|---|---|
-| `session/request_permission` | Agent→Client | Eine ASK-Entscheidung der Mercury-Berechtigungs-Engine im Editor anzeigen (Optionen allow-once / allow-always / reject-once / reject-always) und dessen Antwort berücksichtigen (bei Fehler fail-closed). |
+| `session/request_permission` | Agent→Client | Eine ASK-Entscheidung der Mercury-Berechtigungs-Engine im Editor anzeigen (Optionen allow-once und reject-once, dazu allow-always, wo Mercury es sich merkt: alle Dateiänderungen oder gleich beginnende Befehle, für diese Sitzung) und dessen Antwort berücksichtigen (bei Fehler fail-closed). Die Frage nennt den Werkzeugaufruf, zu dem sie gehört. Bei einer Dateiänderung enthält sie die Zeilen, bei einem Befehl seinen Text und den Grund der Frage. |
 | `fs/read_text_file` | Agent→Client | Eine Datei über den Editor lesen (sodass ungespeicherte Puffer bedient werden), wenn der Client `fs.readTextFile` bewirbt; andernfalls liest Mercury von der Festplatte. |
 | `fs/write_text_file` | Agent→Client | Eine Datei über den Editor schreiben, wenn der Client `fs.writeTextFile` bewirbt; andernfalls schreibt Mercury auf die Festplatte. |
 
@@ -69,6 +69,12 @@ verarbeitet (kein JSON-RPC-Batching).
 }
 ```
 
+Öffnen Sie dann in Zed die Agenten-Leiste, drücken Sie **+** und wählen Sie **Mercury**. Das Menü unter dem Eingabefeld zeigt den Modus: Plan, Ask, Auto oder Chat.
+
+- Beginnen Sie nach einem Neustart von Zed einen neuen Thread: Ein alter lässt sich nicht fortsetzen.
+- Speichern Sie Ihre Dateien, bevor Mercury daran arbeitet. Einige seiner Werkzeuge ändern Dateien direkt auf der
+  Festplatte und sehen nicht gespeicherten Text nicht.
+
 ### Nicht unterstützt (bewusst)
 
 - `session/load` — der Agent bewirbt `loadSession: false`; Sitzungen sind über Neustarts hinweg nicht
@@ -78,8 +84,7 @@ verarbeitet (kein JSON-RPC-Batching).
   Authentifizierung wird beim Start über `--user` gebunden.
 - `terminal/*`-Client-Methoden — werden nicht genutzt; Terminal-Arbeit fällt auf Mercurys eigenes
   Terminal-Werkzeug zurück.
-- Bild-/Audio-Prompt-Blöcke degradieren zu Text; `allow-always` / `reject-always` als Berechtigungsantwort
-  kollabieren zu einem allow / deny pro Turn (keine persistierten Freigaben).
+- Bild-/Audio-Prompt-Blöcke degradieren zu Text.
 
 ## In `initialize` beworbene Fähigkeiten
 
@@ -115,6 +120,7 @@ Jeder Methoden-Handler, die JSON-RPC-Rahmung, die Fähigkeitsaushandlung, das bi
 Anfrage/Antwort-Routing, der echte `session/cancel`-Abbruch und die Fehlerpfade werden offline und
 deterministisch von `tests/acp.test.ts` gegen injizierte Stubs ausgeübt (55 Tests). Das echte Streaming,
 das Berechtigungs-Routing und die fs-Brücken-Auswahl des Runtime-Adapters sind über dessen unit-getestete
-reine Helfer (`permissionDecision`, `requestPermissionFromClient`, `clientFsBridge`) abgedeckt. Der
-VOLLSTÄNDIGE Adapter, verdrahtet mit einer echten Mercury-Instanz und einem echten externen ACP-Client
-(z. B. Zed), wurde **nicht** integrationsgetestet — nur die deterministischen Offline-Tests.
+reine Helfer (`permissionDecision`, `requestPermissionFromClient`, `clientFsBridge`) abgedeckt.
+`tests/code-mode.test.ts` führt den vollständigen Adapter mit einer echten Mercury-Instanz und einem Ersatzmodell aus. In
+einem echten Editor wurde er von Hand in Zed 1.33.0 unter Linux erprobt, ebenfalls mit einem Ersatzmodell: Modi, Fragen,
+Ablehnungen und Stopp. Andere Editoren wurden nicht erprobt.

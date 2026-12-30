@@ -139,10 +139,7 @@ export function readmeExcerpt(readme: string | undefined, topic: string | undefi
 export const docsLookup = defineTool<{ library: string; version?: string; topic?: string; path?: string }>({
   name: 'docs_lookup',
   description:
-    'Look up documentation for a library. Resolves the version pinned in the project lockfile when "version" ' +
-    'is omitted, then fetches package metadata from the public npm registry (description, homepage, ' +
-    'repository/docs links, available versions) and a README excerpt for the given "topic". Best-effort and ' +
-    'dependency-free; returns an ERROR when offline. Currently covers npm/JavaScript packages.',
+    'Look up documentation for an npm package: description, links, available versions and the part of the README about "topic". Without "version" it takes the one pinned in the lockfile of the project.',
   toolset: 'docs',
   risk: 'safe',
   hostAccess: true,

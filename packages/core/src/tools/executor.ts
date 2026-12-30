@@ -288,7 +288,8 @@ export class ToolExecutor {
     trace.args = call.arguments ?? {};
     if (this.earned.actions && ctx.runId) trace.seq = this.earned.actions.nextSeq(ctx.runId);
     // Approvals asked for this call are recorded in the trace (receipt: asked / decision / approver).
-    const actx = trace.seq ? this.tracedContext(ctx, trace) : ctx;
+    const asking: ToolContext = { ...ctx, requestApproval: (req) => ctx.requestApproval({ ...req, callId: call.id }) };
+    const actx = trace.seq ? this.tracedContext(asking, trace) : asking;
     if (!this.registry.isEnabled(tool, ctx.platform, ctx.allowedToolsets)) return fail(`Tool "${call.name}" is disabled for this agent/platform.`, 'denied');
     // In plan mode the tools that change something are refused later, with a word on what to do instead.
     if (ctx.code && !isCodeTool(tool, 'auto', this.config)) return fail(`Tool "${call.name}" is not part of code mode (tools.codeMode.extraTools adds tools).`, 'denied');

@@ -7,6 +7,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.6.1] - 2026-12-30
+
+Code mode, completed: tested in the editor Zed and with a Claude model, easier to read, and smaller for the model.
+
+### Changed
+- **Decisions and steps are readable.** A decision stays as one line with the file or command and how it ended. "Activity" lists what Mercury did in
+  words, for example "Read src/price.js" or "Run npm test". Arguments and result open with a click, and what is open stays open while Mercury works.
+- **In an editor** each step has a name, a kind and its file. The question belongs to its step, commands say why Mercury asks, and "always" is
+  offered only where Mercury remembers it. "Reject always" is gone: it never did more than "Reject".
+- **Less to read for the model:** the descriptions of the tools are shorter. In Ask and Auto they take about 5,600 tokens in each step, in Plan 3,800.
+- On a phone the mode button shows its name.
+
+### Fixed
+- The line that says whether changes were checked, and the note that an answer reached the output limit, were gone after the page was loaded again.
+- "Activity" closed itself with each new step, and the results of steps were missing in it.
+
 ## [6.6.0] - 2026-12-30
 
 Code mode: in a conversation about a project folder you decide how much Mercury may do on its own.

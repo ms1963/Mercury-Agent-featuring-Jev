@@ -94,11 +94,14 @@ export interface AcpContentBlock {
   [key: string]: unknown;
 }
 
+/** What a tool call does. Editors choose the icon by it. */
+export type AcpToolKind = 'read' | 'edit' | 'delete' | 'move' | 'search' | 'execute' | 'fetch' | 'think' | 'other';
+
 /** A `session/update` sub-notification payload the agent streams back during a turn. */
 export type AcpSessionUpdate =
   | { sessionUpdate: 'agent_message_chunk'; content: AcpContentBlock }
   | { sessionUpdate: 'agent_thought_chunk'; content: AcpContentBlock }
-  | { sessionUpdate: 'tool_call'; toolCallId: string; title: string; status: string; rawInput?: unknown }
+  | { sessionUpdate: 'tool_call'; toolCallId: string; title: string; status: string; kind?: AcpToolKind; locations?: Array<{ path: string }>; rawInput?: unknown }
   | { sessionUpdate: 'tool_call_update'; toolCallId: string; status: string; content?: AcpContentBlock[] }
   | { sessionUpdate: 'current_mode_update'; currentModeId: string };
 

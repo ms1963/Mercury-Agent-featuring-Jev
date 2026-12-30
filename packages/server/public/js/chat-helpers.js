@@ -93,7 +93,7 @@ export function buildActivityTrace(events, rootRunId) {
       out.push({ kind: 'tool', id: d.id, name: d.name, args: d.args, sub: isSub(e), runId: e.runId, result: undefined, ok: undefined, denied: false });
     } else if (e.type === 'tool.result') {
       const match = callOf(e, d);
-      if (match) { match.result = d.result ?? d.output ?? d.summary; match.ok = d.ok !== false; }
+      if (match) { match.result = d.result ?? d.output ?? d.summary ?? d.preview; match.ok = d.ok !== false; }
       else out.push({ kind: 'tool', name: d.name, args: undefined, sub: isSub(e), runId: e.runId, result: d.result ?? d.output, ok: d.ok !== false, denied: false });
     } else if (e.type === 'tool.denied') {
       const match = d.id != null && callOf(e, d);
@@ -108,14 +108,44 @@ export function buildActivityTrace(events, rootRunId) {
   return out;
 }
 
-/** A compact one-line summary of an activity entry (for the chip/row label). */
-export function activityLabel(entry) {
-  const prefix = entry.sub ? '↳ ' : '';
-  if (entry.kind === 'subagent') return `🤖 ${entry.name}`;
-  if (entry.kind === 'guardrail') return `🛡 ${entry.name}`;
-  // tool
-  const icon = entry.denied ? '⛔' : entry.ok === false ? '✖' : '⚙';
-  return `${prefix}${icon} ${entry.name}`;
+/** The result of a step as it is shown: without the marks that tell the model where text from outside begins and ends. */
+export function shownResult(result, max = 600) {
+  const s = typeof result === 'string' ? result : result === undefined ? '' : JSON.stringify(result);
+  return s.replace(/^<untrusted_content [^>]*>\n?/, '').replace(/\n?<\/untrusted_content[^>]*>\s*$/, '').slice(0, max);
+}
+
+/** The word for what a tool does, for the tools of everyday work: key in the catalogs and English text. */
+const TOOL_WORDS = {
+  read_file: ['read', 'Read'], view_image: ['read', 'Read'], notebook_read: ['read', 'Read'], list_dir: ['list', 'List'], repo_map: ['map', 'Overview of the project'],
+  search_files: ['search', 'Search'], find_files: ['search', 'Search'], web_search: ['searchWeb', 'Search the web'], web_fetch: ['open', 'Open'],
+  write_file: ['write', 'Write'], edit_file: ['edit', 'Edit'], multi_edit: ['edit', 'Edit'], apply_patch: ['edit', 'Edit'], notebook_edit: ['edit', 'Edit'],
+  delete_file: ['delete', 'Delete'], move_file: ['move', 'Move'], terminal: ['run', 'Run'], process_start: ['run', 'Run'], run_checks: ['checks', 'Run the checks'], diagnostics: ['types', 'Check the types'],
+};
+const ABOUT_KEYS = ['command', 'pattern', 'glob', 'query', 'url', 'path', 'file', 'name', 'message', 'goal'];
+
+/**
+ * One line for an entry of the activity: a sign with its tone, what was done (`word` is a key under
+ * `activity.` of the catalogs, `text` the English words), what it was done to (the file, the command, the search)
+ * and how it ended when that is not simply well (`state`, a key as well).
+ */
+export function activityParts(entry) {
+  const sub = !!entry.sub && entry.kind === 'tool';
+  if (entry.kind === 'subagent') return { sign: '•', tone: '', word: 'subagent', text: 'Subagent', about: entry.name ?? '', sub };
+  if (entry.kind === 'guardrail') {
+    const d = entry.detail ?? {};
+    if (d.layer === 'output') return { sign: '•', tone: '', word: 'secrets', text: 'Secrets hidden in the answer', about: '', sub };
+    const state = d.blocked ? 'blocked' : d.unverified ? 'unchecked' : d.layer ? 'suspicious' : undefined;
+    return { sign: d.blocked ? '✖' : '⚠', tone: d.blocked ? 'bad' : 'warn', word: 'guardrail', text: 'Safety check', about: d.source || d.tool || d.kind || d.rule || '', state, sub };
+  }
+  const [sign, tone, state] = entry.denied ? ['✖', 'bad', 'denied'] : entry.ok === false ? ['✖', 'bad', 'failed'] : entry.ok ? ['✔', 'ok'] : ['•', ''];
+  let args = entry.args;
+  if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = undefined; } }
+  const str = (k) => (typeof args?.[k] === 'string' ? args[k].trim() : '');
+  const patched = [...str('patch').matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)].map((m) => m[1].trim()).join(', ');
+  const moved = str('from') && str('to') ? `${str('from')} → ${str('to')}` : '';
+  const about = (patched || moved || str(ABOUT_KEYS.find((k) => str(k)) ?? '')).split('\n', 1)[0];
+  const [word, text] = TOOL_WORDS[entry.name] ?? [undefined, String(entry.name ?? '').replaceAll('_', ' ')];
+  return { sign, tone, word, text, about: about.length > 160 ? `${about.slice(0, 157)}...` : about, state, sub };
 }
 
 /**

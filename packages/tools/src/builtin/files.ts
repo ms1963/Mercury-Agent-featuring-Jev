@@ -598,10 +598,7 @@ async function zipDirectory(dir: string): Promise<{ buf: Buffer; left: string[] 
 export const offerDownload = defineTool<{ path: string; name?: string }>({
   name: 'offer_download',
   description:
-    'Hand a file (or a whole directory) to the user as a REAL, clickable download link. Pass the path of a file ' +
-    'you created inside the working directory; a directory is packaged into a .zip automatically. This is the ONLY ' +
-    'correct way to give the user a downloadable file — never write a Markdown link to a made-up path such as ' +
-    'sandbox:/..., file://... or a bare server path.',
+    'Give the user a file as a REAL, clickable download link; a directory is packaged into a .zip. This is the ONLY correct way to hand over a file: never write a link to a made-up path such as sandbox:/..., file://... or a bare server path.',
   toolset: 'files',
   risk: 'safe',
   timeoutMs: 180_000,

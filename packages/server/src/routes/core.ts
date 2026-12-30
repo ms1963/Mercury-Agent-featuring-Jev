@@ -2,7 +2,7 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { CODE_MODES, SCOPES, audioFormat, ensureUserWorkspace, isCodeMode, listUserWorkspace, newId, requireProjectFolder, storedCode, withCode, type Attachment, type CodeMode } from '@mercury/core';
+import { CODE_MODES, SCOPES, audioFormat, ensureUserWorkspace, fromJson, isCodeMode, listUserWorkspace, newId, requireProjectFolder, storedCode, withCode, type Attachment, type CodeMode, type RunNotes } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { defaultRepoDir, detectServerInstall, getVersionStatus, isUpdateRunning, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, settleProgress, startUpdate, type VersionStatus } from '../self-update.js';
 import { AgentOrchestrator, OrchestratorBusyError } from '../agents/orchestrator.js';
@@ -433,7 +433,9 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const { running, runId } = sessionRunning(id);
     // v5.16.0: run receipts of this session keyed by run id, so restored history shows the receipt cards.
     const receipts = Object.fromEntries(m.receipts.briefsForSession(id, p.userId).map((b) => [b.runId, b]));
-    return { session, messages, running, runId, receipts };
+    // What stood under the answers: the result of the checks and a reached output limit, also by run id.
+    const notes = Object.fromEntries(m.db.all<{ id: string; notes: string }>('SELECT id, notes FROM runs WHERE session_id = ? AND notes IS NOT NULL', id).map((n) => [n.id, fromJson<RunNotes>(n.notes, {})]));
+    return { session, messages, running, runId, receipts, notes };
   });
   app.patch('/api/sessions/:id', async (req) => {
     const p = auth(req, 'memory.write');

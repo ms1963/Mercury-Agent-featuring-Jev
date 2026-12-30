@@ -9,7 +9,7 @@ import { changesView, checkNote, createModePicker, rememberText } from './code-m
 import { FOLDER_PROMPT_KEYS, createFolderPicker } from './project-folder.js';
 import {
   EXAMPLE_PROMPT_KEYS,
-  activityLabel,
+  activityParts,
   buildActivityTrace,
   buildTranscript,
   formatBytes,
@@ -17,6 +17,7 @@ import {
   lastUserText,
   normalizeSessions,
   renderCommandOutput,
+  shownResult,
   statusLineText,
   statusPhaseKey,
   trafficLightLabelKey,
@@ -444,10 +445,13 @@ function approvalCodeText(d) {
 }
 
 /** What is left of an approval card once it is decided: one line with the decision. */
-function approvalResult(card, what, approved, always) {
+function approvalResult(card, approved, always) {
   const word = !approved ? t('chat.denied') : always ? t('code.allowed', 'allowed from now on') : t('chat.approved');
+  const { what, about } = card.dataset;
   card.classList.add('decided');
-  card.replaceChildren(h('span.small' + (approved ? '' : '.error'), {}, `${what}: ${approved ? '✔' : '✖'} ${word}`));
+  card.replaceChildren(h(`span.step-sign.${approved ? 'ok' : 'bad'}`, { 'aria-hidden': 'true' }, approved ? '✔' : '✖'),
+    h('span.step-text', {}, what || t('chat.approvalNeeded'), about ? ' ' : null, about ? h('code', {}, about) : null),
+    h('span.decision' + (approved ? '' : '.bad'), {}, word));
 }
 
 function approvalCard(d) {
@@ -456,9 +460,10 @@ function approvalCard(d) {
   const files = (d.preview ?? []).map((p) => p.path).join(', ');
   // A command is asked for by its own words; other code by what it is.
   const command = isCode && typeof d.args?.command === 'string' ? d.args.command.trim().split('\n')[0] : '';
-  const what = command ? `${t('code.command', 'Command')} ${command.length > 60 ? `${command.slice(0, 60)}...` : command}` : isCode ? t('chat.codeExecution', 'Code execution') : changes ? `${t('code.change', 'Change')} ${files}` : d.title;
+  const what = command ? t('code.command', 'Command') : isCode ? t('chat.codeExecution', 'Code execution') : changes ? t('code.change', 'Change') : d.title;
+  const about = command.length > 120 ? `${command.slice(0, 117)}...` : command || (changes ? files : '');
   const title = command ? t('code.commandAsk', 'May Mercury run this command?') : isCode ? t('chat.codeApprovalNeeded', 'Code execution needs your approval') : changes ? t('code.changeAsk', 'May Mercury make this change?') : `${t('chat.approvalNeeded')}: ${d.title}`;
-  const card = h('div.approval' + (isCode ? '.approval-code' : ''), { 'data-approval-id': d.id, 'data-what': what },
+  const card = h('div.approval' + (isCode ? '.approval-code' : ''), { 'data-approval-id': d.id, 'data-what': what, 'data-about': about },
     h('strong', {}, title),
     d.tool && !command && !changes ? h('div.small.muted', {}, h('code', {}, d.tool)) : null);
   // For a code-execution approval, show the actual code/command the agent wants to run.
@@ -466,7 +471,7 @@ function approvalCard(d) {
   else card.append(changes ?? h('div.small', {}, d.detail));
   const resolve = (approved, always) => safe(async () => {
     await api(`/api/approvals/${d.id}`, { body: { approved, always } });
-    approvalResult(card, what, approved, always);
+    approvalResult(card, approved, always);
   });
   const always = rememberText(d.remember);
   card.append(h('div.row.approval-actions', {},
@@ -479,26 +484,37 @@ function approvalCard(d) {
 /** Reflect an approval.resolved event (resolved elsewhere, by timeout, or on re-attach) in its card. */
 function markApprovalResolved(b, d) {
   const card = b.extra.querySelector(`[data-approval-id="${d.id}"]`);
-  if (card) approvalResult(card, card.dataset.what || t('chat.approvalNeeded'), !!d.approved, d.always);
+  if (card) approvalResult(card, !!d.approved, d.always);
 }
 
 /** Build the collapsible Activity strip from the accumulated bus events. */
 function renderActivity(b, rootRun) {
   const trace = buildActivityTrace(b.events, rootRun);
   if (!trace.length) { b.activity.replaceChildren(); return; }
+  // What the reader has opened stays open while the next steps arrive.
+  const before = b.activity.querySelector('details.activity');
+  const opened = new Set([...b.activity.querySelectorAll('.activity-item')].flatMap((row, i) => (row.open ? [i] : [])));
   const list = h('div.activity-list');
-  for (const entry of trace) {
-    const row = h('div.activity-item');
-    const head = h('span.activity-head' + (entry.ok === false || entry.denied ? '.error' : ''), { title: entry.name }, activityLabel(entry));
-    row.append(head);
-    if (entry.args !== undefined && entry.args !== '') row.append(h('div.activity-detail', {}, h('span.small.muted', {}, `${t('chat.args')}: `), h('code.small', {}, typeof entry.args === 'string' ? entry.args : JSON.stringify(entry.args))));
-    if (entry.result !== undefined && entry.result !== '') row.append(h('div.activity-detail', {}, h('span.small.muted', {}, `${t('chat.result')}: `), h('code.small', {}, (typeof entry.result === 'string' ? entry.result : JSON.stringify(entry.result)).slice(0, 600))));
+  for (const [i, entry] of trace.entries()) {
+    const p = activityParts(entry);
+    const args = typeof entry.args === 'string' ? entry.args : entry.args === undefined ? '' : JSON.stringify(entry.args);
+    const row = h('details.activity-item' + (p.sub ? '.sub' : ''), {}, h('summary', { title: entry.name },
+      h('span.step-sign' + (p.tone ? `.${p.tone}` : ''), { 'aria-hidden': 'true' }, p.sign),
+      h('span.step-text', {}, p.word ? t(`activity.${p.word}`, p.text) : p.text, p.about ? ' ' : null, p.about ? h('code', {}, p.about) : null),
+      p.state ? h(`span.decision.${p.tone}`, {}, t(`activity.${p.state}`, p.state)) : null));
+    row.open = opened.has(i);
+    if (args) row.append(h('div.activity-detail', {}, h('span.muted', {}, t('chat.args')), h('pre', {}, args)));
+    const result = shownResult(entry.result);
+    if (result) row.append(h('div.activity-detail', {}, h('span.muted', {}, t('chat.result')), h('pre', {}, result)));
     list.append(row);
   }
   // Expandable "all events" view with the fuller streamed list.
+  const wasRaw = before?.querySelector('details.activity-raw')?.open;
   const raw = h('details.activity-raw', {}, h('summary', {}, t('chat.allEvents')),
     h('div.events', {}, ...b.events.map((e) => h('div', {}, `${e.type} ${JSON.stringify(e.data || {}).slice(0, 240)}`))));
   const details = h('details.activity', {}, h('summary', {}, `${t('chat.activity')} (${trace.length})`), list, raw);
+  details.open = !!before?.open;
+  raw.open = !!wasRaw;
   b.activity.replaceChildren(details);
 }
 
@@ -790,12 +806,12 @@ async function loadHistory(ui) {
   if (!r || !r.messages) { setSession(undefined); return ui.showEmpty(); }
   ui.folder.show(r.session?.folder, r.session?.code);
   ui.messages.replaceChildren();
-  // v5.16.0: run receipts keyed by run id. A run can leave several assistant messages; the card goes
-  // under the LAST shown assistant message of that run (the final reply), like in the live chat.
-  const receipts = r.receipts || {};
+  // v5.16.0: run receipts keyed by run id, and since v6.6.1 the notes under an answer. A run can leave several
+  // assistant messages; both go under the LAST shown one of that run (the final reply), like in the live chat.
+  const receipts = r.receipts || {}, notes = r.notes || {};
   const lastOfRun = new Map();
   r.messages.forEach((m, i) => {
-    if (m.role === 'assistant' && m.run_id && receipts[m.run_id] && m.content && m.content.trim()) lastOfRun.set(m.run_id, i);
+    if (m.role === 'assistant' && m.run_id && (receipts[m.run_id] || notes[m.run_id]) && m.content && m.content.trim()) lastOfRun.set(m.run_id, i);
   });
   for (const [i, m] of r.messages.entries()) {
     // Skip empty assistant bubbles (intermediate tool-step turns carry no reply text) so a blank
@@ -804,7 +820,11 @@ async function loadHistory(ui) {
     const b = bubble(m.role, m.content);
     hydrateAttachments(b.body); // media in restored history needs the authenticated blob swap too
     if (m.role === 'assistant') {
-      if (m.run_id && lastOfRun.get(m.run_id) === i) attachReceipt(b, receipts[m.run_id]);
+      if (m.run_id && lastOfRun.get(m.run_id) === i) {
+        showCutOff(b, notes[m.run_id]?.cutOff);
+        showCheck(b, notes[m.run_id]?.check);
+        if (receipts[m.run_id]) attachReceipt(b, receipts[m.run_id]);
+      }
       fillAssistantActions(b, ui);
     } else if (m.role === 'user') {
       fillUserActions(b);

@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.6.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.6.1
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v6.6.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v6.6.1**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -258,7 +258,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.6.0"
+node packages/cli/dist/bin.js version      # → "mercury 6.6.1"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -853,7 +853,11 @@ The button next to the folder shows the mode of the conversation. You can change
 
 On the command line `mercury code` works on the project in the current folder and asks before changes; `--plan`, `--ask` and `--auto` choose the mode, `--folder <dir>` another folder. In an editor the modes are in its own menu, in any chat `/code` shows and changes them.
 
-When Mercury finishes, a line under the answer says whether the changes were checked. `/rollback` takes back changes, also those made by a shell command.
+"Activity" above the answer lists each step with its file or command; a click on a step shows its result. When Mercury finishes, a line under the answer says whether the changes were checked.
+
+![After the work: the decisions, the list of steps with their files and commands, and the answer](screenshots/code-mode-steps.png)
+
+`/rollback` takes back changes, also those made by a shell command.
 
 > **🛠 For admins.** The container needs Docker. Its image is built once on first use (about 900 MB, access to Docker Hub and the Debian package servers). Memory, processors, steps, an image of your own and a fixed model are set under `tools.projectFolders`. For private repositories the server needs `GH_TOKEN`; only an admin may copy those.
 
@@ -2092,6 +2096,10 @@ ACP lets an editor open a session and prompt the Mercury agent. Mercury speaks i
 }
 ```
 
+Then open Zed's agent panel, press **+** and choose **Mercury**. The menu below the message box shows the mode: Plan, Ask, Auto or Chat.
+
+![Mercury in the editor Zed: the steps with their files, the lines that would change, and the choices Allow once, Allow all file changes and Reject](screenshots/code-mode-zed.png)
+
 The session runs as the local admin user unless you add `"--user", "<name>"` to `args` — ACP advertises no auth methods, so identity is fixed at launch. During a turn Mercury streams the answer (`agent_message_chunk`) and each tool call (`tool_call` / `tool_call_update`), asks the editor for permission via `session/request_permission` whenever Mercury's approval rules would ask (fail-closed), and reads or writes files through the editor when it advertises `fs` support (so unsaved buffers are seen). `session/cancel` really aborts the turn. Sessions are not resumable across restarts (`loadSession: false`). `mercury acp info` and `mercury acp methods` (both accept `--json`) show the negotiated surface.
 
 ### VS Code, Neovim — LSP
@@ -2099,8 +2107,8 @@ The session runs as the local admin user unless you add `"--user", "<name>"` to 
 `mercury lsp serve` speaks LSP over stdio with standard `Content-Length` framing, so any editor that can launch a generic language server can reach it. It tracks opened documents (full sync) and answers `workspace/executeCommand` for three commands — `mercury.prompt` (run one agent turn; answers `{ output, stopReason }` and streams `$/progress`), `mercury.tools.list` and `mercury.tools.call` — plus the vendor extensions `_mercury/agent/prompt` and `_mercury/tools/list|call`. Point your editor's language-client configuration at the command `mercury` with the arguments `lsp serve` (add `--user <name>` to run as another user). `mercury lsp info` and `mercury lsp methods` show the surface.
 
 > **Status.** Both servers are exercised by deterministic offline tests (`tests/acp.test.ts`,
-> `tests/lsp.test.ts`) against injected stubs. Neither has been integration-tested against a real Zed,
-> VS Code or Neovim instance.
+> `tests/lsp.test.ts`) against injected stubs. ACP was also tried in Zed 1.33.0 on Linux with a stand-in model. LSP has not
+> been tried in a real VS Code or Neovim.
 
 ### Any language — the HTTP API
 
@@ -2218,11 +2226,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 6.6.0**) | — |
+| `version`, `-v` | Print the version (**mercury 6.6.1**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v6.6.0** release (every workspace
-> `package.json` is `6.6.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 6.6.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v6.6.1** release (every workspace
+> `package.json` is `6.6.1`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 6.6.1** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

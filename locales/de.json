@@ -293,6 +293,29 @@
       "check": "Prüfungen"
     }
   },
+  "activity": {
+    "read": "Gelesen:",
+    "list": "Aufgelistet:",
+    "map": "Überblick über das Projekt",
+    "search": "Gesucht:",
+    "searchWeb": "Im Web gesucht:",
+    "open": "Geöffnet:",
+    "write": "Geschrieben:",
+    "edit": "Geändert:",
+    "delete": "Gelöscht:",
+    "move": "Verschoben:",
+    "run": "Ausgeführt:",
+    "checks": "Prüfungen ausgeführt",
+    "types": "Typen geprüft",
+    "subagent": "Unteragent",
+    "guardrail": "Sicherheitsprüfung",
+    "secrets": "Geheimnisse in der Antwort verborgen",
+    "failed": "fehlgeschlagen",
+    "denied": "abgelehnt",
+    "blocked": "blockiert",
+    "unchecked": "nicht prüfbar",
+    "suspicious": "verdächtig"
+  },
   "sessions": {
     "title": "Sitzungen",
     "rename": "Umbenennen",

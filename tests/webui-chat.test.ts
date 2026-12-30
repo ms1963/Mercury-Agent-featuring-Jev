@@ -17,7 +17,8 @@ import { dirname, join } from 'node:path';
 import { esc, markdown } from '../packages/server/public/js/markdown.js';
 import {
   EXAMPLE_PROMPT_KEYS,
-  activityLabel,
+  activityParts,
+  shownResult,
   buildActivityTrace,
   buildTranscript,
   copyCodeButtonHtml,
@@ -176,12 +177,42 @@ describe('activity trace', () => {
     expect(trace.find((e) => e.name === 'danger')).toMatchObject({ denied: true, ok: false });
   });
 
-  it('produces compact labels', () => {
-    expect(activityLabel({ kind: 'tool', name: 'search', ok: true })).toContain('search');
-    expect(activityLabel({ kind: 'subagent', name: 'r' })).toContain('🤖');
-    expect(activityLabel({ kind: 'guardrail', name: 'pii' })).toContain('🛡');
-    expect(activityLabel({ kind: 'tool', name: 'x', denied: true })).toContain('⛔');
-    expect(activityLabel({ kind: 'tool', name: 'y', sub: true, ok: true })).toContain('↳');
+  it('says in one line what a step did and to what', () => {
+    const tool = (name: string, args?: Record<string, unknown>, more: Record<string, unknown> = {}) => activityParts({ kind: 'tool', name, args: args && JSON.stringify(args), ok: true, ...more });
+    expect(tool('read_file', { path: 'src/price.js' })).toMatchObject({ sign: '✔', tone: 'ok', word: 'read', text: 'Read', about: 'src/price.js', sub: false });
+    expect(tool('terminal', { command: 'npm test\necho done' })).toMatchObject({ word: 'run', about: 'npm test' });
+    expect(tool('search_files', { pattern: 'total', path: 'src' })).toMatchObject({ word: 'search', about: 'total' });
+    expect(tool('move_file', { from: 'a.js', to: 'b.js' })).toMatchObject({ about: 'a.js → b.js' });
+    expect(tool('apply_patch', { patch: '*** Begin Patch\n*** Update File: a.js\n*** Add File: b.js\n' })).toMatchObject({ word: 'edit', about: 'a.js, b.js' });
+    // A tool without a word of its own is named as it is, and broken arguments do no harm.
+    expect(tool('my_own_tool', undefined, { args: '{"path": "cut o' })).toMatchObject({ word: undefined, text: 'my own tool', about: '' });
+    expect(tool('x', undefined, { ok: false, denied: true })).toMatchObject({ sign: '✖', state: 'denied' });
+    expect(tool('x', undefined, { ok: false })).toMatchObject({ sign: '✖', tone: 'bad', state: 'failed' });
+    expect(tool('x', undefined, { ok: undefined })).toMatchObject({ sign: '•', tone: '' });
+    expect(tool('y', undefined, { sub: true })).toMatchObject({ sub: true });
+    expect(activityParts({ kind: 'subagent', name: 'researcher', sub: true })).toMatchObject({ word: 'subagent', about: 'researcher' });
+    const guard = (detail: Record<string, unknown>) => activityParts({ kind: 'guardrail', name: 'guardrail', detail });
+    expect(guard({ layer: 'tool_output', tool: 'web_fetch', blocked: true })).toMatchObject({ word: 'guardrail', about: 'web_fetch', state: 'blocked', tone: 'bad' });
+    expect(guard({ layer: 'tool_output', tool: 'read_file', unverified: true })).toMatchObject({ about: 'read_file', state: 'unchecked', tone: 'warn' });
+    expect(guard({ layer: 'input', suspicious: true })).toMatchObject({ state: 'suspicious' });
+    expect(guard({ layer: 'output', redactions: 1 })).toMatchObject({ word: 'secrets' });
+  });
+
+  it('shows a result without the marks for the model', () => {
+    expect(shownResult('<untrusted_content id="U_1" source="tool:read_file">\nOK: a.js\n</untrusted_content id="U_1">')).toBe('OK: a.js');
+    expect(shownResult('<untrusted_content id="U_1" source="x">\ncut o')).toBe('cut o');
+    expect(shownResult({ a: 1 })).toBe('{"a":1}');
+    expect(shownResult(undefined)).toBe('');
+  });
+
+  it('has the words of the steps in both languages', () => {
+    const src = readFileSync(join(publicJs, 'chat-helpers.js'), 'utf8');
+    const words = new Set([...src.slice(src.indexOf('const TOOL_WORDS'), src.indexOf('const ABOUT_KEYS')).matchAll(/\['(\w+)', '/g)].map((m) => m[1]!));
+    expect(words.size).toBeGreaterThan(10);
+    for (const l of ['en', 'de']) {
+      const cat = JSON.parse(readFileSync(join(here, '..', 'locales', `${l}.json`), 'utf8')) as { activity: Record<string, string> };
+      expect([...words, 'subagent', 'guardrail', 'secrets', 'failed', 'denied', 'blocked', 'unchecked', 'suspicious'].filter((w) => !cat.activity[w])).toEqual([]);
+    }
   });
 
   it('ignores non-activity events (deltas, run.start, etc.)', () => {

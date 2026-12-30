@@ -40,7 +40,8 @@ This is the mode an ACP client launches as a subprocess. You normally configure 
 
 During a `session/prompt` turn the agent streams `session/update` notifications back to the client:
 `agent_message_chunk` as the assistant text is produced (incremental), plus a `tool_call` (status
-`in_progress`) and a `tool_call_update` (`completed` / `failed`) for each tool the agent runs. When the
+`in_progress`) and a `tool_call_update` (`completed` / `failed`) for each tool the agent runs. A call has a
+readable title such as "Edit src/price.js", a kind, and the file it is about. When the
 turn ends, the `session/prompt` response carries a `stopReason` (`end_turn`, `cancelled`, `error`).
 
 ### Agent→client requests (bidirectional)
@@ -50,7 +51,7 @@ agent also issues requests **to** the client during a turn.
 
 | Method | Direction | Purpose |
 |---|---|---|
-| `session/request_permission` | agent→client | Surface a Mercury permission-engine ASK to the editor (options allow-once / allow-always / reject-once / reject-always) and honor its reply (fail-closed on error). For a change of a file it carries the difference, for a command its text. |
+| `session/request_permission` | agent→client | Surface a Mercury permission-engine ASK to the editor (options allow-once and reject-once, and allow-always where Mercury remembers it: all file changes, or commands that begin alike, for this session) and honor its reply (fail-closed on error). It names the tool call it belongs to. For a change of a file it carries the lines, for a command its text and why Mercury asks. |
 | `fs/read_text_file` | agent→client | Read a file through the editor (so unsaved buffers are served) when the client advertises `fs.readTextFile`; otherwise Mercury reads from disk. |
 | `fs/write_text_file` | agent→client | Write a file through the editor when the client advertises `fs.writeTextFile`; otherwise Mercury writes to disk. |
 
@@ -67,6 +68,12 @@ JSON-RPC batching).
 }
 ```
 
+Then open Zed's agent panel, press **+** and choose **Mercury**. The menu below the message box shows the mode: Plan, Ask, Auto or Chat.
+
+- After a restart of Zed start a new thread: an old one cannot be continued.
+- Save your files before Mercury works on them. Some of its tools change files on the disk directly and do not see
+  text you have not saved.
+
 ### Not supported (by design)
 
 - `session/load` — the agent advertises `loadSession: false`; sessions are not resumable across restarts.
@@ -74,8 +81,7 @@ JSON-RPC batching).
   these must not be called (they return a JSON-RPC *method not found* error). Authentication is bound at
   launch via `--user`.
 - `terminal/*` client methods — not used; terminal work falls back to Mercury's own terminal tool.
-- Image / audio prompt blocks degrade to text; `allow-always` / `reject-always` permission replies
-  collapse to a per-turn allow / deny (no persisted grants).
+- Image / audio prompt blocks degrade to text.
 
 ## Capabilities advertised in `initialize`
 
@@ -110,6 +116,6 @@ Every method handler, the JSON-RPC framing, capability negotiation, the bidirect
 routing, the real `session/cancel` abort and the error paths are exercised offline and deterministically
 by `tests/acp.test.ts` against injected stubs (55 tests). The runtime adapter's real streaming, permission
 routing and fs-bridge selection are covered through its unit-tested pure helpers (`permissionDecision`,
-`requestPermissionFromClient`, `clientFsBridge`). The FULL adapter wired to a real Mercury instance and a
-real external ACP client (e.g. Zed) has **not** been integration-tested — only the deterministic offline
-tests.
+`requestPermissionFromClient`, `clientFsBridge`). `tests/code-mode.test.ts` runs the full adapter with a real
+Mercury instance and a stand-in model. In a real editor it was tried by hand in Zed 1.33.0 on Linux, also with a
+stand-in model: modes, questions, refusals and Stop. Other editors were not tried.

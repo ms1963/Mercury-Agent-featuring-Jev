@@ -164,9 +164,7 @@ async function prepare(ctx: ToolContext, repoPath?: string): Promise<
 export const prCreate = defineTool<{ title: string; body?: string; base?: string; draft?: boolean; path?: string }>({
   name: 'pr_create',
   description:
-    'Open a GitHub pull request from the current branch. Requires approval. Does NOT merge anything. ' +
-    'Pass title, optional body, base branch (default: the repo default branch) and draft. Uses the gh CLI ' +
-    'if available, else the REST API with GH_TOKEN/GITHUB_TOKEN.',
+    'Open a GitHub pull request from the current branch. Requires approval. Does NOT merge anything.',
   toolset: 'forge',
   risk: 'moderate',
   sensitive: true,
@@ -292,8 +290,7 @@ function formatPr(d: Record<string, unknown>): string {
 export const prComments = defineTool<{ number: number; unresolved_only?: boolean; path?: string }>({
   name: 'pr_comments',
   description:
-    'List review and issue comments on a GitHub pull request. Pass unresolved_only to show only review ' +
-    'threads that are not marked resolved (requires the gh CLI for resolution state). Read-only.',
+    'List review and issue comments on a GitHub pull request.',
   toolset: 'forge',
   risk: 'safe',
   parameters: params({ number: num('PR number'), unresolved_only: bool('Only unresolved review threads'), path: str('Repository path') }, ['number']),
@@ -441,8 +438,7 @@ export const ciStatus = defineTool<{ ref?: string; pr?: number; path?: string }>
 export const ciLogs = defineTool<{ run_id: number; failed_only?: boolean; path?: string }>({
   name: 'ci_logs',
   description:
-    'Show logs for a GitHub Actions workflow run. Pass run_id (from ci_status) and failed_only to limit to ' +
-    'failed steps. Full logs require the gh CLI; without it, a REST summary of failed jobs is returned.',
+    'Show the logs of a GitHub Actions run (run_id from ci_status). Without the gh CLI only a summary of the failed jobs is available.',
   toolset: 'forge',
   risk: 'safe',
   parameters: params({ run_id: num('Workflow run id'), failed_only: bool('Only failed steps'), path: str('Repository path') }, ['run_id']),

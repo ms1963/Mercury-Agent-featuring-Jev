@@ -312,4 +312,7 @@ CREATE TABLE learning_tool_errors (
 );
 ALTER TABLE distilled_skills ADD COLUMN details TEXT;
 `,
+  /* 21: what stands under the answer of a run: result of its checks, a reached output limit (v6.6.1) */ `
+ALTER TABLE runs ADD COLUMN notes TEXT;
+`,
 ];

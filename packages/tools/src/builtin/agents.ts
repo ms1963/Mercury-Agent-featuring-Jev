@@ -100,9 +100,7 @@ export function expandTask(t: TaskSpec): {
 export const delegateTask = defineTool<DelegateArgs>({
   name: 'delegate_task',
   description:
-    'Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel (bounded by the max-subagents limit). ' +
-    'role presets ("explore"|"implement"|"review"|"test-triage") set a role prompt and default toolsets ("explore"/"review" are read-oriented); any other role string is used as free-text guidance. ' +
-    'tools/toolsets restrict the subagent to those toolsets, workdir sets its working directory, and budget caps its tool-loop iterations. Each subagent only returns its final summary; give each goal full context.',
+    'Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel. role explore, implement, review or test-triage sets a role prompt and default toolsets ("explore" and "review" are read-oriented); any other text is used as guidance. A subagent knows only what you give it and returns only its final summary: give each goal full context.',
   toolset: 'agents',
   risk: 'moderate',
   parameters: params({
@@ -238,8 +236,7 @@ export const sendMessage = defineTool<{ platform: string; target: string; text: 
 export const askUser = defineTool<{ question: string; options?: string[] }>({
   name: 'ask_user',
   description:
-    'Ask the user a question when you hit a genuinely blocking ambiguity that you cannot resolve from the conversation, files, or a reasonable default (e.g. a missing credential, an irreversible choice, which of several valid options to take). ' +
-    'Pass the question and, optionally, a short list of options. The question is surfaced to the user; STOP after calling this and wait for their reply in their next message — do not guess an answer or continue as if they had answered. Use sparingly: prefer sensible defaults.',
+    'Ask the user when you are blocked by something you cannot settle from the conversation, the files or a reasonable default (a missing credential, an irreversible choice). STOP after calling this and wait for the reply in their next message; do not guess the answer. Use sparingly.',
   toolset: 'agents',
   risk: 'safe',
   parameters: params(

@@ -47,8 +47,8 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
-| `ask_user` | Ask the user a question when you hit a genuinely blocking ambiguity that you cannot resolve from the conversation, files, or a reasonable default (e.g. a missing credential, an irreversible choice, which of several valid options to take).  |
-| `delegate_task` | Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel (bounded by the max-subagents limit).  |
+| `ask_user` | Ask the user when you are blocked by something you cannot settle from the conversation, the files or a reasonable default (a missing credential, an irreversible choice). STOP after calling this and wait for the reply in their next message; do not guess the answer. Use sparingly. |
+| `delegate_task` | Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel. role explore, implement, review or test-triage sets a role prompt and default toolsets ("explore" and "review" are read-oriented); any other text is used as guidance. A subagent knows only what you give it and returns only its final summary: give each goal full context. |
 | `list_workflows` | List available workflow definitions and template types. |
 | `run_workflow` | Run a multi-agent workflow (pipeline, coordinator-worker, debate, map-reduce, ...) by name, or "auto" to let the router pick one. |
 
@@ -73,11 +73,11 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
-| `ci_logs` | Show logs for a GitHub Actions workflow run. Pass run_id (from ci_status) and failed_only to limit to  |
+| `ci_logs` | Show the logs of a GitHub Actions run (run_id from ci_status). Without the gh CLI only a summary of the failed jobs is available. |
 | `ci_status` | Show CI status (checks / workflow runs) for a git ref or a pull request. Pass ref (branch/sha, default:  |
 | `issue_view` | Show a GitHub issue: title, state, author, labels and body. Read-only. |
-| `pr_comments` | List review and issue comments on a GitHub pull request. Pass unresolved_only to show only review  |
-| `pr_create` | Open a GitHub pull request from the current branch. Requires approval. Does NOT merge anything.  |
+| `pr_comments` | List review and issue comments on a GitHub pull request. |
+| `pr_create` | Open a GitHub pull request from the current branch. Requires approval. Does NOT merge anything. |
 | `pr_reply` | Reply to a specific review comment on a GitHub pull request. Requires approval. Pass the PR number, the  |
 | `pr_view` | Show a GitHub pull request: title, state, author, branches and body. Pass number, or omit it to view  |
 
@@ -85,7 +85,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
-| `archive` | Create, extract or list .tar.gz / .zip archives (uses tar/unzip/zip on the host). |
+| `archive` | Create, extract or list .tar.gz / .zip archives (uses tar/unzip/zip). |
 | `csv_parse` | Parse CSV (inline or file) into JSON objects using the header row. Also reports column names and row count. |
 | `document_generate` | Generate a document file from Markdown or HTML source and attach it to the reply. Output formats: pdf, docx (Word), html, pptx (PowerPoint — splits on headings / "---" slide breaks), md. PDF/DOCX/PPTX use host pandoc (+ libreoffice for PDF). |
 | `document_text` | Extract text from a document (PDF via pdftotext, Word .docx, Excel .xlsx, PowerPoint .pptx, HTML, plain text). |
@@ -113,8 +113,8 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
-| `docs_lookup` | Look up documentation for a library. Resolves the version pinned in the project lockfile when "version"  |
-| `package_info` | Look up a package on a public registry: ecosystem=npm (registry.npmjs.org), pypi (pypi.org JSON API) or  |
+| `docs_lookup` | Look up documentation for an npm package: description, links, available versions and the part of the README about "topic". Without "version" it takes the one pinned in the lockfile of the project. |
+| `package_info` | Look up a package on npm, PyPI or crates.io: latest or requested version, description, deprecation, license, links and recent versions. |
 
 ## documents
 
@@ -135,34 +135,34 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 
 | Tool | Description |
 | --- | --- |
-| `apply_patch` | Apply a multi-file patch in the Codex envelope format atomically (all-or-nothing). Supports Update/Add/ |
+| `apply_patch` | Apply a patch to several files, all or nothing: if any hunk does not match the current files, nothing is written and you see what was expected. Format: "*** Begin Patch" / "*** Update File: p" with @@ hunks of " "/"-"/"+" lines / "*** Add File: p" with "+" lines / "*** Delete File: p" / "*** Move File: a -> b" / "*** End Patch". |
 | `checkpoint_list` | List the filesystem checkpoints for this session (id, time, and the files each one can restore), newest first. Use with checkpoint_restore to undo edits. |
-| `checkpoint_restore` | Restore files to their state captured by a checkpoint (from checkpoint_list). Works for uncommitted and  |
+| `checkpoint_restore` | Restore files to a checkpoint (from checkpoint_list), also uncommitted and non-git files. The current state is checkpointed first, so a restore can be undone. |
 | `delete_file` | Delete a file (snapshotted, so it can be restored with /rollback). Folders are not deleted. |
-| `diagnostics` | Report TypeScript diagnostics (type errors) for the given files, by running the project's own tsc --noEmit  |
+| `diagnostics` | Type errors of the given TypeScript files, from the project's own tsc --noEmit, as "file:line:col severity code message". Use it after an edit to catch type errors fast. |
 | `edit_file` | Replace an exact text fragment in a file (patch). old_text must match exactly once unless replace_all=true. |
 | `file_info` | Get size, type and modification time of a file or folder. |
-| `find_files` | Find files by glob pattern, e.g. "**/*.md" or "src/*.ts". |
-| `list_dir` | List files and folders in a directory (recursive=true lists all files, skipping node_modules/.git). |
+| `find_files` | Find files by glob pattern, e.g. "**/*.md", "src/*.{ts,tsx}" or a file name. Leaves out node_modules, dist and what .gitignore lists. |
+| `list_dir` | List files and folders in a directory (recursive=true lists all files below it, without node_modules, .git and what .gitignore lists). |
 | `make_dir` | Create a directory (including parents). |
 | `move_file` | Move or rename a file. |
-| `multi_edit` | Apply several exact-string edits to ONE file atomically (all-or-nothing). Edits are applied in order,  |
-| `offer_download` | Hand a file (or a whole directory) to the user as a REAL, clickable download link. Pass the path of a file  |
-| `read_file` | Read a text file. Optionally pass offset (1-based line) and limit (number of lines). |
-| `repo_map` | Produce a compact structural map of the workspace: for each source file, its top-level definitions  |
-| `run_checks` | Run the project's verification commands (typecheck / lint / test / build / format) and return normalised  |
-| `search_files` | Search file contents with a regular expression (like grep). Returns file:line: text. |
+| `multi_edit` | Apply several exact-string edits to ONE file, in order, all or nothing. The rules of edit_file hold for each: read the file first; old_string must match once, or set replace_all. Use this instead of several edit_file calls to one file. |
+| `offer_download` | Give the user a file as a REAL, clickable download link; a directory is packaged into a .zip. This is the ONLY correct way to hand over a file: never write a link to a made-up path such as sandbox:/..., file://... or a bare server path. |
+| `read_file` | Read a text file. Optionally pass offset (1-based line) and limit (number of lines). A long file comes in parts: the answer names the offset of the next one. |
+| `repo_map` | A compact map of the workspace: the top-level definitions of each source file (classes, functions, exported consts, types, methods). TypeScript/JavaScript and Python get signatures; other source files are listed by name. Use it to orient yourself in an unfamiliar codebase. |
+| `run_checks` | Run the project's checks (typecheck, lint, test, build, format) and return PASS/FAIL for each. The commands come from .mercury/checks.json, else from the build files of the project (package.json, pyproject.toml, Cargo.toml, go.mod, pom.xml, build.gradle, Makefile). Pass kinds to run a subset, test_filter to narrow the tests. |
+| `search_files` | Search file contents with a JavaScript regular expression (like grep). Returns path:line: text. Leaves out node_modules, dist and what  |
 | `write_file` | Create or overwrite a text file (or append with append=true). Creates parent folders.  |
 
 ## Git
 
 | Tool | Description |
 | --- | --- |
-| `git_blame` | Show per-line commit/author attribution for a line range of a file: each line is  |
-| `git_branch` | Manage git branches. action=list shows local branches (current marked with "*");  |
+| `git_blame` | Show who last changed each line of a range, and when: "L<n>  <hash>  <date>  <author>  <code>". |
+| `git_branch` | Manage git branches: list (current marked with "*"), create (does not switch to it), switch, delete (safe delete; refuses the current branch). |
 | `git_commit` | Stage files (default: all changes) and create a commit. |
 | `git_diff` | Show the git diff of uncommitted (or staged) changes. |
-| `git_log` | Show recent commits, one structured line each: "<hash>  <date>  <author>  <subject>".  |
+| `git_log` | Show recent commits, one line each: "<hash>  <date>  <author>  <subject>". |
 | `git_status` | Show git status (branch and changed files) of a repository. |
 | `git_worktree` | Manage git worktrees (checkouts of the same repo in separate directories). action=list shows existing  |
 
@@ -182,7 +182,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | `show_molecule` | Show the chemical structure of a molecule by name (e.g. "caffeine", "aspirin"). Fetches a real 2D (or 3D)  |
 | `speech_to_text` | Transcribe an uploaded audio attachment. |
 | `text_to_speech` | Convert text to speech audio and attach it (voice reply). |
-| `view_image` | Read a local image file (inside the workspace) and make it available to the model. If the active model  |
+| `view_image` | Look at an image file of the workspace (screenshot, diagram, mockup). A model that can see gets the image itself; the format, size in pixels and bytes are always returned. |
 
 ## Memory
 

@@ -118,10 +118,7 @@ const MIME_BY_FORMAT: Record<string, string> = {
 export const viewImage = defineTool<{ path: string }>({
   name: 'view_image',
   description:
-    'Read a local image file (inside the workspace) and make it available to the model. If the active model ' +
-    'is vision-capable, the image is attached so it can be seen directly; in all cases a metadata summary is ' +
-    'returned — detected format, pixel dimensions (parsed from the file header) and byte size. Use this to ' +
-    'inspect screenshots, diagrams or design mockups referenced during a task. Read-only; never throws.',
+    'Look at an image file of the workspace (screenshot, diagram, mockup). A model that can see gets the image itself; the format, size in pixels and bytes are always returned.',
   toolset: 'media',
   risk: 'safe',
   parameters: params({ path: str('Image file path (inside the workspace)') }, ['path']),
@@ -431,10 +428,7 @@ export function renderPackageInfo(p: PackageInfo): string {
 export const packageInfo = defineTool<{ ecosystem: Ecosystem; name: string; version?: string }>({
   name: 'package_info',
   description:
-    'Look up a package on a public registry: ecosystem=npm (registry.npmjs.org), pypi (pypi.org JSON API) or ' +
-    'cargo (crates.io). Returns the latest or requested version, description, deprecation/yank flag, license, ' +
-    'homepage/repository links and a short recent-version list. Dependency-free (built-in fetch); returns a ' +
-    'clear ERROR when offline or when the package is unknown. Never throws.',
+    'Look up a package on npm, PyPI or crates.io: latest or requested version, description, deprecation, license, links and recent versions.',
   toolset: 'docs',
   risk: 'safe',
   hostAccess: true,

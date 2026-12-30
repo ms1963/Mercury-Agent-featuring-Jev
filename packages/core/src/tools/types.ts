@@ -52,6 +52,8 @@ export interface ApprovalRequest {
   risk: ToolRisk;
   tool?: string;
   args?: unknown;
+  /** Id of the tool call this is about, so that a front-end can show the question at the call. */
+  callId?: string;
   /** Only an admin may resolve this request (e.g. host-level execution by a non-admin user). */
   requireAdmin?: boolean;
   /** Optional per-request wait before timing out (ms); overrides the service default. Used by the

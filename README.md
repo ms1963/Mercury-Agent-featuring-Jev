@@ -17,7 +17,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v6.6.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v6.6.1-6f42c1.svg)
 
 [![Install on macOS with Homebrew](https://img.shields.io/badge/macOS-Homebrew-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white&logo=apple)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#macos)
 [![Install on Windows with winget or Scoop](https://img.shields.io/badge/Windows-winget_%C2%B7_Scoop-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#windows)
@@ -496,8 +496,10 @@ Mercury is the agent subprocess. Point Zed at the `mercury acp serve` command in
 }
 ```
 
-Then pick **Mercury** as the agent in Zed's agent panel. (Any ACP-capable client works; the only
-requirement is launching `mercury acp serve`.)
+Then open Zed's agent panel, press **+** and choose **Mercury**. The menu below the message box shows the mode: Plan, Ask, Auto or Chat.
+(Any ACP-capable client can use Mercury; it only has to start `mercury acp serve`. Tried in Zed 1.33.0.)
+
+![Mercury in the editor Zed: the steps with their files, the lines that would change, and the choices Allow once, Allow all file changes and Reject](docs/screenshots/code-mode-zed.png)
 
 **Stdio contract.** ACP is JSON-RPC 2.0 as **newline-delimited JSON** (one message per line) over
 the subprocess's stdin/stdout — *not* LSP `Content-Length` framing. `stdin`/`stdout` are reserved
@@ -525,8 +527,8 @@ string or integer (never `null`), and each message is handled individually (no J
 
 **Limitations (deferred).** `session/load` is not supported (`loadSession=false`); there is no
 `auth/*` (no auth advertised); `terminal/*` client methods are not used — terminal work falls back
-to Mercury's own terminal tool; image/audio prompt blocks degrade to text; and permission
-"allow-always / reject-always" collapse to a per-turn allow/deny (no persisted grants). Long-lived
+to Mercury's own terminal tool; and image/audio prompt blocks degrade to text. After a restart of the
+editor start a new thread. Long-lived
 streams reconnect rather than assume a fixed ceiling.
 
 ## External memory providers

@@ -18,6 +18,20 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.6.1 (2026-12-30): code mode, completed (GAPS §2ct).** Closes the points that were open after v6.6.0.
+
+| Check | How |
+|---|---|
+| Editor | Zed 1.33.0 on Linux with `mercury acp serve` and a stand-in model: mode menu, change with its lines, "Allow all file changes", "Always allow npm test", refusal in Plan, Stop during a question, result of the checks |
+| Prompt cache with Claude | live, `anthropic/claude-haiku-5.5` through OpenRouter, Ask: 46,248 of 59,017 input tokens came from the cache, at least 92% in each main step after the first |
+| Size of the tool definitions | counted for the 43 tools of Ask and Auto (5,643 tokens) and the 28 of Plan (3,827) |
+| Decisions, steps, mode list, result after a reload | Safari, Chrome and Firefox engines, English and German, dark and light, phone to desktop |
+
+Not checked: an editor with a real model, editors other than Zed, a Mac or Windows computer, a real iPad, and the other 25 repairs of `evals/code`.
+
+Release record: 162 test files, 3348 tests, 3345 passed, 3 skipped, in one full run. Plan, Ask and Auto were repeated with `chatllm/route-llm` and the
+shorter descriptions: plan without changes, one question for the change, tests passed.
+
 **v6.6.0 (2026-12-30): code mode (GAPS §2cs).** Stage 2 of the plan to make Mercury useful for work on code.
 
 | Check | How |
@@ -869,6 +883,11 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v6.6.1
+
+Code mode, completed (GAPS §2ct): decisions and steps are shown in words with their file or command, in the web interface and in an editor. The
+result of the checks stays under the answer after a reload. The tool definitions are shorter, and the prompt cache was measured with Claude.
 
 ### What's new in v6.6.0
 
@@ -4164,6 +4183,20 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2ct — Release v6.6.1: code mode, completed
+
+- **Gap 1, tool definitions still larger than planned** (6,361 instead of 5,900 tokens in Ask and Auto). **Closed:** shorter descriptions of the
+  tools for files, code, git, documents and subagents; 5,643 tokens, in Plan 3,827 instead of 4,352. All 127 tools: 16,083 instead of 16,801.
+- **Gap 2, the result of the checks lived only in the open page.** **Closed:** column `runs.notes` (migration 21), sent with
+  `GET /api/sessions/:id` as `notes` by run id. The note about the output limit uses the same way.
+- **Gap 3, an editor showed names of tools and asked twice.** Seen in Zed: a line `edit_file` and below it a second one for the question.
+  **Closed:** `acpCall()` in `runtime/src/backend.ts` gives title, kind and file; `ApprovalRequest.callId` ties the question to its call.
+- **Gap 4, "Activity" listed names of tools and raw JSON, had no results and closed with each event.** The events carry `preview`, the page looked
+  for `result`. **Closed:** `activityParts()` and `shownResult()` in `chat-helpers.js`, rows that open, and their state kept.
+- **Still open, for the next stage:** `session/load` (an old thread cannot be opened again after a restart of the editor), and `multi_edit` and `apply_patch`
+  write to disk and not through the editor.
+- **Tests:** `tests/code-mode.test.ts`, `tests/webui-chat.test.ts`. The next free anchor is §2cu.
 
 ### §2cs — Release v6.6.0: code mode
 
