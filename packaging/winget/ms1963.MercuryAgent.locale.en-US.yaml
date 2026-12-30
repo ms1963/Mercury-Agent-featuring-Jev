@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 
 PackageIdentifier: ms1963.MercuryAgent
-PackageVersion: 6.4.1
+PackageVersion: 6.5.0
 PackageLocale: en-US
 Publisher: Michael Stal
 PublisherUrl: https://github.com/ms1963
@@ -28,7 +28,7 @@ Tags:
 - mcp
 - ollama
 - self-hosted
-ReleaseNotesUrl: https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/tag/v6.4.1
+ReleaseNotesUrl: https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/tag/v6.5.0
 InstallationNotes: "Create your administrator and choose a model: mercury setup"
 Documentations:
 - DocumentLabel: Installation guide
