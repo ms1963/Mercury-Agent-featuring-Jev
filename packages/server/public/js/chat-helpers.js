@@ -84,16 +84,21 @@ export function lastUserText(messages) {
 export function buildActivityTrace(events, rootRunId) {
   const out = [];
   const isSub = (e) => (rootRunId != null && e.runId != null && e.runId !== rootRunId);
+  // Calls that only read run at the same time: their results come in any order, and the id tells them apart.
+  const callOf = (e, d) => (d.id != null ? out.find((x) => x.id === d.id && x.runId === e.runId)
+    : [...out].reverse().find((x) => x.kind === 'tool' && x.name === d.name && x.runId === e.runId && x.result === undefined && !x.denied));
   for (const e of events || []) {
     const d = e.data || {};
     if (e.type === 'tool.call') {
-      out.push({ kind: 'tool', name: d.name, args: d.args, sub: isSub(e), runId: e.runId, result: undefined, ok: undefined, denied: false });
+      out.push({ kind: 'tool', id: d.id, name: d.name, args: d.args, sub: isSub(e), runId: e.runId, result: undefined, ok: undefined, denied: false });
     } else if (e.type === 'tool.result') {
-      const match = [...out].reverse().find((x) => x.kind === 'tool' && x.name === d.name && x.runId === e.runId && x.result === undefined && !x.denied);
+      const match = callOf(e, d);
       if (match) { match.result = d.result ?? d.output ?? d.summary; match.ok = d.ok !== false; }
       else out.push({ kind: 'tool', name: d.name, args: undefined, sub: isSub(e), runId: e.runId, result: d.result ?? d.output, ok: d.ok !== false, denied: false });
     } else if (e.type === 'tool.denied') {
-      out.push({ kind: 'tool', name: d.name, args: d.args, sub: isSub(e), runId: e.runId, result: undefined, ok: false, denied: true });
+      const match = d.id != null && callOf(e, d);
+      if (match) Object.assign(match, { ok: false, denied: true });
+      else out.push({ kind: 'tool', name: d.name, args: d.args, sub: isSub(e), runId: e.runId, result: undefined, ok: false, denied: true });
     } else if (e.type === 'subagent.spawn') {
       out.push({ kind: 'subagent', name: d.name || d.agent || 'subagent', sub: true, runId: e.runId });
     } else if (e.type === 'guardrail') {

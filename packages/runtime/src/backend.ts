@@ -1,12 +1,16 @@
 /** McpBackend implementation: what external MCP clients can do with Mercury. */
 import {
+  checkLine,
+  isCodeMode,
   localRunFolder,
   newId,
   runPlace,
   type AcpAgent,
   type AcpClientCaller,
+  type AcpModes,
   type AcpPromptOptions,
   type AcpStopReason,
+  type ApprovalAnswer,
   type DeltaHandler,
   type FsBridge,
   type LspAgent,
@@ -69,13 +73,23 @@ export function createBackend(m: Mercury): McpBackend {
   };
 }
 
-/** ACP `session/request_permission` options Mercury offers the client, mapped to a boolean decision. */
-const ACP_PERMISSION_OPTIONS = [
-  { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
-  { optionId: 'allow-always', name: 'Allow always', kind: 'allow_always' },
-  { optionId: 'reject-once', name: 'Reject once', kind: 'reject_once' },
-  { optionId: 'reject-always', name: 'Reject always', kind: 'reject_always' },
-] as const;
+/** ACP `session/request_permission` options Mercury offers the client. "Always" says what it covers. */
+function permissionOptions({ remember }: PendingApproval): Array<{ optionId: string; name: string; kind: string }> {
+  const always = !remember ? 'Allow always' : remember.kind === 'edit' ? 'Allow all file changes' : remember.kind === 'exact' ? 'Always allow this command' : `Always allow ${remember.what}`;
+  return [
+    { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
+    { optionId: 'allow-always', name: always, kind: 'allow_always' },
+    { optionId: 'reject-once', name: 'Reject once', kind: 'reject_once' },
+    { optionId: 'reject-always', name: 'Reject always', kind: 'reject_always' },
+  ];
+}
+
+/** What the call is about, for the question in the editor: the lines that change, or the command. */
+function permissionContent({ preview, args }: PendingApproval): Array<Record<string, unknown>> | undefined {
+  const texts = preview?.map((p) => `${p.path}\n\`\`\`diff\n${p.lines.join('\n')}\n\`\`\`${p.more ? `\n... ${p.more} more lines` : ''}`)
+    ?? (typeof (args as { command?: unknown } | undefined)?.command === 'string' ? [`\`\`\`sh\n${(args as { command: string }).command}\n\`\`\``] : []);
+  return texts.length ? texts.map((text) => ({ type: 'content', content: { type: 'text', text } })) : undefined;
+}
 
 /** Map a `session/request_permission` response to an allow (true) / deny (false) decision. */
 export function permissionDecision(resp: unknown): boolean {
@@ -94,17 +108,21 @@ export function permissionDecision(resp: unknown): boolean {
 /**
  * Route one Mercury approval (the permission engine's ASK outcome) to the editor via ACP
  * `session/request_permission`, honoring the editor's reply (allow-once/allow-always → allow;
- * reject-* / cancelled → deny). The once/always distinction collapses to a single allow/deny decision;
- * persistent grants are not plumbed through yet (documented limitation).
+ * reject-* / cancelled → deny). "Always" holds for the rest of a session in code mode, where the request
+ * says what it covers; elsewhere it counts as "once".
  */
-export async function requestPermissionFromClient(client: AcpClientCaller, sessionId: string, pending: PendingApproval): Promise<boolean> {
+export async function requestPermissionFromClient(client: AcpClientCaller, sessionId: string, pending: PendingApproval): Promise<ApprovalAnswer> {
   try {
+    const kind = pending.kind === 'change' ? 'edit' : pending.kind === 'code' ? 'execute' : pending.tool;
+    const content = permissionContent(pending);
     const resp = await client('session/request_permission', {
       sessionId,
-      toolCall: { toolCallId: pending.id, title: pending.title, ...(pending.tool ? { kind: pending.tool } : {}), rawInput: pending.args },
-      options: ACP_PERMISSION_OPTIONS.map((o) => ({ ...o })),
+      toolCall: { toolCallId: pending.id, title: pending.title, ...(kind ? { kind } : {}), rawInput: pending.args, ...(content ? { content } : {}) },
+      options: permissionOptions(pending),
     });
-    return permissionDecision(resp);
+    const allowed = permissionDecision(resp);
+    const chosen = (resp as { outcome?: { optionId?: unknown } } | undefined)?.outcome?.optionId;
+    return allowed && pending.remember && chosen === 'allow-always' ? 'always' : allowed;
   } catch {
     // A transport failure / disconnect during the ask is a denial (fail closed).
     return false;
@@ -132,6 +150,17 @@ export function clientFsBridge(opts: AcpPromptOptions): Record<string, unknown> 
   return { fsBridge: bridge };
 }
 
+/** What an editor can choose for a session: the code modes, and the normal conversation. */
+const acpModes = (m: Mercury): AcpModes => ({
+  currentModeId: m.config.tools.codeMode.default === 'off' ? 'chat' : m.config.tools.codeMode.default,
+  availableModes: [
+    { id: 'plan', name: 'Plan', description: 'Reads the project and answers with a plan. Changes nothing.' },
+    { id: 'ask', name: 'Ask', description: 'Shows every change and command first and asks.' },
+    { id: 'auto', name: 'Auto', description: 'Works on its own. Asks only for risky commands and before anything leaves the folder.' },
+    { id: 'chat', name: 'Chat', description: 'A normal conversation with all tools and the general rules.' },
+  ],
+});
+
 /**
  * ACP agent adapter: exposes the same underlying agent + tool surface as the MCP backend, bound to one
  * authenticated `principal` via closure (exactly as `serveStdio` binds a principal for MCP).
@@ -147,6 +176,8 @@ export function clientFsBridge(opts: AcpPromptOptions): Record<string, unknown> 
  */
 export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
   return {
+    modes: (cwd) => (editorFolder(m, cwd) ? acpModes(m) : undefined),
+    setMode: (sessionId, mode) => m.agent.setCodeMode(sessionId, isCodeMode(mode) ? mode : null),
     async runPrompt(input, opts) {
       const sessionId = opts.sessionId;
       let streamedAny = false;
@@ -193,10 +224,13 @@ export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
           kind: 'mcp',
           sessionId,
           folder: editorFolder(m, opts.cwd),
+          ...(opts.mode === undefined ? {} : { codeMode: isCodeMode(opts.mode) ? opts.mode : null }),
           signal: opts.signal,
           onDelta,
           ...(servicesExtra ? { servicesExtra } : {}),
         });
+        const check = checkLine(r.check);
+        if (check && streamedAny) onDelta(`\n\n${check}`);
         const stopReason: AcpStopReason = r.status === 'completed' ? 'end_turn' : r.status === 'stopped' ? 'cancelled' : 'error';
         return { output: r.output, stopReason, streamed: streamedAny };
       } finally {

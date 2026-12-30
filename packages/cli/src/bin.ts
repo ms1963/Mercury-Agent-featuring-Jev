@@ -10,7 +10,7 @@ import { startServer } from '@mercury/server';
 import { serveStdio } from '@mercury/mcp';
 import { serveAcpStdio, serveLspStdio } from '@mercury/core';
 import { flag, parseArgs, type Args } from './args.js';
-import { chatFolder, chatOnce, repl } from './repl.js';
+import { answerInTerminal, chatFolder, chatOnce, codeOptions, repl } from './repl.js';
 import * as cmd from './commands.js';
 
 const HELP = `Mercury — agentic AI platform
@@ -20,6 +20,11 @@ Usage: mercury <command> [options]
   chat [message]            Interactive chat (or one-shot when a message is given). Inside a software project it
                             works in the current folder; --folder <dir> names another one, --no-folder none
                             --model <id> --session <id> --pattern <name> --user <name>
+  code [message]            Work on the software project in the current folder, or in --folder <dir>
+                            --plan   reads and checks, changes nothing, answers with a plan
+                            --ask    shows every change and command first and asks (default)
+                            --auto   works on its own, asks only for risky commands and before
+                                     anything leaves the folder. Same options as chat
   serve [--port 3000]       Start the HTTP API + web UI (+ scheduler, gateway, MCP endpoint)
   setup                     First-run wizard (admin user, LLM provider, execution isolated|host)
                             non-interactive: --username --password --provider --model --execution
@@ -229,10 +234,13 @@ async function main(argv: string[]): Promise<void> {
   const m = await boot(a, serve);
   try {
     switch (command) {
+      case 'code':
       case 'chat': {
+        const place = command === 'code' ? codeOptions(m, a.flags) : { folder: chatFolder(m, a.flags) };
         const principal = flag(a, 'user') ? m.principalFor(flag(a, 'user')) : await m.localPrincipal();
-        const opts = { model: flag(a, 'model'), sessionId: flag(a, 'session'), pattern: flag(a, 'pattern'), folder: chatFolder(m, a.flags) };
+        const opts = { model: flag(a, 'model'), sessionId: flag(a, 'session'), pattern: flag(a, 'pattern'), ...place };
         const message = a._.slice(1).join(' ');
+        if (message && command === 'code') answerInTerminal(m);
         if (message) await chatOnce(m, principal, message, opts);
         else await repl(m, principal, opts);
         await m.agent.idle();

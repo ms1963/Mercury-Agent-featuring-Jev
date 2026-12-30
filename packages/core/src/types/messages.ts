@@ -51,6 +51,11 @@ export interface ChatMessage {
   name?: string;
   /** True when content came from an untrusted source (tool output, web, e-mail...). */
   untrusted?: boolean;
+  /**
+   * For the system message (v6.6.0): so many characters at its beginning stay the same from one message of
+   * the conversation to the next. Providers with explicit prompt caching get a mark there.
+   */
+  stable?: number;
 }
 
 /** JSON schema (subset) used to describe tool parameters to LLMs. */
@@ -73,8 +78,13 @@ export interface ToolSpec {
 }
 
 export interface TokenUsage {
+  /** Everything that was sent, including what the provider took from its cache. */
   inputTokens: number;
   outputTokens: number;
+  /** Part of `inputTokens` that the provider read from its prompt cache (v6.6.0). */
+  cachedTokens?: number;
+  /** Part of `inputTokens` that it wrote into the cache, which some providers charge more for. */
+  cacheWriteTokens?: number;
 }
 
 export interface LLMRequest {

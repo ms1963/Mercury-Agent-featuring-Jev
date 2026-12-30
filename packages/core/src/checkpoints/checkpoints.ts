@@ -6,6 +6,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { newId, nowIso } from '../types/common.js';
+import type { FileChange } from '../tools/types.js';
 
 export interface CheckpointEntry {
   path: string;
@@ -47,14 +48,23 @@ export class CheckpointManager {
 
   /** Snapshot a file before it is modified (only the first time per checkpoint). */
   snapshot(runId: string, path: string, label = 'agent edit', sessionId?: string): void {
+    this.keep(runId, [{ path, before: existsSync(path) ? path : undefined }], label, sessionId);
+  }
+
+  /** Add files with the content they had before. Used for what a command has already changed. */
+  keep(runId: string, files: FileChange[], label: string, sessionId?: string): void {
     const cp = this.open(runId, label, sessionId);
-    if (cp.entries.some((e) => e.path === path)) return;
-    const entry: CheckpointEntry = { path, existed: existsSync(path) };
-    if (entry.existed) {
-      entry.blob = newId('blob');
-      copyFileSync(path, join(this.dir, cp.id, entry.blob));
+    const known = new Set(cp.entries.map((e) => e.path));
+    const fresh = files.filter((f) => !known.has(f.path));
+    if (!fresh.length) return;
+    for (const { path, before } of fresh) {
+      const entry: CheckpointEntry = { path, existed: before !== undefined };
+      if (before !== undefined) {
+        entry.blob = newId('blob');
+        copyFileSync(before, join(this.dir, cp.id, entry.blob));
+      }
+      cp.entries.push(entry);
     }
-    cp.entries.push(entry);
     this.save(cp);
   }
 

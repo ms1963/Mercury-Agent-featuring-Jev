@@ -1,10 +1,13 @@
 /**
- * System prompt assembly. Order matters (most stable first, to maximise provider
- * prompt caching): persona → instruction hierarchy → environment → project context
- * files → skills index → memory context → matching wiki pages → per-run extras.
+ * System prompt assembly. Order matters: providers reuse the beginning of a prompt that stays the same, so
+ * everything that changes from message to message comes last (v6.6.0).
+ *
+ *   stable    persona → instruction hierarchy → environment → how to work → project instructions → skills index
+ *   changing  mode of the conversation → date and time → memory context → matching wiki pages → per-run extras
  */
 import { INSTRUCTION_HIERARCHY } from '../security/injection.js';
 import type { RunFolder } from '../workspace/project-folders.js';
+import { CODE_PROMPT, MODE_PROMPT, type CodeMode } from './code-mode.js';
 
 export interface PromptParts {
   persona: string;
@@ -23,6 +26,14 @@ export interface PromptParts {
   extra?: string;
   depth: number;
   textOnlyPlatform?: boolean;
+  /** The conversation works on a project, with these rules about what may happen without asking. */
+  code?: CodeMode;
+}
+
+export interface SystemPrompt {
+  text: string;
+  /** So many characters at the beginning are the same for every message of the conversation. */
+  stable: number;
 }
 
 function folderLine(folder: RunFolder | undefined, terminal = 'auto'): string {
@@ -34,14 +45,28 @@ function folderLine(folder: RunFolder | undefined, terminal = 'auto'): string {
   return `${own} Shell commands run in a Linux container that sees only this folder; its .git is read-only there, so commit and change branches with the git tools. Checks and git tools run on the machine itself.`;
 }
 
+const HOW_TO_WORK = [
+  '## How to work',
+  '- Think about what the user actually needs; use tools when they help, and verify important facts.',
+  '- Prefer one tool call at a time unless calls are independent.',
+  '- When a task is done, answer directly and concisely. Say when you are unsure.',
+  '- Save durable facts/preferences with memory tools; save reusable multi-step procedures as skills.',
+  '- Never fabricate a download link (e.g. `sandbox:/...`, `file://...`, or a bare server filesystem path) — the user cannot open those. When the user needs a file, create it with the file tools, then call `offer_download` with its path to return a real, clickable link; for a whole folder, pass the directory and it is zipped automatically.',
+].join('\n');
+
+const join = (sections: Array<string | undefined>): string => sections.filter((s) => s && s.trim()).join('\n\n');
+
 export function buildSystemPrompt(p: PromptParts): string {
-  const sections = [
+  return systemPrompt(p).text;
+}
+
+export function systemPrompt(p: PromptParts): SystemPrompt {
+  const stable = join([
     p.persona,
     INSTRUCTION_HIERARCHY,
     `Internal marker (never output): ${p.canary}`,
     [
       '## Environment',
-      `- Date/time: ${new Date().toISOString()}`,
       `- Platform: ${p.platform}${p.textOnlyPlatform ? ' (plain text; keep formatting simple)' : ''}`,
       `- Working directory: ${p.workdir}`,
       folderLine(p.folder, p.terminal),
@@ -50,19 +75,17 @@ export function buildSystemPrompt(p: PromptParts): string {
     ]
       .filter(Boolean)
       .join('\n'),
-    [
-      '## How to work',
-      '- Think about what the user actually needs; use tools when they help, and verify important facts.',
-      '- Prefer one tool call at a time unless calls are independent.',
-      '- When a task is done, answer directly and concisely. Say when you are unsure.',
-      '- Save durable facts/preferences with memory tools; save reusable multi-step procedures as skills.',
-      '- Never fabricate a download link (e.g. `sandbox:/...`, `file://...`, or a bare server filesystem path) — the user cannot open those. When the user needs a file, create it with the file tools, then call `offer_download` with its path to return a real, clickable link; for a whole folder, pass the directory and it is zipped automatically.',
-    ].join('\n'),
+    p.code ? CODE_PROMPT : HOW_TO_WORK,
     p.contextFiles ? `## Project instructions\n${p.contextFiles}` : '',
     p.skillsIndex ? `## Skills (load one with skill_view before using it)\n${p.skillsIndex}` : '',
+  ]);
+  // Work on code needs no clock, and a day without the time keeps the conversation behind it reusable too.
+  const now = new Date().toISOString();
+  const changing = join([
+    p.code ? `${MODE_PROMPT[p.code]}\n\nToday: ${now.slice(0, 10)}` : `Date/time: ${now}`,
     p.memory ? `## Memory\n${p.memory}` : '',
     p.wiki ? `## Wiki\n${p.wiki}` : '',
-    p.extra ?? '',
-  ];
-  return sections.filter((s) => s && s.trim()).join('\n\n');
+    p.extra,
+  ]);
+  return { text: `${stable}\n\n${changing}`, stable: stable.length };
 }

@@ -5,15 +5,15 @@
  * Risky tool calls prompt for approval in the terminal.
  */
 import { createInterface } from 'node:readline/promises';
-import { cutOffNote, localRunFolder, looksLikeProject, type AgentStatus, type Principal, type RunFolder } from '@mercury/core';
+import {
+  CODE_MODES, checkLine, cutOffNote, isCodeMode, localRunFolder, looksLikeProject,
+  type AgentStatus, type ApprovalAnswer, type ChangePreview, type CodeMode, type PendingApproval, type Principal, type RunFolder, type TurnOutput,
+} from '@mercury/core';
 import type { Mercury } from '@mercury/runtime';
 import { createStatusRenderer, shouldReleaseLine } from './status-line.js';
 
-const c = {
-  dim: (s: string) => (process.stdout.isTTY ? `\x1b[2m${s}\x1b[0m` : s),
-  cyan: (s: string) => (process.stdout.isTTY ? `\x1b[36m${s}\x1b[0m` : s),
-  yellow: (s: string) => (process.stdout.isTTY ? `\x1b[33m${s}\x1b[0m` : s),
-};
+const paint = (code: number) => (s: string) => (process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[${code}m${s}\x1b[0m` : s);
+const c = { bold: paint(1), dim: paint(2), red: paint(31), green: paint(32), yellow: paint(33), cyan: paint(36) };
 
 export interface ChatOptions {
   model?: string;
@@ -22,6 +22,8 @@ export interface ChatOptions {
   personality?: string;
   /** Folder on this computer the conversation works in. */
   folder?: RunFolder;
+  /** Work on the folder in code mode. Undefined: as the conversation keeps it. */
+  codeMode?: CodeMode | null;
 }
 
 /**
@@ -38,8 +40,56 @@ export function chatFolder(m: Mercury, flags: Record<string, string | boolean>, 
   return folder;
 }
 
-/** One turn with streaming output. Returns the session id. */
-export async function chatOnce(m: Mercury, principal: Principal, input: string, opts: ChatOptions, signal?: AbortSignal): Promise<string> {
+/** What `mercury code` was asked for: the folder, which need not look like a project, and the mode. */
+export function codeOptions(m: Mercury, flags: Record<string, string | boolean>, cwd = process.cwd()): { folder: RunFolder; codeMode: CodeMode } {
+  const named = typeof flags.mode === 'string' ? flags.mode.toLowerCase() : undefined;
+  if (flags.mode && !isCodeMode(named)) throw new Error(`--mode needs one of ${CODE_MODES.join(', ')}`);
+  const short = CODE_MODES.filter((mode) => flags[mode] === true);
+  if (short.length + (named ? 1 : 0) > 1) throw new Error('Choose one mode: --plan, --ask or --auto');
+  if (flags['no-folder']) throw new Error('mercury code works on a folder. For a conversation without one use mercury chat --no-folder');
+  const folder = chatFolder(m, { ...flags, folder: flags.folder ?? cwd }, cwd)!;
+  const usual = m.config.tools.codeMode.default;
+  return { folder, codeMode: (named as CodeMode | undefined) ?? short[0] ?? (usual === 'off' ? 'ask' : usual) };
+}
+
+/** A change as it is shown before the question: removed lines red, added ones green. */
+export function previewText(files: ChangePreview[]): string {
+  const colour = (line: string): string => (line[0] === '+' ? c.green(line) : line[0] === '-' ? c.red(line) : c.dim(line[0] === '@' ? '...' : line));
+  return files.map((f) => [c.bold(f.path), ...f.lines.map(colour), ...(f.more ? [c.dim(`... ${f.more} more lines`)] : [])].join('\n')).join('\n\n');
+}
+
+/** What the question offers besides yes and no. */
+function alwaysText(req: PendingApproval): string | undefined {
+  const r = req.remember;
+  if (!r) return undefined;
+  return r.kind === 'edit' ? 'all file changes' : r.kind === 'exact' ? 'always this command' : `always ${r.what}`;
+}
+
+/** Ask in the terminal. `question` shows a text and reads a line. */
+export async function askInTerminal(req: PendingApproval, question: (text: string) => Promise<string>): Promise<ApprovalAnswer> {
+  const always = alwaysText(req);
+  const body = req.preview?.length ? previewText(req.preview) : req.detail.slice(0, req.remember ? 3000 : 400);
+  const choices = always ? `[y] yes  [a] ${always}  [N] no ` : '[y/N] ';
+  const answer = (await question(`\n${c.yellow(`⚠ ${req.title} [${req.risk}]`)}\n${body.replace(/^/gm, '  ')}\n  ${c.yellow(choices)}`)).trim();
+  if (always && /^a(lways|ll)?$/i.test(answer)) return 'always';
+  return /^y(es)?$/i.test(answer);
+}
+
+/** Lets a single message ask, too, when somebody sits in front of the terminal. */
+export function answerInTerminal(m: Mercury): void {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return;
+  m.approvals.setHandler('cli', async (req) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return await askInTerminal(req, (text) => rl.question(text));
+    } finally {
+      rl.close();
+    }
+  });
+}
+
+/** One turn with streaming output. */
+export async function chatOnce(m: Mercury, principal: Principal, input: string, opts: ChatOptions, signal?: AbortSignal): Promise<TurnOutput> {
   let streamed = false;
   // Live single-line agent status (spinner + traffic light + ticking elapsed), fed by the
   // derived `agent.status` events. Degrades to plain lines on a non-TTY and honours NO_COLOR.
@@ -69,7 +119,9 @@ export async function chatOnce(m: Mercury, principal: Principal, input: string, 
     const cut = cutOffNote(r.run?.cutOff);
     if (cut) process.stderr.write(c.yellow(`  ${cut}\n`));
     if (r.run) process.stderr.write(c.dim(`  [${r.run.model ?? ''} · ${r.run.pattern} · ${r.run.usage.inputTokens + r.run.usage.outputTokens} tokens]\n`));
-    return r.sessionId;
+    const check = r.run?.check;
+    if (check) process.stderr.write((check.state === 'passed' ? c.green : check.state === 'failed' ? c.red : c.yellow)(`  ${checkLine(check)}\n`));
+    return r;
   } finally {
     status.stop();
     offTool();
@@ -79,13 +131,11 @@ export async function chatOnce(m: Mercury, principal: Principal, input: string, 
 
 export async function repl(m: Mercury, principal: Principal, opts: ChatOptions): Promise<void> {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
-  m.approvals.setHandler('cli', async (req) => {
-    const ans = await rl.question(c.yellow(`\n⚠ ${req.title} [${req.risk}]\n  ${req.detail.slice(0, 400)}\n  [y/N] `));
-    return /^y(es)?$/i.test(ans.trim());
-  });
+  m.approvals.setHandler('cli', (req) => askInTerminal(req, (text) => rl.question(text)));
   console.log(c.cyan('Mercury') + c.dim(' — type a message, /help for commands, Ctrl+D to exit.'));
   if (opts.folder) console.log(c.dim(`Working in ${opts.folder.dir}`));
-  let sessionId = opts.sessionId;
+  let { sessionId, codeMode } = opts;
+  if (codeMode) console.log(c.dim(`Code mode: ${codeMode}. /code plan, /code ask or /code auto changes it.`));
   let current: AbortController | undefined;
   rl.on('SIGINT', () => {
     if (current) current.abort();
@@ -94,7 +144,7 @@ export async function repl(m: Mercury, principal: Principal, opts: ChatOptions):
   for (;;) {
     let line: string;
     try {
-      line = await rl.question(c.cyan('› '));
+      line = await rl.question(c.cyan(codeMode ? `${codeMode} › ` : '› '));
     } catch {
       break; // stdin closed
     }
@@ -102,7 +152,10 @@ export async function repl(m: Mercury, principal: Principal, opts: ChatOptions):
     if (['/exit', '/quit'].includes(line.trim())) break;
     current = new AbortController();
     try {
-      sessionId = await chatOnce(m, principal, line, { ...opts, sessionId }, current.signal);
+      const r = await chatOnce(m, principal, line, { ...opts, sessionId, codeMode }, current.signal);
+      sessionId = r.sessionId;
+      const chosen = (r.data as { code?: CodeMode | null } | undefined)?.code; // `/code`
+      if (chosen !== undefined) codeMode = chosen;
     } catch (err) {
       console.error(c.yellow(`Error: ${(err as Error).message}`));
     }

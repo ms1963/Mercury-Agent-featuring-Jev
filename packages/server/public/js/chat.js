@@ -5,6 +5,7 @@ import { confirmDialog, promptDialog } from './modal.js';
 import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, listenErrorKey, recognitionNeedsServer, serverCan, speakableText, speechRequest, supportsSpeechRecognition, toWav } from './voice.js';
 import { settings } from './settings.js';
 import { buildCompanionAside, isCompanionCollapsed, setCompanionCollapsed } from './companion.js';
+import { changesView, checkNote, createModePicker, rememberText } from './code-mode.js';
 import { FOLDER_PROMPT_KEYS, createFolderPicker } from './project-folder.js';
 import {
   EXAMPLE_PROMPT_KEYS,
@@ -72,6 +73,12 @@ function showCutOff(b, cut) {
     : t('chat.cutOffPlain', 'The answer ends here because {model} reached its output limit.');
   b.body.after(h('p.small.cut-off', { role: 'note' }, h('strong', {}, why.replace('{model}', cut.model)), ' ',
     t('chat.cutOffHelp', 'Write "continue" to get the rest, or raise "Maximum output tokens" for this model under Operate, LLM.')));
+}
+
+/** Whether what the answer reports was checked: tests, linter, types. Only for conversations in code mode. */
+function showCheck(b, check) {
+  const note = checkNote(check);
+  if (note) b.meta.before(note);
 }
 
 function setSession(id) {
@@ -437,32 +444,42 @@ function approvalCodeText(d) {
 }
 
 /** What is left of an approval card once it is decided: one line with the decision. */
-function approvalResult(card, what, approved) {
-  card.replaceChildren(h('span.small' + (approved ? '' : '.error'), {}, `${what}: ${approved ? '✔' : '✖'} ${t(approved ? 'chat.approved' : 'chat.denied')}`));
+function approvalResult(card, what, approved, always) {
+  const word = !approved ? t('chat.denied') : always ? t('code.allowed', 'allowed from now on') : t('chat.approved');
+  card.classList.add('decided');
+  card.replaceChildren(h('span.small' + (approved ? '' : '.error'), {}, `${what}: ${approved ? '✔' : '✖'} ${word}`));
 }
 
 function approvalCard(d) {
   const isCode = d.kind === 'code';
-  const what = isCode ? t('chat.codeExecution', 'Code execution') : d.title;
-  const title = isCode ? t('chat.codeApprovalNeeded', 'Code execution needs your approval') : `${t('chat.approvalNeeded')}: ${d.title}`;
+  const changes = changesView(d);
+  const files = (d.preview ?? []).map((p) => p.path).join(', ');
+  // A command is asked for by its own words; other code by what it is.
+  const command = isCode && typeof d.args?.command === 'string' ? d.args.command.trim().split('\n')[0] : '';
+  const what = command ? `${t('code.command', 'Command')} ${command.length > 60 ? `${command.slice(0, 60)}...` : command}` : isCode ? t('chat.codeExecution', 'Code execution') : changes ? `${t('code.change', 'Change')} ${files}` : d.title;
+  const title = command ? t('code.commandAsk', 'May Mercury run this command?') : isCode ? t('chat.codeApprovalNeeded', 'Code execution needs your approval') : changes ? t('code.changeAsk', 'May Mercury make this change?') : `${t('chat.approvalNeeded')}: ${d.title}`;
   const card = h('div.approval' + (isCode ? '.approval-code' : ''), { 'data-approval-id': d.id, 'data-what': what },
     h('strong', {}, title),
-    d.tool ? h('div.small.muted', {}, h('code', {}, d.tool)) : null);
+    d.tool && !command && !changes ? h('div.small.muted', {}, h('code', {}, d.tool)) : null);
   // For a code-execution approval, show the actual code/command the agent wants to run.
   if (isCode) card.append(h('pre.approval-codeblock', {}, h('code', {}, approvalCodeText(d))));
-  else card.append(h('div.small', {}, d.detail));
-  const resolve = (approved) => safe(async () => {
-    await api(`/api/approvals/${d.id}`, { body: { approved } });
-    approvalResult(card, what, approved);
+  else card.append(changes ?? h('div.small', {}, d.detail));
+  const resolve = (approved, always) => safe(async () => {
+    await api(`/api/approvals/${d.id}`, { body: { approved, always } });
+    approvalResult(card, what, approved, always);
   });
-  card.append(h('div.row', {}, h('button.primary', { onclick: resolve(true) }, t('chat.approve')), h('button', { onclick: resolve(false) }, t('chat.deny'))));
+  const always = rememberText(d.remember);
+  card.append(h('div.row.approval-actions', {},
+    h('button.primary', { onclick: resolve(true) }, t('chat.approve')),
+    always ? h('button.approval-always', { title: t('code.allowHint', 'For the rest of this conversation'), onclick: resolve(true, true) }, always) : null,
+    h('button', { onclick: resolve(false) }, t('chat.deny'))));
   return card;
 }
 
 /** Reflect an approval.resolved event (resolved elsewhere, by timeout, or on re-attach) in its card. */
 function markApprovalResolved(b, d) {
   const card = b.extra.querySelector(`[data-approval-id="${d.id}"]`);
-  if (card) approvalResult(card, card.dataset.what || t('chat.approvalNeeded'), !!d.approved);
+  if (card) approvalResult(card, card.dataset.what || t('chat.approvalNeeded'), !!d.approved, d.always);
 }
 
 /** Build the collapsible Activity strip from the accumulated bus events. */
@@ -606,7 +623,8 @@ async function send(ui, text) {
   try {
     // A conversation keeps its project folder on the server; only the first message has to name it.
     const folder = chat.sessionId ? undefined : (ui.folder.current ?? undefined);
-    await stream('/api/chat', { message: text, stream: true, sessionId: chat.sessionId, folder, attachments, ...opts }, (type, d) => {
+    const codeMode = folder && ui.mode.current ? ui.mode.current : undefined;
+    await stream('/api/chat', { message: text, stream: true, sessionId: chat.sessionId, folder, codeMode, attachments, ...opts }, (type, d) => {
       if (type === 'delta') {
         out += d.text;
         b.raw = out;
@@ -625,9 +643,9 @@ async function send(ui, text) {
         setSessionIfCurrent(d.sessionId);
         // `/folder` chose another project folder; `/new` started a conversation without one.
         if (chat.turnSeq === myTurn && (d.data?.folder !== undefined || d.command === 'new')) {
-          ui.folder.show(d.data?.folder);
+          ui.folder.show(d.data?.folder, d.data?.code);
           if (d.data?.folder) ui.folder.refresh().catch(() => {});
-        }
+        } else if (chat.turnSeq === myTurn && d.data?.code !== undefined) ui.mode.show(d.data.code, !!ui.folder.current); // `/code`
         // Turn was queued behind an in-flight turn on this session: no answer streamed here.
         // Surface a notice and poll the queue so the background answer appears when it finishes.
         if (d.queued) { surfaceQueued(ui, b, d.sessionId || chat.sessionId, myTurn); return; }
@@ -638,6 +656,7 @@ async function send(ui, text) {
         b.body.innerHTML = isCmd ? renderCommand(b.raw) : renderBody(b.raw);
         hydrateAttachments(b.body);
         showCutOff(b, d.cutOff);
+        showCheck(b, d.check);
         if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));
         if (d.receipt) attachReceipt(b, d.receipt);
@@ -732,6 +751,7 @@ function attachToSession(ui, sessionId) {
           bb.body.innerHTML = isCmd ? renderCommand(bb.raw) : renderBody(bb.raw);
           hydrateAttachments(bb.body);
           showCutOff(bb, d.cutOff);
+          showCheck(bb, d.check);
           if (d.usage) bb.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
           if (d.runId) bb.meta.append(...feedbackButtons(d.runId));
           if (d.receipt) attachReceipt(bb, d.receipt);
@@ -768,7 +788,7 @@ async function loadHistory(ui) {
     return;
   }
   if (!r || !r.messages) { setSession(undefined); return ui.showEmpty(); }
-  ui.folder.show(r.session?.folder);
+  ui.folder.show(r.session?.folder, r.session?.code);
   ui.messages.replaceChildren();
   // v5.16.0: run receipts keyed by run id. A run can leave several assistant messages; the card goes
   // under the LAST shown assistant message of that run (the final reply), like in the live chat.
@@ -1039,9 +1059,12 @@ export async function renderChat(view) {
   };
 
   // ---- Project folder ------------------------------------------------------
+  const popover = { toggle: togglePopover, close: closePopover, position: positionPopover };
+  ui.mode = createModePicker({ sessionId: () => chat.sessionId, popover });
   ui.folder = createFolderPicker({
     sessionId: () => chat.sessionId,
-    popover: { toggle: togglePopover, close: closePopover, position: positionPopover },
+    popover,
+    mode: ui.mode,
     onChange: () => { if (ui.messages.querySelector('.empty-state')) ui.showEmpty(); },
   });
 
@@ -1235,8 +1258,8 @@ export async function renderChat(view) {
       h('div.composer', {}, ui.attachList,
         ui.input,
         h('div.row', {},
-          h('button', { onclick: () => ui.file.click() }, `📎 ${t('chat.attach')}`), ui.file,
-          ui.folder.button, ui.folder.popover,
+          h('button', { onclick: () => ui.file.click(), 'aria-label': t('chat.attach') }, '📎', h('span.attach-label', {}, ` ${t('chat.attach')}`)), ui.file,
+          ui.folder.button, ui.folder.popover, ui.mode.button, ui.mode.popover,
           ui.mic, ui.charHint, h('span.grow'),
           h('span.small.muted.composer-user', {}, state.user?.username ?? ''), ui.stopBtn, ui.sendBtn))),
     companion.el);

@@ -47,6 +47,11 @@ llm:
         top_p: 0.9            # any other field of the provider's API, unchanged
 ```
 
+The prices `costPer1MInput`, `costPer1MOutput` and `costPer1MCached` (US dollars for a million tokens) are what budgets and
+the price under an answer are calculated with. Cached input is text the provider still had from the step before, which costs less.
+Mercury arranges its requests so that long work on a project uses that cache. Without `costPer1MCached` Mercury takes a tenth of
+the input price for Claude and the full price for other models.
+
 `max_tokens` in `params` means the same as `maxOutputTokens`; if both are there, `maxOutputTokens` counts.
 Without a temperature of the model, `agent.temperature` is used. Mercury ignores fields it sets itself (such
 as `model`, `messages` or `stream`) and writes a warning into its log.

@@ -109,6 +109,8 @@ export class Gateway {
         `Approval needed: ${String(e.data.title ?? e.data.tool)}`,
         String(e.data.detail ?? '').slice(0, 500),
         `Reply ${this.typed(platform, chat, `approve ${code}`)} or ${this.typed(platform, chat, `deny ${code}`)}${seconds > 0 ? ` within ${seconds} seconds` : ''}.`,
+        // Code mode: the like is not asked again in this conversation.
+        ...(e.data.remember ? [`Reply ${this.typed(platform, chat, `approve ${code} always`)} to allow this for the rest of the conversation.`] : []),
         ...(e.data.requireAdmin ? ['(Only an admin can approve this request.)'] : []),
       ].join('\n');
       void this.deliver(platform, chat, text).catch((err: unknown) => this.deps.logger.warn('approval request could not be delivered', { platform, error: String(err) }));
@@ -244,7 +246,7 @@ export class Gateway {
     const answer = approvalReply(msg.text);
     if (answer) {
       const id = this.deps.approvals.findFor(answer.ref, principal);
-      const ok = !!id && this.deps.approvals.resolveAs(id, answer.approve, principal);
+      const ok = !!id && this.deps.approvals.resolveAs(id, answer.always ? 'always' : answer.approve, principal);
       return this.reply(msg, ok ? `Request ${answer.approve ? 'approved' : 'denied'}.` : 'No pending approval with that id. It may have expired.');
     }
 

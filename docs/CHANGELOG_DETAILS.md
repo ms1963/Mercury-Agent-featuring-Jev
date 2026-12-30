@@ -18,6 +18,21 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.6.0 (2026-12-30): code mode (GAPS §2cs).** Stage 2 of the plan to make Mercury useful for work on code.
+
+| Check | How |
+|---|---|
+| What each mode allows, asks and refuses; undo of shell commands; caching; parallel reading; checks before the end | 178 new tests, `tests/code-mode.test.ts` |
+| Plan, Ask and Auto on a small project with failing tests | live, `chatllm/route-llm`: plan without changes, changes shown first, tests passed |
+| Cached input | live, `chatllm/route-llm`: up to 14,012 tokens of one step came from the cache |
+| Mode button, change, command, result of the checks | Safari, Chrome and Firefox engines, English and German, dark and light, phone to desktop |
+
+Not checked: cache marks with a real Claude model (only against a stand-in), a real editor over ACP, a Mac or Windows computer, a real iPad, and the
+other 25 repairs of `evals/code`.
+
+Release record: 162 test files, 3345 tests, 3341 passed, 3 skipped. In the full run one check failed, the version number expected by
+`tests/webui-styles.test.ts`; it was corrected and that file repeated.
+
 **v6.5.0 (2026-12-30): one project folder per conversation (GAPS §2cr).** Stage 1 of the plan to make Mercury useful for work on code.
 
 | Check | How |
@@ -854,6 +869,12 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v6.6.0
+
+Code mode (GAPS §2cs): a conversation about a project folder works in Plan, Ask or Auto. Mercury then has instructions for programming, only the
+tools for it, and rules about what may happen without a question. Questions show the change. Changes are checked before a run ends, and
+`/rollback` covers shell commands. `mercury code` brings this to the command line, and editors show the modes in their menu.
 
 ### What's new in v6.5.0
 
@@ -4143,6 +4164,23 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cs — Release v6.6.0: code mode
+
+- **Gap 1, one set of rules for everything:** the permission engine knew tools, not work. Either every edit asked or none did, and an answer counted
+  for one call. **Closed:** `core/src/agent/code-mode.ts` decides for a call: allow, ask or deny. It comes after the rules of the admin, never
+  instead of them. Commands are taken apart in `security/shell-words.ts`: what only reads runs freely, what reaches out of the folder or publishes always asks.
+  "Always" is stored with the conversation and its folder, for all edits, for a beginning of a command, or for exactly one command when it is risky.
+- **Gap 2, 16,000 tokens of tool definitions in each step.** **Closed:** 43 tools (28 in Plan), about 6,400 (4,400) tokens. `tools.codeMode.extraTools` adds others.
+- **Gap 3, finished without a check.** **Closed:** `finish-check.ts` keeps what was changed and what ran afterwards, also by subagents. The model
+  is told at most twice; then the answer goes out with an honest note.
+- **Gap 4, `/rollback` knew only the file tools.** **Closed:** `tools/src/coding/folder-snapshot.ts` compares the folder before and after a command.
+  Not covered: git history, ignored files, build results, secret files, background programs, folders above `tools.codeMode.shellUndo`.
+- **Gap 5, the same text paid again in each step.** **Closed:** the changing part of the system message moved to its end; marks for Claude, also behind
+  OpenRouter; `cachedTokens` and `costPer1MCached`. Reading tools of one step run at the same time.
+- **Gap 6, tool arguments as an object** ended a run (`text?.trim is not a function`). **Closed** in `llm/generation.ts`.
+- **Options for the start mode.** (A) Auto, fast, but surprising for a first try. (B) Ask. B was chosen; `tools.codeMode.default` changes it.
+- **Tests:** `tests/code-mode.test.ts`. The next free anchor is §2ct.
 
 ### §2cr — Release v6.5.0: one project folder per conversation, room in long runs
 

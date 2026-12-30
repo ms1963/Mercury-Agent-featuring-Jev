@@ -57,6 +57,9 @@ llm:
   #   - id: openrouter/openai/gpt-4o-mini
   #     contextWindow: 128000        # question, history and answer together
   #     maxOutputTokens: 16000       # longest answer; leave out: the provider decides
+  #     costPer1MInput: 0.15         # price in USD of a million tokens of input ...
+  #     costPer1MOutput: 0.6         # ... and of output
+  #     costPer1MCached: 0.075       # input the provider already had in its cache
   #     params:
   #       temperature: 0.3           # null = send none
   #       top_p: 0.9                 # any other field of the provider's API
@@ -110,6 +113,16 @@ router:
 #     cpus: 2
 #     maxIterations: 100       # steps per message
 #     model: ''                # fixed model for these conversations, e.g. openrouter/openai/gpt-6.2-sol
+#   # What Mercury may do in such a conversation without asking. `mercury help code-mode` explains it.
+#   codeMode:
+#     default: ask             # ask | plan | auto | off (off = normal chat)
+#     extraTools: []           # tools or toolsets to add to the ones for programming, e.g. [browser]
+#     finishCheck: true        # changed files must be checked before a run ends
+#     approvalTimeoutMs: 900000  # how long a question to you waits
+#     shellUndo:               # changes of files by shell commands can be taken back
+#       enabled: true
+#       maxFiles: 10000
+#       maxMb: 200
 
 # ---------------------------------------------------------------------------
 # Jev decision engine — OPTIONAL. Jev is a typed decision/judgment model used for

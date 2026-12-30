@@ -62,6 +62,8 @@ function donePayload(r: TurnOutput): Record<string, unknown> {
     queued: r.queued,
     receipt: r.run?.receipt,
     cutOff: r.run?.cutOff,
+    codeMode: r.run?.codeMode,
+    check: r.run?.check,
   };
 }
 

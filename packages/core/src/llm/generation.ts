@@ -9,7 +9,7 @@
  */
 import type { ModelProfile } from '../config/schema.js';
 import { safeJsonParse } from '../types/common.js';
-import type { ToolCall } from '../types/messages.js';
+import type { ChatMessage, TokenUsage, ToolCall } from '../types/messages.js';
 
 /** Spellings of the output limit, in the order in which they count. */
 export const OUTPUT_LIMIT_KEYS = ['max_tokens', 'maxTokens', 'max_completion_tokens', 'max_output_tokens', 'maxOutputTokens', 'num_predict'] as const;
@@ -25,9 +25,34 @@ export const isCutOff = (...reasons: Array<string | null | undefined>): boolean 
  * by empty arguments: the tool would run with them. Without any text the tool has no arguments, unless
  * the answer was cut off there.
  */
-export function readArguments(text: string | undefined, cutOff: boolean): Pick<ToolCall, 'arguments' | 'incomplete'> {
+export function readArguments(text: string | Record<string, unknown> | undefined, cutOff: boolean): Pick<ToolCall, 'arguments' | 'incomplete'> {
+  // Some gateways send the arguments as an object instead of its JSON text (seen with ChatLLM routing, v6.6.0).
+  if (text && typeof text === 'object') return { arguments: text };
   const parsed = text?.trim() ? safeJsonParse<Record<string, unknown> | null>(text) : cutOff ? undefined : {};
   return { arguments: parsed ?? {}, ...(parsed === undefined ? { incomplete: true } : {}) };
+}
+
+/**
+ * Where a request is marked for the prompt cache of providers that want marks (v6.6.0): behind the part of the
+ * system message that stays the same, and at the last two messages that are not from the model. The next step
+ * of a run finds the first of the two again. One-off calls get no mark: writing into the cache costs extra.
+ */
+export function cacheMarks(messages: ChatMessage[], hasTools: boolean): { stable: number; at: Set<ChatMessage> } | undefined {
+  const stable = messages.find((m) => m.role === 'system')?.stable;
+  if (!stable || !hasTools) return undefined;
+  const last: ChatMessage[] = [];
+  for (let i = messages.length - 1; i >= 0 && last.length < 2; i--) {
+    const m = messages[i]!;
+    // Several results of one answer are one message on the wire: a mark on the last of them is enough.
+    if ((m.role === 'user' || m.role === 'tool') && m.content.trim() && messages[i + 1]?.role !== 'tool') last.push(m);
+  }
+  return { stable, at: new Set(last) };
+}
+export const CACHE_MARK = { cache_control: { type: 'ephemeral' } } as const;
+
+/** Token counts with those of the cache, which are left out when the provider reports none. */
+export function withCacheUsage(usage: TokenUsage, read: number | null | undefined, written: number | null | undefined): TokenUsage {
+  return { ...usage, ...(read ? { cachedTokens: read } : {}), ...(written ? { cacheWriteTokens: written } : {}) };
 }
 
 export interface GenerationSettings {

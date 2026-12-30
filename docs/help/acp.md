@@ -30,7 +30,8 @@ This is the mode an ACP client launches as a subprocess. You normally configure 
 | Method | Kind | Purpose |
 |---|---|---|
 | `initialize` | request (client→agent) | Negotiate the integer protocol version and exchange capabilities. No auth methods are advertised; the client's `fs` / `terminal` capabilities are captured. |
-| `session/new` | request (client→agent) | Open a conversation session → `{ sessionId }`. Mercury works in the folder given as `cwd` (see `mercury help project-folders`). |
+| `session/new` | request (client→agent) | Open a conversation session → `{ sessionId }`. Mercury works in the folder given as `cwd` (see `mercury help project-folders`). The answer also carries the modes Plan, Ask, Auto and Chat; the editor shows them in its menu. |
+| `session/set_mode` | request (client→agent) | Change the mode of a session (see `mercury help code-mode`). |
 | `session/list` | request (client→agent) | List open sessions. |
 | `session/prompt` | request (client→agent) | Run one prompt turn; streams `session/update` notifications, then answers `{ stopReason }`. |
 | `session/cancel` | notification (client→agent) | Abort the in-flight turn for a session (real abort). |
@@ -49,7 +50,7 @@ agent also issues requests **to** the client during a turn.
 
 | Method | Direction | Purpose |
 |---|---|---|
-| `session/request_permission` | agent→client | Surface a Mercury permission-engine ASK to the editor (options allow-once / allow-always / reject-once / reject-always) and honor its reply (fail-closed on error). |
+| `session/request_permission` | agent→client | Surface a Mercury permission-engine ASK to the editor (options allow-once / allow-always / reject-once / reject-always) and honor its reply (fail-closed on error). For a change of a file it carries the difference, for a command its text. |
 | `fs/read_text_file` | agent→client | Read a file through the editor (so unsaved buffers are served) when the client advertises `fs.readTextFile`; otherwise Mercury reads from disk. |
 | `fs/write_text_file` | agent→client | Write a file through the editor when the client advertises `fs.writeTextFile`; otherwise Mercury writes to disk. |
 

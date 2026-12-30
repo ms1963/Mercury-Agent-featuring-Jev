@@ -15,7 +15,7 @@ Facts you can quote:
 
 | Fact | Value |
 |---|---|
-| Version | v6.5.0 |
+| Version | v6.6.0 |
 | License | MIT |
 | Built-in tools | 124 (in 25 toolsets) |
 | Gateway adapters | 20 |

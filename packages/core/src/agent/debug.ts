@@ -56,6 +56,11 @@ export class DebugController {
     return bp.tool && (!bp.tools.length || bp.tools.includes(String(payload.tool)));
   }
 
+  /** Whether a run may stop before a tool call, so that calls have to go one after the other. */
+  stepsThroughTools(runId: string): boolean {
+    return (this.perRun.get(runId) ?? this.global).tool;
+  }
+
   /** Called by the agent loop. Resolves immediately when no breakpoint applies. */
   async checkpoint(runId: string, kind: BreakKind, payload: Record<string, unknown>, signal?: AbortSignal): Promise<ResumeAction> {
     if (!this.shouldPause(runId, kind, payload)) return { action: 'continue' };

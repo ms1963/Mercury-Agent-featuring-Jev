@@ -2,13 +2,14 @@
  * Terminal & process tools (toolsets "terminal" and "process"). Commands are risk-
  * assessed; moderate/dangerous commands require approval (per approvals.mode).
  */
-import { assessCommand, defineTool, ensureUserWorkspace, type AnyTool, type ToolContext } from '@mercury/core';
+import { assessCommand, defineTool, isReadOnly, ensureUserWorkspace, type AnyTool, type ToolContext } from '@mercury/core';
 import type { TerminalBackend } from '../terminal/backends.js';
 import { prepareMargin, terminalOf } from '../terminal/place.js';
 import { folderContainer } from '../terminal/project-container.js';
 import { ProcessManager, type ManagedProcess } from '../terminal/processes.js';
 import { num, params, resolvePath, str, strEnum } from '../util.js';
 import { limitOutput } from '../coding/index.js';
+import { undoable } from './shell-undo.js';
 
 export { terminalOf } from '../terminal/place.js';
 
@@ -63,12 +64,13 @@ export const terminal = defineTool<{ command: string; cwd?: string; timeout_s?: 
     const cwd = resolvePath(ctx, a.cwd);
     const timeoutMs = commandMs(ctx, a.timeout_s);
     const { backend, workspace } = await shellFor(ctx);
-    const r = await backend.run(a.command, { cwd, timeoutMs, signal: ctx.signal, workspace });
+    const run = () => backend.run(a.command, { cwd, timeoutMs, signal: ctx.signal, workspace });
+    const { result: r, fileChanges } = isReadOnly(a.command) ? { result: await run(), fileChanges: undefined } : await undoable(ctx, `terminal ${a.command.slice(0, 80)}`, run);
     const parts = [`exit_code: ${r.exitCode ?? 'killed'}${r.timedOut ? ' (timed out)' : ''}`];
     if (r.stdout) parts.push(`stdout:\n${r.stdout}`);
     if (r.stderr) parts.push(`stderr:\n${r.stderr}`);
     // ANSI-strip + \r-collapse + head/tail cap so colourised / progress-bar output stays readable.
-    return { content: limitOutput(parts.join('\n')), isError: r.exitCode !== 0, data: { exitCode: r.exitCode } };
+    return { content: limitOutput(parts.join('\n')), isError: r.exitCode !== 0, data: { exitCode: r.exitCode }, ...(fileChanges ? { fileChanges } : {}) };
   },
 });
 

@@ -7,6 +7,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.6.0] - 2026-12-30
+
+Code mode: in a conversation about a project folder you decide how much Mercury may do on its own.
+
+**Please check before you update:**
+- New conversations with a project folder start in the mode **Ask**, in the web interface and in an editor: Mercury shows every change of a file and every
+  command that does more than read. `tools.codeMode.default: off` gives the earlier behaviour.
+
+### Added
+- **Four modes: Plan, Ask, Auto and Chat.** Plan reads and answers with a plan. Ask shows each change first. Auto works alone and asks for
+  risky commands and before anything leaves the folder. The button is next to the project folder; `/code` does the same in every chat.
+- **`mercury code`** works on the project in the current folder: `--plan`, `--ask`, `--auto`, `--folder <dir>`.
+- **Questions show the change.** You see the lines that go and come, and can allow all file changes or all commands that begin alike for the rest
+  of the conversation. In a messenger: `approve 7f3a always`. An editor gets the difference and a menu of modes.
+- **Checks belong to the work.** When Mercury wants to finish with changes nobody checked, it is told to run the checks. The result is under the answer.
+- **`/rollback` covers shell commands**, for example `sed -i` or a formatter.
+- `mercury help code-mode`, settings under `tools.codeMode`, and `costPer1MCached` for the price of cached input.
+
+### Changed
+- **Less to read for the model.** Code mode has its own instructions and 43 tools instead of 123, about 6,400 instead of 16,000 tokens in each step.
+- **Prompt caching.** The part of a request that stays the same comes first and is marked for providers that want marks. Cached tokens are
+  counted and priced on their own.
+- Reading tools called in one step run at the same time.
+- Long commands and changes wrap in a question instead of leaving the screen.
+
+### Fixed
+- An answer whose tool arguments came as an object instead of text ended the run with an error (seen with ChatLLM).
+
 ## [6.5.0] - 2026-12-30
 
 A conversation can work in a project folder. Files, commands, checks and git then share one place, and long tasks run to their end.

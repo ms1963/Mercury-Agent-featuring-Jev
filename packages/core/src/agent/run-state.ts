@@ -13,6 +13,8 @@ export interface RunUsage {
   outputTokens: number;
   cost: number;
   llmCalls: number;
+  /** Part of the input that came from the prompt cache of the provider (v6.6.0). Missing when none did. */
+  cachedTokens?: number;
 }
 
 /** The last model call of a run ended at the output limit: its text is not complete. */
@@ -59,6 +61,7 @@ export class RunState {
   addUsage(res: ChatResult): void {
     this.usage.inputTokens += res.usage.inputTokens;
     this.usage.outputTokens += res.usage.outputTokens;
+    if (res.usage.cachedTokens) this.usage.cachedTokens = (this.usage.cachedTokens ?? 0) + res.usage.cachedTokens;
     this.usage.cost += res.cost;
     this.usage.llmCalls++;
     this.lastModel = res.modelId;

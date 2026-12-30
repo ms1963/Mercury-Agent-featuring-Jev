@@ -282,7 +282,7 @@ export class LLMService {
       runId: call.runId,
       sessionId: call.sessionId,
       userId: call.principal.userId,
-      data: { model: modelId, inputTokens: res.usage.inputTokens, outputTokens: res.usage.outputTokens, cost, durationMs, toolCalls: res.toolCalls.map((t) => t.name), content: res.content.slice(0, 2000), ...(res.cutOff ? { cutOff: true, maxTokens } : {}) },
+      data: { model: modelId, inputTokens: res.usage.inputTokens, outputTokens: res.usage.outputTokens, ...(res.usage.cachedTokens ? { cachedTokens: res.usage.cachedTokens } : {}), cost, durationMs, toolCalls: res.toolCalls.map((t) => t.name), content: res.content.slice(0, 2000), ...(res.cutOff ? { cutOff: true, maxTokens } : {}) },
     });
     await this.hooks?.run('after_llm_call', { model: modelId, response: res, runId: call.runId });
     return { ...res, modelId, cost, durationMs, textMode, ...(maxTokens !== undefined ? { maxTokens } : {}) };

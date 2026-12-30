@@ -40,7 +40,9 @@ import { runToolLoop, RunStoppedError, type LoopDeps } from './loop.js';
 import type { PatternRegistry } from './patterns/index.js';
 import type { PatternContext } from './patterns/types.js';
 import type { Personalities } from './personalities.js';
-import { buildSystemPrompt } from './prompt.js';
+import { isCodeMode, storedCode, withCode, type CodeMode, type CodeRun } from './code-mode.js';
+import { WorkLog, type CheckSummary } from './finish-check.js';
+import { systemPrompt, type SystemPrompt } from './prompt.js';
 import { expandReferences } from './references.js';
 import { RunState, type CutOff, type RunUsage } from './run-state.js';
 import { withBudgetOwner } from '../budgets/attribution.js';
@@ -106,6 +108,13 @@ export interface RunOptions {
   /** Name of the project folder of this conversation. Remembered for its next messages; null takes it away. */
   projectFolder?: string | null;
   /**
+   * Code mode of this conversation (plan, ask, auto), which needs a folder. Remembered for its next messages;
+   * null switches it off.
+   */
+  codeMode?: CodeMode | null;
+  /** The code mode of the run that started this one. */
+  code?: CodeRun;
+  /**
    * Per-run additions merged into `ToolServices.extra` for this run only (never mutates shared services).
    * Front-ends use it to inject a run-scoped capability — e.g. the ACP server supplies a client-mediated
    * `fsBridge` so file tools read/write through the editor when the client advertises fs capabilities.
@@ -132,13 +141,17 @@ export interface RunResult {
   error?: string;
   /** The answer ended at the output limit of the model, so it is not complete. */
   cutOff?: CutOff;
+  /** The code mode the run ended in. */
+  codeMode?: CodeMode;
+  /** Whether the changed files were checked. Only in code mode, and only when files changed. */
+  check?: CheckSummary;
   reflection?: Promise<Reflection | undefined>;
   /** The run receipt (v5.16.0), when the run executed at least one tool call. */
   receipt?: ReceiptBrief;
 }
 
 export class Agent {
-  private active = new Map<string, { controller: AbortController; sessionId: string; userId: string }>();
+  private active = new Map<string, { controller: AbortController; sessionId: string; userId: string; code?: CodeRun }>();
   private pendingReflections = new Set<Promise<unknown>>();
 
   constructor(readonly deps: AgentDeps) {}
@@ -162,6 +175,18 @@ export class Agent {
 
   activeRuns(userId?: string): Array<{ runId: string; sessionId: string; userId: string }> {
     return [...this.active.entries()].filter(([, r]) => !userId || r.userId === userId).map(([runId, r]) => ({ runId, sessionId: r.sessionId, userId: r.userId }));
+  }
+
+  /**
+   * Change the code mode of a conversation, also for the run that is going on: its next step follows the new
+   * rules. null switches it off for the messages to come.
+   */
+  setCodeMode(sessionId: string, mode: CodeMode | null): void {
+    const { episodic } = this.deps.memory;
+    const session = episodic.getSession(sessionId);
+    if (!session) return;
+    episodic.updateSession(sessionId, { meta: withCode(session.meta, mode ? { ...storedCode(session.meta), mode } : undefined) });
+    if (mode) for (const r of this.active.values()) if (r.sessionId === sessionId && r.code) r.code.mode = mode;
   }
 
   /** Wait until background reflections have finished (tests, graceful shutdown). */
@@ -192,6 +217,8 @@ export class Agent {
     const folderName = opts.folder ? undefined : opts.projectFolder === undefined ? stored : (opts.projectFolder ?? undefined);
     const place = runPlace(d.config, { principal: opts.principal, platform, folder: opts.folder, projectFolder: folderName, workdir: opts.workdir });
     const { workdir } = place;
+    if (opts.codeMode && !isCodeMode(opts.codeMode)) throw new MercuryError(`Unknown code mode "${String(opts.codeMode)}". There are plan, ask and auto.`, 'code_mode', 'code-mode', 400);
+    if (opts.codeMode && !place.folder) throw new MercuryError('Code mode works on a project folder. Choose one for this conversation first.', 'code_folder', 'code-mode', 400);
     const session: Pick<Session, 'id' | 'model' | 'pattern' | 'personality'> & { meta: Record<string, unknown> } = opts.ephemeral
       ? { id: opts.sessionId ?? `eph_${runId}`, meta: {} }
       : (known ?? d.memory.episodic.createSession(opts.principal.userId, { id: opts.sessionId, title: opts.input.slice(0, 60) || 'New chat', platform }));
@@ -201,9 +228,10 @@ export class Agent {
       session.meta = folderName ? { ...meta, folder: folderName } : meta;
       d.memory.episodic.updateSession(sessionId, { meta: session.meta });
     }
+    const code = opts.code ?? this.codeFor(opts, session, place);
     const model = this.modelFor(opts, session.model, place);
 
-    this.active.set(runId, { controller, sessionId, userId: opts.principal.userId });
+    this.active.set(runId, { controller, sessionId, userId: opts.principal.userId, code });
     d.debug.setForRun(runId, opts.debug ?? {});
     d.db.run(
       'INSERT INTO runs (id, user_id, session_id, parent_run_id, kind, status, input, model, depth, started_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -225,9 +253,10 @@ export class Agent {
       allowedToolsets: opts.toolsets,
       personality: opts.personality ?? d.config.agent.personality,
       folder: place.folder,
+      code,
       services: servicesFor(d.services, place.jail, opts.servicesExtra),
       emit: (type, data) => d.bus.emit({ type, runId, sessionId, userId: opts.principal.userId, data }),
-      requestApproval: (req) => d.approvals.request(req, { runId, userId: opts.principal.userId, platform }),
+      requestApproval: (req) => d.approvals.ask(req, { runId, userId: opts.principal.userId, platform }),
       approvalAnswerable: () => d.approvals.isAnswerable(platform, opts.principal.userId),
     };
     const run = new RunState(runId, sessionId, opts.principal, platform, depth, controller, toolCtx, security, model, opts.toolsets, opts.onDelta);
@@ -255,7 +284,7 @@ export class Agent {
       const history = opts.ephemeral ? [] : this.history(run, session.meta, !!place.folder);
       const wiki = opts.trust === 'untrusted' ? '' : wikiContext(d, toolCtx, security, opts.input, history);
       const system = await this.systemPrompt(opts, run, place, history.length, wiki);
-      const messages: ChatMessage[] = [{ role: 'system', content: system }, ...history, userMsg];
+      const messages: ChatMessage[] = [{ role: 'system', content: system.text, stable: system.stable }, ...history, userMsg];
 
       // ---- pattern -----------------------------------------------------------------------
       patternName = await this.choosePattern(opts, session.pattern, runId, !!place.folder);
@@ -309,6 +338,12 @@ export class Agent {
     d.debug.clearRun(run.runId);
 
     const result: RunResult = { runId: run.runId, sessionId: run.sessionId, output: r.output, status: r.status, pattern: r.pattern, model: run.lastModel ?? run.model, toolCalls: run.toolCalls, toolNames: run.toolNames, usage: run.usage, error: r.error, ...(run.cutOff && r.status === 'completed' ? { cutOff: run.cutOff } : {}) };
+    const { code } = run.toolCtx;
+    if (code) {
+      result.codeMode = code.mode;
+      const check = run.depth === 0 ? code.work.summary() : undefined;
+      if (check) result.check = check;
+    }
     // Run receipt (v5.16.0): what the run did, signed and anchored in the audit chain. Never breaks a run.
     if (d.receipts) {
       try {
@@ -338,6 +373,28 @@ export class Agent {
       result.reflection = p;
     }
     return result;
+  }
+
+  /** The code mode of a run: the one asked for, or that of the conversation. It needs a folder to work on. */
+  private codeFor(opts: RunOptions, session: { id: string; meta: Record<string, unknown> }, place: RunPlace): CodeRun | undefined {
+    const { episodic } = this.deps.memory;
+    const kept = storedCode(session.meta);
+    const mode = place.folder && (opts.codeMode === undefined ? kept?.mode : opts.codeMode);
+    const dir = place.folder?.dir;
+    // What was allowed in one folder says nothing about another.
+    const allow = kept?.dir === dir ? kept?.allow : undefined;
+    if (!opts.ephemeral && (mode || undefined) !== kept?.mode) {
+      session.meta = withCode(session.meta, mode ? { mode, allow, dir } : undefined);
+      episodic.updateSession(session.id, { meta: session.meta });
+    }
+    if (!mode) return undefined;
+    const allowed = new Set(allow);
+    const save = (): void => {
+      const now = episodic.getSession(session.id);
+      const current = storedCode(now?.meta);
+      if (now && current) episodic.updateSession(session.id, { meta: withCode(now.meta, { mode: current.mode, allow: [...allowed], dir }) });
+    };
+    return { mode, allowed, work: new WorkLog(), ...(opts.ephemeral ? {} : { save }) };
   }
 
   /**
@@ -380,14 +437,16 @@ export class Agent {
     if (session) this.deps.memory.episodic.updateSession(run.sessionId, { meta: { ...session.meta, compaction: { upTo: upTo.id, seq: upTo.seq, summary: run.compaction.summary } } });
   }
 
-  private async systemPrompt(opts: RunOptions, run: RunState, place: RunPlace, historyLength: number, wiki: string | Promise<string>): Promise<string> {
+  private async systemPrompt(opts: RunOptions, run: RunState, place: RunPlace, historyLength: number, wiki: string | Promise<string>): Promise<SystemPrompt> {
     const d = this.deps;
-    const ctxFiles = run.depth === 0 ? renderContextFiles(discoverContextFiles(place.workdir, 6, d.config.dataDir || mercuryHome(), place.folder?.kind === 'project' ? place.folder.dir : undefined)) : { instructions: '' };
+    const code = run.toolCtx.code?.mode;
+    // Subagents that work on code follow the instructions of the project as well.
+    const ctxFiles = run.depth === 0 || code ? renderContextFiles(discoverContextFiles(place.workdir, 6, d.config.dataDir || mercuryHome(), place.folder?.kind === 'project' ? place.folder.dir : undefined)) : { instructions: '' };
     const persona = ctxFiles.soul ?? d.personalities.get(opts.personality ?? d.config.agent.personality).prompt;
     const memory = run.depth === 0 ? await d.memory.buildContext(run.principal.userId, run.sessionId, opts.input) : '';
     const turns = Math.floor(historyLength / 2) + 1;
     const nudge =
-      run.depth === 0 && d.config.agent.nudgeEvery > 0 && turns % d.config.agent.nudgeEvery === 0
+      run.depth === 0 && !code && d.config.agent.nudgeEvery > 0 && turns % d.config.agent.nudgeEvery === 0
         ? '## Reminder\nBefore answering, consider whether anything from this conversation should be saved (the memory tool for durable facts/preferences, skill_manage for a reusable procedure).'
         : '';
     // Experience retrieval (learning): inject a concise hint from the most similar past
@@ -412,7 +471,7 @@ export class Agent {
         skillHint = '';
       }
     }
-    return buildSystemPrompt({
+    return systemPrompt({
       persona,
       canary: d.guardrails.canary,
       platform: run.platform,
@@ -426,6 +485,7 @@ export class Agent {
       wiki: await wiki,
       extra: [opts.systemExtra, learnedHint, skillHint, nudge].filter(Boolean).join('\n\n'),
       depth: run.depth,
+      code,
       textOnlyPlatform: !['cli', 'web'].includes(run.platform),
     });
   }

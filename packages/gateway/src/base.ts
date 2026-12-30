@@ -19,10 +19,12 @@ export function chunkText(text: string, max: number): string[] {
   return out;
 }
 
-/** A person answers an approval request: "approve 7f3a", "/deny apr_...", "@bot approve 7f3a". */
-export function approvalReply(text: string): { approve: boolean; ref: string } | undefined {
-  const m = /^(?:@\S+\s+)?(?:\/(approve|deny)(?:@\S+)?\s+(\S+)|(approve|deny)\s+(apr_\w+|[0-9a-f]{4}))\s*$/i.exec(text.trim());
-  return m ? { approve: (m[1] ?? m[3])!.toLowerCase() === 'approve', ref: (m[2] ?? m[4])! } : undefined;
+/** A person answers an approval request: "approve 7f3a", "approve 7f3a always", "/deny apr_...", "@bot approve 7f3a". */
+export function approvalReply(text: string): { approve: boolean; ref: string; always?: true } | undefined {
+  const m = /^(?:@\S+\s+)?(?:\/(approve|deny)(?:@\S+)?\s+(\S+)|(approve|deny)\s+(apr_\w+|[0-9a-f]{4}))(\s+always)?\s*$/i.exec(text.trim());
+  if (!m) return undefined;
+  const approve = (m[1] ?? m[3])!.toLowerCase() === 'approve';
+  return { approve, ref: (m[2] ?? m[4])!, ...(approve && m[5] ? { always: true as const } : {}) };
 }
 
 /** An adapter failure with a machine-readable reason; `code` ends up in `AdapterStatus.code`. */

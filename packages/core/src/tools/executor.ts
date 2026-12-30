@@ -8,9 +8,11 @@
  *   the text of errors → audit + events
  */
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import type { MercuryConfig } from '../config/schema.js';
 import { globMatch, type PolicyEngine } from '../auth/policy.js';
 import { classifyPermission } from '../auth/permission-modes.js';
+import { classifyCodeCall, isCodeTool, type CodeVerdict } from '../agent/code-mode.js';
 import type { EventBus } from '../events/bus.js';
 import type { Judgment } from '../decision/judgment.js';
 import type { HookManager } from '../plugins/hooks.js';
@@ -26,7 +28,7 @@ import type { JsonSchema, ToolCall } from '../types/messages.js';
 import { failureFacts } from './failure-facts.js';
 import type { ToolRegistry } from './registry.js';
 import { effectiveToolState } from './tool-state.js';
-import type { AnyTool, ToolContext, ToolResult } from './types.js';
+import type { AnyTool, ApprovalRequest, ChangePreview, ToolContext, ToolResult } from './types.js';
 import { evidenceOf, type ActionLog, type RecordedAction } from '../autonomy/receipts.js';
 import type { AutonomyTracker } from '../autonomy/track.js';
 import { REVERSIBLE_FILE_TOOLS, UndoStore, type UndoCapture } from '../autonomy/undo.js';
@@ -225,9 +227,9 @@ export class ToolExecutor {
       requestApproval: async (req) => {
         trace.asked = true;
         trace.approver = req.requireAdmin ? 'admin' : 'user';
-        const ok = await ctx.requestApproval(req);
-        trace.humanApproved = ok;
-        return ok;
+        const answer = await ctx.requestApproval(req);
+        trace.humanApproved = answer !== false;
+        return answer;
       },
     };
   }
@@ -288,6 +290,8 @@ export class ToolExecutor {
     // Approvals asked for this call are recorded in the trace (receipt: asked / decision / approver).
     const actx = trace.seq ? this.tracedContext(ctx, trace) : ctx;
     if (!this.registry.isEnabled(tool, ctx.platform, ctx.allowedToolsets)) return fail(`Tool "${call.name}" is disabled for this agent/platform.`, 'denied');
+    // In plan mode the tools that change something are refused later, with a word on what to do instead.
+    if (ctx.code && !isCodeTool(tool, 'auto', this.config)) return fail(`Tool "${call.name}" is not part of code mode (tools.codeMode.extraTools adds tools).`, 'denied');
     const denied = this.policy.check(ctx.principal, 'tool.use', { tool: { name: tool.name, toolset: tool.toolset, risk: tool.risk }, profile: ctx.personality });
     if (denied) return fail(`Permission denied: ${denied}`, 'denied');
     const stuck = this.runawayCount(tool.name);
@@ -320,7 +324,7 @@ export class ToolExecutor {
     trace.approval = approval;
     if (!approval.ok) {
       this.audit?.record(ctx.principal.username, 'tool.denied', tool.name, { args, reason: approval.reason });
-      return fail(`Tool call not approved: ${approval.reason}. Ask the user how to proceed.`, 'denied');
+      return fail(`Tool call not approved: ${approval.reason}. ${approval.advice ?? 'Ask the user how to proceed.'}`, 'denied');
     }
 
     const before = await this.hooks?.run('before_tool_call', { tool: tool.name, args, principal: ctx.principal, runId: ctx.runId });
@@ -400,6 +404,8 @@ export class ToolExecutor {
       }
     }
 
+    this.keepChanges(tool, result, ctx, trace);
+
     let content = this.config.security.redactSecrets ? redactSecrets(result.content).text : result.content;
     content = headAndTail(content, tool.maxOutputChars ?? 20_000);
     // The text of an error is as foreign as any other output (a 404 page, the message of an MCP server, the
@@ -436,6 +442,20 @@ export class ToolExecutor {
     if (tool.risk !== 'safe') this.audit?.record(ctx.principal.username, 'tool.exec', tool.name, { args, ok, runId: ctx.runId });
     this.bus.emit({ type: 'tool.result', runId: ctx.runId, sessionId: ctx.sessionId, data: { id: call.id, name: tool.name, ok, durationMs, untrusted, preview: content.slice(0, 1000) } });
     return { call: { ...call, arguments: args }, result, modelContent: ok ? content : `Error: ${content}`, ok, durationMs };
+  }
+
+  /** What a command changed in the folder becomes part of the undo data of the run (v6.6.0). */
+  private keepChanges(tool: AnyTool, result: ToolResult, ctx: ToolContext, trace: CallTrace): void {
+    const changes = result.fileChanges;
+    if (!changes?.length || !this.earned.undo || !ctx.runId || !trace.seq || !ctx.folder) return;
+    const cap: UndoCapture = { runId: ctx.runId, action: trace.seq, reversible: false };
+    try {
+      this.earned.undo.addChanges(ctx.runId, trace.seq, tool.name, changes, ctx.folder.dir);
+      cap.reason = `${changes.length} changed ${changes.length === 1 ? 'file' : 'files'} can be restored, other effects of the command cannot`;
+    } catch (err) {
+      cap.reason = `changed files not captured: ${errorMessage(err).slice(0, 200)}`;
+    }
+    trace.undo = cap;
   }
 
   /** What a screening result means under `security.injection.toolOutput`. */
@@ -516,7 +536,7 @@ export class ToolExecutor {
   }
 
   /** Decide whether a call may run, consulting grants, policy-as-code, the smart gate and/or a human. */
-  private async approve(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, state: RunSecurityState, trace?: CallTrace): Promise<{ ok: boolean; reason: string }> {
+  private async approve(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, state: RunSecurityState, trace?: CallTrace): Promise<{ ok: boolean; reason: string; advice?: string }> {
     const taintedCtx = state.untrustedSeen || this.taint?.isTainted(ctx.runId) || false;
     // Per-tool traffic-light state (v5.6.1): green = always allowed, yellow = always gated to a human,
     // red = never callable. Resolved once here and consulted throughout the pipeline below.
@@ -573,6 +593,15 @@ export class ToolExecutor {
       return { ok: false, reason: `permission mode ${permMode}: ${perm.reason}` };
     }
 
+    // (2b') Code mode of the conversation (v6.6.0): in plan mode nothing is changed. Its questions come
+    // further down, after everything that refuses a call.
+    const code = this.codeVerdict(tool, args, ctx);
+    if (code?.decision === 'deny') {
+      this.audit?.record(ctx.principal.username, 'permission.deny', tool.name, { gate: 'codeMode', mode: ctx.code!.mode, reason: code.reason, runId: ctx.runId });
+      this.bus.emit({ type: 'policy.denied', runId: ctx.runId, data: { tool: tool.name, rule: `codeMode:${ctx.code!.mode}`, reason: code.reason } });
+      return { ok: false, reason: code.reason, advice: 'Do not try it in another way. Put this step into your plan.' };
+    }
+
     // Host-level execution by a non-admin is a privilege boundary: it bypasses the path jail and
     // could read server secrets. `tools.hostAccess.nonAdmin=deny` is a HARD denial (every state,
     // GREEN included); with 'approve' (default) only an admin may approve it — see hostGate below.
@@ -617,6 +646,13 @@ export class ToolExecutor {
       const why = `autonomy level 0 for ${tool.name}: ask before every call (${toolState} in Tools & MCP)`;
       this.bus.emit({ type: 'autonomy.ask', runId: ctx.runId, data: { tool: tool.name, level: 0, state: toolState } });
       return this.policyApproval(tool, args, ctx, state, taintedCtx, why, hostGate, untrustedDerived);
+    }
+
+    // (2c-code) Code mode asks (v6.6.0): GREEN says the tool may be used, the person decided to see each step
+    // of this conversation. Yellow tools ask below, as everywhere.
+    if (code?.decision === 'ask' && toolState !== 'yellow') {
+      if (this.matchApprovalRule(tool, ctx) === 'deny') return { ok: false, reason: `approval denied by admin rule (${tool.name})` };
+      return this.codeApproval(tool, args, ctx, code);
     }
 
     // (2d) Traffic-light GREEN is OBLIGATORY (v5.12.0): the admin's marking in Tools & MCP is the final
@@ -876,6 +912,48 @@ export class ToolExecutor {
     }
     const g = await this.gateDecision(tool, args, ctx, state, taintedCtx);
     return g.approve ? { ok: true, reason: `no approver; gate approved policy call (p=${g.probability})` } : { ok: false, reason: `no approver; gate rejected policy call (p=${g.probability})` };
+  }
+
+  /** What the code mode of the conversation says about a call; undefined outside code mode. */
+  private codeVerdict(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext): CodeVerdict | undefined {
+    if (!ctx.code || !ctx.folder) return undefined;
+    const { backend } = this.config.tools.terminal;
+    return classifyCodeCall(ctx.code, tool, args, { folder: ctx.folder, contained: ctx.folder.kind === 'project' || backend === 'auto' || backend === 'docker', cwd: typeof args.cwd === 'string' ? resolve(ctx.workdir, args.cwd) : ctx.workdir });
+  }
+
+  /** Ask the person of the conversation. "Do not ask again" is kept with the conversation. */
+  private async codeApproval(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, code: CodeVerdict): Promise<{ ok: boolean; reason: string; advice?: string }> {
+    const answerable = ctx.approvalAnswerable?.() ?? true;
+    if (!answerable && this.config.tools.approvals.unattended !== 'wait') {
+      return { ok: false, reason: `${code.reason}, and nobody can be asked here`, advice: 'Tell the user that such steps run without a question in auto mode.' };
+    }
+    const command = typeof args.command === 'string' ? args.command : undefined;
+    let preview: ChangePreview[] | undefined;
+    try {
+      preview = (await tool.preview?.(args, ctx))?.map((p) => ({ ...p, lines: this.config.security.redactSecrets ? redactSecrets(p.lines.join('\n')).text.split('\n') : p.lines }));
+    } catch (err) {
+      return { ok: false, reason: errorMessage(err), advice: 'The user was not asked, because the call would fail. Correct it.' };
+    }
+    const what = command ?? (preview?.length ? preview.map((p) => [p.path, ...p.lines.slice(0, 40)].join('\n')).join('\n\n') : JSON.stringify(args));
+    const req: ApprovalRequest = {
+      title: `Allow ${tool.name}?`,
+      detail: `${code.reason}\n${redactSecrets(what).text.slice(0, 3000)}`,
+      risk: tool.risk,
+      tool: tool.name,
+      args,
+      kind: command ? 'code' : preview?.length ? 'change' : undefined,
+      timeoutMs: this.config.tools.codeMode.approvalTimeoutMs,
+      ...(preview?.length ? { preview } : {}),
+      ...(code.remember ? { remember: code.remember } : {}),
+    };
+    const answer = await ctx.requestApproval(req);
+    if (answer === 'always' && code.remember) {
+      ctx.code!.allowed.add(code.remember.key);
+      ctx.code!.save?.();
+    }
+    return answer === false
+      ? { ok: false, reason: 'the user did not allow it', advice: 'Do not try the same in another way. Go on without it, or ask what the user wants instead.' }
+      : { ok: true, reason: answer === 'always' ? 'approved by user for this conversation' : 'approved by user' };
   }
 
   private async askHuman(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, reason: string, requireAdmin: boolean): Promise<{ ok: boolean; reason: string }> {

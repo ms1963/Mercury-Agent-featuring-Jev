@@ -58,9 +58,10 @@ function newFolderDialog() {
 /**
  * @param sessionId  the conversation on screen, or undefined before its first message
  * @param popover    { toggle, close, position } of the chat panel
+ * @param mode       what Mercury may do in the folder (code-mode.js): it goes with the folder
  * @param onChange   called after another folder was chosen or shown
  */
-export function createFolderPicker({ sessionId, popover, onChange }) {
+export function createFolderPicker({ sessionId, popover, mode, onChange }) {
   let current = null;
   let folders = [];
   let timer = null;
@@ -82,21 +83,23 @@ export function createFolderPicker({ sessionId, popover, onChange }) {
     button.title = current ? `${t('folder.title', 'Project folder')}: ${current}` : t('folder.choose', 'Choose the folder this conversation works in');
     button.setAttribute('aria-label', button.title);
   };
-  const show = (name) => {
+  const show = (name, code) => {
     const changed = (name || null) !== current;
     current = name || null;
     paint();
+    mode.show(code, !!current);
     if (changed) onChange?.(current);
   };
 
   const choose = async (name) => {
     const id = sessionId();
-    const before = current;
-    show(name); // at once: a message sent right now must already know it
+    const before = [current, mode.current];
+    const code = mode.forFolder(current, name);
+    show(name, code); // at once: a message sent right now must already know it
     try {
-      if (id) await api(`/api/sessions/${id}`, { method: 'PATCH', body: { folder: name } });
+      if (id) await api(`/api/sessions/${id}`, { method: 'PATCH', body: { folder: name, code } });
     } catch (e) {
-      show(before);
+      show(...before);
       throw e;
     }
   };
@@ -143,7 +146,9 @@ export function createFolderPicker({ sessionId, popover, onChange }) {
   /** Read the list again; while a repository is being copied, look again and tell when it is there. */
   const refresh = async () => {
     const copying = folders.filter((f) => f.state === 'copying').map((f) => f.name);
-    folders = (await api('/api/folders')).folders ?? [];
+    const answer = await api('/api/folders');
+    folders = answer.folders ?? [];
+    mode.setInitial(answer.codeMode);
     for (const name of copying) {
       const f = folders.find((x) => x.name === name);
       if (f?.state === 'failed') toast(`${name}: ${folderDetail(f)}`, true);

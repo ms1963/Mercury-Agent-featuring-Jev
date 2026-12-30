@@ -30,6 +30,7 @@ import {
   findMatches,
   diagnoseMiss,
   unifiedDiffSnippet,
+  previewChange,
 } from '../coding/index.js';
 
 /** Human message for an error thrown by the path jail or the deny-list policy. */
@@ -171,7 +172,7 @@ function globFilter(ctx: ToolContext, root: string, glob: string): (file: string
   return (f) => re.test(toWorkspaceRelative(root, f)) || re.test(toWorkspaceRelative(ctx.workdir, f)) || re.test(basename(f));
 }
 
-function isProtected(abs: string): boolean {
+export function isProtected(abs: string): boolean {
   try {
     assertAllowed(abs);
     return false;
@@ -238,6 +239,12 @@ export const writeFile = defineTool<{ path: string; content: string; append?: bo
   risk: 'moderate',
   sensitive: true,
   parameters: params({ path: str('File path'), content: str('Full file content'), append: bool('Append instead of overwrite') }, ['path', 'content']),
+  async preview(a, ctx) {
+    const { abs, rel } = confine(ctx, a.path, true);
+    const before = existsSync(abs) ? await readText(ctx, abs) : undefined;
+    if (before !== undefined && !a.append) assertReadBeforeWrite(ctx, abs);
+    return [previewChange(rel, before, a.append && before !== undefined ? before + a.content : a.content)];
+  },
   async execute(a, ctx) {
     let loc;
     try {
@@ -265,6 +272,27 @@ export const writeFile = defineTool<{ path: string; content: string; append?: bo
   },
 });
 
+/** The text of a file with one fragment replaced, or why that is not possible. */
+function replaceIn(text: string, a: { old_text: string; new_text: string; replace_all?: boolean }, rel: string): { text: string; count: number; diff: string } | { error: string } {
+  // Undo accidental "<n>| " / "<n>\t" line-number prefixes the model may have copied from read_file.
+  let oldText = a.old_text;
+  if (!text.includes(oldText)) {
+    const stripped = stripLineNumberPrefixes(oldText);
+    if (stripped !== oldText && text.includes(stripped)) oldText = stripped;
+  }
+  const newText = stripLineNumberPrefixes(a.new_text);
+
+  const matches = findMatches(text, oldText);
+  if (matches.length === 0) return { error: `old_text not found in ${rel}. ${diagnoseMiss(text, oldText)}` };
+  if (matches.length > 1 && !a.replace_all) {
+    const lines = matches.map((m) => m.line).join(', ');
+    return { error: `old_text matches ${matches.length} times (lines ${lines}) in ${rel}. Add surrounding context to make it unique, or set replace_all=true to replace every occurrence.` };
+  }
+  const first = matches[0]!;
+  const result = a.replace_all ? text.split(oldText).join(newText) : text.slice(0, first.index) + newText + text.slice(first.index + oldText.length);
+  return { text: result, count: a.replace_all ? matches.length : 1, diff: unifiedDiffSnippet(text, first.index, oldText, newText) };
+}
+
 export const editFile = defineTool<{ path: string; old_text: string; new_text: string; replace_all?: boolean }>({
   name: 'edit_file',
   description: 'Replace an exact text fragment in a file (patch). old_text must match exactly once unless replace_all=true.',
@@ -275,6 +303,15 @@ export const editFile = defineTool<{ path: string; old_text: string; new_text: s
     { path: str('File path'), old_text: str('Exact text to replace'), new_text: str('Replacement text'), replace_all: bool('Replace every occurrence') },
     ['path', 'old_text', 'new_text'],
   ),
+  async preview(a, ctx) {
+    const { abs, rel } = confine(ctx, a.path, true);
+    if (!existsSync(abs)) throw new Error(`file not found: ${rel}`);
+    assertReadBeforeWrite(ctx, abs);
+    const text = await readText(ctx, abs);
+    const r = replaceIn(text, a, rel);
+    if ('error' in r) throw new Error(r.error);
+    return [previewChange(rel, text, r.text)];
+  },
   async execute(a, ctx) {
     let loc;
     try {
@@ -290,32 +327,12 @@ export const editFile = defineTool<{ path: string; old_text: string; new_text: s
       return errorResult(`${errMsg(e)} (${loc.rel})`);
     }
     const text = await readText(ctx, loc.abs);
-    // Undo accidental "<n>| " / "<n>\t" line-number prefixes the model may have copied from read_file.
-    let oldText = a.old_text;
-    if (!text.includes(oldText)) {
-      const stripped = stripLineNumberPrefixes(oldText);
-      if (stripped !== oldText && text.includes(stripped)) oldText = stripped;
-    }
-    const newText = stripLineNumberPrefixes(a.new_text);
-
-    const matches = findMatches(text, oldText);
-    if (matches.length === 0) {
-      return errorResult(`old_text not found in ${loc.rel}. ${diagnoseMiss(text, oldText)}`);
-    }
-    if (matches.length > 1 && !a.replace_all) {
-      const lines = matches.map((m) => m.line).join(', ');
-      return errorResult(
-        `old_text matches ${matches.length} times (lines ${lines}) in ${loc.rel}. Add surrounding context to make it unique, or set replace_all=true to replace every occurrence.`,
-      );
-    }
+    const r = replaceIn(text, a, loc.rel);
+    if ('error' in r) return errorResult(r.error);
     snapshot(ctx, loc.abs, `edit_file ${a.path}`);
-    const first = matches[0]!;
-    const result = a.replace_all ? text.split(oldText).join(newText) : text.slice(0, first.index) + newText + text.slice(first.index + oldText.length);
-    await writeText(ctx, loc.abs, result);
+    await writeText(ctx, loc.abs, r.text);
     recordWrite(ctx, loc.abs);
-    const n = a.replace_all ? matches.length : 1;
-    const diff = unifiedDiffSnippet(text, first.index, oldText, newText);
-    return ok(`replaced ${n} occurrence(s) in ${loc.rel}`, diff);
+    return ok(`replaced ${r.count} occurrence(s) in ${loc.rel}`, r.diff);
   },
 });
 
@@ -480,6 +497,11 @@ export const deleteFile = defineTool<{ path: string }>({
   sensitive: true,
   needsApproval: (a) => `delete ${a.path}`,
   parameters: params({ path: str('File path') }, ['path']),
+  async preview(a, ctx) {
+    const { abs, rel } = confine(ctx, a.path, true);
+    if (!existsSync(abs) || !statSync(abs).isFile()) throw new Error(`no such file: ${rel}`);
+    return [previewChange(rel, readFileSync(abs, 'utf8'), undefined)];
+  },
   async execute(a, ctx) {
     const { abs } = confine(ctx, a.path, true);
     if (statSync(abs).isDirectory()) return { content: 'Refusing to delete a directory.', isError: true };
@@ -496,6 +518,11 @@ export const moveFile = defineTool<{ from: string; to: string }>({
   risk: 'moderate',
   sensitive: true,
   parameters: params({ from: str('Source path'), to: str('Destination path') }, ['from', 'to']),
+  async preview(a, ctx) {
+    const from = confine(ctx, a.from, true);
+    if (!existsSync(from.abs)) throw new Error(`no such file: ${from.rel}`);
+    return [{ path: `${from.rel} → ${confine(ctx, a.to, true).rel}`, lines: [] }];
+  },
   async execute(a, ctx) {
     // Under a new name a protected file could be read, so both names count.
     const from = confine(ctx, a.from, true).abs;

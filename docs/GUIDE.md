@@ -171,7 +171,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.5.0"
+node packages/cli/dist/bin.js version      # → "mercury 6.6.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -760,6 +760,8 @@ including troubleshooting, are in [help/updates.md](help/updates.md) and [HANDBO
 ```bash
 mercury chat "Summarise the latest release notes"     # one-shot
 mercury chat                                           # no message → interactive REPL
+mercury code                                           # work on the project in this folder, ask before changes
+mercury code --auto "fix the failing test"              # one task without questions; --plan only plans
 ```
 
 `chat` flags: `--model <id>` (override the model for this turn), `--session <id>` (continue a
@@ -817,6 +819,7 @@ Slash commands are implemented once (`core/src/agent/commands.ts`) and work the 
 | `/stop` | Abort the running agent |
 | `/compress` | Compress the working context now |
 | `/folder [name\|new <name or address>\|none]` | List, choose, create or leave a project folder |
+| `/code [plan\|ask\|auto\|off]` | Show or change what Mercury may do in the project folder without asking |
 | `/usage` | Token/cost usage for the session |
 | `/insights [days]` | Usage insights (admin may append `all` for everyone) |
 | `/skills [name]` | List skills, or view one |
@@ -1808,11 +1811,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 6.5.0`). | — |
+| `version`, `-v` | Print the version (prints `mercury 6.6.0`). | — |
 
-> **Version note.** This guide documents the **6.5.0** release (every workspace `package.json` is `6.5.0`).
+> **Version note.** This guide documents the **6.6.0** release (every workspace `package.json` is `6.6.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 6.5.0` and tracks the release automatically.
+> package.json, so it reports `mercury 6.6.0` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been
@@ -2123,6 +2126,11 @@ build them. The whole subsystem is a hard no-op while `enabled` is false. Manage
 | `tools.projectFolders.cpus` | `2` | Processors of the container. |
 | `tools.projectFolders.maxIterations` | `100` | Steps one message may take in a project folder. |
 | `tools.projectFolders.model` | `''` | Fixed model for conversations with a project folder. Empty: the model of the chat. |
+| `tools.codeMode.default` | `'ask'` | Mode of a new conversation with a project folder: `ask`, `plan`, `auto` or `off`. |
+| `tools.codeMode.extraTools` | `[]` | Tools or toolsets to add to the ones for programming. |
+| `tools.codeMode.finishCheck` | `true` | Changed files must be checked before a run ends. |
+| `tools.codeMode.approvalTimeoutMs` | `900000` | How long a question to the user waits. |
+| `tools.codeMode.shellUndo` | on, 10,000 files, 200 MB | Make changes by shell commands reversible (`enabled`, `maxFiles`, `maxMb`). |
 | `tools.web.searchProvider` | `'duckduckgo'` | `duckduckgo`, `searxng`, or `brave`. (`mock` removed.) |
 | `tools.web.searxngUrl` | *(unset)* | SearXNG instance URL. |
 | `tools.web.braveUrl` | `https://api.search.brave.com` | Base address of the Brave Search API. Change it for a gateway that speaks the same API. The key is `BRAVE_API_KEY`. |

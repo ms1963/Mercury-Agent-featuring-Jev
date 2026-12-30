@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.5.0
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.6.0
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v6.5.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v6.6.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -258,7 +258,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.5.0"
+node packages/cli/dist/bin.js version      # → "mercury 6.6.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -739,6 +739,7 @@ Slash commands are implemented once (`core/src/agent/commands.ts`) and behave id
 | `/tools` | List currently available tools |
 | `/sessions [query]` | List or search sessions |
 | `/folder [name\|new <name or address>\|none]` | List, choose, create or leave a project folder (§3.9) |
+| `/code [plan\|ask\|auto\|off]` | Show or change what Mercury may do in the project folder without asking (§3.9) |
 | `/exit`, `/quit` | Leave the REPL (REPL only) |
 
 ## 3.4 Sessions: Mercury's long-term conversation memory
@@ -836,6 +837,23 @@ A conversation can work in one **project folder**. File tools, commands, checks 
 - One message may take up to 100 steps. When a conversation fills the window of the model, Mercury shortens older parts and keeps the task. After a stop, "continue" goes on from there.
 - Mercury commits in the folder, but does not push. Ask for a download to get the folder as a zip file.
 - Files such as `.env` stay closed for reading, searching, renaming and downloading.
+
+### How much Mercury may do on its own
+
+The button next to the folder shows the mode of the conversation. You can change it at any time.
+
+| Mode | What happens |
+|---|---|
+| Plan | Mercury reads the project, runs its checks and answers with a plan. It changes nothing. |
+| Ask | You see every change and every command that does more than read, and decide. New conversations start here. |
+| Auto | Mercury works on its own. It asks for risky commands and before anything leaves the folder. |
+| Chat | A normal conversation with all tools and the general rules. |
+
+![A question in the mode Ask: the lines that would change, with the buttons Approve, Allow all file changes and Deny](screenshots/code-mode.png)
+
+On the command line `mercury code` works on the project in the current folder and asks before changes; `--plan`, `--ask` and `--auto` choose the mode, `--folder <dir>` another folder. In an editor the modes are in its own menu, in any chat `/code` shows and changes them.
+
+When Mercury finishes, a line under the answer says whether the changes were checked. `/rollback` takes back changes, also those made by a shell command.
 
 > **🛠 For admins.** The container needs Docker. Its image is built once on first use (about 900 MB, access to Docker Hub and the Debian package servers). Memory, processors, steps, an image of your own and a fixed model are set under `tools.projectFolders`. For private repositories the server needs `GH_TOKEN`; only an admin may copy those.
 
@@ -2200,11 +2218,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 6.5.0**) | — |
+| `version`, `-v` | Print the version (**mercury 6.6.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v6.5.0** release (every workspace
-> `package.json` is `6.5.0`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 6.5.0** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v6.6.0** release (every workspace
+> `package.json` is `6.6.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 6.6.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

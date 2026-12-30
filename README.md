@@ -17,7 +17,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v6.5.0-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v6.6.0-6f42c1.svg)
 
 [![Install on macOS with Homebrew](https://img.shields.io/badge/macOS-Homebrew-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white&logo=apple)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#macos)
 [![Install on Windows with winget or Scoop](https://img.shields.io/badge/Windows-winget_%C2%B7_Scoop-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#windows)
@@ -467,8 +467,13 @@ tests and commit the result.
 
 - **Web chat:** choose **Project** next to the message box and enter the address of a git repository. Commands run in a container that sees
   only this folder.
-- **Terminal:** `cd my-project`, then `mercury chat "Run the tests and fix what fails"`.
+- **Terminal:** `cd my-project`, then `mercury code "Run the tests and fix what fails"`.
 - **Editor:** Mercury works in the folder the editor has open, see the next section.
+
+You decide how much Mercury may do on its own: **Plan** only reads and answers with a plan, **Ask** shows every change first, **Auto** works alone
+and asks for risky commands and before anything leaves the folder. More: `mercury help code-mode` ([page](docs/help/code-mode.md)).
+
+![A question in the mode Ask: the lines that would change, with the buttons Approve, Allow all file changes and Deny](docs/screenshots/code-mode.png)
 
 It needs Docker. Mercury commits, but does not push. More: `mercury help project-folders`
 ([page](docs/help/project-folders.md)).

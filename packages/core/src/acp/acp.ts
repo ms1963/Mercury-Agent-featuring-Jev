@@ -99,7 +99,14 @@ export type AcpSessionUpdate =
   | { sessionUpdate: 'agent_message_chunk'; content: AcpContentBlock }
   | { sessionUpdate: 'agent_thought_chunk'; content: AcpContentBlock }
   | { sessionUpdate: 'tool_call'; toolCallId: string; title: string; status: string; rawInput?: unknown }
-  | { sessionUpdate: 'tool_call_update'; toolCallId: string; status: string; content?: AcpContentBlock[] };
+  | { sessionUpdate: 'tool_call_update'; toolCallId: string; status: string; content?: AcpContentBlock[] }
+  | { sessionUpdate: 'current_mode_update'; currentModeId: string };
+
+/** The modes a session offers in the editor, and the one it is in (`session/new`, `session/set_mode`). */
+export interface AcpModes {
+  currentModeId: string;
+  availableModes: Array<{ id: string; name: string; description?: string }>;
+}
 
 /**
  * Capabilities the *client* (editor) advertises in `initialize`. Mercury negotiates against these:
@@ -125,6 +132,8 @@ export interface AcpPromptOptions {
   sessionId: string;
   /** The folder the editor opened the session with. */
   cwd?: string;
+  /** The mode chosen in the editor; undefined when the session offers none. */
+  mode?: string;
   /** Abort signal raised when the client sends `session/cancel`. */
   signal?: AbortSignal;
   /** Push a `session/update` sub-notification (streaming chunks / tool calls). */
@@ -148,6 +157,10 @@ export interface AcpAgent {
    * `output` as a duplicate final `agent_message_chunk`).
    */
   runPrompt(input: string, opts: AcpPromptOptions): Promise<{ output: string; stopReason?: AcpStopReason; streamed?: boolean }>;
+  /** The modes of a session in this folder; undefined when there is nothing to choose. */
+  modes?(cwd: string | undefined): AcpModes | undefined;
+  /** The mode was changed, possibly in the middle of a turn. */
+  setMode?(sessionId: string, mode: string): void;
   /** List the Mercury tool specs reachable over ACP (optional extension surface). */
   toolSpecs?(): ToolSpec[];
   /** Invoke one Mercury tool by name (optional extension surface). */
@@ -158,6 +171,7 @@ export interface AcpAgent {
 export interface AcpSession {
   id: string;
   cwd?: string;
+  modes?: AcpModes;
   /** Monotonic counter used to mint stable session ids when no id generator is injected. */
   turns: number;
   /** Set when the client cancels the in-flight turn. */
@@ -322,8 +336,20 @@ export async function handleAcpMessage(
         if (!state.initialized) return guardInit(id, notification);
         const sid = state.nextSessionId();
         const cwd = typeof params.cwd === 'string' ? params.cwd : undefined;
-        state.sessions.set(sid, { id: sid, cwd, turns: 0, cancelled: false });
-        return respond(id, notification, { sessionId: sid });
+        const modes = agent.modes?.(cwd);
+        state.sessions.set(sid, { id: sid, cwd, turns: 0, cancelled: false, ...(modes ? { modes } : {}) });
+        return respond(id, notification, { sessionId: sid, ...(modes ? { modes } : {}) });
+      }
+
+      case 'session/set_mode': {
+        if (!state.initialized) return guardInit(id, notification);
+        const session = state.sessions.get(String(params.sessionId));
+        if (!session) return respond(id, notification, undefined, acpError(id, ACP_ERROR.invalidParams, `unknown session "${String(params.sessionId)}"`));
+        const mode = session.modes?.availableModes.find((x) => x.id === params.modeId);
+        if (!session.modes || !mode) return respond(id, notification, undefined, acpError(id, ACP_ERROR.invalidParams, `unknown mode "${String(params.modeId)}"`));
+        session.modes = { ...session.modes, currentModeId: mode.id };
+        agent.setMode?.(session.id, mode.id);
+        return respond(id, notification, {});
       }
 
       case 'session/load':
@@ -405,6 +431,7 @@ async function handlePrompt(
     r = await agent.runPrompt(input, {
       sessionId: sid,
       cwd: session.cwd,
+      mode: session.modes?.currentModeId,
       signal: controller.signal,
       onUpdate,
       clientCapabilities: state.clientCapabilities,

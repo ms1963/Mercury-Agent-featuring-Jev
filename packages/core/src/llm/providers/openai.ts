@@ -2,10 +2,10 @@
  * OpenAI Chat Completions compatible provider. Serves OpenAI, OpenRouter, LM Studio,
  * Ollama (/v1), vLLM, llama.cpp server and any other OpenAI-compatible endpoint.
  */
-import type { DeltaHandler, LLMRequest, LLMResponse, ModelCapabilities, ModelInfo, ToolCall } from '../../types/messages.js';
+import type { DeltaHandler, LLMRequest, LLMResponse, ModelCapabilities, ModelInfo, TokenUsage, ToolCall } from '../../types/messages.js';
 import { MercuryError, safeJsonParse } from '../../types/common.js';
 import { nativeImages, textWithAttachments } from '../content.js';
-import { isCutOff, readArguments, requestBody } from '../generation.js';
+import { CACHE_MARK, cacheMarks, isCutOff, readArguments, requestBody, withCacheUsage } from '../generation.js';
 import { guessCapabilities, isEventStream, postJson, ProviderError, sseData, STREAM_ABOVE_TOKENS, type LLMProvider } from '../provider.js';
 
 export interface OpenAICompatibleOptions {
@@ -61,6 +61,15 @@ export function isKeyMalformed(type: string, key: string): boolean {
 }
 
 type WireMessage = Record<string, unknown>;
+
+interface WireUsage {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  prompt_tokens_details?: { cached_tokens?: number | null; cache_write_tokens?: number | null } | null;
+}
+
+const usageOf = (u: WireUsage | undefined): TokenUsage =>
+  withCacheUsage({ inputTokens: u?.prompt_tokens ?? 0, outputTokens: u?.completion_tokens ?? 0 }, u?.prompt_tokens_details?.cached_tokens, u?.prompt_tokens_details?.cache_write_tokens);
 
 /** OpenRouter says "tool_calls" for a call that was cut off; the word of the model's own service has the truth. */
 interface FinishReasons {
@@ -143,8 +152,12 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
   toWire(req: LLMRequest): WireMessage[] {
     const caps = this.capabilities(req.model);
+    // Most services find a repeated beginning on their own. Claude behind OpenRouter wants it marked.
+    const marks = this.type === 'openrouter' && /^~?anthropic\//.test(req.model) ? cacheMarks(req.messages, !!req.tools?.length) : undefined;
+    const marked = (text: string): WireMessage[] => [{ type: 'text', text, ...CACHE_MARK }];
     return req.messages.map((m): WireMessage => {
-      if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId, content: m.content };
+      if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId, content: marks?.at.has(m) ? marked(m.content) : m.content };
+      if (marks && m.role === 'system' && m.stable && m.stable < m.content.length) return { role: 'system', content: [...marked(m.content.slice(0, m.stable)), { type: 'text', text: m.content.slice(m.stable) }] };
       if (m.role === 'assistant') {
         return {
           role: 'assistant',
@@ -156,7 +169,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
       }
       const images = nativeImages(m, caps);
       const text = textWithAttachments(m, caps, images.length > 0);
-      if (!images.length) return { role: m.role, content: text };
+      if (!images.length) return { role: m.role, content: marks?.at.has(m) ? marked(text) : text };
       return {
         role: m.role,
         content: [{ type: 'text', text }, ...images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.base64}` } }))],
@@ -204,7 +217,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     const json = (await res.json()) as {
       model?: string;
       choices?: Array<{ message?: { content?: string | null; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> } } & FinishReasons>;
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
+      usage?: WireUsage;
       error?: { message?: string; code?: number | string };
     };
     // OpenRouter reports some upstream failures as HTTP 200 with an `error` object and no choices.
@@ -218,7 +231,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     return {
       content: choice?.message?.content ?? '',
       toolCalls,
-      usage: { inputTokens: json.usage?.prompt_tokens ?? 0, outputTokens: json.usage?.completion_tokens ?? 0 },
+      usage: usageOf(json.usage),
       model: json.model ?? model,
       finishReason: toolCalls.length ? 'tool_calls' : (choice?.finish_reason ?? 'stop'),
       ...(cutOff ? { cutOff } : {}),
@@ -229,16 +242,16 @@ export class OpenAICompatibleProvider implements LLMProvider {
     let content = '';
     let finish = 'stop';
     let native: string | undefined;
-    let usage = { inputTokens: 0, outputTokens: 0 };
+    let usage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
     const calls = new Map<number, { id: string; name: string; args: string }>();
     for await (const data of sseData(res)) {
       if (data === '[DONE]') break;
       const chunk = safeJsonParse<{
         choices?: Array<{ delta?: { content?: string; tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }> } } & FinishReasons>;
-        usage?: { prompt_tokens?: number; completion_tokens?: number };
+        usage?: WireUsage;
       }>(data);
       if (!chunk) continue;
-      if (chunk.usage) usage = { inputTokens: chunk.usage.prompt_tokens ?? 0, outputTokens: chunk.usage.completion_tokens ?? 0 };
+      if (chunk.usage) usage = usageOf(chunk.usage);
       const choice = chunk.choices?.[0];
       if (!choice) continue;
       if (choice.delta?.content) {
@@ -249,7 +262,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         const cur = calls.get(tc.index) ?? { id: '', name: '', args: '' };
         if (tc.id) cur.id = tc.id;
         if (tc.function?.name) cur.name += tc.function.name;
-        if (tc.function?.arguments) cur.args += tc.function.arguments;
+        if (tc.function?.arguments) cur.args += typeof tc.function.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function.arguments);
         calls.set(tc.index, cur);
       }
       if (choice.finish_reason) finish = choice.finish_reason;

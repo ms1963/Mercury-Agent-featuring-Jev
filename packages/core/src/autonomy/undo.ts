@@ -8,12 +8,15 @@
  * post-image was changed by someone else since: it is reported as a conflict and skipped unless
  * `force` is set. Restores are idempotent (entries already restored are not applied again).
  *
- * Only workspace files are covered. Shell commands, HTTP calls, messages, memory, schedules, skills
- * and MCP tools are not reversible and are marked as such in the receipt.
+ * Only files of the workspace are covered. What a shell command changed in a project folder is found by
+ * comparing the folder before and after it (addChanges, v6.6.0); everything else a command does, HTTP
+ * calls, messages, memory, schedules, skills and MCP tools are not reversible and are marked as such in
+ * the receipt.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import type { FileChange } from '../tools/types.js';
 
 /** Tools whose file effects can be captured, and the argument(s) naming their target paths. */
 export const REVERSIBLE_FILE_TOOLS: Record<string, string[]> = {
@@ -175,6 +178,24 @@ export class UndoStore {
       e.postSha = existsSync(e.path) && statSync(e.path).isFile() ? sha(readFileSync(e.path)) : 'absent';
     }
     m.entries = m.entries.filter((e) => !(e.action === cap.action && (e.pre === 'absent' ? e.postSha === 'absent' : e.postSha === e.preSha)));
+    this.save(m);
+  }
+
+  /** Record files that a command has already changed. `root` is the folder they lie in. */
+  addChanges(runId: string, action: number, tool: string, changes: FileChange[], root: string): void {
+    if (!changes.length) return;
+    const m = this.manifest(runId) ?? { runId, createdAt: new Date().toISOString(), entries: [] };
+    mkdirSync(this.dir(runId), { recursive: true, mode: 0o700 });
+    changes.forEach((c, i) => {
+      const postSha = existsSync(c.path) && statSync(c.path).isFile() ? sha(readFileSync(c.path)) : 'absent';
+      const entry: UndoEntry = { action, tool, path: c.path, rel: relative(root, c.path), pre: c.before ? 'file' : 'absent', postSha };
+      if (c.before) {
+        entry.blob = `${action}-s${i}.pre`;
+        copyFileSync(c.before, join(this.dir(runId), entry.blob));
+        entry.preSha = sha(readFileSync(c.before));
+      }
+      m.entries.push(entry);
+    });
     this.save(m);
   }
 

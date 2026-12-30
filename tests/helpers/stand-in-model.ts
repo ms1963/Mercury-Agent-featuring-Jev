@@ -14,6 +14,7 @@ export interface SentBody {
   messages: SentMessage[];
   tools?: Array<{ function: { name: string } }>;
   response_format?: unknown;
+  stream?: boolean;
 }
 
 /** Text, or calls of tools. */
@@ -35,6 +36,13 @@ export class StandInModel {
         this.bodies.push(body);
         void Promise.resolve(this.next(body, this.bodies.length)).then((a) => {
           const message = typeof a === 'string' ? { content: a } : { content: '', tool_calls: a.map((c) => ({ id: `call_${++this.calls}`, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) };
+          const finish = typeof a === 'string' ? 'stop' : 'tool_calls';
+          if (body.stream) {
+            const delta = { ...message, ...('tool_calls' in message ? { tool_calls: message.tool_calls.map((c, index) => ({ index, ...c })) } : {}) };
+            res.writeHead(200, { 'content-type': 'text/event-stream' });
+            res.end(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }], usage: { prompt_tokens: 5, completion_tokens: 5 } })}\n\ndata: [DONE]\n\n`);
+            return;
+          }
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(JSON.stringify({ choices: [{ message, finish_reason: typeof a === 'string' ? 'stop' : 'tool_calls' }], usage: { prompt_tokens: 5, completion_tokens: 5 } }));
         });

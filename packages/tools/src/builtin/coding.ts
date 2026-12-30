@@ -12,12 +12,13 @@
  *
  * Dependency-free: Node built-ins plus shelling out to the project's own toolchain (git/tsc/eslint/…).
  */
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
+import { defineTool, type AnyTool, type ChangePreview, type CheckReport, type CheckStatus, type ToolContext } from '@mercury/core';
 import { prepareMargin, runInPlace } from '../terminal/place.js';
 import { arr, bool, num, params, resolvePath, snapshot, str, strEnum } from '../util.js';
 import { walk } from './files.js';
+import { undoable } from './shell-undo.js';
 import {
   assertAllowed,
   toWorkspaceRelative,
@@ -32,6 +33,7 @@ import {
   findMatches,
   diagnoseMiss,
   unifiedDiffSnippet,
+  previewChange,
   parsePatch,
   applyHunks,
   PatchParseError,
@@ -66,6 +68,36 @@ interface SingleEdit {
   replace_all?: boolean;
 }
 
+/** All edits applied to the text of a file in memory, or why one of them is not possible. */
+function applyEdits(before: string, edits: SingleEdit[], rel: string): { text: string; diffs: string[]; total: number } | { error: string } {
+  let text = before;
+  const diffs: string[] = [];
+  let total = 0;
+  for (const [i, edit] of edits.entries()) {
+    const where = `edit #${i + 1}`;
+    if (typeof edit?.old_string !== 'string' || typeof edit.new_string !== 'string') return { error: `${where}: old_string and new_string are required strings` };
+    // Tolerate accidental "<n>| " line-number prefixes copied from read_file's numbered output.
+    let oldText = edit.old_string;
+    if (!text.includes(oldText)) {
+      const stripped = stripLineNumberPrefixes(oldText);
+      if (stripped !== oldText && text.includes(stripped)) oldText = stripped;
+    }
+    const newText = stripLineNumberPrefixes(edit.new_string);
+
+    const matches = findMatches(text, oldText);
+    if (matches.length === 0) return { error: `${where} failed: old_string not found in ${rel}. ${diagnoseMiss(text, oldText)} (no changes written)` };
+    if (matches.length > 1 && !edit.replace_all) {
+      const lines = matches.map((m) => m.line).join(', ');
+      return { error: `${where} failed: old_string matches ${matches.length} times (lines ${lines}) in ${rel}. Add context to make it unique, or set replace_all=true (no changes written)` };
+    }
+    const first = matches[0]!;
+    diffs.push(unifiedDiffSnippet(text, first.index, oldText, newText));
+    text = edit.replace_all ? text.split(oldText).join(newText) : text.slice(0, first.index) + newText + text.slice(first.index + oldText.length);
+    total += edit.replace_all ? matches.length : 1;
+  }
+  return { text, diffs, total };
+}
+
 export const multiEdit = defineTool<{ path: string; edits: SingleEdit[] }>({
   name: 'multi_edit',
   description:
@@ -86,6 +118,15 @@ export const multiEdit = defineTool<{ path: string; edits: SingleEdit[] }>({
     },
     ['path', 'edits'],
   ),
+  async preview(a, ctx) {
+    const { abs, rel } = confine(ctx, a.path, true);
+    if (!existsSync(abs)) throw new Error(`file not found: ${rel}`);
+    assertReadBeforeWrite(ctx, abs);
+    const text = readFileSync(abs, 'utf8');
+    const r = applyEdits(text, Array.isArray(a.edits) ? a.edits : [], rel);
+    if ('error' in r) throw new Error(r.error);
+    return [previewChange(rel, text, r.text)];
+  },
   async execute(a, ctx) {
     let loc;
     try {
@@ -101,45 +142,13 @@ export const multiEdit = defineTool<{ path: string; edits: SingleEdit[] }>({
       return errorResult(`${errMsg(e)} (${loc.rel})`);
     }
 
-    let text = readFileSync(loc.abs, 'utf8');
-    const diffs: string[] = [];
-    let totalReplacements = 0;
-
-    for (let i = 0; i < a.edits.length; i++) {
-      const edit = a.edits[i]!;
-      const where = `edit #${i + 1}`;
-      if (typeof edit.old_string !== 'string' || typeof edit.new_string !== 'string') {
-        return errorResult(`${where}: old_string and new_string are required strings`);
-      }
-      // Tolerate accidental "<n>| " line-number prefixes copied from read_file's numbered output.
-      let oldText = edit.old_string;
-      if (!text.includes(oldText)) {
-        const stripped = stripLineNumberPrefixes(oldText);
-        if (stripped !== oldText && text.includes(stripped)) oldText = stripped;
-      }
-      const newText = stripLineNumberPrefixes(edit.new_string);
-
-      const matches = findMatches(text, oldText);
-      if (matches.length === 0) {
-        return errorResult(`${where} failed: old_string not found in ${loc.rel}. ${diagnoseMiss(text, oldText)} (no changes written)`);
-      }
-      if (matches.length > 1 && !edit.replace_all) {
-        const lines = matches.map((m) => m.line).join(', ');
-        return errorResult(
-          `${where} failed: old_string matches ${matches.length} times (lines ${lines}) in ${loc.rel}. Add context to make it unique, or set replace_all=true (no changes written)`,
-        );
-      }
-      const first = matches[0]!;
-      diffs.push(unifiedDiffSnippet(text, first.index, oldText, newText));
-      text = edit.replace_all ? text.split(oldText).join(newText) : text.slice(0, first.index) + newText + text.slice(first.index + oldText.length);
-      totalReplacements += edit.replace_all ? matches.length : 1;
-    }
-
+    const r = applyEdits(readFileSync(loc.abs, 'utf8'), a.edits, loc.rel);
+    if ('error' in r) return errorResult(r.error);
     // Every edit validated in memory — write once.
     snapshot(ctx, loc.abs, `multi_edit ${a.path}`);
-    writeFileSync(loc.abs, text);
+    writeFileSync(loc.abs, r.text);
     recordWrite(ctx, loc.abs);
-    return ok(`applied ${a.edits.length} edit(s), ${totalReplacements} replacement(s) in ${loc.rel}`, diffs.join('\n---\n'));
+    return ok(`applied ${a.edits.length} edit(s), ${r.total} replacement(s) in ${loc.rel}`, r.diffs.join('\n---\n'));
   },
 });
 
@@ -152,6 +161,66 @@ interface PlannedWrite {
   write?: { abs: string; content: string };
   delete?: string; // abs path to delete
   snapshot: string[]; // abs paths to snapshot before applying
+  preview: () => ChangePreview;
+}
+
+/** The operations of a patch, checked against the files as they are; nothing is written. */
+function planPatch(ctx: ToolContext, patch: string): { planned: PlannedWrite[]; warnings: string[] } | { error: string } {
+  let ops;
+  try {
+    ops = parsePatch(patch);
+  } catch (e) {
+    if (e instanceof PatchParseError) return { error: `patch parse failed: ${e.message}` };
+    return { error: `patch parse failed: ${errMsg(e)}` };
+  }
+
+  const planned: PlannedWrite[] = [];
+  const warnings: string[] = [];
+
+  try {
+    for (const op of ops) {
+      if (op.kind === 'add') {
+        const loc = confine(ctx, op.path, true);
+        if (existsSync(loc.abs)) return { error: `cannot Add File ${loc.rel}: already exists (use Update File)` };
+        planned.push({ status: `A ${loc.rel}`, write: { abs: loc.abs, content: op.content }, snapshot: [loc.abs], preview: () => previewChange(loc.rel, undefined, op.content) });
+      } else if (op.kind === 'delete') {
+        const loc = confine(ctx, op.path, true);
+        if (!existsSync(loc.abs)) return { error: `cannot Delete File ${loc.rel}: not found` };
+        assertReadBeforeWrite(ctx, loc.abs);
+        planned.push({ status: `D ${loc.rel}`, delete: loc.abs, snapshot: [loc.abs], preview: () => previewChange(loc.rel, readFileSync(loc.abs, 'utf8'), undefined) });
+      } else if (op.kind === 'update') {
+        const loc = confine(ctx, op.path, true);
+        if (!existsSync(loc.abs)) return { error: `cannot Update File ${loc.rel}: not found (use Add File to create it)` };
+        assertReadBeforeWrite(ctx, loc.abs);
+        const before = readFileSync(loc.abs, 'utf8');
+        const res = applyHunks(before, op.hunks, loc.rel);
+        warnings.push(...res.warnings);
+        planned.push({ status: `M ${loc.rel} (+${res.added} -${res.removed})`, write: { abs: loc.abs, content: res.content }, snapshot: [loc.abs], preview: () => previewChange(loc.rel, before, res.content) });
+      } else {
+        // move
+        const from = confine(ctx, op.from, true);
+        const to = confine(ctx, op.to, true);
+        if (!existsSync(from.abs)) return { error: `cannot Move File ${from.rel}: source not found` };
+        if (existsSync(to.abs)) return { error: `cannot Move File to ${to.rel}: destination already exists` };
+        assertReadBeforeWrite(ctx, from.abs);
+        const before = readFileSync(from.abs, 'utf8');
+        let content = before;
+        let counts = '';
+        if (op.hunks.length) {
+          const res = applyHunks(content, op.hunks, to.rel);
+          warnings.push(...res.warnings);
+          content = res.content;
+          counts = ` (+${res.added} -${res.removed})`;
+        }
+        const moved = content;
+        planned.push({ status: `R ${from.rel} -> ${to.rel}${counts}`, write: { abs: to.abs, content }, delete: from.abs, snapshot: [from.abs, to.abs], preview: () => previewChange(`${from.rel} → ${to.rel}`, before, moved) });
+      }
+    }
+  } catch (e) {
+    if (e instanceof PatchApplyError) return { error: `patch does not apply: ${e.message} (no files changed)` };
+    return { error: `${errMsg(e)} (no files changed)` };
+  }
+  return { planned, warnings };
 }
 
 export const applyPatch = defineTool<{ patch: string }>({
@@ -166,58 +235,15 @@ export const applyPatch = defineTool<{ patch: string }>({
   risk: 'moderate',
   sensitive: true,
   parameters: params({ patch: str('The patch text (Codex envelope)') }, ['patch']),
+  async preview(a, ctx) {
+    const plan = planPatch(ctx, a.patch);
+    if ('error' in plan) throw new Error(plan.error);
+    return plan.planned.map((p) => p.preview());
+  },
   async execute(a, ctx) {
-    let ops;
-    try {
-      ops = parsePatch(a.patch);
-    } catch (e) {
-      if (e instanceof PatchParseError) return errorResult(`patch parse failed: ${e.message}`);
-      return errorResult(`patch parse failed: ${errMsg(e)}`);
-    }
-
-    const planned: PlannedWrite[] = [];
-    const warnings: string[] = [];
-
-    try {
-      for (const op of ops) {
-        if (op.kind === 'add') {
-          const loc = confine(ctx, op.path, true);
-          if (existsSync(loc.abs)) return errorResult(`cannot Add File ${loc.rel}: already exists (use Update File)`);
-          planned.push({ status: `A ${loc.rel}`, write: { abs: loc.abs, content: op.content }, snapshot: [loc.abs] });
-        } else if (op.kind === 'delete') {
-          const loc = confine(ctx, op.path, true);
-          if (!existsSync(loc.abs)) return errorResult(`cannot Delete File ${loc.rel}: not found`);
-          assertReadBeforeWrite(ctx, loc.abs);
-          planned.push({ status: `D ${loc.rel}`, delete: loc.abs, snapshot: [loc.abs] });
-        } else if (op.kind === 'update') {
-          const loc = confine(ctx, op.path, true);
-          if (!existsSync(loc.abs)) return errorResult(`cannot Update File ${loc.rel}: not found (use Add File to create it)`);
-          assertReadBeforeWrite(ctx, loc.abs);
-          const res = applyHunks(readFileSync(loc.abs, 'utf8'), op.hunks, loc.rel);
-          warnings.push(...res.warnings);
-          planned.push({ status: `M ${loc.rel} (+${res.added} -${res.removed})`, write: { abs: loc.abs, content: res.content }, snapshot: [loc.abs] });
-        } else {
-          // move
-          const from = confine(ctx, op.from, true);
-          const to = confine(ctx, op.to, true);
-          if (!existsSync(from.abs)) return errorResult(`cannot Move File ${from.rel}: source not found`);
-          if (existsSync(to.abs)) return errorResult(`cannot Move File to ${to.rel}: destination already exists`);
-          assertReadBeforeWrite(ctx, from.abs);
-          let content = readFileSync(from.abs, 'utf8');
-          let counts = '';
-          if (op.hunks.length) {
-            const res = applyHunks(content, op.hunks, to.rel);
-            warnings.push(...res.warnings);
-            content = res.content;
-            counts = ` (+${res.added} -${res.removed})`;
-          }
-          planned.push({ status: `R ${from.rel} -> ${to.rel}${counts}`, write: { abs: to.abs, content }, delete: from.abs, snapshot: [from.abs, to.abs] });
-        }
-      }
-    } catch (e) {
-      if (e instanceof PatchApplyError) return errorResult(`patch does not apply: ${e.message} (no files changed)`);
-      return errorResult(`${errMsg(e)} (no files changed)`);
-    }
+    const plan = planPatch(ctx, a.patch);
+    if ('error' in plan) return errorResult(plan.error);
+    const { planned, warnings } = plan;
 
     // All ops validated — snapshot every affected path, then apply.
     for (const p of planned) for (const s of p.snapshot) snapshot(ctx, s, `apply_patch ${toWorkspaceRelative(ctx.workdir, s)}`);
@@ -262,6 +288,24 @@ function readJson(path: string): Record<string, unknown> | undefined {
   }
 }
 
+function readText(path: string): string {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function hasPythonTests(workdir: string): boolean {
+  return ['.', 'tests', 'test'].some((d) => {
+    try {
+      return readdirSync(join(workdir, d)).some((f) => /^(test_.*|.*_test)\.py$/.test(f));
+    } catch {
+      return false;
+    }
+  });
+}
+
 /** Discover the project's verification commands: `.mercury/checks.json` first, else auto-detect. */
 export function discoverChecks(workdir: string): DiscoveredCheck[] {
   const checks: DiscoveredCheck[] = [];
@@ -292,17 +336,21 @@ export function discoverChecks(workdir: string): DiscoveredCheck[] {
     ['format', ['format', 'fmt', 'prettier']],
   ];
   for (const [kind, names] of scriptKinds) {
-    const name = names.find((n) => typeof scripts[n] === 'string');
+    // What `npm init` writes as a test is no test.
+    const name = names.find((n) => typeof scripts[n] === 'string' && !/no test specified/.test(scripts[n]));
     if (name) add(kind, `npm run ${name}`, 'package.json');
   }
   if (!seen.has('typecheck') && existsSync(join(workdir, 'tsconfig.json')) && findTsc(workdir)) {
     add('typecheck', 'npx tsc --noEmit', 'tsconfig.json');
   }
-  if (existsSync(join(workdir, 'pyproject.toml')) || existsSync(join(workdir, 'setup.cfg'))) {
+  const has = (...names: string[]): boolean => names.some((n) => existsSync(join(workdir, n)));
+  if (has('pyproject.toml', 'setup.cfg')) {
+    const text = ['pyproject.toml', 'setup.cfg'].map((n) => readText(join(workdir, n))).join('\n');
     add('test', 'pytest -q', 'pyproject');
-    add('lint', 'ruff check .', 'pyproject');
-    add('typecheck', 'mypy .', 'pyproject');
-  }
+    // A tool the project does not use would report hundreds of things nobody asked about.
+    if (/\bruff\b/.test(text) || has('ruff.toml', '.ruff.toml')) add('lint', 'ruff check .', 'pyproject');
+    if (/\bmypy\b/.test(text) || has('mypy.ini', '.mypy.ini')) add('typecheck', 'mypy .', 'pyproject');
+  } else if (has('pytest.ini', 'tox.ini', 'conftest.py', 'tests/conftest.py') || hasPythonTests(workdir)) add('test', 'pytest -q', 'tests');
   if (existsSync(join(workdir, 'Cargo.toml'))) {
     add('typecheck', 'cargo check', 'Cargo.toml');
     add('lint', 'cargo clippy', 'Cargo.toml');
@@ -314,8 +362,18 @@ export function discoverChecks(workdir: string): DiscoveredCheck[] {
     add('lint', 'go vet ./...', 'go.mod');
     add('test', 'go test ./...', 'go.mod');
   }
+  if (has('pom.xml')) add('test', `${has('mvnw') ? './mvnw' : 'mvn'} -q test`, 'pom.xml');
+  if (has('build.gradle', 'build.gradle.kts')) add('test', `${has('gradlew') ? './gradlew' : 'gradle'} test`, 'build.gradle');
+  const make = readText(join(workdir, 'Makefile'));
+  for (const [kind, target] of [['test', 'test'], ['test', 'check'], ['lint', 'lint']] as Array<[CheckKind, string]>) if (new RegExp(`^${target}\\s*:(?!=)`, 'm').test(make)) add(kind, `make ${target}`, 'Makefile');
   return checks;
 }
+
+/** The name of a kind of check in the record of a run. */
+const REPORTED: Record<CheckKind, CheckReport['kind']> = { typecheck: 'types', lint: 'lint', test: 'test', build: 'build', format: 'format' };
+
+/** A filter is one or more arguments for the test program, and never a second command. */
+const asArgument = (filter: string): string => (/[;&|<>$`\\\n()]/.test(filter) ? `'${filter.replace(/'/g, `'\\''`)}'` : filter);
 
 /** Time for one check. A large test suite needs minutes. */
 const CHECK_MS = 600_000;
@@ -325,7 +383,7 @@ export const runChecks = defineTool<{ kinds?: string[]; paths?: string[]; test_f
   description:
     'Run the project\'s verification commands (typecheck / lint / test / build / format) and return normalised ' +
     'PASS/FAIL results. Commands come from .mercury/checks.json if present, else auto-detected from package.json ' +
-    'scripts, tsconfig.json, pyproject.toml, Cargo.toml or go.mod. Pass kinds to run a subset; test_filter to ' +
+    'scripts, tsconfig.json, pyproject.toml, Cargo.toml, go.mod, pom.xml, build.gradle or Makefile. Pass kinds to run a subset; test_filter to ' +
     'narrow tests. Degrades gracefully when a kind is not configured.',
   toolset: 'files',
   risk: 'moderate',
@@ -347,29 +405,39 @@ export const runChecks = defineTool<{ kinds?: string[]; paths?: string[]; test_f
     if (all.length === 0) return ok('no checks detected', 'Add a .mercury/checks.json or project config (package.json scripts, tsconfig.json, pyproject.toml, Cargo.toml, go.mod).');
 
     const want = a.kinds?.length ? new Set(a.kinds) : undefined;
-    const selected = want ? all.filter((c) => want.has(c.kind)) : all;
+    // Formatting rewrites files. In code mode that is a change like any other, and only made when asked for.
+    const selected = want ? all.filter((c) => want.has(c.kind)) : ctx.code ? all.filter((c) => c.kind !== 'format') : all;
 
     // Report kinds the user asked for but that are not configured.
     const notConfigured = want ? [...want].filter((k) => !all.some((c) => c.kind === k)) : [];
 
     const results: string[] = [];
-    let anyFail = false;
-    for (const check of selected) {
+    const reports: CheckReport[] = [];
+    const run = async (check: DiscoveredCheck): Promise<void> => {
       let command = check.command;
-      if (check.kind === 'test' && a.test_filter) command += ` ${/^(npm|yarn|pnpm) /.test(command) ? '-- ' : ''}${a.test_filter}`;
+      if (check.kind === 'test' && a.test_filter) command += ` ${/^(npm|yarn|pnpm) /.test(command) ? '-- ' : ''}${asArgument(a.test_filter)}`;
       const r = await runInPlace(ctx, ['bash', ctx.folder?.kind === 'project' ? '-c' : '-lc', command], { cwd: workdir, timeoutMs: CHECK_MS, runsCode: true });
       const passed = r.exitCode === 0 && !r.timedOut;
-      if (!passed) anyFail = true;
-      const status = r.timedOut ? 'TIMEOUT' : passed ? 'PASS' : 'FAIL';
-      const head = `[${status}] ${check.kind} (${check.source}: ${command})${r.exitCode !== null ? ` exit=${r.exitCode}` : ''}`;
+      const missing = !r.timedOut && (r.exitCode === 127 || /No module named (pytest|mypy|ruff)\b/.test(r.stderr));
+      const status: CheckStatus | 'missing' = passed ? 'passed' : missing ? 'missing' : 'failed';
+      reports.push({ kind: REPORTED[check.kind], command, status });
+      const head = `[${r.timedOut ? 'TIMEOUT' : passed ? 'PASS' : missing ? 'NOT INSTALLED' : 'FAIL'}] ${check.kind} (${check.source}: ${command})${r.exitCode !== null ? ` exit=${r.exitCode}` : ''}`;
       const body = passed ? '' : limitOutput(`${r.stdout}\n${r.stderr}`.trim(), 8_000);
       results.push(body ? `${head}\n${body}` : head);
+    };
+    let fileChanges;
+    for (const check of selected) {
+      if (check.kind === 'format') ({ fileChanges } = await undoable(ctx, 'run_checks format', () => run(check)));
+      else await run(check);
       if (ctx.signal?.aborted) break;
     }
     for (const k of notConfigured) results.push(`[SKIP] ${k}: no ${k} check configured`);
 
+    const count = (s: CheckReport['status']): number => reports.filter((r) => r.status === s).length;
     const detail = `ran ${selected.length} check(s)${notConfigured.length ? `, ${notConfigured.length} not configured` : ''}`;
-    return anyFail ? partial('some checks failed', results.join('\n\n')) : ok(detail, results.join('\n\n'));
+    const body = results.join('\n\n');
+    const out = count('failed') ? partial('some checks failed', body) : count('missing') ? partial(`${count('missing')} check(s) could not run here: a program is missing`, body) : ok(detail, body);
+    return { ...out, data: { checks: reports }, ...(fileChanges ? { fileChanges } : {}) };
   },
 });
 
@@ -411,9 +479,10 @@ export const diagnostics = defineTool<{ paths?: string[]; severity?: 'error' | '
     }
     const res = await collectTsDiagnostics({ workdir, paths: absPaths, severity: a.severity, timeoutMs: TYPES_MS, run: (argv, o) => runInPlace(ctx, argv, { ...o, runsCode: true }) });
     if (!res.ran) return ok(res.note ?? 'diagnostics not available');
-    if (res.diagnostics.length === 0) return ok(`no ${a.severity ?? ''} diagnostics${absPaths ? ' for the given paths' : ''}`.replace(/\s+/g, ' ').trim());
     const errors = res.diagnostics.filter((d) => d.severity === 'error').length;
-    return partial(`${res.diagnostics.length} diagnostic(s), ${errors} error(s)`, limitOutput(formatDiagnostics(res.diagnostics, workdir)));
+    const data: { checks: CheckReport[] } = { checks: [{ kind: 'types', command: 'tsc --noEmit', status: errors ? 'failed' : 'passed' }] };
+    if (res.diagnostics.length === 0) return { ...ok(`no ${a.severity ?? ''} diagnostics${absPaths ? ' for the given paths' : ''}`.replace(/\s+/g, ' ').trim()), data };
+    return { ...partial(`${res.diagnostics.length} diagnostic(s), ${errors} error(s)`, limitOutput(formatDiagnostics(res.diagnostics, workdir))), data };
   },
 });
 

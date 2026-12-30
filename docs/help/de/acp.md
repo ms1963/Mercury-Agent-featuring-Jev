@@ -31,7 +31,8 @@ Editor so, dass er `mercury acp serve` ausführt, statt es von Hand aufzurufen.
 | Methode | Art | Zweck |
 |---|---|---|
 | `initialize` | Request (Client→Agent) | Ganzzahlige Protokollversion aushandeln und Fähigkeiten austauschen. Es werden keine Auth-Methoden beworben; die `fs`- / `terminal`-Fähigkeiten des Clients werden erfasst. |
-| `session/new` | Request (Client→Agent) | Eine Konversationssitzung öffnen → `{ sessionId }`. |
+| `session/new` | Request (Client→Agent) | Eine Konversationssitzung öffnen → `{ sessionId }`. Mercury arbeitet in dem als `cwd` angegebenen Ordner (siehe `mercury help project-folders`). Die Antwort nennt auch die Modi Planen, Fragen, Auto und Chat; der Editor zeigt sie in seinem Menü. |
+| `session/set_mode` | Request (Client→Agent) | Den Modus einer Sitzung ändern (siehe `mercury help code-mode`). |
 | `session/list` | Request (Client→Agent) | Offene Sitzungen auflisten. |
 | `session/prompt` | Request (Client→Agent) | Einen Prompt-Turn ausführen; streamt `session/update`-Benachrichtigungen und antwortet dann mit `{ stopReason }`. |
 | `session/cancel` | Benachrichtigung (Client→Agent) | Den laufenden Turn einer Sitzung abbrechen (echter Abbruch). |

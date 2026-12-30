@@ -10,6 +10,9 @@ https-Adresse eines git-Repositorys an, um es zu kopieren. Die Unterhaltung merk
 listet `/folder` Ihre Ordner auf, `/folder <name>` wechselt, `/folder new <name>` oder `/folder new <adresse>` legt
 einen an, `/folder none` verlässt ihn.
 
+Die Schaltfläche neben dem Ordner sagt, was Mercury ohne Rückfrage tun darf: Planen, Fragen oder Auto.
+`mercury help code-mode` erklärt es.
+
 Die Ordner liegen in Ihrem eigenen Arbeitsbereich auf dem Server. Befehle, Prüfungen und git laufen in einem
 Container, der nur den gewählten Ordner und angehängte Dateien sieht. Er enthält git, Node.js, Python und einen
 C-Compiler. Dort installierte Pakete bleiben für diesen Ordner erhalten. Ein privates Repository kann ein Admin von
@@ -18,7 +21,8 @@ Zip-Datei zu erhalten. Mercury überträgt nichts auf einen entfernten Server (k
 
 ## Auf der Kommandozeile und im Editor
 
-`mercury chat` arbeitet innerhalb eines Softwareprojekts im aktuellen Ordner; `--folder <ordner>` nennt einen anderen,
+`mercury code` arbeitet am Projekt im aktuellen Ordner und fragt vor Änderungen. Auch `mercury chat` arbeitet innerhalb
+eines Softwareprojekts im aktuellen Ordner; `--folder <ordner>` nennt einen anderen,
 `--no-folder` keinen. Ein über ACP verbundener Editor nutzt den Ordner, den er geöffnet hat. Befehle laufen in einem
 Linux-Container auf diesem Ordner, in dem `.git` nur gelesen werden kann; Prüfungen und git laufen auf Ihrem Rechner.
 Auf einem Mac oder unter Windows installiert `npm install` im Container daher Linux-Programme. Mit

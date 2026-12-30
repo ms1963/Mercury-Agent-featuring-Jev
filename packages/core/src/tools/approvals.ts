@@ -24,7 +24,10 @@ export function approvalCode(id: string): string {
   return id.slice(-APPROVAL_CODE_LENGTH);
 }
 
-export type ApprovalHandler = (req: PendingApproval) => Promise<boolean>;
+/** The decision of a person. 'always': yes, and do not ask again for what `req.remember` describes. */
+export type ApprovalAnswer = boolean | 'always';
+
+export type ApprovalHandler = (req: PendingApproval) => Promise<ApprovalAnswer>;
 
 /** Tunables for how long unanswered approvals wait and which platforms can be answered via the API. */
 export interface ApprovalOptions {
@@ -37,7 +40,7 @@ export interface ApprovalOptions {
 }
 
 export class ApprovalService {
-  private pending = new Map<string, { req: PendingApproval; resolve: (ok: boolean) => void; timer: NodeJS.Timeout }>();
+  private pending = new Map<string, { req: PendingApproval; resolve: (answer: ApprovalAnswer) => void; timer: NodeJS.Timeout }>();
   private handlers = new Map<string, ApprovalHandler>();
   private readonly timeoutMs: number;
   private readonly noHandlerTimeoutMs: number;
@@ -72,6 +75,11 @@ export class ApprovalService {
   }
 
   async request(req: ApprovalRequest, meta: { runId?: string; userId: string; platform: string }): Promise<boolean> {
+    return (await this.ask(req, meta)) !== false;
+  }
+
+  /** As {@link request}, and tells whether the person does not want to be asked again. */
+  async ask(req: ApprovalRequest, meta: { runId?: string; userId: string; platform: string }): Promise<ApprovalAnswer> {
     const full: PendingApproval = { ...req, ...meta, id: newId('apr'), createdAt: new Date().toISOString() };
     const handler = this.handlers.get(meta.platform);
     // With a handler we await it directly. Without one we register a pending request that an API/UI
@@ -83,23 +91,25 @@ export class ApprovalService {
     // Listeners hear about the request after it can be answered.
     const announce = () => this.bus.emit({ type: 'approval.request', runId: meta.runId, userId: meta.userId, data: { ...full, waitMs } });
     if (handler) announce();
-    const decision = handler
-      ? await handler(full).catch(() => false)
-      : await new Promise<boolean>((resolve) => {
+    const answer = handler
+      ? await handler(full).catch((): ApprovalAnswer => false)
+      : await new Promise<ApprovalAnswer>((resolve) => {
           const timer = setTimeout(() => this.resolve(full.id, false, 'timeout'), waitMs);
           this.pending.set(full.id, { req: full, resolve, timer });
           announce();
         });
-    this.bus.emit({ type: 'approval.resolved', runId: meta.runId, userId: meta.userId, data: { id: full.id, approved: decision, tool: req.tool } });
-    return decision;
+    // Only where that was offered.
+    const always = answer === 'always' && !!req.remember;
+    this.bus.emit({ type: 'approval.resolved', runId: meta.runId, userId: meta.userId, data: { id: full.id, approved: answer !== false, tool: req.tool, ...(always ? { always } : {}) } });
+    return always ? 'always' : answer !== false;
   }
 
-  resolve(id: string, approved: boolean, _by = 'user'): boolean {
+  resolve(id: string, answer: ApprovalAnswer, _by = 'user'): boolean {
     const p = this.pending.get(id);
     if (!p) return false;
     clearTimeout(p.timer);
     this.pending.delete(id);
-    p.resolve(approved);
+    p.resolve(answer);
     return true;
   }
 
@@ -107,12 +117,12 @@ export class ApprovalService {
    * Resolve on behalf of an authenticated actor. Only the user whose run requested the
    * approval (or an admin) may decide it; anything else behaves like an unknown id.
    */
-  resolveAs(id: string, approved: boolean, actor: { userId: string; role: string }): boolean {
+  resolveAs(id: string, answer: ApprovalAnswer, actor: { userId: string; role: string }): boolean {
     const p = this.pending.get(id);
     if (!p) return false;
     if (p.req.userId !== actor.userId && actor.role !== 'admin') return false;
     if (p.req.requireAdmin && actor.role !== 'admin') return false;
-    return this.resolve(id, approved, actor.userId);
+    return this.resolve(id, answer, actor.userId);
   }
 
   /**

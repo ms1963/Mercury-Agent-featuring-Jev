@@ -8,6 +8,7 @@ import type { Attachment, JsonSchema } from '../types/messages.js';
 import type { ToolServices } from './services.js';
 import type { ToolTrafficState } from './tool-state.js';
 import type { RunFolder } from '../workspace/project-folders.js';
+import type { CodeRun, Remember } from '../agent/code-mode.js';
 
 export type ToolRisk = 'safe' | 'moderate' | 'dangerous';
 
@@ -23,6 +24,26 @@ export interface ToolResult {
    * page, the output of a program or a caught error that may carry one. Ignored on results that are not errors.
    */
   untrusted?: boolean;
+  /** Files a command changed, with their earlier content, so that the run can be undone (v6.6.0). */
+  fileChanges?: FileChange[];
+}
+
+/** One file as it was before a command changed, made or deleted it. */
+export interface FileChange {
+  /** Absolute path. */
+  path: string;
+  /** A copy of the earlier content. Missing: the file did not exist. */
+  before?: string;
+}
+
+/** What a call would change, for the person who decides. */
+export interface ChangePreview {
+  /** File the change is about, relative to the folder. */
+  path: string;
+  /** Lines with a sign in front: `+` added, `-` removed, a blank for context, `@` for a gap. */
+  lines: string[];
+  /** Lines left out at the end. */
+  more?: number;
 }
 
 export interface ApprovalRequest {
@@ -38,6 +59,10 @@ export interface ApprovalRequest {
   timeoutMs?: number;
   /** Optional category tag surfaced to front-ends (e.g. 'code' → render an inline code-approval card). */
   kind?: string;
+  /** What the call would change (code mode). */
+  preview?: ChangePreview[];
+  /** Offers "do not ask again in this conversation", and says what that covers (code mode). */
+  remember?: Remember;
 }
 
 export interface ToolContext {
@@ -53,6 +78,8 @@ export interface ToolContext {
   workdir: string;
   /** The folder this run works in (v6.5.0): commands, checks and git run where its files are. */
   folder?: RunFolder;
+  /** Set when the conversation is in code mode (v6.6.0): what may happen without asking. */
+  code?: CodeRun;
   /** Subagent depth (0 = top-level agent). */
   depth: number;
   /** Toolsets this agent may use (subagents get restricted sets). Undefined = all enabled. */
@@ -61,8 +88,8 @@ export interface ToolContext {
   personality?: string;
   services: ToolServices;
   emit(type: string, data: Record<string, unknown>): void;
-  /** Ask a human (or the configured policy) for approval. */
-  requestApproval(req: ApprovalRequest): Promise<boolean>;
+  /** Ask a human (or the configured policy) for approval. 'always' (yes, and do not ask again) only when `req.remember` offers it. */
+  requestApproval(req: ApprovalRequest): Promise<boolean | 'always'>;
   /**
    * Whether an approval on this run's platform can realistically be answered (an interactive handler
    * is registered, or the platform is declared API-answerable). When false, the executor avoids the
@@ -100,6 +127,11 @@ export interface Tool<A = Record<string, unknown>> {
   capabilityScope?: (args: A, ctx: ToolContext) => string | undefined;
   /** Return a reason string (or true) when this specific call needs approval. */
   needsApproval?: (args: A, ctx: ToolContext) => string | boolean | undefined;
+  /**
+   * What the call would change, shown to the person who has to allow it (code mode). Throws when the call can
+   * not work: nobody is asked about a change that would fail anyway.
+   */
+  preview?: (args: A, ctx: ToolContext) => Promise<ChangePreview[]>;
   timeoutMs?: number;
   /**
    * How long this very call may take, for tools that take a time limit as an argument or run several

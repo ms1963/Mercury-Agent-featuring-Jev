@@ -9,6 +9,9 @@ Choose **Project** next to the message box. Create an empty folder, or give the 
 repository to copy it. The conversation remembers its folder. In any chat `/folder` lists your folders,
 `/folder <name>` switches, `/folder new <name>` or `/folder new <address>` creates one, `/folder none` leaves it.
 
+The button next to the folder says what Mercury may do without asking: Plan, Ask or Auto. `mercury help code-mode`
+explains it.
+
 The folders lie in your own workspace on the server. Commands, checks and git run in a container that sees only
 the chosen folder and files you attached. It has git, Node.js, Python and a C compiler. Packages installed there
 stay for that folder. A private repository can be copied from GitHub by an admin when the server has a token
@@ -16,7 +19,8 @@ stay for that folder. A private repository can be copied from GitHub by an admin
 
 ## On the command line and in an editor
 
-`mercury chat` inside a software project works in the current folder; `--folder <dir>` names another one and
+`mercury code` works on the project in the current folder and asks before changes. `mercury chat` inside a software
+project works in the current folder too; `--folder <dir>` names another one and
 `--no-folder` none. An editor connected over ACP uses the folder it has open. Commands run in a Linux container on
 that folder, where `.git` can only be read; checks and git run on your computer. On a Mac or Windows computer
 `npm install` in the container therefore installs Linux programs. With `tools.terminal.backend: local` commands

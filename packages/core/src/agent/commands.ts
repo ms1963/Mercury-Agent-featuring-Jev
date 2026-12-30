@@ -8,6 +8,7 @@ import type { HelpSystem } from '../help/help.js';
 import type { UserProfileStore } from '../profile/store.js';
 import type { Reflector } from '../reflection/reflector.js';
 import type { ApprovalService } from '../tools/approvals.js';
+import { CODE_MODES, isCodeMode, storedCode, withCode } from './code-mode.js';
 import type { ProjectFolderInfo, ProjectFolderService } from '../workspace/project-folders.js';
 import type { Agent, RunOptions, RunResult } from './agent.js';
 import { formatInsights, formatUsage, insights, sessionUsage } from './insights.js';
@@ -186,27 +187,46 @@ export class CommandProcessor {
       const folders = d.services.extra.projectFolders as ProjectFolderService | undefined;
       const session = mem.getSession(o.sessionId);
       if (!folders || !session) return 'Project folders are not available here.';
-      const { folder: current, ...rest } = session.meta;
-      const choose = (name?: string) => mem.updateSession(o.sessionId, { meta: name ? { ...rest, folder: name } : rest });
+      const { folder: current, ...others } = session.meta;
+      /** In the web interface a folder brings the usual code mode along, as the button for the folder does. */
+      const { default: usual } = d.config.tools.codeMode;
+      const choose = (name?: string) => {
+        const mode = !name ? undefined : (storedCode(session.meta)?.mode ?? (o.platform === 'web' && !current && usual !== 'off' ? usual : undefined));
+        mem.updateSession(o.sessionId, { meta: withCode(name ? { ...others, folder: name } : others, mode && { ...storedCode(session.meta), mode }) });
+        return { folder: name ?? null, code: mode ?? null };
+      };
       const [first = '', ...words] = args.split(/\s+/);
       if (!first) return folderList(folders.list(o.principal), typeof current === 'string' ? current : undefined);
       if (first === 'none') {
-        choose();
-        return { output: 'This conversation works without a project folder.', sessionId: o.sessionId, data: { folder: null } };
+        return { output: 'This conversation works without a project folder.', sessionId: o.sessionId, data: choose() };
       }
       if (first === 'new') {
         const address = words.find((w) => /[/:@]/.test(w));
         const made = await folders.create(o.principal, { name: words.filter((w) => w !== address).join(' ') || undefined, url: address });
-        choose(made.name);
+        const data = choose(made.name);
         const output = made.state === 'copying'
           ? `Copying ${made.remote} into the project folder "${made.name}". /folder shows when it is ready. This conversation will work there.`
           : `Created the project folder "${made.name}". This conversation works there now.`;
-        return { output, sessionId: o.sessionId, data: { folder: made.name } };
+        return { output, sessionId: o.sessionId, data };
       }
       const found = folders.list(o.principal).find((f) => f.name === first && f.state !== 'failed');
       if (!found) return `There is no project folder "${first}". /folder lists yours, /folder new ${first} creates it.`;
-      choose(found.name);
-      return { output: `This conversation works in the project folder "${found.name}" now.`, sessionId: o.sessionId, data: { folder: found.name } };
+      return { output: `This conversation works in the project folder "${found.name}" now.`, sessionId: o.sessionId, data: choose(found.name) };
+    });
+    add('code', '/code [plan|ask|auto|off]', 'Work on the project folder: plan only, ask before changes, or on its own', async (args, o) => {
+      const session = mem.getSession(o.sessionId);
+      const inFolder = !!o.folder || typeof session?.meta.folder === 'string';
+      const wanted = args.trim().toLowerCase();
+      const now = o.codeMode === undefined ? storedCode(session?.meta)?.mode : o.codeMode;
+      if (!wanted) return `Code mode of this conversation: ${now ?? 'off'}\n/code plan   reads and checks, changes nothing, answers with a plan\n/code ask    asks before each change of a file and each other command\n/code auto   works on its own, asks for risky commands and for what leaves the folder\n/code off    normal chat`;
+      if (wanted === 'off') {
+        a.setCodeMode(o.sessionId, null);
+        return { output: 'Code mode is off for this conversation.', sessionId: o.sessionId, data: { code: null } };
+      }
+      if (!isCodeMode(wanted)) return `There is no code mode "${wanted}". Choose ${CODE_MODES.join(', ')} or off.`;
+      if (!inFolder || !session) return 'Code mode works on a project folder. Choose one first: /folder';
+      a.setCodeMode(o.sessionId, wanted);
+      return { output: `Code mode of this conversation: ${wanted}`, sessionId: o.sessionId, data: { code: wanted } };
     });
     add('personality', '/personality [name]', 'Show or switch the personality', async (args, o) => {
       if (!args) return `Personalities: ${d.personalities.list().map((p) => `${p.name} (${p.title})`).join(', ')}`;
@@ -257,7 +277,10 @@ export class CommandProcessor {
       const r = this.checkpoints.rollback(args || undefined, o.sessionId);
       return r.restored.length ? `Restored ${r.restored.length} file(s):\n${r.restored.join('\n')}` : 'No checkpoint to roll back.';
     });
-    add('approve', '/approve <id>', 'Approve a pending tool call', async (args, o) => (this.approvals.resolveAs(args, true, o.principal) ? 'Approved.' : `No pending approval ${args}.`));
+    add('approve', '/approve <id> [always]', 'Approve a pending tool call', async (args, o) => {
+      const [id = '', always] = args.split(/\s+/);
+      return this.approvals.resolveAs(id, always === 'always' ? 'always' : true, o.principal) ? 'Approved.' : `No pending approval ${id}.`;
+    });
     add('deny', '/deny <id>', 'Deny a pending tool call', async (args, o) => (this.approvals.resolveAs(args, false, o.principal) ? 'Denied.' : `No pending approval ${args}.`));
     add('approvals', '/approvals', 'List pending approvals', async (_a, o) => this.approvals.list(o.principal.userId).map((p) => `${p.id}  ${p.title}  ${p.detail.split('\n')[0]}`).join('\n') || 'No pending approvals.');
     add('memory', '/memory [query]', 'Show curated memory or search memories', async (args, o) => {

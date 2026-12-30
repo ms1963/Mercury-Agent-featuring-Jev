@@ -4,7 +4,7 @@ export interface Args {
   flags: Record<string, string | boolean>;
 }
 
-const BOOLEAN = new Set(['json', 'help', 'yes', 'no-services', 'stream', 'watch', 'admin', 'force', 'delta', 'no-llm', 'approve', 'npm', 'mcp', 'plugins', 'include-secrets', 'empty', 'all', 'build', 'use', 'purge', 'reveal', 'show-proposals', 'dot', 'no-approval', 'disabled', 'check', 'dry-run', 'no-folder']);
+const BOOLEAN = new Set(['json', 'help', 'yes', 'no-services', 'stream', 'watch', 'admin', 'force', 'delta', 'no-llm', 'approve', 'npm', 'mcp', 'plugins', 'include-secrets', 'empty', 'all', 'build', 'use', 'purge', 'reveal', 'show-proposals', 'dot', 'no-approval', 'disabled', 'check', 'dry-run', 'no-folder', 'plan', 'ask', 'auto']);
 
 export function parseArgs(argv: string[]): Args {
   const out: Args = { _: [], flags: {} };

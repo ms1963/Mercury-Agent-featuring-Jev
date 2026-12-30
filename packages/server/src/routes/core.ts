@@ -2,7 +2,7 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { SCOPES, audioFormat, ensureUserWorkspace, listUserWorkspace, newId, requireProjectFolder, type Attachment } from '@mercury/core';
+import { CODE_MODES, SCOPES, audioFormat, ensureUserWorkspace, isCodeMode, listUserWorkspace, newId, requireProjectFolder, storedCode, withCode, type Attachment, type CodeMode } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { defaultRepoDir, detectServerInstall, getVersionStatus, isUpdateRunning, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, settleProgress, startUpdate, type VersionStatus } from '../self-update.js';
 import { AgentOrchestrator, OrchestratorBusyError } from '../agents/orchestrator.js';
@@ -198,6 +198,13 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     if (b.folder === undefined || b.folder === null || b.folder === '') return b.folder === undefined ? undefined : null;
     return str(b.folder, 'folder');
   };
+  /** The code mode a request names, in the same way: a mode sets it, null or "" is a normal conversation. */
+  const codeOf = (b: Body, key: 'codeMode' | 'code'): CodeMode | null | undefined => {
+    const v = b[key];
+    if (v === undefined || isCodeMode(v)) return v;
+    if (v === null || v === '') return null;
+    throw new HttpError(400, `unknown code mode: use ${CODE_MODES.join(', ')} or null`);
+  };
   app.post('/api/chat', async (req, reply) => {
     const p = auth(req, 'chat');
     const b = req.body as Body;
@@ -216,9 +223,10 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const rawSessionId = b.sessionId as string | undefined;
     const projectFolder = folderOf(b);
     if (projectFolder) requireProjectFolder(m.config.dataDir, p.username, projectFolder); // before a session is created for it
+    const codeMode = codeOf(b, 'codeMode');
     const isControl = m.commands.isControlCommand(input);
     const sessionBusy = rawSessionId ? m.queue.isBusy(rawSessionId) : false;
-    const opts = { principal: p, input, platform: 'web', sessionId: rawSessionId, model: b.model as string | undefined, pattern: b.pattern as string | undefined, personality: b.personality as string | undefined, projectFolder, attachments };
+    const opts = { principal: p, input, platform: 'web', sessionId: rawSessionId, model: b.model as string | undefined, pattern: b.pattern as string | undefined, personality: b.personality as string | undefined, projectFolder, codeMode, attachments };
     if (!b.stream) return m.commands.handle(opts);
 
     const stream = sse(req, reply);
@@ -228,7 +236,7 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     if (isControl || sessionBusy) {
       try {
         const r = await m.commands.handle({ ...opts, onDelta: (text: string) => stream.send('delta', { text }) });
-        stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued, receipt: r.run?.receipt, cutOff: r.run?.cutOff });
+        stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued, receipt: r.run?.receipt, cutOff: r.run?.cutOff, codeMode: r.run?.codeMode, check: r.run?.check });
       } catch (err) {
         req.log.error({ err }, 'chat stream failed');
         stream.send('error', { error: publicError(err, 'the request failed; see server logs') });
@@ -372,7 +380,8 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
   });
 
   // ---- project folders ----------------------------------------------------------
-  app.get('/api/folders', async (req) => ({ folders: m.folders.list(auth(req, 'chat')) }));
+  // `codeMode`: what a new conversation in a folder starts with, unless the person chooses something else.
+  app.get('/api/folders', async (req) => ({ folders: m.folders.list(auth(req, 'chat')), codeMode: m.config.tools.codeMode.default }));
   // Answers at once: a repository is copied in the background, GET shows `state` until it is done.
   app.post('/api/folders', async (req) => {
     const p = auth(req, 'chat');
@@ -413,7 +422,8 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     if (!row) throw new HttpError(404, 'session not found');
     // `meta` also holds the summary of a compacted conversation: only what the client uses leaves the server.
     const { meta: _meta, ...columns } = row;
-    const session = { ...columns, folder: m.memory.episodic.getSession(id)?.meta.folder ?? null };
+    const kept = m.memory.episodic.getSession(id)?.meta;
+    const session = { ...columns, folder: kept?.folder ?? null, code: (kept?.folder && storedCode(kept)?.mode) || null };
     // Return only user turns and assistant turns that actually carry text; empty assistant
     // rows are intermediate tool-step turns (they hold tool_calls, not a reply) and must not
     // surface as blank bubbles in the Web UI. Double-safety with the client-side skip.
@@ -430,15 +440,20 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const id = (req.params as Body).id as string;
     const b = req.body as Body;
     const folder = folderOf(b);
-    if (folder !== undefined) {
-      const session = m.memory.episodic.getSession(id);
-      if (!session || session.userId !== p.userId) throw new HttpError(404, 'session not found');
+    const code = codeOf(b, 'code');
+    const session = m.memory.episodic.getSession(id);
+    if ((folder !== undefined || code !== undefined) && (!session || session.userId !== p.userId)) throw new HttpError(404, 'session not found');
+    if (session && folder !== undefined) {
       // A folder that is still being filled can be chosen already; a turn there has to wait for it.
       if (folder && !m.folders.list(p).some((f) => f.name === folder && f.state === 'copying')) requireProjectFolder(m.config.dataDir, p.username, folder);
       const { folder: _old, ...meta } = session.meta;
-      m.memory.episodic.updateSession(id, { meta: folder ? { ...meta, folder } : meta });
+      m.memory.episodic.updateSession(id, { meta: folder ? { ...meta, folder } : withCode(meta, undefined) });
     }
-    if (b.title !== undefined || folder === undefined) m.db.run('UPDATE sessions SET title = ? WHERE id = ? AND user_id = ?', String(b.title ?? ''), id, p.userId);
+    if (code !== undefined) {
+      if (code && !m.memory.episodic.getSession(id)?.meta.folder) throw new HttpError(400, 'code mode needs a project folder: choose one first');
+      m.agent.setCodeMode(id, code); // reaches a run that is going on, too
+    }
+    if (b.title !== undefined || (folder === undefined && code === undefined)) m.db.run('UPDATE sessions SET title = ? WHERE id = ? AND user_id = ?', String(b.title ?? ''), id, p.userId);
     return { ok: true };
   });
   // Delete every session the panel lists (v5.22.0): a user's own, or for an admin those of all users.
@@ -558,6 +573,8 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
   app.post('/api/approvals/:id', async (req) => {
     const p = auth(req);
     // Only the user who owns the pending call (or an admin) may resolve it.
-    return { ok: m.approvals.resolveAs((req.params as Body).id as string, Boolean((req.body as Body).approved), p) };
+    // `always`: this and the like for the rest of the conversation (code mode).
+    const { approved, always } = req.body as Body;
+    return { ok: m.approvals.resolveAs((req.params as Body).id as string, approved && always ? 'always' : Boolean(approved), p) };
   });
 }

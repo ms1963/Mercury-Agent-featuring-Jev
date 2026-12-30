@@ -28,9 +28,23 @@ export function periodStart(period: 'daily' | 'monthly', now = new Date()): stri
   return d.toISOString();
 }
 
-export function costOf(profile: Pick<ModelProfile, 'costPer1MInput' | 'costPer1MOutput'> | undefined, usage: TokenUsage): number {
+export function costOf(profile: (Pick<ModelProfile, 'costPer1MInput' | 'costPer1MOutput'> & Partial<Pick<ModelProfile, 'id' | 'costPer1MCached'>>) | undefined, usage: TokenUsage): number {
   if (!profile) return 0;
-  return (usage.inputTokens * profile.costPer1MInput + usage.outputTokens * profile.costPer1MOutput) / 1_000_000;
+  const { read, write } = cachePrices(profile);
+  const cached = Math.min(usage.cachedTokens ?? 0, usage.inputTokens);
+  const written = Math.min(usage.cacheWriteTokens ?? 0, usage.inputTokens - cached);
+  return ((usage.inputTokens - cached - written) * profile.costPer1MInput + cached * read + written * write + usage.outputTokens * profile.costPer1MOutput) / 1_000_000;
+}
+
+/**
+ * Prices for tokens from and into the prompt cache. Anthropic charges a tenth for reading and a quarter more
+ * for writing. For other models the price of the profile counts, or, when it names none, the full one: an
+ * estimate that is too high is the better mistake for a budget.
+ */
+function cachePrices(profile: Pick<ModelProfile, 'costPer1MInput'> & Partial<Pick<ModelProfile, 'id' | 'costPer1MCached'>>): { read: number; write: number } {
+  const full = profile.costPer1MInput;
+  const claude = /(^|\/)(anthropic\/|claude)/.test(profile.id ?? '');
+  return { read: profile.costPer1MCached ?? (claude ? full * 0.1 : full), write: claude ? full * 1.25 : full };
 }
 
 export class BudgetService {

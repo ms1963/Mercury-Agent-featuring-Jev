@@ -142,7 +142,7 @@ import {
   createProviderHttpClientFactory,
   redactOutbound,
 } from '@mercury/core';
-import { registerBuiltinTools, registerPolyglotTools, makeProtocolRunner, makeSynthRunners, describeToolEnvironment, gitText, type ProcessManager } from '@mercury/tools';
+import { registerBuiltinTools, registerPolyglotTools, makeProtocolRunner, makeSynthRunners, describeToolEnvironment, discoverChecks, gitText, type ProcessManager } from '@mercury/tools';
 import { ProjectFolders } from './folders.js';
 import { McpClientManager } from '@mercury/mcp';
 import { Gateway, registerAdapterType, type Adapter, type HttpTransport } from '@mercury/gateway';
@@ -735,6 +735,8 @@ export class Mercury {
     this.services.extra.platforms = () => this.gateway.platforms();
     this.services.extra.git = gitText;
     this.services.extra.projectFolders = this.folders;
+    // Whether a project has checks that a run in code mode can be asked to use before it ends.
+    this.services.extra.projectChecks = async (ctx: { workdir: string }) => discoverChecks(ctx.workdir).length > 0;
 
     // Proactive companion daemon (v5.0.0): the "Duet" companion agent. On a schedule (when the
     // Proactive toggle is ON) it reads the user profile, builds profile-driven skill plans, runs

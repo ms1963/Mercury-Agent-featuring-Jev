@@ -31,6 +31,8 @@ const ModelProfileSchema = z.object({
   quality: z.number().min(0).max(1).default(0.5),
   costPer1MInput: z.number().default(0),
   costPer1MOutput: z.number().default(0),
+  /** Price of input the provider takes from its prompt cache (v6.6.0). Unset: a tenth for Claude, the full price otherwise. */
+  costPer1MCached: z.number().nonnegative().optional(),
   latencyMs: z.number().default(1000),
   contextWindow: z.number().default(8192),
   /** The most tokens one answer may have. Unset: the provider decides (Anthropic: the maximum of the model). */
@@ -626,6 +628,24 @@ export const ConfigSchema = z.object({
           /** Fixed model for conversations with a project folder, e.g. "openrouter/anthropic/claude-sonnet-5".
            *  Empty: the model of the chat. A model chosen for the conversation or the message wins. */
           model: z.string().default(''),
+        })
+        .prefault({}),
+      /**
+       * Code mode (v6.6.0): a conversation with a project folder that has its own prompt, only the tools for
+       * work on code, and its own rule about what may happen without asking (plan, ask, auto).
+       */
+      codeMode: z
+        .object({
+          /** Mode of a new conversation about a project in the web interface and in an editor. 'off': normal chat. */
+          default: z.enum(['plan', 'ask', 'auto', 'off']).default('ask'),
+          /** Tools or whole toolsets offered in addition to the ones for work on code, e.g. ["browser"]. */
+          extraTools: z.array(z.string()).default([]),
+          /** Before a run ends, changed files must have been checked: the model is told when they were not. */
+          finishCheck: z.boolean().default(true),
+          /** How long a question to the user waits for an answer (ms). */
+          approvalTimeoutMs: z.number().int().positive().default(900_000),
+          /** Make changes of files by shell commands reversible. Limits for the copy of the folder it needs. */
+          shellUndo: z.object({ enabled: z.boolean().default(true), maxFiles: z.number().int().positive().default(10_000), maxMb: z.number().positive().default(200) }).prefault({}),
         })
         .prefault({}),
       terminal: z
