@@ -32,7 +32,7 @@ export function dockerCliEnv(source: NodeJS.ProcessEnv = process.env): Record<st
   return env;
 }
 
-function docker(args: string[], timeoutMs: number): Promise<{ ok: boolean; stdout: string; error: string }> {
+export function docker(args: string[], timeoutMs: number): Promise<{ ok: boolean; stdout: string; error: string }> {
   return new Promise((resolve) => {
     execFile('docker', args, { timeout: timeoutMs, env: dockerCliEnv(), maxBuffer: 4_000_000, windowsHide: true }, (err, stdout, stderr) => {
       const first = (s: string) => s.trim().split('\n').find((l) => l.trim())?.trim() ?? '';
@@ -93,6 +93,36 @@ export function setDockerProbe(fn?: () => Promise<DockerProbeResult>): void {
 }
 
 const images = new Map<string, Promise<'present' | 'pulled'>>();
+const ready = new Set<string>();
+
+/** Run `make` once per image, however many commands ask for it at the same time; again after a failure. */
+export function rememberImage(image: string, make: () => Promise<'present' | 'pulled'>): Promise<'present' | 'pulled'> {
+  let p = images.get(image);
+  if (!p) {
+    p = make();
+    images.set(image, p);
+    p.then(() => ready.add(image), () => images.delete(image));
+  }
+  return p;
+}
+
+/** Has this process seen the image on this machine? */
+export function imageKnown(image: string): boolean {
+  return ready.has(image);
+}
+
+let cpus: Promise<number | undefined> | undefined;
+
+/** Number of processors the daemon has: with Docker Desktop fewer than the machine. */
+export function dockerCpus(): Promise<number | undefined> {
+  cpus ??= docker(['info', '--format', '{{.NCPU}}'], 10_000).then((r) => {
+    const n = Number(r.stdout.trim());
+    if (r.ok && n > 0) return n;
+    cpus = undefined;
+    return undefined;
+  });
+  return cpus;
+}
 
 /**
  * Make sure `image` exists locally, pulling it once (10 min timeout) when it does not. Resolves to
@@ -100,30 +130,26 @@ const images = new Map<string, Promise<'present' | 'pulled'>>();
  * rejects with an actionable message and is retried on the next call.
  */
 export function ensureImage(image: string, log?: (line: string) => void): Promise<'present' | 'pulled'> {
-  let p = images.get(image);
-  if (!p) {
-    p = (async () => {
-      if ((await docker(['image', 'inspect', '--format', '{{.Id}}', image], 15_000)).ok) return 'present' as const;
-      log?.(`Pulling the sandbox image ${image} (first use, one time)...`);
-      const r = await docker(['pull', '--quiet', image], 600_000);
-      if (!r.ok) {
-        throw new Error(
-          `could not pull the sandbox image ${image}: ${r.error}. Pull it yourself (\`docker pull ${image}\`), or point ` +
-            'tools.terminal.dockerImage / tools.executeCode.pythonImage / tools.executeCode.nodeImage at an image you have.',
-        );
-      }
-      log?.(`Pulled ${image}.`);
-      return 'pulled' as const;
-    })();
-    images.set(image, p);
-    p.catch(() => images.delete(image));
-  }
-  return p;
+  return rememberImage(image, async () => {
+    if ((await docker(['image', 'inspect', '--format', '{{.Id}}', image], 15_000)).ok) return 'present' as const;
+    log?.(`Pulling the sandbox image ${image} (first use, one time)...`);
+    const r = await docker(['pull', '--quiet', image], 600_000);
+    if (!r.ok) {
+      throw new Error(
+        `could not pull the sandbox image ${image}: ${r.error}. Pull it yourself (\`docker pull ${image}\`), or point ` +
+          'tools.terminal.dockerImage / tools.executeCode.pythonImage / tools.executeCode.nodeImage at an image you have.',
+      );
+    }
+    log?.(`Pulled ${image}.`);
+    return 'pulled' as const;
+  });
 }
 
 /** Forget which images were checked (tests). */
 export function resetImageCache(): void {
   images.clear();
+  ready.clear();
+  cpus = undefined;
 }
 
 /** Thrown when `auto` finds no Docker daemon: Mercury refuses instead of falling back to the host. */

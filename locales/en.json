@@ -126,7 +126,8 @@
     "updateUnavailable": "Couldn't check for updates right now. Please try again later."
   },
   "chat": {
-    "placeholder": "Message Mercury… (Enter to send, Shift+Enter for newline, /help for commands)",
+    "placeholder": "Message Mercury… (Enter to send, /help for commands)",
+    "newLine": "Shift+Enter starts a new line",
     "send": "Send",
     "stop": "Stop",
     "attach": "Attach",
@@ -233,6 +234,29 @@
     "promptTitle": "Input",
     "dangerTitle": "Confirm deletion",
     "typeToConfirm": "Type the name to confirm:"
+  },
+  "folder": {
+    "title": "Project folder",
+    "what": "Files, commands, checks and git of this conversation work in one folder.",
+    "choose": "Choose the folder this conversation works in",
+    "none": "No project folder",
+    "noneHint": "For everything that is not about a project",
+    "new": "New project folder",
+    "address": "Git address",
+    "addressHint": "The repository is copied into the folder. Leave empty for an empty folder.",
+    "nameHint": "Optional with an address: the name of the repository is used.",
+    "needOne": "Enter an address or a name.",
+    "copying": "Being copied",
+    "failed": "Not copied",
+    "empty": "empty",
+    "ready": "The project folder \"{name}\" is ready.",
+    "wait": "The repository is still being copied into the project folder. Try again in a moment.",
+    "deleteAsk": "Delete the project folder \"{name}\" with everything in it? This cannot be undone.",
+    "emptySub": "Mercury works in this project folder. Say what to do, or try one of these:",
+    "example1": "Explain how this project is built and where the important parts are.",
+    "example2": "Run the tests and fix what fails.",
+    "example3": "Find a function without tests and write tests for it.",
+    "example4": "Show what changed since the last commit."
   },
   "sessions": {
     "title": "Sessions",

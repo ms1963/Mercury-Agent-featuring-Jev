@@ -5,7 +5,7 @@
  * Risky tool calls prompt for approval in the terminal.
  */
 import { createInterface } from 'node:readline/promises';
-import { cutOffNote, type AgentStatus, type Principal } from '@mercury/core';
+import { cutOffNote, localRunFolder, looksLikeProject, type AgentStatus, type Principal, type RunFolder } from '@mercury/core';
 import type { Mercury } from '@mercury/runtime';
 import { createStatusRenderer, shouldReleaseLine } from './status-line.js';
 
@@ -20,7 +20,24 @@ export interface ChatOptions {
   sessionId?: string;
   pattern?: string;
   personality?: string;
+  /** Folder on this computer the conversation works in. */
+  folder?: RunFolder;
 }
+
+/**
+ * The folder a chat works in: the one named with `--folder`, or the current one when it looks like a software
+ * project. Undefined with `--no-folder` and anywhere else.
+ */
+export function chatFolder(m: Mercury, flags: Record<string, string | boolean>, cwd = process.cwd()): RunFolder | undefined {
+  if (flags['no-folder']) return undefined;
+  const named = typeof flags.folder === 'string' ? flags.folder : undefined;
+  if (flags.folder && !named) throw new Error('--folder needs a folder, for example --folder ~/projects/my-app');
+  if (!named && !looksLikeProject(cwd)) return undefined;
+  const folder = localRunFolder(named ?? cwd, m.config.dataDir, m.config.tools.jail.roots);
+  if (named && !folder) throw new Error(`Mercury cannot work in ${named}: it is no folder, it holds your whole home folder or Mercury's own data, or tools.jail.roots does not allow it`);
+  return folder;
+}
+
 
 /** One turn with streaming output. Returns the session id. */
 export async function chatOnce(m: Mercury, principal: Principal, input: string, opts: ChatOptions, signal?: AbortSignal): Promise<string> {
@@ -68,6 +85,7 @@ export async function repl(m: Mercury, principal: Principal, opts: ChatOptions):
     return /^y(es)?$/i.test(ans.trim());
   });
   console.log(c.cyan('Mercury') + c.dim(' — type a message, /help for commands, Ctrl+D to exit.'));
+  if (opts.folder) console.log(c.dim(`Working in ${opts.folder.dir}`));
   let sessionId = opts.sessionId;
   let current: AbortController | undefined;
   rl.on('SIGINT', () => {

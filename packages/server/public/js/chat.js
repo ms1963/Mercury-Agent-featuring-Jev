@@ -5,6 +5,7 @@ import { confirmDialog, promptDialog } from './modal.js';
 import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, listenErrorKey, recognitionNeedsServer, serverCan, speakableText, speechRequest, supportsSpeechRecognition, toWav } from './voice.js';
 import { settings } from './settings.js';
 import { buildCompanionAside, isCompanionCollapsed, setCompanionCollapsed } from './companion.js';
+import { FOLDER_PROMPT_KEYS, createFolderPicker } from './project-folder.js';
 import {
   EXAMPLE_PROMPT_KEYS,
   activityLabel,
@@ -603,7 +604,9 @@ async function send(ui, text) {
   chat.attachments = [];
   ui.renderAttachments();
   try {
-    await stream('/api/chat', { message: text, stream: true, sessionId: chat.sessionId, attachments, ...opts }, (type, d) => {
+    // A conversation keeps its project folder on the server; only the first message has to name it.
+    const folder = chat.sessionId ? undefined : (ui.folder.current ?? undefined);
+    await stream('/api/chat', { message: text, stream: true, sessionId: chat.sessionId, folder, attachments, ...opts }, (type, d) => {
       if (type === 'delta') {
         out += d.text;
         b.raw = out;
@@ -620,6 +623,11 @@ async function send(ui, text) {
         else showEvent(b, d, rootRun);
       } else if (type === 'done') {
         setSessionIfCurrent(d.sessionId);
+        // `/folder` chose another project folder; `/new` started a conversation without one.
+        if (chat.turnSeq === myTurn && (d.data?.folder !== undefined || d.command === 'new')) {
+          ui.folder.show(d.data?.folder);
+          if (d.data?.folder) ui.folder.refresh().catch(() => {});
+        }
         // Turn was queued behind an in-flight turn on this session: no answer streamed here.
         // Surface a notice and poll the queue so the background answer appears when it finishes.
         if (d.queued) { surfaceQueued(ui, b, d.sessionId || chat.sessionId, myTurn); return; }
@@ -760,6 +768,7 @@ async function loadHistory(ui) {
     return;
   }
   if (!r || !r.messages) { setSession(undefined); return ui.showEmpty(); }
+  ui.folder.show(r.session?.folder);
   ui.messages.replaceChildren();
   // v5.16.0: run receipts keyed by run id. A run can leave several assistant messages; the card goes
   // under the LAST shown assistant message of that run (the final reply), like in the live chat.
@@ -927,7 +936,7 @@ function updateCharHint(ui) {
 
 /**
  * Position a fixed, body-portaled popover just below its anchor, right-aligned to
- * the anchor's right edge, then clamp it inside the viewport so it never overflows
+ * the anchor's right edge (or left-aligned, with data-align="start"), then clamp it inside the viewport so it never overflows
  * off-screen on small windows.
  */
 function positionPopover(pop, anchor) {
@@ -938,7 +947,7 @@ function positionPopover(pop, anchor) {
   const ph = pop.offsetHeight || 0;
   const vw = document.documentElement.clientWidth;
   const vh = document.documentElement.clientHeight;
-  let left = a.right - pw;            // right-align to the anchor
+  let left = pop.dataset.align === 'start' ? a.left : a.right - pw;
   let top = a.bottom + 6;             // just below the anchor
   left = Math.max(margin, Math.min(left, vw - pw - margin));
   if (top + ph > vh - margin) top = Math.max(margin, a.top - ph - 6); // flip above if it would overflow
@@ -1002,7 +1011,7 @@ export async function renderChat(view) {
   const modelOpts = [...new Set([models.defaultModel, ...(models.profiles || []).map((p) => p.id ?? p.name ?? p), ...models.providers.map((p) => `${p}/`)].filter((x) => typeof x === 'string' && !x.endsWith('/')))];
   const ui = {
     messages: h('div.messages'),
-    input: h('textarea', { placeholder: t('chat.placeholder'), rows: 1 }),
+    input: h('textarea', { placeholder: t('chat.placeholder'), title: t('chat.newLine', 'Shift+Enter starts a new line'), rows: 1 }),
     model: select(modelOpts, t('chat.model')),
     pattern: select(models.patterns || [], t('chat.pattern')),
     personality: select(models.personalities || [], t('chat.personality')),
@@ -1029,15 +1038,22 @@ export async function renderChat(view) {
     ui.input.classList.toggle('busy', busy);
   };
 
+  // ---- Project folder ------------------------------------------------------
+  ui.folder = createFolderPicker({
+    sessionId: () => chat.sessionId,
+    popover: { toggle: togglePopover, close: closePopover, position: positionPopover },
+    onChange: () => { if (ui.messages.querySelector('.empty-state')) ui.showEmpty(); },
+  });
+
   // ---- Empty state (fresh chat) --------------------------------------------
   ui.showEmpty = () => {
     if (ui.messages.querySelector('.msg')) return;
-    const examples = EXAMPLE_PROMPT_KEYS.map((k) => h('button.example', {
+    const examples = (ui.folder.current ? FOLDER_PROMPT_KEYS : EXAMPLE_PROMPT_KEYS).map((k) => h('button.example', {
       onclick: () => { ui.input.value = t(k); autoGrow(ui.input); updateCharHint(ui); ui.input.focus(); },
     }, t(k)));
     ui.messages.replaceChildren(h('div.empty-state', {},
-      h('div.empty-title', {}, t('chat.emptyTitle')),
-      h('div.empty-sub.muted', {}, t('chat.emptySub')),
+      h('div.empty-title', {}, ui.folder.current ?? t('chat.emptyTitle')),
+      h('div.empty-sub.muted', {}, ui.folder.current ? t('folder.emptySub', 'Mercury works in this project folder. Say what to do, or try one of these:') : t('chat.emptySub')),
       h('div.examples', {}, ...examples)));
     stopReadingIfGone();
   };
@@ -1082,7 +1098,7 @@ export async function renderChat(view) {
       const del = h('button.ghost.danger', { title: t('common.delete'), onclick: safe(async () => {
         if (!(await confirmDialog(t('common.confirmDelete'), { danger: true }))) return;
         await api(`/api/sessions/${s.id}`, { method: 'DELETE' });
-        if (s.id === chat.sessionId) { setSession(undefined); ui.messages.replaceChildren(); ui.showEmpty(); }
+        if (s.id === chat.sessionId) { setSession(undefined); ui.folder.show(null); ui.messages.replaceChildren(); ui.showEmpty(); }
         refreshSwitcher();
       }) }, '🗑');
       return h('div.switch-row', {}, open, rename, del);
@@ -1143,6 +1159,8 @@ export async function renderChat(view) {
   ui.input.oninput = () => { autoGrow(ui.input); updateCharHint(ui); };
   ui.sendBtn.onclick = () => {
     const text = ui.input.value;
+    // The message stays in the box: Mercury cannot work in a folder that is not complete.
+    if (ui.folder.copying && !text.trim().startsWith('/')) return toast(t('folder.wait', 'The repository is still being copied into the project folder. Try again in a moment.'), true);
     ui.input.value = '';
     autoGrow(ui.input);
     updateCharHint(ui);
@@ -1181,7 +1199,7 @@ export async function renderChat(view) {
     flashCopied(btn, btn.querySelector('.copy-code-ico'), btn.querySelector('.copy-code-label'));
   }));
 
-  const newBtn = h('button', { onclick: () => { chat.turnSeq += 1; setSession(undefined); chat.lastUser = ''; ui.messages.replaceChildren(); ui.showEmpty(); } }, t('chat.newSession'));
+  const newBtn = h('button', { onclick: () => { chat.turnSeq += 1; setSession(undefined); chat.lastUser = ''; ui.folder.show(null); ui.messages.replaceChildren(); ui.showEmpty(); } }, t('chat.newSession'));
   // ---- Companion side panel (daemon output alongside the conversation) -------------------------
   const companion = buildCompanionAside({
     onSendToChat: (text) => {
@@ -1218,8 +1236,9 @@ export async function renderChat(view) {
         ui.input,
         h('div.row', {},
           h('button', { onclick: () => ui.file.click() }, `📎 ${t('chat.attach')}`), ui.file,
+          ui.folder.button, ui.folder.popover,
           ui.mic, ui.charHint, h('span.grow'),
-          h('span.small.muted', {}, state.user?.username ?? ''), ui.stopBtn, ui.sendBtn))),
+          h('span.small.muted.composer-user', {}, state.user?.username ?? ''), ui.stopBtn, ui.sendBtn))),
     companion.el);
   view.append(layout);
   applyCompanion(isCompanionCollapsed());

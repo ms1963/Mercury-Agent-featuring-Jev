@@ -348,7 +348,7 @@ describe('serveAcpStdio (transport)', () => {
     output.on('data', (c: Buffer) => {
       for (const l of c.toString('utf8').split('\n')) if (l.trim()) lines.push(l);
     });
-    const done = serveAcpStdio(stubAgent(), { input, output });
+    const done = serveAcpStdio(stubAgent(), { input, output }, () => 'sess_1');
     input.write('{"jsonrpc":"2.0","id":1,"method":"initialize"}\n');
     input.write('{"jsonrpc":"2.0","id":2,"method":"session/new"}\n');
     input.write('{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"sess_1","prompt":[{"type":"text","text":"ping"}]}}\n');
@@ -518,7 +518,7 @@ describe('serveAcpStdio bidirectional (agent→client request + honor reply)', (
       },
     });
 
-    const done = serveAcpStdio(agent, { input, output });
+    const done = serveAcpStdio(agent, { input, output }, () => 'sess_1');
     input.write(`${JSON.stringify(req('initialize'))}\n`);
     input.write(`${JSON.stringify(req('session/new', undefined, 2))}\n`);
     input.write(`${JSON.stringify(req('session/prompt', { sessionId: 'sess_1', prompt: [{ type: 'text', text: 'go' }] }, 3))}\n`);

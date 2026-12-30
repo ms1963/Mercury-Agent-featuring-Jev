@@ -1,5 +1,9 @@
 /** Small helpers shared by built-in tools. */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { attribute, decodeEntities, dropElements, elements, firstElement, stripTags, type JsonSchema, type ToolContext } from '@mercury/core';
+import { CONTAINER_WORKSPACE } from './terminal/backends.js';
+import { containedFolder } from './terminal/place.js';
 
 /** Build an object JSON schema: `params({ path: str('File path') }, ['path'])`. */
 export function params(properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema {
@@ -15,7 +19,14 @@ export const anyObj = (description: string): JsonSchema => ({ type: 'object', de
 
 /** Resolve a user/model-provided path inside the path jail, relative to the run's workdir. */
 export function resolvePath(ctx: ToolContext, p: string | undefined): string {
-  return ctx.services.jail.check(p && p.length ? p : '.', ctx.workdir);
+  return ctx.services.jail.check(p && p.length ? outsideOf(ctx, p) : '.', ctx.workdir);
+}
+
+/** Commands also see their folder as /workspace. A path one of them printed names the same file here. */
+function outsideOf(ctx: ToolContext, p: string): string {
+  if ((p !== CONTAINER_WORKSPACE && !p.startsWith(`${CONTAINER_WORKSPACE}/`)) || existsSync(CONTAINER_WORKSPACE)) return p;
+  const root = ctx.folder?.dir ?? containedFolder(ctx, ctx.workdir)?.dir;
+  return root ? join(root, p.slice(CONTAINER_WORKSPACE.length)) : p;
 }
 
 /** Snapshot a file before modifying it so `/rollback` can restore it. */

@@ -7,7 +7,7 @@
  *  - result-format(§0.7) OK / PARTIAL / ERROR status conventions
  *  - edit-helpers       edit_file line-number stripping, match finding, miss diagnosis, diff snippet
  */
-export * from './path-policy.js';
+export { PathPolicyError, assertAllowed, denyPatterns, toWorkspaceRelative } from '@mercury/core';
 export * from './file-state.js';
 export * from './output-limit.js';
 export * from './result-format.js';
@@ -15,3 +15,4 @@ export * from './edit-helpers.js';
 export * from './patch.js';
 export * from './diagnostics-helper.js';
 export * from './repo-map.js';
+export * from './ignore.js';

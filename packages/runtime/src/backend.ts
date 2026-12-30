@@ -1,6 +1,8 @@
 /** McpBackend implementation: what external MCP clients can do with Mercury. */
 import {
+  localRunFolder,
   newId,
+  runPlace,
   type AcpAgent,
   type AcpClientCaller,
   type AcpPromptOptions,
@@ -10,25 +12,31 @@ import {
   type LspAgent,
   type PendingApproval,
   type Principal,
+  type RunFolder,
   type ToolContext,
 } from '@mercury/core';
 import type { McpBackend } from '@mercury/mcp';
 import type { Mercury } from './mercury.js';
 
 /** Build a tool context for direct tool calls (MCP, REST "try tool"). */
-export function directToolContext(m: Mercury, principal: Principal, platform: string): ToolContext {
+export function directToolContext(m: Mercury, principal: Principal, platform: string, folder?: RunFolder): ToolContext {
+  const place = runPlace(m.config, { principal, platform, folder });
   return {
     principal,
     runId: newId('run'),
     platform,
-    workdir: process.cwd(),
+    workdir: place.workdir,
+    folder: place.folder,
     depth: 0,
-    services: m.services,
+    services: place.jail ? { ...m.services, jail: place.jail } : m.services,
     emit: (type, data) => m.bus.emit({ type, userId: principal.userId, data }),
     requestApproval: (req) => m.approvals.request(req, { userId: principal.userId, platform }),
     approvalAnswerable: () => m.approvals.isAnswerable(platform),
   };
 }
+
+/** The folder an editor has open, when Mercury may work in it. */
+const editorFolder = (m: Mercury, cwd: string | undefined): RunFolder | undefined => (cwd ? localRunFolder(cwd, m.config.dataDir, m.config.tools.jail.roots) : undefined);
 
 export function createBackend(m: Mercury): McpBackend {
   return {
@@ -184,6 +192,7 @@ export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
           platform: 'acp',
           kind: 'mcp',
           sessionId,
+          folder: editorFolder(m, opts.cwd),
           signal: opts.signal,
           onDelta,
           ...(servicesExtra ? { servicesExtra } : {}),
@@ -198,8 +207,8 @@ export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
       }
     },
     toolSpecs: () => m.tools.specs('mcp'),
-    async callTool(name, args) {
-      const ctx = directToolContext(m, principal, 'acp');
+    async callTool(name, args, opts) {
+      const ctx = directToolContext(m, principal, 'acp', editorFolder(m, opts?.cwd));
       const r = await m.executor.execute({ id: newId('call'), name, arguments: args }, ctx, { untrustedSeen: true, userRequest: `ACP call ${name}` });
       return { content: r.result.content, isError: !r.ok };
     },

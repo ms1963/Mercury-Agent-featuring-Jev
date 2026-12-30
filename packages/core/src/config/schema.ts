@@ -609,6 +609,25 @@ export const ConfigSchema = z.object({
        *  'allow' = treated like any other tool (pre-1.5 behaviour). Admins are unaffected. */
       hostAccess: z.object({ nonAdmin: z.enum(['approve', 'deny', 'allow']).default('approve') }).prefault({}),
       jail: z.object({ roots: z.array(z.string()).default([]), allowOutside: z.boolean().default(false) }).prefault({}),
+      /**
+       * Project folders (v6.5.0): the folder a conversation works in. Files, commands, checks and git of
+       * one conversation all share it. In the web interface and on chat platforms it lies in the user's
+       * workspace and everything runs in a container that sees nothing else.
+       */
+      projectFolders: z
+        .object({
+          /** Container image for commands in a project folder. 'auto' builds one with git, Node.js, Python,
+           *  a C compiler and ripgrep on first use (once, a few minutes). */
+          image: z.string().default('auto'),
+          memory: z.string().regex(/^\d+(\.\d+)?[bkmg]?$/i, 'must be a size such as 4g or 512m').default('4g'),
+          cpus: z.number().positive().default(2),
+          /** Steps (model answers with tool calls) one message may take in a conversation with a folder. */
+          maxIterations: z.number().int().positive().default(100),
+          /** Fixed model for conversations with a project folder, e.g. "openrouter/anthropic/claude-sonnet-5".
+           *  Empty: the model of the chat. A model chosen for the conversation or the message wins. */
+          model: z.string().default(''),
+        })
+        .prefault({}),
       terminal: z
         .object({
           /** Where shell commands (terminal, process_start) run. v5.14.0: 'auto' (default) = a

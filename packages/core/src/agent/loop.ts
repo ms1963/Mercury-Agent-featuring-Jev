@@ -2,12 +2,13 @@
  * The ReAct tool loop — the heart of every agent run:
  *
  *   repeat up to maxIterations:
- *     (compress context if near the window)
+ *     (make room if the conversation is near the window, see compression.ts)
  *     [debug checkpoint: before LLM call]
  *     LLM call with tool specs (native tools, or text-ReAct fallback inside LLMService)
  *     no tool calls → final answer
  *     for each tool call: [debug checkpoint] → ToolExecutor (guarded) → tool message
- *   limit reached → one last call without tools asking for the best final answer
+ *   limit reached, or the same call with the same result again and again
+ *         → one last call without tools asking for the best final answer
  */
 import type { MercuryConfig } from '../config/schema.js';
 import type { LLMService } from '../llm/service.js';
@@ -15,9 +16,9 @@ import type { ToolExecutor } from '../tools/executor.js';
 import type { ToolRegistry } from '../tools/registry.js';
 import type { EventBus } from '../events/bus.js';
 import { generationSettings } from '../llm/generation.js';
-import { MercuryError } from '../types/common.js';
+import { MercuryError, estimateTokens } from '../types/common.js';
 import type { ChatMessage, ToolSpec } from '../types/messages.js';
-import { compressMessages, needsCompression } from './compression.js';
+import { clearOldToolOutputs, compressMessages, compressionLimit, countTokens, shortenLong } from './compression.js';
 import type { DebugController } from './debug.js';
 import type { LoopOptions, LoopResult } from './patterns/types.js';
 import type { CutOff, RunState } from './run-state.js';
@@ -50,6 +51,15 @@ export interface ProducedMedia {
 
 /** After so many answers in a row that broke off inside a tool call, the run stops and says why. */
 const MAX_CUT_CALLS = 3;
+
+/**
+ * The same call with the same result, one after the other: from the third time on the model is told, at the
+ * sixth the run ends. A model that is stuck would otherwise repeat it until the step limit, at full price.
+ */
+const SAME_CALL_NOTE = 3;
+const SAME_CALL_STOP = 6;
+/** Asking again is what these are for. */
+const POLLING = new Set(['process_output', 'process_list']);
 
 const MEDIA_KINDS = new Set(['image', 'animation', 'audio', 'video']);
 
@@ -97,13 +107,18 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
   const max = opts.maxIterations ?? deps.config.agent.maxIterations;
   let messages = [...input];
   const newMessages: ChatMessage[] = [];
+  run.unfinished = newMessages; // what is kept of a run that is stopped or fails
   const producedMedia: ProducedMedia[] = [];
   let toolCalls = 0;
   let cutInARow = 0;
+  let lastCall = '';
+  let sameInARow = 0;
+  let stuck = false;
   let toolsVersion = deps.tools.version;
   let specs = opts.tools === false ? [] : deps.tools.specs(run.platform, run.allowedToolsets);
 
-  for (let i = 0; i < max; i++) {
+  let i = 0;
+  for (; i < max && !stuck; i++) {
     if (run.signal.aborted) throw new RunStoppedError();
     // A tool built or installed during this run is usable in the next step, not only in the next run.
     if (opts.tools !== false && deps.tools.version !== toolsVersion) {
@@ -164,6 +179,11 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
         if (call.name === 'skill_view' && typeof args.name === 'string') run.skillsUsed.add(args.name);
         if (ex.ok) captureMedia(ex.result?.data, producedMedia);
         toolMsg = { role: 'tool', toolCallId: call.id, name: call.name, content: ex.modelContent, untrusted: ex.modelContent.includes('<untrusted_content') };
+        const thisCall = `${call.name} ${JSON.stringify(args)} ${ex.modelContent}`;
+        sameInARow = thisCall === lastCall && !POLLING.has(call.name) ? sameInARow + 1 : 1;
+        lastCall = thisCall;
+        if (sameInARow >= SAME_CALL_NOTE) toolMsg.content += `\n\n[Mercury: this call has now given exactly this result ${sameInARow} times in a row. Repeating it will not change it. Try something else, or say what is missing.]`;
+        if (sameInARow >= SAME_CALL_STOP) stuck = true;
       }
       messages.push(toolMsg);
       newMessages.push(toolMsg);
@@ -179,19 +199,36 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
     }
   }
 
-  // Iteration budget exhausted: ask for the best answer with what we have.
-  const closing: ChatMessage = { role: 'user', content: 'You have reached the step limit. Give your best final answer now based on the information gathered, and say what remains undone.' };
+  // Iteration budget exhausted, or no progress: ask for the best answer with what we have.
+  const closing: ChatMessage = {
+    role: 'user',
+    content: stuck
+      ? `You repeated the same call ${SAME_CALL_STOP} times with the same result, so Mercury stops here. Give your best final answer now: what is done, what you could not do and why, and what you need to go on.`
+      : 'You have reached the step limit. Give your best final answer now based on the information gathered, and say what remains undone. If work remains, tell the user that a message such as "continue" lets you go on from here.',
+  };
+  messages = await maybeCompress(deps, run, messages, []);
   const res = await deps.llm.chat({ principal: run.principal, messages: [...messages, closing], model: run.model, onDelta: run.onDelta, signal: run.signal, runId: run.runId, sessionId: run.sessionId });
   run.addUsage(res);
   const output = reconcileMedia(res.content, producedMedia) || (run.cutOff ? emptyCutOffText(run.cutOff) : '');
   newMessages.push({ role: 'assistant', content: output });
-  return { output, newMessages, toolCalls, iterations: max, exhausted: true };
+  return { output, newMessages, toolCalls, iterations: i, exhausted: true };
 }
+
+/** After the outputs of old tool calls are gone, there should be room for a while, not only for the next step. */
+const ROOM = 0.8;
+/** A summary costs a model call: it is only made when it frees at least this part of the limit. */
+const WORTH_A_SUMMARY = 0.15;
 
 async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessage[], tools: ToolSpec[]): Promise<ChatMessage[]> {
   const { threshold, keepLast } = deps.config.agent.compression;
   const { registry } = deps.llm;
-  const tooLong = (model: string) => needsCompression(messages, registry.capabilities(model).contextWindow, threshold, generationSettings(registry.profile(model)).maxOutputTokens);
+  const toolTokens = tools.length ? estimateTokens(JSON.stringify(tools)) : 0;
+  const limitOf = (model: string) => {
+    const window = registry.capabilities(model).contextWindow;
+    // The descriptions of all tools can fill a small window on their own: then something has to be left for the conversation.
+    return Math.max(compressionLimit(window, threshold, generationSettings(registry.profile(model)).maxOutputTokens) - toolTokens, window / 8);
+  };
+  const tooLong = (model: string) => countTokens(messages) > limitOf(model);
   let model = run.lastModel ?? run.model;
   if (!model || model === 'auto') {
     // Before the first answer of a run only the router knows the model. It is asked when the
@@ -202,7 +239,18 @@ async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessag
     if (!registry.get(model.split('/')[0]!)) return messages; // the call itself reports it, or falls back
   }
   if (!tooLong(model)) return messages;
-  const out = await compressMessages(messages, keepLast, (t) => deps.summarize(run, t));
-  if (out.removed) deps.bus.emit({ type: 'context.compressed', runId: run.runId, data: { removed: out.removed } });
-  return out.messages;
+  const limit = limitOf(model);
+
+  const lean = clearOldToolOutputs(messages, keepLast);
+  if (lean.cleared && countTokens(lean.messages) <= limit * ROOM) {
+    deps.bus.emit({ type: 'context.compressed', runId: run.runId, data: { removed: 0, cleared: lean.cleared } });
+    return lean.messages;
+  }
+  // The summary is written from the full outputs, not from the lines that replaced them.
+  const out = await compressMessages(messages, keepLast, (t) => deps.summarize(run, t), limit * WORTH_A_SUMMARY);
+  if (out.removed) {
+    run.compaction = { summary: out.summary!, last: out.last! };
+    deps.bus.emit({ type: 'context.compressed', runId: run.runId, data: { removed: out.removed, cleared: 0 } });
+  }
+  return shortenLong(out.removed ? out.messages : lean.messages, (m) => countTokens(m) <= limit);
 }

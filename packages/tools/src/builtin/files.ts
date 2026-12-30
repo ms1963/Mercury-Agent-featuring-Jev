@@ -2,17 +2,23 @@
  * File tools (toolset "files"). All paths go through the path jail; every write is
  * snapshotted first so `/rollback` can undo agent edits.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, extname, join, relative } from 'node:path';
+import { basename, dirname, extname, join, relative, sep } from 'node:path';
+import { createContext, Script } from 'node:vm';
 import { defineTool, MercuryError, type AnyTool, type FsBridge, type ToolContext } from '@mercury/core';
 import { runArgv } from '../terminal/backends.js';
-import { bool, num, params, resolvePath, snapshot, str, truncate } from '../util.js';
+import { bool, num, params, resolvePath, snapshot, str } from '../util.js';
 import {
   assertAllowed,
   toWorkspaceRelative,
   recordRead,
   recordWrite,
+  handOver,
+  globSource,
+  isIgnored,
+  readIgnore,
+  type IgnoreFile,
   assertReadBeforeWrite,
   limitOutput,
   DEFAULT_OUTPUT_CAP,
@@ -84,57 +90,104 @@ function mimeFor(name: string): string | undefined {
 
 const IGNORED = new Set(['node_modules', '.git', 'dist', '.venv', '__pycache__']);
 
-/** Recursively walk a directory (skipping heavy folders), yielding file paths. */
-export function* walk(dir: string, maxFiles = 5000): Generator<string> {
+/** Files a search or a list looks at before it says that it stopped. */
+const MAX_FILES = 50_000;
+
+export interface WalkOptions {
+  /** Leave out what `.gitignore` files list (default true). */
+  ignore?: boolean;
+  /** Set when the limit was reached before the end. */
+  full?: boolean;
+}
+
+/**
+ * Recursively walk a directory, yielding file paths in alphabetical order. Heavy folders and what the
+ * `.gitignore` files list are left out. A link to a folder is not followed, a link to a file only when it
+ * stays below `dir`: a command could otherwise open the whole machine with one link.
+ */
+export function* walk(dir: string, maxFiles = MAX_FILES, options: WalkOptions = {}): Generator<string> {
   let count = 0;
-  const stack = [dir];
+  const useIgnore = options.ignore !== false;
+  const stack = [{ dir, ignore: useIgnore ? ignoredAbove(dir) : [] }];
   while (stack.length) {
-    const d = stack.pop()!;
-    let entries: string[];
+    const at = stack.pop()!;
+    let entries;
     try {
-      entries = readdirSync(d);
+      entries = readdirSync(at.dir, { withFileTypes: true }).sort((x, y) => (x.name < y.name ? -1 : 1));
     } catch {
       continue;
     }
+    const own = useIgnore ? readIgnore(at.dir) : undefined;
+    const ignore = own ? [...at.ignore, own] : at.ignore;
+    const folders: typeof stack = [];
     for (const e of entries) {
-      if (IGNORED.has(e)) continue;
-      const full = join(d, e);
-      let st;
-      try {
-        st = statSync(full);
-      } catch {
-        continue;
-      }
-      if (st.isDirectory()) stack.push(full);
-      else {
+      if (IGNORED.has(e.name)) continue;
+      const full = join(at.dir, e.name);
+      if (ignore.length && isIgnored(ignore, full, e.isDirectory())) continue;
+      if (e.isDirectory()) folders.push({ dir: full, ignore });
+      else if (e.isFile() || (e.isSymbolicLink() && linksToFileBelow(dir, full))) {
+        if (count++ >= maxFiles) {
+          options.full = true;
+          return;
+        }
         yield full;
-        if (++count >= maxFiles) return;
       }
     }
+    stack.push(...folders.reverse());
   }
 }
 
-/** Convert a simple glob (`**`, `*`, `?`) to a RegExp. */
-export function globToRegExp(glob: string): RegExp {
-  let re = '';
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i]!;
-    if (c === '*' && glob[i + 1] === '*') {
-      re += '.*';
-      i++;
-      if (glob[i + 1] === '/') i++;
-    } else if (c === '*') re += '[^/]*';
-    else if (c === '?') re += '[^/]';
-    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+/** The `.gitignore` files between the root of the git repository and `dir`, unless they leave out `dir` itself. */
+function ignoredAbove(dir: string): IgnoreFile[] {
+  const files: IgnoreFile[] = [];
+  for (let d = dir; !existsSync(join(d, '.git')); ) {
+    const parent = dirname(d);
+    if (parent === d) return []; // no repository around it
+    d = parent;
+    const f = readIgnore(d);
+    if (f) files.unshift(f);
   }
-  return new RegExp(`^${re}$`);
+  return isIgnored(files, dir, true) ? [] : files;
 }
+
+function linksToFileBelow(root: string, link: string): boolean {
+  try {
+    const target = realpathSync(link);
+    return target.startsWith(realpathSync(root) + sep) && statSync(target).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Convert a glob (`**`, `*`, `?`, `[a-z]`, `{a,b}`) to a RegExp. A pattern that cannot be read matches literally. */
+export function globToRegExp(glob: string): RegExp {
+  const g = glob.replace(/^\.?\//, '');
+  return new RegExp(`^${globSource(g, true) ?? g.replace(/[.+^${}()|[\]\\*?]/g, '\\$&')}$`);
+}
+
+/** Does a file match a glob: with its path below `root`, its path in the workspace, or its name alone? */
+function globFilter(ctx: ToolContext, root: string, glob: string): (file: string) => boolean {
+  const re = globToRegExp(glob);
+  return (f) => re.test(toWorkspaceRelative(root, f)) || re.test(toWorkspaceRelative(ctx.workdir, f)) || re.test(basename(f));
+}
+
+function isProtected(abs: string): boolean {
+  try {
+    assertAllowed(abs);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+const LEFT_OUT = 'node_modules, dist, .venv and what .gitignore lists were left out; include_ignored=true looks there too';
 
 export const readFile = defineTool<{ path: string; offset?: number; limit?: number }>({
   name: 'read_file',
-  description: 'Read a text file. Optionally pass offset (1-based line) and limit (number of lines).',
+  description: 'Read a text file. Optionally pass offset (1-based line) and limit (number of lines). A long file comes in parts: the answer names the offset of the next one.',
   toolset: 'files',
   risk: 'safe',
+  maxOutputChars: DEFAULT_OUTPUT_CAP + 2_000,
   untrustedOutput: true,
   parameters: params({ path: str('File path'), offset: num('First line (1-based)'), limit: num('Max lines') }, ['path']),
   async execute(a, ctx) {
@@ -157,11 +210,22 @@ export const readFile = defineTool<{ path: string; offset?: number; limit?: numb
     const lines = raw.split('\n');
     const total = lines.length;
     const start = Math.max(0, (a.offset ?? 1) - 1);
-    const slice = lines.slice(start, a.limit ? start + a.limit : undefined);
-    const body = slice.map((l, i) => `${String(start + i + 1).padStart(5)}| ${l}`).join('\n');
-    const header = `${loc.rel} (lines ${start + 1}-${start + slice.length} of ${total})`;
-    const limited = limitOutput(body);
-    return body.length > DEFAULT_OUTPUT_CAP ? partial(`output truncated for ${header}`, limited) : ok(header, limited);
+    if (start >= total) return ownErrorResult(`${loc.rel} has ${total} lines; offset ${start + 1} is behind its end`);
+    const wanted = lines.slice(start, a.limit && a.limit > 0 ? start + a.limit : undefined);
+    // Whole lines from the start of the range, never a gap in the middle: the model has to know what it read.
+    const shown: string[] = [];
+    let size = 0;
+    for (const [i, l] of wanted.entries()) {
+      const line = `${String(start + i + 1).padStart(5)}| ${l}`;
+      if (shown.length && size + line.length > DEFAULT_OUTPUT_CAP) break;
+      shown.push(line);
+      size += line.length + 1;
+    }
+    const end = start + shown.length;
+    const header = `${loc.rel} (lines ${start + 1}-${end} of ${total})`;
+    const body = limitOutput(shown.join('\n')); // shortens a single line that is too long on its own
+    if (shown.length < wanted.length) return partial(`${header}, more follows: continue with offset=${end + 1}`, body);
+    return size > DEFAULT_OUTPUT_CAP + 1 ? partial(`output truncated for ${header}`, body) : ok(header, body);
   },
 });
 
@@ -255,61 +319,144 @@ export const editFile = defineTool<{ path: string; old_text: string; new_text: s
   },
 });
 
-export const listDir = defineTool<{ path?: string; recursive?: boolean }>({
+export const listDir = defineTool<{ path?: string; recursive?: boolean; include_ignored?: boolean }>({
   name: 'list_dir',
-  description: 'List files and folders in a directory (recursive=true lists all files, skipping node_modules/.git).',
+  description: 'List files and folders in a directory (recursive=true lists all files below it, without node_modules, .git and what .gitignore lists).',
   toolset: 'files',
   risk: 'safe',
-  parameters: params({ path: str('Directory (default: workdir)'), recursive: bool('List recursively') }),
+  parameters: params({ path: str('Directory (default: workdir)'), recursive: bool('List recursively'), include_ignored: bool('With recursive: also files that .gitignore lists') }),
   async execute(a, ctx) {
-    const p = resolvePath(ctx, a.path);
-    if (a.recursive) return truncate([...walk(p, 2000)].map((f) => relative(p, f)).join('\n') || '(empty)');
-    return readdirSync(p, { withFileTypes: true })
-      .map((e) => (e.isDirectory() ? `${e.name}/` : e.name))
-      .sort()
-      .join('\n') || '(empty)';
+    const { abs } = confine(ctx, a.path);
+    if (!a.recursive) {
+      return limitOutput(
+        readdirSync(abs, { withFileTypes: true })
+          .map((e) => (e.isDirectory() ? `${e.name}/` : e.name))
+          .sort()
+          .join('\n'),
+        18_000,
+      ) || '(empty)';
+    }
+    const o: WalkOptions = { ignore: !a.include_ignored };
+    const files = [...walk(abs, 2000, o)].map((f) => relative(abs, f));
+    if (o.full) files.push('... [more than 2000 files: list a folder below, or use find_files]');
+    return limitOutput(files.join('\n'), 18_000) || '(empty)';
   },
 });
 
-export const searchFiles = defineTool<{ pattern: string; path?: string; glob?: string; ignore_case?: boolean; max_results?: number }>({
+/** One file must not hold up the search: a pattern can need exponential time. */
+const PATTERN_MS = 2_000;
+const SEARCH_MS = 30_000;
+
+const SEARCH = new Script(`(() => {
+  const lines = text.split('\\n');
+  const hits = [];
+  for (let i = 0; i < lines.length && hits.length < max; i++) if (re.test(lines[i])) hits.push([i + 1, lines[i].slice(0, 300)]);
+  return hits;
+})()`);
+
+export const searchFiles = defineTool<{ pattern: string; path?: string; glob?: string; ignore_case?: boolean; max_results?: number; include_ignored?: boolean }>({
   name: 'search_files',
-  description: 'Search file contents with a regular expression (like grep). Returns file:line: text.',
+  description:
+    'Search file contents with a JavaScript regular expression (like grep). Returns path:line: text. Leaves out node_modules, dist and what ' +
+    '.gitignore lists.',
   toolset: 'files',
   risk: 'safe',
   untrustedOutput: true,
   parameters: params(
-    { pattern: str('Regular expression'), path: str('Directory'), glob: str('Only files matching this glob, e.g. **/*.ts'), ignore_case: bool('Case-insensitive'), max_results: num('Max matches (default 100)') },
+    {
+      pattern: str('Regular expression'),
+      path: str('Directory or file (default: the whole workspace)'),
+      glob: str('Only files matching this glob, e.g. **/*.{ts,tsx} or *.py'),
+      ignore_case: bool('Case-insensitive'),
+      max_results: num('Max matches (default 100)'),
+      include_ignored: bool('Also search files that .gitignore lists'),
+    },
     ['pattern'],
   ),
+  timeoutMs: SEARCH_MS + PATTERN_MS + 15_000,
   async execute(a, ctx) {
-    const root = resolvePath(ctx, a.path);
-    const re = new RegExp(a.pattern, a.ignore_case ? 'i' : '');
-    const g = a.glob ? globToRegExp(a.glob) : undefined;
-    const out: string[] = [];
-    const max = a.max_results ?? 100;
-    for (const f of walk(root)) {
-      const rel = relative(root, f);
-      if (g && !g.test(rel)) continue;
-      if (statSync(f).size > 2_000_000) continue;
-      const lines = readFileSync(f, 'utf8').split('\n');
-      for (let i = 0; i < lines.length && out.length < max; i++) if (re.test(lines[i]!)) out.push(`${rel}:${i + 1}: ${lines[i]!.slice(0, 300)}`);
-      if (out.length >= max) break;
+    let root: string;
+    let re: RegExp;
+    try {
+      root = confine(ctx, a.path).abs;
+      re = new RegExp(a.pattern, a.ignore_case ? 'i' : '');
+    } catch (e) {
+      return ownErrorResult(errMsg(e));
     }
-    return out.join('\n') || 'No matches.';
+    if (!existsSync(root)) return ownErrorResult(`no such file or folder: ${a.path}`);
+    const matches = a.glob ? globFilter(ctx, root, a.glob) : undefined;
+    const max = Math.max(1, a.max_results ?? 100);
+    const o: WalkOptions = { ignore: !a.include_ignored };
+    const out: string[] = [];
+    const notes: string[] = [];
+    let hidden = 0;
+    const sandbox = createContext({ re, max, text: '' }) as { text: string; max: number };
+    const started = Date.now();
+    let rested = started;
+    for (const f of statSync(root).isDirectory() ? walk(root, MAX_FILES, o) : [root]) {
+      if (matches && !matches(f)) continue;
+      if (Date.now() - rested > 25) {
+        await new Promise((r) => setImmediate(r)); // other chats of the server go on
+        rested = Date.now();
+        if (ctx.signal?.aborted) break;
+        if (rested - started > SEARCH_MS) {
+          notes.push(`stopped after ${SEARCH_MS / 1000} seconds: name a folder in path, or a glob`);
+          break;
+        }
+      }
+      if (isProtected(f)) {
+        hidden++;
+        continue;
+      }
+      let raw: Buffer;
+      try {
+        if (statSync(f).size > 2_000_000) continue;
+        raw = readFileSync(f);
+      } catch {
+        continue; // gone, or not readable
+      }
+      if (raw.subarray(0, 8000).includes(0)) continue; // binary
+      const rel = toWorkspaceRelative(ctx.workdir, f);
+      sandbox.text = raw.toString('utf8');
+      sandbox.max = max + 1 - out.length;
+      try {
+        for (const [line, text] of SEARCH.runInContext(sandbox as object, { timeout: PATTERN_MS }) as Array<[number, string]>) out.push(`${rel}:${line}: ${text}`);
+      } catch (e) {
+        if ((e as { code?: string }).code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw e;
+        notes.push(`stopped at ${rel}: the pattern takes too long there. Write it without nested repetition`);
+        break;
+      }
+      if (out.length > max) {
+        out.length = max;
+        notes.push(`more than ${max} matches: narrow the pattern, name a folder or a glob, or raise max_results`);
+        break;
+      }
+    }
+    if (o.full) notes.push(`only the first ${MAX_FILES} files were searched: name a folder in path`);
+    if (hidden) notes.push(`${hidden} protected file(s) with secrets (.env, keys) were not searched`);
+    if (!out.length) return [`No matches.${o.ignore ? ` (${LEFT_OUT})` : ''}`, ...notes].join('\n');
+    return [limitOutput(out.join('\n'), 18_000), ...notes.map((n) => `[${n}]`)].join('\n');
   },
 });
 
-export const findFiles = defineTool<{ glob: string; path?: string }>({
+export const findFiles = defineTool<{ glob: string; path?: string; include_ignored?: boolean }>({
   name: 'find_files',
-  description: 'Find files by glob pattern, e.g. "**/*.md" or "src/*.ts".',
+  description: 'Find files by glob pattern, e.g. "**/*.md", "src/*.{ts,tsx}" or a file name. Leaves out node_modules, dist and what .gitignore lists.',
   toolset: 'files',
   risk: 'safe',
-  parameters: params({ glob: str('Glob pattern'), path: str('Base directory') }, ['glob']),
+  parameters: params({ glob: str('Glob pattern'), path: str('Base directory'), include_ignored: bool('Also find files that .gitignore lists') }, ['glob']),
   async execute(a, ctx) {
-    const root = resolvePath(ctx, a.path);
-    const re = globToRegExp(a.glob);
-    const hits = [...walk(root)].map((f) => relative(root, f)).filter((f) => re.test(f) || re.test(f.split('/').pop()!));
-    return truncate(hits.slice(0, 500).join('\n')) || 'No files found.';
+    const { abs } = confine(ctx, a.path);
+    const matches = globFilter(ctx, abs, a.glob);
+    const o: WalkOptions = { ignore: !a.include_ignored };
+    const hits: string[] = [];
+    for (const f of walk(abs, MAX_FILES, o)) if (matches(f)) hits.push(toWorkspaceRelative(ctx.workdir, f));
+    if (!hits.length) return `No files found.${o.ignore ? ` (${LEFT_OUT})` : ''}`;
+    const notes = [
+      ...(hits.length > 500 ? [`[${hits.length - 500} more files: use a narrower pattern]`] : []),
+      ...(o.full ? [`[only the first ${MAX_FILES} files were looked at: name a folder in path]`] : []),
+    ];
+    return [limitOutput(hits.slice(0, 500).join('\n'), 18_000), ...notes].join('\n');
   },
 });
 
@@ -320,7 +467,7 @@ export const fileInfo = defineTool<{ path: string }>({
   risk: 'safe',
   parameters: params({ path: str('Path') }, ['path']),
   async execute(a, ctx) {
-    const st = statSync(resolvePath(ctx, a.path));
+    const st = statSync(confine(ctx, a.path).abs);
     return JSON.stringify({ type: st.isDirectory() ? 'directory' : 'file', size: st.size, modified: st.mtime.toISOString(), mode: (st.mode & 0o777).toString(8) });
   },
 });
@@ -334,10 +481,10 @@ export const deleteFile = defineTool<{ path: string }>({
   needsApproval: (a) => `delete ${a.path}`,
   parameters: params({ path: str('File path') }, ['path']),
   async execute(a, ctx) {
-    const p = resolvePath(ctx, a.path);
-    if (statSync(p).isDirectory()) return { content: 'Refusing to delete a directory.', isError: true };
-    snapshot(ctx, p, `delete_file ${a.path}`);
-    rmSync(p);
+    const { abs } = confine(ctx, a.path, true);
+    if (statSync(abs).isDirectory()) return { content: 'Refusing to delete a directory.', isError: true };
+    snapshot(ctx, abs, `delete_file ${a.path}`);
+    rmSync(abs);
     return `Deleted ${a.path}`;
   },
 });
@@ -350,12 +497,14 @@ export const moveFile = defineTool<{ from: string; to: string }>({
   sensitive: true,
   parameters: params({ from: str('Source path'), to: str('Destination path') }, ['from', 'to']),
   async execute(a, ctx) {
-    const from = resolvePath(ctx, a.from);
-    const to = resolvePath(ctx, a.to);
+    // Under a new name a protected file could be read, so both names count.
+    const from = confine(ctx, a.from, true).abs;
+    const to = confine(ctx, a.to, true).abs;
     snapshot(ctx, from, `move_file ${a.from}`);
     snapshot(ctx, to, `move_file ${a.to}`);
     mkdirSync(dirname(to), { recursive: true });
     renameSync(from, to);
+    handOver(ctx.folder, to);
     return `Moved ${a.from} → ${a.to}`;
   },
 });
@@ -367,28 +516,53 @@ export const makeDir = defineTool<{ path: string }>({
   risk: 'safe',
   parameters: params({ path: str('Directory path') }, ['path']),
   async execute(a, ctx) {
-    mkdirSync(resolvePath(ctx, a.path), { recursive: true });
+    const { abs } = confine(ctx, a.path, true);
+    mkdirSync(abs, { recursive: true });
+    handOver(ctx.folder, abs);
     return `Created ${a.path}`;
   },
 });
+
+/** Folders that are installed or produced anew from the rest; a download goes without them. */
+const NOT_PACKED = new Set(['node_modules', '.venv', '__pycache__']);
+
+/** What goes into the archive of a folder, as paths below its parent: folders, files, and links as links. */
+function packList(dir: string): { names: string[]; left: string[] } {
+  const parent = dirname(dir);
+  const names: string[] = [];
+  const left = new Set<string>();
+  const stack = [dir];
+  while (stack.length) {
+    const d = stack.pop()!;
+    names.push(relative(parent, d));
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const full = join(d, e.name);
+      if (e.name.includes('\n')) continue; // zip reads one name per line
+      if (NOT_PACKED.has(e.name)) left.add(e.name);
+      else if (isProtected(full)) left.add(relative(dir, full));
+      else if (e.isDirectory()) stack.push(full);
+      else if (e.isFile() || e.isSymbolicLink()) names.push(relative(parent, full));
+    }
+  }
+  return { names, left: [...left].sort() };
+}
 
 /**
  * Zip a whole directory (recursively) via the host `zip` binary into a temp .zip and return its
  * bytes. The archive stores paths relative to `dir` (its own basename as the top-level folder) so
  * it unpacks cleanly. Mirrors the host-`zip` approach already used by spreadsheet_generate.
  */
-async function zipDirectory(dir: string): Promise<Buffer> {
+async function zipDirectory(dir: string): Promise<{ buf: Buffer; left: string[] }> {
   const probe = await runArgv(['sh', '-c', 'command -v zip'], { cwd: tmpdir(), timeoutMs: 5_000 });
   if (probe.exitCode !== 0 || !probe.stdout.trim()) throw new Error('the host `zip` binary is required to download a whole directory; install zip');
-  const parent = dirname(dir);
-  const name = basename(dir);
+  const { names, left } = packList(dir);
   const tmp = mkdtempSync(join(tmpdir(), 'mercury-zip-'));
-  const out = join(tmp, `${name}.zip`);
+  const out = join(tmp, `${basename(dir)}.zip`);
   try {
-    // `-r` recursive, `-X` no extra fields, `-q` quiet. Run from the parent so `name/...` is stored.
-    const r = await runArgv(['zip', '-r', '-X', '-q', out, name], { cwd: parent, timeoutMs: 120_000 });
+    // `-@` names from stdin, `-y` links as links, `-X` no extra fields, `-q` quiet. Run from the parent so `name/...` is stored.
+    const r = await runArgv(['zip', '-X', '-q', '-y', out, '-@'], { cwd: dirname(dir), timeoutMs: 120_000, stdin: names.map((n) => `${n}\n`).join('') });
     if (r.exitCode !== 0 || !existsSync(out)) throw new Error((r.stderr || r.stdout).trim() || 'zip failed');
-    return readFileSync(out);
+    return { buf: readFileSync(out), left };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -403,9 +577,15 @@ export const offerDownload = defineTool<{ path: string; name?: string }>({
     'sandbox:/..., file://... or a bare server path.',
   toolset: 'files',
   risk: 'safe',
+  timeoutMs: 180_000,
   parameters: params({ path: str('Path of the file or directory to offer (inside the working dir)'), name: str('Download filename (default: the file/dir name; directories get a .zip suffix)') }, ['path']),
   async execute(a, ctx) {
-    const p = resolvePath(ctx, a.path);
+    let p: string;
+    try {
+      p = confine(ctx, a.path).abs;
+    } catch (e) {
+      return ownErrorResult(errMsg(e));
+    }
     let st;
     try {
       st = statSync(p);
@@ -414,9 +594,10 @@ export const offerDownload = defineTool<{ path: string; name?: string }>({
     }
     let buf: Buffer;
     let name: string;
+    let left: string[] = [];
     try {
       if (st.isDirectory()) {
-        buf = await zipDirectory(p);
+        ({ buf, left } = await zipDirectory(p));
         name = a.name?.trim() || `${basename(p) || 'download'}.zip`;
         if (!/\.zip$/i.test(name)) name += '.zip';
       } else {
@@ -428,7 +609,8 @@ export const offerDownload = defineTool<{ path: string; name?: string }>({
     }
     try {
       const att = await ctx.services.attachments.save(ctx.principal.userId, name, buf, mimeFor(name));
-      return { content: `File ${name} is ready to download (attachment ${att.id}, ${buf.length} bytes).`, attachments: [att] };
+      const without = left.length ? ` Not in it: ${left.slice(0, 20).join(', ')}${left.length > 20 ? ' and others' : ''}.` : '';
+      return { content: `File ${name} is ready to download (attachment ${att.id}, ${buf.length} bytes).${without}`, attachments: [att] };
     } catch (err) {
       if (err instanceof MercuryError && err.code === 'attachment_kind') {
         return { content: `This file type cannot be offered for download because its attachment kind is not in attachments.allowedKinds. Add the kind to allowedKinds in the config, or convert the file to an allowed type.`, isError: true };

@@ -1,8 +1,9 @@
 /** Code tools: execute_code sandbox (toolset "code") and git helpers (toolset "git"). */
-import { defineTool, type AnyTool } from '@mercury/core';
+import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
 import { executeCode } from '../sandbox/execute-code.js';
-import { runArgv } from '../terminal/backends.js';
-import { arr, bool, params, resolvePath, str, strEnum, truncate } from '../util.js';
+import { limitOutput } from '../coding/index.js';
+import { prepareMargin, runInPlace } from '../terminal/place.js';
+import { arr, bool, params, resolvePath, str, strEnum } from '../util.js';
 
 export const executeCodeTool = defineTool<{ code: string; language?: 'python' | 'javascript' }>({
   name: 'execute_code',
@@ -12,19 +13,24 @@ export const executeCodeTool = defineTool<{ code: string; language?: 'python' | 
   risk: 'moderate',
   sensitive: true,
   hostAccess: true,
+  timeoutFor: (_a, ctx) => ctx.services.config.tools.executeCode.timeoutMs + 15_000 + 10 * 60_000, // the script ends at its own limit; its image may have to be fetched
+  maxOutputChars: 32_000,
   parameters: params({ code: str('Script source'), language: strEnum(['python', 'javascript'], 'Language (default python)') }, ['code']),
   async execute(a, ctx) {
     const r = await executeCode(ctx, a.language ?? 'python', a.code);
     const out = [`exit_code: ${r.exitCode ?? 'killed'}${r.timedOut ? ' (timed out)' : ''}, tool_calls: ${r.toolCalls}`];
     if (r.stdout) out.push(`stdout:\n${r.stdout}`);
     if (r.stderr) out.push(`stderr:\n${r.stderr}`);
-    return { content: truncate(out.join('\n')), isError: r.exitCode !== 0 };
+    return { content: limitOutput(out.join('\n')), isError: r.exitCode !== 0 };
   },
 });
 
-async function git(args: string[], cwd: string): Promise<{ content: string; isError: boolean }> {
-  const r = await runArgv(['git', ...args], { cwd, timeoutMs: 30_000 });
-  return { content: truncate((r.stdout + (r.stderr ? `\n${r.stderr}` : '')).trim() || '(no output)'), isError: r.exitCode !== 0 };
+const GIT_MS = 60_000;
+const gitTime = { timeoutFor: (_a: unknown, ctx: ToolContext) => 2 * GIT_MS + prepareMargin(ctx), maxOutputChars: 32_000 };
+
+async function git(ctx: ToolContext, args: string[], cwd: string): Promise<{ content: string; isError: boolean }> {
+  const r = await runInPlace(ctx, ['git', ...args], { cwd, timeoutMs: GIT_MS });
+  return { content: limitOutput((r.stdout + (r.stderr ? `\n${r.stderr}` : '')).trim() || '(no output)'), isError: r.exitCode !== 0 };
 }
 
 export const gitStatus = defineTool<{ path?: string }>({
@@ -33,7 +39,8 @@ export const gitStatus = defineTool<{ path?: string }>({
   toolset: 'git',
   risk: 'safe',
   parameters: params({ path: str('Repository path') }),
-  execute: (a, ctx) => git(['status', '--short', '--branch'], resolvePath(ctx, a.path)),
+  ...gitTime,
+  execute: (a, ctx) => git(ctx, ['status', '--short', '--branch'], resolvePath(ctx, a.path)),
 });
 
 export const gitDiff = defineTool<{ path?: string; staged?: boolean; file?: string }>({
@@ -42,7 +49,8 @@ export const gitDiff = defineTool<{ path?: string; staged?: boolean; file?: stri
   toolset: 'git',
   risk: 'safe',
   parameters: params({ path: str('Repository path'), staged: bool('Staged changes only'), file: str('Limit to file') }),
-  execute: (a, ctx) => git(['diff', ...(a.staged ? ['--staged'] : []), ...(a.file ? ['--', a.file] : [])], resolvePath(ctx, a.path)),
+  ...gitTime,
+  execute: (a, ctx) => git(ctx, ['diff', ...(a.staged ? ['--staged'] : []), ...(a.file ? ['--', a.file] : [])], resolvePath(ctx, a.path)),
 });
 
 export const gitCommit = defineTool<{ path?: string; message: string; files?: string[] }>({
@@ -52,11 +60,15 @@ export const gitCommit = defineTool<{ path?: string; message: string; files?: st
   risk: 'moderate',
   sensitive: true,
   parameters: params({ path: str('Repository path'), message: str('Commit message'), files: arr(str('file'), 'Files to stage') }, ['message']),
+  ...gitTime,
   async execute(a, ctx) {
     const cwd = resolvePath(ctx, a.path);
-    const add = await git(['add', ...(a.files?.length ? a.files : ['-A'])], cwd);
+    const add = await git(ctx, ['add', ...(a.files?.length ? a.files : ['-A'])], cwd);
     if (add.isError) return add;
-    return git(['-c', 'user.name=Mercury Agent', '-c', 'user.email=agent@mercury.local', 'commit', '-m', a.message], cwd);
+    // Who the repository or the user's git names as author stays the author; Mercury only fills the gap.
+    const known = await runInPlace(ctx, ['git', 'config', 'user.email'], { cwd, timeoutMs: GIT_MS });
+    const author = known.exitCode === 0 && known.stdout.trim() ? [] : ['-c', 'user.name=Mercury Agent', '-c', 'user.email=agent@mercury.local'];
+    return git(ctx, [...author, 'commit', '-m', a.message], cwd);
   },
 });
 

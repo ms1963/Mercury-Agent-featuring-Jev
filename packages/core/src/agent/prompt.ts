@@ -4,12 +4,15 @@
  * files → skills index → memory context → matching wiki pages → per-run extras.
  */
 import { INSTRUCTION_HIERARCHY } from '../security/injection.js';
+import type { RunFolder } from '../workspace/project-folders.js';
 
 export interface PromptParts {
   persona: string;
   canary: string;
   platform: string;
   workdir: string;
+  /** The folder the conversation works in. */
+  folder?: RunFolder;
   userName: string;
   contextFiles?: string;
   skillsIndex?: string;
@@ -18,6 +21,13 @@ export interface PromptParts {
   extra?: string;
   depth: number;
   textOnlyPlatform?: boolean;
+}
+
+function folderLine(folder: RunFolder | undefined): string {
+  if (!folder) return '';
+  if (folder.kind === 'project')
+    return `- Project folder: ${folder.name}. File tools, commands, checks and git all work in this folder, inside a container with git, Node.js, Python and a C compiler. Packages you install stay for this folder. Nothing outside it can be reached except files the user attached.`;
+  return "- Project folder: the working directory, on the user's own machine. File tools, commands, checks and git all work on the same files.";
 }
 
 export function buildSystemPrompt(p: PromptParts): string {
@@ -30,6 +40,7 @@ export function buildSystemPrompt(p: PromptParts): string {
       `- Date/time: ${new Date().toISOString()}`,
       `- Platform: ${p.platform}${p.textOnlyPlatform ? ' (plain text; keep formatting simple)' : ''}`,
       `- Working directory: ${p.workdir}`,
+      folderLine(p.folder),
       `- User: ${p.userName}`,
       p.depth > 0 ? `- You are a subagent (depth ${p.depth}). Focus only on the delegated task and return a concise result.` : '',
     ]

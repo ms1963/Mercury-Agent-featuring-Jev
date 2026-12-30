@@ -62,6 +62,9 @@ export function registerBuiltinTools(registry: ToolRegistry): number {
 export * from './util.js';
 export * from './coding/index.js';
 export * from './terminal/backends.js';
+export { ensureProjectImage, projectImage, PROJECT_DOCKERFILE, PROJECT_IMAGE, FolderContainer } from './terminal/project-container.js';
+export { containedFolder, runInPlace } from './terminal/place.js';
+export { copyRepository, gitText, repositoryUrl } from './terminal/project-git.js';
 export * from './terminal/processes.js';
 export * from './browser/backends.js';
 export * from './sandbox/execute-code.js';

@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdir
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
 import { defineTool, errorMessage, extractText, sniffMime, type AnyTool } from '@mercury/core';
+import { handOver } from '../coding/index.js';
 import { runArgv } from '../terminal/backends.js';
 import { arr, bool, num, params, resolvePath, snapshot, str, strEnum, truncate } from '../util.js';
 
@@ -82,6 +83,7 @@ export const documentGenerate = defineTool<{ content: string; to: string; from?:
     'Generate a document file from Markdown or HTML source and attach it to the reply. Output formats: pdf, docx (Word), html, pptx (PowerPoint — splits on headings / "---" slide breaks), md. PDF/DOCX/PPTX use host pandoc (+ libreoffice for PDF).',
   toolset: 'data',
   risk: 'safe',
+  timeoutMs: 300_000, // up to two conversions with 120 seconds each
   parameters: params(
     {
       content: str('Document source text (Markdown by default, or HTML if from="html")'),
@@ -368,6 +370,7 @@ export const documentWrite = defineTool<{ path: string; content: string; from?: 
   toolset: 'documents',
   risk: 'moderate',
   sensitive: true,
+  timeoutMs: 300_000, // up to two conversions with 120 seconds each
   parameters: params(
     {
       path: str('Destination path inside the workspace, e.g. "notes/report.docx"'),
@@ -390,6 +393,7 @@ export const documentWrite = defineTool<{ path: string; content: string; from?: 
     // Plain text / markdown targets: write the source directly (strip HTML tags for .txt from HTML source).
     if (ext === 'md' || ext === 'txt') {
       writeFileSync(dest, a.content);
+      handOver(ctx.folder, dest);
       return { content: `Wrote ${a.path} (${Buffer.byteLength(a.content)} bytes).`, data: { path: a.path, format: ext } };
     }
     // docx / html / pdf: convert via pandoc (+ libreoffice for pdf), then copy into the jail destination.
@@ -408,6 +412,7 @@ export const documentWrite = defineTool<{ path: string; content: string; from?: 
         if (!p.ok) return { content: `Could not write ${ext.toUpperCase()}: ${p.msg}`, isError: true };
         copyFileSync(out, dest);
       }
+      handOver(ctx.folder, dest);
       return { content: `Wrote ${a.path} (${readFileSync(dest).length} bytes, ${ext}).`, data: { path: a.path, format: ext } };
     } catch (e) {
       return { content: `Could not write document: ${errorMessage(e)}`, isError: true };

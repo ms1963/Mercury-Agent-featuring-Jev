@@ -1,7 +1,7 @@
 /**
  * Workspace & path policy (coding backbone §0.1).
  *
- * The core {@link import('@mercury/core').PathJail} already resolves a path via realpath and confines
+ * The core {@link import('./paths.js').PathJail} already resolves a path via realpath and confines
  * it to the workspace root(s) (plus any configured allowlist such as `/tmp/mercury-*`), rejecting
  * symlink escapes. This module layers an additional **deny list** on top of that confinement — paths
  * that must never be read or written *regardless of where they sit inside the workspace* — and a

@@ -1,7 +1,7 @@
 /**
  * Agent — runs one turn of a conversation end to end:
  *
- *   resolve session → input guardrails → expand @references → process attachments
+ *   resolve session and the folder it works in → input guardrails → expand @references → process attachments
  *   → build system prompt (persona, context files, skills index, memory) → pick pattern
  *   (explicit / session / decision engine / config) → pattern.run(loop, complete)
  *   → output guardrails → persist messages → run record → reflection (async)
@@ -29,6 +29,10 @@ import { BudgetExceededError, MercuryError, errorMessage, extractJson, newId, no
 import type { ReceiptBrief, ReceiptService } from '../autonomy/receipts.js';
 import type { Attachment, ChatMessage, DeltaHandler, TrustLevel } from '../types/messages.js';
 import { discoverContextFiles, renderContextFiles } from './context-files.js';
+import { SUMMARY_PROMPT, compressMessages, originalOf } from './compression.js';
+import { runPlace, type RunPlace } from '../workspace/run-place.js';
+import type { RunFolder } from '../workspace/project-folders.js';
+import type { Session } from '../memory/episodic.js';
 import { mercuryHome } from '../config/load.js';
 import type { Breakpoints, DebugController } from './debug.js';
 import type { Guardrails } from './guardrails.js';
@@ -95,7 +99,12 @@ export interface RunOptions {
   ephemeral?: boolean;
   systemExtra?: string;
   maxIterations?: number;
+  /** Working directory inside the folder of the run (see workspace/run-place.ts). */
   workdir?: string;
+  /** The folder of the person's own machine this run works in (command line, editor), or that of the parent run. */
+  folder?: RunFolder;
+  /** Name of the project folder of this conversation. Remembered for its next messages; null takes it away. */
+  projectFolder?: string | null;
   /**
    * Per-run additions merged into `ToolServices.extra` for this run only (never mutates shared services).
    * Front-ends use it to inject a run-scoped capability — e.g. the ACP server supplies a client-mediated
@@ -174,15 +183,25 @@ export class Agent {
     opts.signal?.addEventListener('abort', () => controller.abort(), { once: true });
 
     // ---- session -------------------------------------------------------------------
-    const session = opts.ephemeral
-      ? { id: opts.sessionId ?? `eph_${runId}`, model: undefined, pattern: undefined, personality: undefined }
-      : (opts.sessionId && d.memory.episodic.getSession(opts.sessionId)) ||
-        d.memory.episodic.createSession(opts.principal.userId, { id: opts.sessionId, title: opts.input.slice(0, 60) || 'New chat', platform });
-    if (!opts.ephemeral && 'userId' in session && session.userId !== opts.principal.userId && opts.principal.role !== 'admin') {
+    const known = opts.ephemeral || !opts.sessionId ? undefined : d.memory.episodic.getSession(opts.sessionId);
+    if (known && known.userId !== opts.principal.userId && opts.principal.role !== 'admin') {
       throw new MercuryError('This session belongs to another user', 'forbidden', 'auth', 403);
     }
+    // Where the run works is settled first: with a folder that does not exist, nothing is started or stored.
+    const stored = typeof known?.meta.folder === 'string' ? known.meta.folder : undefined;
+    const folderName = opts.folder ? undefined : opts.projectFolder === undefined ? stored : (opts.projectFolder ?? undefined);
+    const place = runPlace(d.config, { principal: opts.principal, platform, folder: opts.folder, projectFolder: folderName, workdir: opts.workdir });
+    const { workdir } = place;
+    const session: Pick<Session, 'id' | 'model' | 'pattern' | 'personality'> & { meta: Record<string, unknown> } = opts.ephemeral
+      ? { id: opts.sessionId ?? `eph_${runId}`, meta: {} }
+      : (known ?? d.memory.episodic.createSession(opts.principal.userId, { id: opts.sessionId, title: opts.input.slice(0, 60) || 'New chat', platform }));
     const sessionId = session.id;
-    const model = opts.model ?? session.model ?? (d.config.llm.defaultModel === 'auto' ? undefined : d.config.llm.defaultModel);
+    if (!opts.ephemeral && !opts.folder && folderName !== stored) {
+      const { folder: _old, ...meta } = session.meta;
+      session.meta = folderName ? { ...meta, folder: folderName } : meta;
+      d.memory.episodic.updateSession(sessionId, { meta: session.meta });
+    }
+    const model = this.modelFor(opts, session.model, place);
 
     this.active.set(runId, { controller, sessionId, userId: opts.principal.userId });
     d.debug.setForRun(runId, opts.debug ?? {});
@@ -193,7 +212,6 @@ export class Agent {
     d.bus.emit({ type: 'run.start', runId, sessionId, userId: opts.principal.userId, data: { input: opts.input.slice(0, 2000), platform, depth, parentRunId: opts.parentRunId } });
     await d.hooks.run('run_start', { runId, sessionId, principal: opts.principal, input: opts.input, platform });
 
-    const workdir = opts.workdir ?? d.config.tools.jail.roots[0] ?? process.cwd();
     const security = { untrustedSeen: opts.trust === 'untrusted' || opts.tainted === true, userRequest: opts.input };
     const toolCtx: ToolContext = {
       principal: opts.principal,
@@ -206,7 +224,8 @@ export class Agent {
       depth,
       allowedToolsets: opts.toolsets,
       personality: opts.personality ?? d.config.agent.personality,
-      services: opts.servicesExtra ? { ...d.services, extra: { ...d.services.extra, ...opts.servicesExtra } } : d.services,
+      folder: place.folder,
+      services: servicesFor(d.services, place.jail, opts.servicesExtra),
       emit: (type, data) => d.bus.emit({ type, runId, sessionId, userId: opts.principal.userId, data }),
       requestApproval: (req) => d.approvals.request(req, { runId, userId: opts.principal.userId, platform }),
       approvalAnswerable: () => d.approvals.isAnswerable(platform, opts.principal.userId),
@@ -225,7 +244,7 @@ export class Agent {
       }
 
       // ---- references + attachments -------------------------------------------------
-      const refs = await expandReferences(opts.input, { workdir, jail: d.jail, allowPrivateNetworks: d.config.tools.web.allowPrivateNetworks });
+      const refs = await expandReferences(opts.input, { workdir, jail: place.jail ?? d.jail, allowPrivateNetworks: d.config.tools.web.allowPrivateNetworks, git: gitOf(d.services, toolCtx) });
       if (refs.untrusted) security.untrustedSeen = true;
       const attachments = await Promise.all((opts.attachments ?? []).map((a) => (a.data || a.transcript ? a : d.attachments.process(a))));
       if (attachments.length) security.untrustedSeen = security.untrustedSeen || attachments.some((a) => a.kind !== 'image');
@@ -233,13 +252,13 @@ export class Agent {
       const userMsg: ChatMessage = { role: 'user', content: userContent, attachments: attachments.length ? attachments : undefined, untrusted: opts.trust === 'untrusted' };
 
       // ---- prompt ----------------------------------------------------------------------
-      const history = opts.ephemeral ? [] : d.memory.episodic.messages(sessionId, 200).map(stripStored);
+      const history = opts.ephemeral ? [] : this.history(run, session.meta, !!place.folder);
       const wiki = opts.trust === 'untrusted' ? '' : wikiContext(d, toolCtx, security, opts.input, history);
-      const system = await this.systemPrompt(opts, run, workdir, history.length, wiki);
+      const system = await this.systemPrompt(opts, run, place, history.length, wiki);
       const messages: ChatMessage[] = [{ role: 'system', content: system }, ...history, userMsg];
 
       // ---- pattern -----------------------------------------------------------------------
-      patternName = await this.choosePattern(opts, session.pattern, runId);
+      patternName = await this.choosePattern(opts, session.pattern, runId, !!place.folder);
       const pattern = d.patterns.get(patternName) ?? d.patterns.get('react')!;
       d.bus.emit({ type: 'pattern', runId, data: { pattern: pattern.name } });
       const ctx = this.patternContext(run, opts, messages);
@@ -255,7 +274,10 @@ export class Agent {
       const stopped = err instanceof RunStoppedError || controller.signal.aborted;
       const output = stopped ? '(stopped)' : `Error: ${errorMessage(err)}${err instanceof MercuryError && err.helpTopic ? ` (help: ${err.helpTopic})` : ''}`;
       await d.hooks.run('error', { runId, error: errorMessage(err) });
-      return this.finish(run, opts, { output, status: stopped ? 'stopped' : 'error', pattern: patternName, userMsg: { role: 'user', content: opts.input }, error: stopped ? undefined : errorMessage(err), budgetExceeded: err instanceof BudgetExceededError || (err instanceof MercuryError && err.code === 'budget_exceeded') });
+      // What the run had done so far stays in the conversation, so that "continue" can go on from there. After an
+      // error only where work was going on in a folder: the messages may be what the provider could not digest.
+      const done = stopped || place.folder ? answered(run.unfinished ?? []) : [];
+      return this.finish(run, opts, { output, status: stopped ? 'stopped' : 'error', pattern: patternName, userMsg: { role: 'user', content: opts.input }, newMessages: done.length ? [...done, { role: 'assistant', content: output }] : undefined, error: stopped ? undefined : errorMessage(err), budgetExceeded: err instanceof BudgetExceededError || (err instanceof MercuryError && err.code === 'budget_exceeded') });
     }
   }
 
@@ -268,9 +290,9 @@ export class Agent {
     const d = this.deps;
     // A session deleted while its turn was running stays deleted: there is nothing to save the turn to.
     if (!opts.ephemeral && d.memory.episodic.getSession(run.sessionId)) {
-      d.memory.episodic.append(run.sessionId, run.principal.userId, { ...r.userMsg, attachments: r.userMsg.attachments }, run.runId);
       const msgs = r.newMessages?.length ? r.newMessages : [{ role: 'assistant' as const, content: r.output }];
-      for (const m of msgs) d.memory.episodic.append(run.sessionId, run.principal.userId, m, run.runId);
+      for (const m of [r.userMsg, ...msgs]) run.stored.set(m, d.memory.episodic.append(run.sessionId, run.principal.userId, m, run.runId));
+      this.rememberSummary(run);
       // Turn sync to the active external memory provider (v5.18.0, opt-in; fire-and-forget, never throws).
       if (run.depth === 0 && r.status === 'completed') {
         try {
@@ -318,9 +340,49 @@ export class Agent {
     return result;
   }
 
-  private async systemPrompt(opts: RunOptions, run: RunState, workdir: string, historyLength: number, wiki: string | Promise<string>): Promise<string> {
+  /**
+   * The model of a run. In a folder a model that Mercury would pick on its own is replaced by the fixed one of
+   * `tools.projectFolders.model`: work on code needs the same capable model from the first step to the last.
+   */
+  private modelFor(opts: RunOptions, ofSession: string | undefined, place: RunPlace): string | undefined {
+    const { config } = this.deps;
+    const fixed = place.folder && config.tools.projectFolders.model;
+    const chosen = opts.model ?? ofSession;
+    if (chosen && !(fixed && chosen === 'auto')) return chosen;
+    if (fixed) return fixed;
+    return config.llm.defaultModel === 'auto' ? undefined : config.llm.defaultModel;
+  }
+
+  /**
+   * The earlier messages of the conversation. When a run had to summarise them, the summary stands for all it
+   * covers. Work in a folder takes many messages per turn, so more of them are read there.
+   */
+  private history(run: RunState, meta: Record<string, unknown>, inFolder: boolean): ChatMessage[] {
+    const rows = this.deps.memory.episodic.messages(run.sessionId, inFolder ? 1000 : 200);
+    const c = meta.compaction as { upTo?: string; seq?: number; summary?: string } | undefined;
+    // After /undo or /compress the message it reaches to is gone, and the summary with it.
+    const valid = typeof c?.summary === 'string' && (rows.some((r) => r.id === c.upTo) || (rows.length > 0 && c.seq! < rows[0]!.seq));
+    const kept = valid ? rows.filter((r) => r.seq > c.seq!) : rows;
+    while (kept[0]?.role === 'tool') kept.shift(); // its call lies before the first message that was read
+    const plain = kept.map((r) => {
+      const m = stripStored(r);
+      run.stored.set(m, r);
+      return m;
+    });
+    return valid ? [{ role: 'system', content: c.summary! }, ...plain] : plain;
+  }
+
+  /** Keep the summary of this run for the next message: writing it again would cost a model call each time. */
+  private rememberSummary(run: RunState): void {
+    if (!run.compaction) return;
+    const upTo = run.stored.get(originalOf(run.compaction.last));
+    const session = upTo && this.deps.memory.episodic.getSession(run.sessionId);
+    if (session) this.deps.memory.episodic.updateSession(run.sessionId, { meta: { ...session.meta, compaction: { upTo: upTo.id, seq: upTo.seq, summary: run.compaction.summary } } });
+  }
+
+  private async systemPrompt(opts: RunOptions, run: RunState, place: RunPlace, historyLength: number, wiki: string | Promise<string>): Promise<string> {
     const d = this.deps;
-    const ctxFiles = run.depth === 0 ? renderContextFiles(discoverContextFiles(workdir, 6, d.config.dataDir || mercuryHome())) : { instructions: '' };
+    const ctxFiles = run.depth === 0 ? renderContextFiles(discoverContextFiles(place.workdir, 6, d.config.dataDir || mercuryHome(), place.folder?.kind === 'project' ? place.folder.dir : undefined)) : { instructions: '' };
     const persona = ctxFiles.soul ?? d.personalities.get(opts.personality ?? d.config.agent.personality).prompt;
     const memory = run.depth === 0 ? await d.memory.buildContext(run.principal.userId, run.sessionId, opts.input) : '';
     const turns = Math.floor(historyLength / 2) + 1;
@@ -354,7 +416,8 @@ export class Agent {
       persona,
       canary: d.guardrails.canary,
       platform: run.platform,
-      workdir,
+      workdir: place.workdir,
+      folder: place.folder,
       userName: run.principal.username,
       contextFiles: ctxFiles.instructions,
       skillsIndex: d.skills.index(run.platform),
@@ -366,10 +429,11 @@ export class Agent {
     });
   }
 
-  private async choosePattern(opts: RunOptions, sessionPattern: string | undefined, runId: string): Promise<string> {
+  private async choosePattern(opts: RunOptions, sessionPattern: string | undefined, runId: string, inFolder: boolean): Promise<string> {
     const d = this.deps;
     const requested = opts.pattern ?? sessionPattern ?? d.config.agent.pattern;
     if (requested !== 'auto') return d.patterns.get(requested) ? requested : 'react';
+    if (inFolder) return 'react'; // read, change, check, repeat: the other patterns plan or vote without the files
     const picked = await d.judgment.selectPattern(opts.input, d.patterns.descriptions(), runId);
     return picked && d.patterns.get(picked) ? picked : 'react';
   }
@@ -385,8 +449,8 @@ export class Agent {
       bus: d.bus,
       summarize: async (r, transcript) => {
         const res = await d.llm.complete(r.principal, [
-          { role: 'system', content: 'Summarise this conversation excerpt for your own future reference: key facts, decisions, open tasks, user preferences. Be concise. Return JSON {"summary": "..."}' },
-          { role: 'user', content: transcript.slice(0, 30_000) },
+          { role: 'system', content: SUMMARY_PROMPT },
+          { role: 'user', content: transcript },
         ], { responseFormat: 'json', kind: 'summary', runId: r.runId });
         return extractJson<{ summary?: string }>(res.content)?.summary ?? res.content;
       },
@@ -400,7 +464,7 @@ export class Agent {
       judgment: d.judgment,
       onDelta: run.onDelta,
       emit: (type, data) => d.bus.emit({ type, runId: run.runId, sessionId: run.sessionId, data }),
-      loop: (msgs, o) => runToolLoop(loopDeps, run, msgs, { maxIterations: opts.maxIterations, temperature: opts.temperature, ...o }),
+      loop: (msgs, o) => runToolLoop(loopDeps, run, msgs, { maxIterations: opts.maxIterations ?? (run.toolCtx.folder ? d.config.tools.projectFolders.maxIterations : undefined), temperature: opts.temperature, ...o }),
       complete: async (msgs, o = {}) => {
         if (run.signal.aborted) throw new RunStoppedError();
         const res = await d.llm.chat({
@@ -423,13 +487,12 @@ export class Agent {
 
   /** Force-compress a session's history (/compress). */
   async compressSession(principal: Principal, sessionId: string): Promise<{ before: number; after: number }> {
-    const { compressMessages } = await import('./compression.js');
     const d = this.deps;
     const msgs = d.memory.episodic.messages(sessionId, 1000).map(stripStored);
     const out = await compressMessages(msgs, d.config.agent.compression.keepLast, async (t) => {
       const res = await d.llm.complete(principal, [
-        { role: 'system', content: 'Summarise this conversation: key facts, decisions, open tasks. Return JSON {"summary": "..."}' },
-        { role: 'user', content: t.slice(0, 30_000) },
+        { role: 'system', content: SUMMARY_PROMPT },
+        { role: 'user', content: t },
       ], { responseFormat: 'json', kind: 'summary' });
       return extractJson<{ summary?: string }>(res.content)?.summary ?? res.content;
     });
@@ -442,4 +505,37 @@ export class Agent {
 /** Convert a stored message back into a plain ChatMessage for the LLM. */
 function stripStored(m: ChatMessage & { id?: string; seq?: number; runId?: string; createdAt?: string }): ChatMessage {
   return { role: m.role, content: m.content, toolCalls: m.toolCalls, toolCallId: m.toolCallId, name: m.name, attachments: m.attachments, untrusted: m.untrusted };
+}
+
+/** The services as this run may use them: with the paths of its folder, and what its front-end adds. */
+function servicesFor(services: ToolServices, jail: PathJail | undefined, extra: Record<string, unknown> | undefined): ToolServices {
+  if (!jail && !extra) return services;
+  // `extra` keeps its identity unless something is added: tools store the terminal backend and running processes in it.
+  return { ...services, ...(jail ? { jail } : {}), ...(extra ? { extra: { ...services.extra, ...extra } } : {}) };
+}
+
+/** Runs git for `@diff` where the files of the run are; the tools package provides it. */
+export type GitRunner = (ctx: ToolContext, args: string[]) => Promise<string>;
+
+function gitOf(services: ToolServices, ctx: ToolContext): ((args: string[]) => Promise<string>) | undefined {
+  const git = services.extra.git as GitRunner | undefined;
+  return git && ((args) => git(ctx, args));
+}
+
+/** Messages of a run that broke off: a call that got no result is answered, otherwise providers reject it. */
+function answered(messages: ChatMessage[]): ChatMessage[] {
+  const have = new Set(messages.map((m) => m.toolCallId).filter(Boolean));
+  const out: ChatMessage[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    out.push(messages[i]!);
+    // Behind the results that did arrive: they follow their call directly.
+    if (messages[i + 1]?.role === 'tool') continue;
+    const call = messages.slice(0, i + 1).findLast((m) => m.role === 'assistant');
+    for (const c of call?.toolCalls ?? []) {
+      if (have.has(c.id)) continue;
+      have.add(c.id);
+      out.push({ role: 'tool', toolCallId: c.id, name: c.name, content: 'Not finished: the run was stopped before this call gave a result.' });
+    }
+  }
+  return out;
 }

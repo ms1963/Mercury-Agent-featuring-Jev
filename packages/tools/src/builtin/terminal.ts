@@ -3,28 +3,37 @@
  * assessed; moderate/dangerous commands require approval (per approvals.mode).
  */
 import { assessCommand, defineTool, ensureUserWorkspace, type AnyTool, type ToolContext } from '@mercury/core';
-import { createTerminalBackend, type TerminalBackend } from '../terminal/backends.js';
-import { ProcessManager } from '../terminal/processes.js';
+import type { TerminalBackend } from '../terminal/backends.js';
+import { prepareMargin, terminalOf } from '../terminal/place.js';
+import { folderContainer } from '../terminal/project-container.js';
+import { ProcessManager, type ManagedProcess } from '../terminal/processes.js';
 import { num, params, resolvePath, str, strEnum } from '../util.js';
 import { limitOutput } from '../coding/index.js';
 
-/** Backend and process manager live in `services.extra` so the runtime can swap them. */
-export function terminalOf(ctx: ToolContext): TerminalBackend {
-  const extra = ctx.services.extra;
-  if (!extra.terminal) extra.terminal = createTerminalBackend(ctx.services.config);
-  return extra.terminal as TerminalBackend;
-}
+export { terminalOf } from '../terminal/place.js';
 
 /**
  * v5.14.0: the backend that actually runs commands (`auto` probes for Docker and refuses without it;
  * docker pulls a missing image once) plus the per-user workspace a container mounts. Host backends
- * get no workspace and keep using the jail-confined cwd.
+ * get no workspace and keep using the jail-confined cwd. A run with a folder gets the container of that
+ * folder (v6.5.0), and shares localhost with a server it started there in the background.
  */
 export async function shellFor(ctx: ToolContext): Promise<{ backend: TerminalBackend; workspace?: string }> {
   const t = terminalOf(ctx);
   const backend = t.resolve ? await t.resolve() : t;
   if (backend.name !== 'docker') return { backend };
+  if (ctx.folder) return { backend: await folderContainer(ctx, ctx.folder, serverOf(ctx)?.container) };
   return { backend, workspace: ensureUserWorkspace(ctx.services.config.dataDir, ctx.principal.username) };
+}
+
+/** The latest background process of this user in the same folder that still runs. */
+function serverOf(ctx: ToolContext): ManagedProcess | undefined {
+  return processesOf(ctx).list(ctx.principal.userId).findLast((p) => p.running && p.container && p.folder === ctx.folder?.dir);
+}
+
+/** The time limit of a command in milliseconds: what the model asked for, at most ten minutes. */
+function commandMs(ctx: ToolContext, timeout_s: number | undefined): number {
+  return Math.min((timeout_s && timeout_s > 0 ? timeout_s * 1000 : ctx.services.config.tools.terminal.timeoutMs), 600_000);
 }
 
 export function processesOf(ctx: ToolContext): ProcessManager {
@@ -46,10 +55,13 @@ export const terminal = defineTool<{ command: string; cwd?: string; timeout_s?: 
   sensitive: true,
   hostAccess: true,
   needsApproval: commandApproval,
-  parameters: params({ command: str('Shell command'), cwd: str('Working directory'), timeout_s: num('Timeout in seconds') }, ['command']),
+  parameters: params({ command: str('Shell command'), cwd: str('Working directory'), timeout_s: num('Timeout in seconds (default 60, at most 600; builds and tests need more than the default)') }, ['command']),
+  // The command ends itself at its limit and still reports its output; the general limit comes later.
+  timeoutFor: (a, ctx) => commandMs(ctx, a.timeout_s) + 15_000 + prepareMargin(ctx),
+  maxOutputChars: 32_000,
   async execute(a, ctx) {
     const cwd = resolvePath(ctx, a.cwd);
-    const timeoutMs = Math.min((a.timeout_s ?? ctx.services.config.tools.terminal.timeoutMs / 1000) * 1000, 600_000);
+    const timeoutMs = commandMs(ctx, a.timeout_s);
     const { backend, workspace } = await shellFor(ctx);
     const r = await backend.run(a.command, { cwd, timeoutMs, signal: ctx.signal, workspace });
     const parts = [`exit_code: ${r.exitCode ?? 'killed'}${r.timedOut ? ' (timed out)' : ''}`];
@@ -69,10 +81,11 @@ export const processStart = defineTool<{ command: string; cwd?: string }>({
   hostAccess: true,
   needsApproval: commandApproval,
   parameters: params({ command: str('Shell command'), cwd: str('Working directory') }, ['command']),
+  timeoutFor: (_a, ctx) => 60_000 + prepareMargin(ctx),
   async execute(a, ctx) {
     const cwd = resolvePath(ctx, a.cwd);
     const { backend, workspace } = await shellFor(ctx);
-    const p = processesOf(ctx).start(ctx.principal.userId, backend.argv(a.command, { cwd, workspace }), cwd, a.command);
+    const p = processesOf(ctx).start(ctx.principal.userId, backend.argv(a.command, { cwd, workspace }), cwd, a.command, ctx.folder?.dir);
     return `Started process ${p.id}. Use process_output to read its output.`;
   },
 });

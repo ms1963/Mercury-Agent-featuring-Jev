@@ -7,10 +7,12 @@
  * the agent from silently clobbering external changes it never saw.
  *
  * Session-scoped: keyed by the ToolContext session id (falling back to the run id, then a process-wide
- * key). Pure Node built-ins (crypto + fs); no new dependency.
+ * key). Node built-ins only; no new dependency.
  */
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { lchownSync, lstatSync, readFileSync, statSync } from 'node:fs';
+import { dirname, sep } from 'node:path';
+import type { RunFolder } from '@mercury/core';
 
 export interface FileSig {
   mtimeMs: number;
@@ -57,8 +59,19 @@ export function recordRead(ctx: { sessionId?: string; runId?: string }, absPath:
 }
 
 /** Record a freshly-written signature so a subsequent edit in the same session passes the guard. */
-export function recordWrite(ctx: { sessionId?: string; runId?: string }, absPath: string): void {
+export function recordWrite(ctx: { sessionId?: string; runId?: string; folder?: RunFolder }, absPath: string): void {
   recordRead(ctx, absPath);
+  handOver(ctx.folder, absPath);
+}
+
+/**
+ * Give a new file or folder, and the folders made for it, to the owner of the folder it lies in. Matters when
+ * Mercury runs as root: commands in the container do not, and could otherwise not change these files.
+ */
+export function handOver(folder: RunFolder | undefined, absPath: string): void {
+  if (!folder || process.getuid?.() !== 0) return;
+  const { uid, gid } = statSync(folder.dir);
+  for (let p = absPath; p.startsWith(folder.dir + sep) && lstatSync(p).uid !== uid; p = dirname(p)) lchownSync(p, uid, gid);
 }
 
 /**

@@ -13,7 +13,7 @@
  *
  * This module is small and pure-ish (filesystem only, no LLM/network) so it is directly testable.
  */
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { trimOf } from '../text/markup.js';
 
@@ -51,8 +51,22 @@ export function userWorkspaceDir(dataDir: string, username: string): string {
 export function ensureUserWorkspace(dataDir: string, username: string): string {
   const dir = userWorkspaceDir(dataDir, username);
   mkdirSync(dir, { recursive: true, mode: DIR_MODE });
-  for (const sub of WORKSPACE_SUBDIRS) mkdirSync(join(dir, sub), { recursive: true, mode: DIR_MODE });
+  for (const sub of WORKSPACE_SUBDIRS) {
+    const path = join(dir, sub);
+    // Commands in the container can write here. A link in the place of a folder would lead the server's own
+    // file operations out of the workspace, so it is replaced by a real folder.
+    if (isLink(path)) rmSync(path);
+    mkdirSync(path, { recursive: true, mode: DIR_MODE });
+  }
   return dir;
+}
+
+export function isLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
 }
 
 /** A single file entry in a user's workspace (used by the Web UI). */

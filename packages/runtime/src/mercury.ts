@@ -142,7 +142,8 @@ import {
   createProviderHttpClientFactory,
   redactOutbound,
 } from '@mercury/core';
-import { registerBuiltinTools, registerPolyglotTools, makeProtocolRunner, makeSynthRunners, describeToolEnvironment } from '@mercury/tools';
+import { registerBuiltinTools, registerPolyglotTools, makeProtocolRunner, makeSynthRunners, describeToolEnvironment, gitText } from '@mercury/tools';
+import { ProjectFolders } from './folders.js';
 import { McpClientManager } from '@mercury/mcp';
 import { Gateway, registerAdapterType, type Adapter, type HttpTransport } from '@mercury/gateway';
 import { createAcpAgent, createLspAgent, createBackend } from './backend.js';
@@ -334,6 +335,8 @@ export class Mercury {
   /** What the computer offers to a new tool; found out once. */
   private synthEnvironment?: Promise<string>;
   readonly services: ToolServices;
+  /** Project folders of the users (v6.5.0). */
+  readonly folders = new ProjectFolders(this);
   readonly plugins: LoadedPlugin[] = [];
   private loadedPlugins: Plugin[] = [];
   /** Tool names each plugin registered, keyed by its folder/file name under <dataDir>/plugins (v5.12.0). */
@@ -730,6 +733,8 @@ export class Mercury {
     this.proactive.register(new GatewayEmailSource(this.bus));
     this.proactive.register(new WebhookSource());
     this.services.extra.platforms = () => this.gateway.platforms();
+    this.services.extra.git = gitText;
+    this.services.extra.projectFolders = this.folders;
 
     // Proactive companion daemon (v5.0.0): the "Duet" companion agent. On a schedule (when the
     // Proactive toggle is ON) it reads the user profile, builds profile-driven skill plans, runs

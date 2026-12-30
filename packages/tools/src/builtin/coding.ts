@@ -15,7 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
-import { runArgv } from '../terminal/backends.js';
+import { prepareMargin, runInPlace } from '../terminal/place.js';
 import { arr, bool, num, params, resolvePath, snapshot, str, strEnum } from '../util.js';
 import { walk } from './files.js';
 import {
@@ -317,6 +317,9 @@ export function discoverChecks(workdir: string): DiscoveredCheck[] {
   return checks;
 }
 
+/** Time for one check. A large test suite needs minutes. */
+const CHECK_MS = 600_000;
+
 export const runChecks = defineTool<{ kinds?: string[]; paths?: string[]; test_filter?: string }>({
   name: 'run_checks',
   description:
@@ -336,6 +339,8 @@ export const runChecks = defineTool<{ kinds?: string[]; paths?: string[]; test_f
     },
     [],
   ),
+  timeoutFor: (a, ctx) => (a.kinds?.length || 5) * CHECK_MS + 30_000 + prepareMargin(ctx),
+  maxOutputChars: 32_000,
   async execute(a, ctx) {
     const workdir = resolvePath(ctx, '.');
     const all = discoverChecks(workdir);
@@ -352,13 +357,14 @@ export const runChecks = defineTool<{ kinds?: string[]; paths?: string[]; test_f
     for (const check of selected) {
       let command = check.command;
       if (check.kind === 'test' && a.test_filter) command += ` ${/^(npm|yarn|pnpm) /.test(command) ? '-- ' : ''}${a.test_filter}`;
-      const r = await runArgv(['bash', '-lc', command], { cwd: workdir, timeoutMs: 300_000 });
+      const r = await runInPlace(ctx, ['bash', ctx.folder?.kind === 'project' ? '-c' : '-lc', command], { cwd: workdir, timeoutMs: CHECK_MS, runsCode: true });
       const passed = r.exitCode === 0 && !r.timedOut;
       if (!passed) anyFail = true;
       const status = r.timedOut ? 'TIMEOUT' : passed ? 'PASS' : 'FAIL';
       const head = `[${status}] ${check.kind} (${check.source}: ${command})${r.exitCode !== null ? ` exit=${r.exitCode}` : ''}`;
       const body = passed ? '' : limitOutput(`${r.stdout}\n${r.stderr}`.trim(), 8_000);
       results.push(body ? `${head}\n${body}` : head);
+      if (ctx.signal?.aborted) break;
     }
     for (const k of notConfigured) results.push(`[SKIP] ${k}: no ${k} check configured`);
 
@@ -370,6 +376,9 @@ export const runChecks = defineTool<{ kinds?: string[]; paths?: string[]; test_f
 // ---------------------------------------------------------------------------
 // diagnostics — scoped TypeScript diagnostics
 // ---------------------------------------------------------------------------
+
+/** A type check of a large project. */
+const TYPES_MS = 300_000;
 
 export const diagnostics = defineTool<{ paths?: string[]; severity?: 'error' | 'warning' | 'info' }>({
   name: 'diagnostics',
@@ -385,6 +394,8 @@ export const diagnostics = defineTool<{ paths?: string[]; severity?: 'error' | '
     { paths: arr(str('path'), 'Files to scope diagnostics to (default: whole project)'), severity: strEnum(['error', 'warning', 'info'], 'Only show this severity') },
     [],
   ),
+  timeoutFor: (_a, ctx) => TYPES_MS + 15_000 + prepareMargin(ctx),
+  maxOutputChars: 32_000,
   async execute(a, ctx) {
     const workdir = resolvePath(ctx, '.');
     let absPaths: string[] | undefined;
@@ -398,7 +409,7 @@ export const diagnostics = defineTool<{ paths?: string[]; severity?: 'error' | '
         }
       }
     }
-    const res = await collectTsDiagnostics({ workdir, paths: absPaths, severity: a.severity });
+    const res = await collectTsDiagnostics({ workdir, paths: absPaths, severity: a.severity, timeoutMs: TYPES_MS, run: (argv, o) => runInPlace(ctx, argv, { ...o, runsCode: true }) });
     if (!res.ran) return ok(res.note ?? 'diagnostics not available');
     if (res.diagnostics.length === 0) return ok(`no ${a.severity ?? ''} diagnostics${absPaths ? ' for the given paths' : ''}`.replace(/\s+/g, ' ').trim());
     const errors = res.diagnostics.filter((d) => d.severity === 'error').length;

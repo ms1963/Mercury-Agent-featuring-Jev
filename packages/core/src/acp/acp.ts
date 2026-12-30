@@ -48,7 +48,7 @@
  * has **not** been integration-tested — only the deterministic offline tests.
  */
 import type { Readable, Writable } from 'node:stream';
-import { errorMessage } from '../types/common.js';
+import { errorMessage, newId } from '../types/common.js';
 import type { ToolSpec } from '../types/messages.js';
 import { MERCURY_VERSION } from '../version.js';
 
@@ -123,6 +123,8 @@ export type AcpClientCaller = (method: string, params: Record<string, unknown>) 
 /** Options handed to the agent for one prompt turn. */
 export interface AcpPromptOptions {
   sessionId: string;
+  /** The folder the editor opened the session with. */
+  cwd?: string;
   /** Abort signal raised when the client sends `session/cancel`. */
   signal?: AbortSignal;
   /** Push a `session/update` sub-notification (streaming chunks / tool calls). */
@@ -149,7 +151,7 @@ export interface AcpAgent {
   /** List the Mercury tool specs reachable over ACP (optional extension surface). */
   toolSpecs?(): ToolSpec[];
   /** Invoke one Mercury tool by name (optional extension surface). */
-  callTool?(name: string, args: Record<string, unknown>): Promise<{ content: string; isError?: boolean }>;
+  callTool?(name: string, args: Record<string, unknown>, opts?: { cwd?: string }): Promise<{ content: string; isError?: boolean }>;
 }
 
 /** One open ACP session. */
@@ -359,7 +361,9 @@ export async function handleAcpMessage(
         const name = typeof params.name === 'string' ? params.name : undefined;
         if (!name) return respond(id, notification, undefined, acpError(id, ACP_ERROR.invalidParams, 'missing "name"'));
         const args = (params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {}) as Record<string, unknown>;
-        const r = await agent.callTool(name, args);
+        // `sessionId` is optional here; without it the session opened last tells the folder.
+        const session = state.sessions.get(String(params.sessionId)) ?? [...state.sessions.values()].at(-1);
+        const r = await agent.callTool(name, args, { cwd: session?.cwd });
         return respond(id, notification, { content: [{ type: 'text', text: r.content }], isError: r.isError === true });
       }
 
@@ -400,6 +404,7 @@ async function handlePrompt(
   try {
     r = await agent.runPrompt(input, {
       sessionId: sid,
+      cwd: session.cwd,
       signal: controller.signal,
       onUpdate,
       clientCapabilities: state.clientCapabilities,
@@ -452,12 +457,17 @@ function respond(id: AcpId | null, notification: boolean, result: unknown, error
  * Serve ACP over newline-delimited JSON on a pair of streams (stdio by default). Reads one JSON-RPC
  * message per line, dispatches it, and writes responses + `session/update` notifications back as
  * newline-delimited JSON. Resolves when the input stream ends.
+ *
+ * Turns and tool calls run one after another. Everything else is answered while a turn is running: a
+ * `session/cancel` that waited for the end of the turn could never stop it.
  */
 export function serveAcpStdio(
   agent: AcpAgent,
   io: { input: Readable; output: Writable } = { input: process.stdin, output: process.stdout },
+  // A conversation is stored under its id: an id used again would continue the one of an earlier editor window.
+  nextSessionId: () => string = () => newId('acp'),
 ): Promise<void> {
-  const state = createAcpState();
+  const state = createAcpState(nextSessionId);
   const write = (obj: unknown) => io.output.write(`${JSON.stringify(obj)}\n`);
   const emit: AcpEmit = (method, params) => write({ jsonrpc: '2.0', method, params });
 
@@ -471,8 +481,8 @@ export function serveAcpStdio(
       write({ jsonrpc: '2.0', id, method, params });
     });
 
-  // Serialize message handling so responses are written in order.
-  let chain: Promise<void> = Promise.resolve();
+  let chain: Promise<unknown> = Promise.resolve();
+  let turns: Promise<unknown> = Promise.resolve();
   let buffer = '';
 
   return new Promise<void>((resolve, reject) => {
@@ -493,16 +503,26 @@ export function serveAcpStdio(
           else p.resolve(resp.result);
           continue;
         }
-        chain = chain.then(() => processLine(state, agent, line, emit, write, client));
+        const handle = () => processLine(state, agent, line, emit, write, client);
+        if (LONG.test(methodOf(line))) turns = Promise.all([turns, chain]).then(handle);
+        else chain = chain.then(handle);
       }
     });
     io.input.on('error', reject);
     io.input.on('end', () => {
       for (const p of pending.values()) p.reject(new Error('client disconnected'));
       pending.clear();
-      chain.then(resolve, reject);
+      Promise.all([chain, turns]).then(() => resolve(), reject);
     });
   });
+}
+
+/** Requests that take as long as the model or a tool takes. */
+const LONG = /^(session\/prompt|_mercury\/tools\/call)$/;
+
+function methodOf(line: string): string {
+  const m = parseAcpMessage(line);
+  return isAcpResponse(m) ? '' : m.method;
 }
 
 /** Parse + dispatch one line and write a response if the message was a request. Exported for tests. */

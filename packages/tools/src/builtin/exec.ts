@@ -31,6 +31,9 @@ function timeoutMs(timeout_s: number | undefined, fallbackS = 60): number {
   return Math.min(Math.max((timeout_s ?? fallbackS), 1) * 1000, MAX_TIMEOUT_MS);
 }
 
+/** The program ends itself at its own limit and still reports; the general limit for tools comes later. */
+const limits = { timeoutFor: (a: { timeout_s?: number }) => timeoutMs(a.timeout_s) + 15_000, maxOutputChars: 32_000 };
+
 /** Format a CommandResult into the model-facing result (exit code + capped stdout/stderr). */
 function formatRun(r: { stdout: string; stderr: string; exitCode: number | null; timedOut: boolean }): { content: string; isError: boolean; data: unknown } {
   const parts = [`exit_code: ${r.exitCode ?? 'killed'}${r.timedOut ? ' (timed out)' : ''}`];
@@ -48,6 +51,7 @@ export const runPython = defineTool<{ code?: string; path?: string; args?: strin
   risk: 'dangerous',
   sensitive: true,
   hostAccess: true,
+  ...limits,
   needsApproval: () => 'run_python executes arbitrary Python on the host',
   parameters: params(
     {
@@ -92,6 +96,7 @@ export const runShellScript = defineTool<{ script?: string; path?: string; inter
   risk: 'dangerous',
   sensitive: true,
   hostAccess: true,
+  ...limits,
   needsApproval: (a) => `run_shell_script executes an arbitrary ${a.interpreter ?? 'bash'} script on the host`,
   parameters: params(
     {
@@ -139,6 +144,7 @@ export const runApplication = defineTool<{ app: string; args?: string[]; cwd?: s
   risk: 'dangerous',
   sensitive: true,
   hostAccess: true,
+  ...limits,
   needsApproval: (a) => `run_application launches "${a.app}" on the host`,
   parameters: params(
     {

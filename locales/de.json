@@ -126,7 +126,8 @@
     "updateUnavailable": "Nach Updates konnte derzeit nicht gesucht werden. Bitte versuchen Sie es später erneut."
   },
   "chat": {
-    "placeholder": "Nachricht an Mercury… (Enter senden, Umschalt+Enter neue Zeile, /help für Befehle)",
+    "placeholder": "Nachricht an Mercury… (Enter senden, /help für Befehle)",
+    "newLine": "Umschalt+Enter beginnt eine neue Zeile",
     "send": "Senden",
     "stop": "Stopp",
     "attach": "Anhängen",
@@ -233,6 +234,29 @@
     "promptTitle": "Eingabe",
     "dangerTitle": "Löschen bestätigen",
     "typeToConfirm": "Zum Bestätigen den Namen eingeben:"
+  },
+  "folder": {
+    "title": "Projektordner",
+    "what": "Dateien, Befehle, Prüfungen und Git dieser Unterhaltung arbeiten in einem Ordner.",
+    "choose": "Den Ordner wählen, in dem diese Unterhaltung arbeitet",
+    "none": "Kein Projektordner",
+    "noneHint": "Für alles, was kein Projekt betrifft",
+    "new": "Neuer Projektordner",
+    "address": "Git-Adresse",
+    "addressHint": "Das Repository wird in den Ordner kopiert. Leer lassen für einen leeren Ordner.",
+    "nameHint": "Mit Adresse nicht nötig: Dann gilt der Name des Repositorys.",
+    "needOne": "Gib eine Adresse oder einen Namen ein.",
+    "copying": "Wird kopiert",
+    "failed": "Nicht kopiert",
+    "empty": "leer",
+    "ready": "Der Projektordner \"{name}\" ist bereit.",
+    "wait": "Das Repository wird noch in den Projektordner kopiert. Versuche es gleich noch einmal.",
+    "deleteAsk": "Den Projektordner \"{name}\" mit allem darin löschen? Das kann nicht rückgängig gemacht werden.",
+    "emptySub": "Mercury arbeitet in diesem Projektordner. Sag, was zu tun ist, oder probiere eine davon:",
+    "example1": "Erkläre, wie dieses Projekt aufgebaut ist und wo die wichtigen Teile liegen.",
+    "example2": "Führe die Tests aus und behebe, was fehlschlägt.",
+    "example3": "Finde eine Funktion ohne Tests und schreibe Tests dafür.",
+    "example4": "Zeige, was sich seit dem letzten Commit geändert hat."
   },
   "sessions": {
     "title": "Sitzungen",

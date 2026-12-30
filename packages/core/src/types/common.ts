@@ -140,6 +140,14 @@ export function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}\n…[truncated ${text.length - max} chars]`;
 }
 
+/** The beginning and the end of a text: errors and results usually stand at the end. */
+export function headAndTail(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const head = Math.floor(max * 0.4);
+  const tail = max - head;
+  return `${text.slice(0, head)}\n...[${text.length - max} characters left out]...\n${text.slice(text.length - tail)}`;
+}
+
 export function safeJsonParse<T = unknown>(text: string): T | undefined {
   try {
     return JSON.parse(text) as T;

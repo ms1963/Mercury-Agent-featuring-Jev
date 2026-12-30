@@ -7,6 +7,7 @@ import type { Principal } from '../types/common.js';
 import type { Attachment, JsonSchema } from '../types/messages.js';
 import type { ToolServices } from './services.js';
 import type { ToolTrafficState } from './tool-state.js';
+import type { RunFolder } from '../workspace/project-folders.js';
 
 export type ToolRisk = 'safe' | 'moderate' | 'dangerous';
 
@@ -50,6 +51,8 @@ export interface ToolContext {
   signal?: AbortSignal;
   /** Working directory for file/terminal tools (inside the path jail). */
   workdir: string;
+  /** The folder this run works in (v6.5.0): commands, checks and git run where its files are. */
+  folder?: RunFolder;
   /** Subagent depth (0 = top-level agent). */
   depth: number;
   /** Toolsets this agent may use (subagents get restricted sets). Undefined = all enabled. */
@@ -98,6 +101,12 @@ export interface Tool<A = Record<string, unknown>> {
   /** Return a reason string (or true) when this specific call needs approval. */
   needsApproval?: (args: A, ctx: ToolContext) => string | boolean | undefined;
   timeoutMs?: number;
+  /**
+   * How long this very call may take, for tools that take a time limit as an argument or run several
+   * programs one after the other. Wins over `timeoutMs` and `agent.toolTimeoutMs`. Without it a command
+   * allowed to run ten minutes was cut off after the general minute (v6.5.0).
+   */
+  timeoutFor?: (args: A, ctx: ToolContext) => number | undefined;
   /** Max characters of output passed back to the model. */
   maxOutputChars?: number;
   /** Where the tool comes from (builtin, polyglot, mcp:<server>, plugin:<name>). */

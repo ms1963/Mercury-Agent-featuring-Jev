@@ -8,6 +8,7 @@ import type { HelpSystem } from '../help/help.js';
 import type { UserProfileStore } from '../profile/store.js';
 import type { Reflector } from '../reflection/reflector.js';
 import type { ApprovalService } from '../tools/approvals.js';
+import type { ProjectFolderInfo, ProjectFolderService } from '../workspace/project-folders.js';
 import type { Agent, RunOptions, RunResult } from './agent.js';
 import { formatInsights, formatUsage, insights, sessionUsage } from './insights.js';
 import { SessionQueue } from './session-queue.js';
@@ -180,6 +181,33 @@ export class CommandProcessor {
       mem.updateSession(o.sessionId, { pattern: args });
       return `Pattern for this session: ${args}`;
     });
+    add('folder', '/folder [name|new <name> [git-address]|none]', 'Show or choose the project folder of this conversation', async (args, o) => {
+      if (o.folder) return `This conversation works in ${o.folder.dir}.`;
+      const folders = d.services.extra.projectFolders as ProjectFolderService | undefined;
+      const session = mem.getSession(o.sessionId);
+      if (!folders || !session) return 'Project folders are not available here.';
+      const { folder: current, ...rest } = session.meta;
+      const choose = (name?: string) => mem.updateSession(o.sessionId, { meta: name ? { ...rest, folder: name } : rest });
+      const [first = '', second = '', third] = args.split(/\s+/);
+      if (!first) return folderList(folders.list(o.principal), typeof current === 'string' ? current : undefined);
+      if (first === 'none') {
+        choose();
+        return { output: 'This conversation works without a project folder.', sessionId: o.sessionId, data: { folder: null } };
+      }
+      if (first === 'new') {
+        const address = /^[a-z][a-z0-9+.-]*:\/\//i.test(second) ? second : third;
+        const made = await folders.create(o.principal, { name: address === second ? undefined : second, url: address });
+        choose(made.name);
+        const output = made.state === 'copying'
+          ? `Copying ${made.remote} into the project folder "${made.name}". /folder shows when it is ready. This conversation will work there.`
+          : `Created the project folder "${made.name}". This conversation works there now.`;
+        return { output, sessionId: o.sessionId, data: { folder: made.name } };
+      }
+      const found = folders.list(o.principal).find((f) => f.name === first && f.state !== 'failed');
+      if (!found) return `There is no project folder "${first}". /folder lists yours, /folder new ${first} creates it.`;
+      choose(found.name);
+      return { output: `This conversation works in the project folder "${found.name}" now.`, sessionId: o.sessionId, data: { folder: found.name } };
+    });
     add('personality', '/personality [name]', 'Show or switch the personality', async (args, o) => {
       if (!args) return `Personalities: ${d.personalities.list().map((p) => `${p.name} (${p.title})`).join(', ')}`;
       if (!d.personalities.has(args)) return `Unknown personality "${args}".`;
@@ -285,4 +313,14 @@ export class CommandProcessor {
       return this.briefing();
     });
   }
+}
+
+function folderList(folders: ProjectFolderInfo[], current: string | undefined): string {
+  const head = current ? `This conversation works in the project folder "${current}".` : 'This conversation has no project folder.';
+  if (!folders.length) return `${head} You have none yet: /folder new <name> creates an empty one, /folder new <git-address> copies a repository.`;
+  const line = (f: ProjectFolderInfo): string => {
+    const about = f.state === 'copying' ? `copying ${f.remote}` : f.state === 'failed' ? `not copied: ${f.error}` : [f.branch, f.remote].filter(Boolean).join('  ');
+    return `  ${f.name.padEnd(24)} ${about}`.trimEnd();
+  };
+  return `${head}\n${folders.map(line).join('\n')}\n/folder <name> switches, /folder none works without one.`;
 }

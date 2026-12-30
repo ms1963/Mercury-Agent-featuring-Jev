@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { cpus, freemem, hostname, platform, release, totalmem, uptime } from 'node:os';
 import YAML from 'yaml';
 import { defineTool, extractText, sniffMime, type AnyTool } from '@mercury/core';
-import { runArgv } from '../terminal/backends.js';
+import { prepareMargin, runInPlace } from '../terminal/place.js';
 import { arr, bool, num, params, resolvePath, snapshot, str, strEnum, truncate } from '../util.js';
 
 /** Resolve "a.b[0].c" style paths in a JSON value. */
@@ -112,9 +112,10 @@ export const sqliteQuery = defineTool<{ file: string; sql: string; write?: boole
 
 export const archiveTool = defineTool<{ action: 'create' | 'extract' | 'list'; archive: string; files?: string[]; dest?: string }>({
   name: 'archive',
-  description: 'Create, extract or list .tar.gz / .zip archives (uses tar/unzip/zip on the host).',
+  description: 'Create, extract or list .tar.gz / .zip archives (uses tar/unzip/zip).',
   toolset: 'data',
   risk: 'moderate',
+  timeoutFor: (_a, ctx) => 130_000 + prepareMargin(ctx),
   parameters: params({ action: strEnum(['create', 'extract', 'list'], 'Action'), archive: str('Archive path'), files: arr(str('path'), 'Files to add (create)'), dest: str('Destination folder (extract)') }, ['action', 'archive']),
   async execute(a, ctx) {
     const archive = resolvePath(ctx, a.archive);
@@ -128,7 +129,7 @@ export const archiveTool = defineTool<{ action: 'create' | 'extract' | 'list'; a
       const files = (a.files ?? ['.']).map((f) => resolvePath(ctx, f));
       argv = zip ? ['zip', '-r', archive, ...files] : ['tar', '-czf', archive, ...files];
     }
-    const r = await runArgv(argv, { cwd: ctx.workdir, timeoutMs: 120_000 });
+    const r = await runInPlace(ctx, argv, { cwd: ctx.workdir, timeoutMs: 120_000 });
     return { content: truncate(r.stdout + r.stderr) || 'done', isError: r.exitCode !== 0 };
   },
 });

@@ -1,6 +1,6 @@
 /**
  * Advanced git tools (toolset "git", Phase 3 §4.4-§4.5). Dependency-free — shells out to the system
- * `git` binary via runArgv and formats structured, token-cheap output with the §0.7 OK/ERROR
+ * `git` binary via runInPlace (where the files of the run are) and formats structured, token-cheap output with the §0.7 OK/ERROR
  * conventions and the output limiter.
  *
  *  - git_branch   create | switch | list | delete a branch (refuses deleting the current branch).
@@ -11,8 +11,9 @@
  * git_log lives here (enhanced form) rather than in code.ts so all structural git tools share one
  * module and the §0.7 result conventions.
  */
-import { defineTool, type AnyTool } from '@mercury/core';
-import { runArgv, type CommandResult } from '../terminal/backends.js';
+import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
+import type { CommandResult } from '../terminal/backends.js';
+import { prepareMargin, runInPlace } from '../terminal/place.js';
 import { arr, num, params, resolvePath, str, strEnum } from '../util.js';
 import { limitOutput, ok, errorResult } from '../coding/index.js';
 
@@ -21,9 +22,12 @@ function errMsg(e: unknown): string {
 }
 
 /** Run a git subcommand in `cwd`, returning the raw command result. */
-function gitRaw(args: string[], cwd: string, timeoutMs = 30_000): Promise<CommandResult> {
-  return runArgv(['git', ...args], { cwd, timeoutMs });
+function gitRaw(ctx: ToolContext, args: string[], cwd: string, timeoutMs = 60_000): Promise<CommandResult> {
+  return runInPlace(ctx, ['git', ...args], { cwd, timeoutMs });
 }
+
+/** Limits all git tools share: two git calls, and an image that may have to be built first. */
+const gitTime = { timeoutFor: (_a: unknown, ctx: ToolContext) => 130_000 + prepareMargin(ctx), maxOutputChars: 32_000 };
 
 /** Combined stdout+stderr of a git result, trimmed, for error reporting. */
 function gitErr(r: CommandResult): string {
@@ -31,8 +35,8 @@ function gitErr(r: CommandResult): string {
 }
 
 /** Current branch name (or undefined on a detached HEAD / non-repo). */
-async function currentBranch(cwd: string): Promise<string | undefined> {
-  const r = await gitRaw(['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
+async function currentBranch(ctx: ToolContext, cwd: string): Promise<string | undefined> {
+  const r = await gitRaw(ctx, ['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
   if (r.exitCode !== 0) return undefined;
   const name = r.stdout.trim();
   return name && name !== 'HEAD' ? name : undefined;
@@ -61,6 +65,7 @@ export const gitBranch = defineTool<{ action: 'create' | 'switch' | 'list' | 'de
     },
     ['action'],
   ),
+  ...gitTime,
   async execute(a, ctx) {
     let cwd: string;
     try {
@@ -71,7 +76,7 @@ export const gitBranch = defineTool<{ action: 'create' | 'switch' | 'list' | 'de
     const name = (a.name ?? '').trim();
 
     if (a.action === 'list') {
-      const r = await gitRaw(['branch', '--list'], cwd);
+      const r = await gitRaw(ctx, ['branch', '--list'], cwd);
       if (r.exitCode !== 0) return errorResult(`git branch failed: ${gitErr(r)}`);
       const branches = r.stdout.split('\n').map((l) => l.trim()).filter(Boolean);
       const cur = branches.find((b) => b.startsWith('* '))?.slice(2) ?? '(detached)';
@@ -83,21 +88,21 @@ export const gitBranch = defineTool<{ action: 'create' | 'switch' | 'list' | 'de
 
     if (a.action === 'create') {
       const args = a.from?.trim() ? ['branch', name, a.from.trim()] : ['branch', name];
-      const r = await gitRaw(args, cwd);
+      const r = await gitRaw(ctx, args, cwd);
       if (r.exitCode !== 0) return errorResult(`could not create branch "${name}": ${gitErr(r)}`);
       return ok(`created branch "${name}"${a.from?.trim() ? ` from ${a.from.trim()}` : ''} (not switched — use action=switch to check it out)`);
     }
 
     if (a.action === 'switch') {
-      const r = await gitRaw(['switch', name], cwd);
+      const r = await gitRaw(ctx, ['switch', name], cwd);
       if (r.exitCode !== 0) return errorResult(`could not switch to "${name}": ${gitErr(r)}`);
       return ok(`switched to branch "${name}"`);
     }
 
     // delete
-    const cur = await currentBranch(cwd);
+    const cur = await currentBranch(ctx, cwd);
     if (cur && cur === name) return errorResult(`refusing to delete the current branch "${name}" — switch to another branch first`);
-    const r = await gitRaw(['branch', '-d', name], cwd);
+    const r = await gitRaw(ctx, ['branch', '-d', name], cwd);
     if (r.exitCode !== 0) {
       return errorResult(`could not delete branch "${name}": ${gitErr(r)} (if it has unmerged changes, confirm then delete it manually with git branch -D)`);
     }
@@ -127,6 +132,7 @@ export const gitWorktree = defineTool<{ action: 'add' | 'remove' | 'list'; path?
     },
     ['action'],
   ),
+  ...gitTime,
   async execute(a, ctx) {
     let cwd: string;
     try {
@@ -136,7 +142,7 @@ export const gitWorktree = defineTool<{ action: 'add' | 'remove' | 'list'; path?
     }
 
     if (a.action === 'list') {
-      const r = await gitRaw(['worktree', 'list'], cwd);
+      const r = await gitRaw(ctx, ['worktree', 'list'], cwd);
       if (r.exitCode !== 0) return errorResult(`git worktree list failed: ${gitErr(r)}`);
       const body = limitOutput(r.stdout.trim() || '(only the main worktree)');
       return ok('worktrees', body);
@@ -155,17 +161,17 @@ export const gitWorktree = defineTool<{ action: 'add' | 'remove' | 'list'; path?
       const branch = (a.branch ?? '').trim();
       // Use -b to create the branch if it does not exist; fall back to a plain checkout otherwise.
       const args = branch ? ['worktree', 'add', '-b', branch, wtPath] : ['worktree', 'add', wtPath];
-      let r = await gitRaw(args, cwd);
+      let r = await gitRaw(ctx, args, cwd);
       if (r.exitCode !== 0 && branch) {
         // Branch may already exist — retry checking it out into the worktree without -b.
-        r = await gitRaw(['worktree', 'add', wtPath, branch], cwd);
+        r = await gitRaw(ctx, ['worktree', 'add', wtPath, branch], cwd);
       }
       if (r.exitCode !== 0) return errorResult(`could not add worktree at "${rawPath}": ${gitErr(r)}`);
       return ok(`added worktree at "${rawPath}"${branch ? ` (branch ${branch})` : ''}`, limitOutput(r.stdout.trim()));
     }
 
     // remove
-    const r = await gitRaw(['worktree', 'remove', wtPath], cwd);
+    const r = await gitRaw(ctx, ['worktree', 'remove', wtPath], cwd);
     if (r.exitCode !== 0) return errorResult(`could not remove worktree "${rawPath}": ${gitErr(r)} (add --force semantics are not allowed; commit or discard changes first)`);
     return ok(`removed worktree at "${rawPath}"`);
   },
@@ -194,6 +200,7 @@ export const gitLog = defineTool<{ paths?: string[]; limit?: number; grep?: stri
     },
     [],
   ),
+  ...gitTime,
   async execute(a, ctx) {
     let cwd: string;
     try {
@@ -205,7 +212,7 @@ export const gitLog = defineTool<{ paths?: string[]; limit?: number; grep?: stri
     const args = ['log', `--pretty=format:%h${LOG_SEP}%ad${LOG_SEP}%an${LOG_SEP}%s`, '--date=short', `-n${limit}`];
     if (a.grep?.trim()) args.push(`--grep=${a.grep.trim()}`, '--regexp-ignore-case');
     if (a.paths?.length) args.push('--', ...a.paths);
-    const r = await gitRaw(args, cwd);
+    const r = await gitRaw(ctx, args, cwd);
     if (r.exitCode !== 0) return errorResult(`git log failed: ${gitErr(r)}`);
     const rows = r.stdout.split('\n').filter((l) => l.includes(LOG_SEP));
     if (rows.length === 0) return ok(a.grep?.trim() ? `no commits matching "${a.grep.trim()}"` : 'no commits');
@@ -270,6 +277,7 @@ export const gitBlame = defineTool<{ path: string; start_line: number; end_line:
     },
     ['path', 'start_line', 'end_line'],
   ),
+  ...gitTime,
   async execute(a, ctx) {
     let abs: string;
     let cwd: string;
@@ -284,7 +292,7 @@ export const gitBlame = defineTool<{ path: string; start_line: number; end_line:
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 1 || end < start) {
       return errorResult('start_line and end_line must be positive integers with end_line >= start_line');
     }
-    const r = await gitRaw(['blame', '-L', `${start},${end}`, '--line-porcelain', '--', abs], cwd);
+    const r = await gitRaw(ctx, ['blame', '-L', `${start},${end}`, '--line-porcelain', '--', abs], cwd);
     if (r.exitCode !== 0) {
       return errorResult(`git blame failed: ${gitErr(r)} (is the file tracked by git and the range within its length?)`);
     }

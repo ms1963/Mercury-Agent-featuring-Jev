@@ -3,7 +3,7 @@
  * signal, tool context, security state, usage accumulator and skill usage.
  */
 import type { Principal } from '../types/common.js';
-import type { DeltaHandler } from '../types/messages.js';
+import type { ChatMessage, DeltaHandler } from '../types/messages.js';
 import type { RunSecurityState } from '../tools/executor.js';
 import type { ToolContext } from '../tools/types.js';
 import type { ChatResult } from '../llm/service.js';
@@ -31,6 +31,12 @@ export class RunState {
   readonly skillsUsed = new Set<string>();
   lastModel?: string;
   cutOff?: CutOff;
+  /** The messages the current tool loop has made so far. Kept in the session when the run is stopped (v6.5.0). */
+  unfinished?: ChatMessage[];
+  /** The latest summary made in this run, and the last message it covers. */
+  compaction?: { summary: string; last: ChatMessage };
+  /** Where messages of this run stand in the stored conversation. */
+  readonly stored = new WeakMap<ChatMessage, { id: string; seq: number }>();
 
   constructor(
     readonly runId: string,

@@ -1,6 +1,6 @@
 /**
  * Project context files (Hermes/Claude/Cursor conventions). Discovered from the
- * working directory upwards (stopping at the home directory or a .git root):
+ * working directory upwards (stopping at the home directory, a .git root, or the project folder of the run):
  *   AGENTS.md, CLAUDE.md, .mercury.md, .cursorrules  → project instructions
  *   SOUL.md                                          → persona override
  * Content is size-capped and heuristically scanned for injection; suspicious files
@@ -10,6 +10,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { scanForInjection, spotlight } from '../security/injection.js';
+import { PathJail } from '../security/paths.js';
 
 export const CONTEXT_FILE_NAMES = ['AGENTS.md', 'CLAUDE.md', '.mercury.md', '.cursorrules', 'SOUL.md'];
 const MAX_CHARS = 8000;
@@ -21,19 +22,24 @@ export interface ContextFile {
   suspicious: boolean;
 }
 
-export function discoverContextFiles(workdir: string, maxLevels = 6, userHome?: string): ContextFile[] {
+/**
+ * `within`: a folder whose content was written by commands in a container. Nothing above it is read, and no
+ * link that leads out of it: a file that is really `/etc/passwd` would end up in the prompt.
+ */
+export function discoverContextFiles(workdir: string, maxLevels = 6, userHome?: string, within?: string): ContextFile[] {
+  const jail = within ? new PathJail([within]) : undefined;
   const found: ContextFile[] = [];
   const seen = new Set<string>();
   let dir = workdir;
   for (let level = 0; level < maxLevels; level++) {
     for (const name of CONTEXT_FILE_NAMES) {
       const path = join(dir, name);
-      if (seen.has(name) || !existsSync(path) || !statSync(path).isFile()) continue;
+      if (seen.has(name) || !existsSync(path) || !statSync(path).isFile() || (jail && !jail.contains(path))) continue;
       seen.add(name); // nearest file wins
       const content = readFileSync(path, 'utf8').slice(0, MAX_CHARS);
       found.push({ name, path, content, suspicious: scanForInjection(content).suspicious });
     }
-    if (existsSync(join(dir, '.git')) || dir === homedir()) break;
+    if (existsSync(join(dir, '.git')) || dir === homedir() || (jail && !jail.contains(dirname(dir)))) break;
     const parent = dirname(dir);
     if (parent === dir) break;
     dir = parent;

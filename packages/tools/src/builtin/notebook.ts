@@ -13,7 +13,8 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
-import { runArgv, type CommandResult } from '../terminal/backends.js';
+import type { CommandResult } from '../terminal/backends.js';
+import { prepareMargin, runInPlace } from '../terminal/place.js';
 import { num, params, resolvePath, snapshot, str, strEnum } from '../util.js';
 import { assertAllowed, toWorkspaceRelative, assertReadBeforeWrite, recordWrite, limitOutput, ok, errorResult, ownErrorResult } from '../coding/index.js';
 
@@ -193,6 +194,9 @@ export const notebookEdit = defineTool<{ path: string; cell_index: number; actio
   },
 });
 
+/** Time for a whole notebook: twenty times the limit of one cell, at most ten minutes. */
+const notebookMs = (perCell: number): number => Math.min(perCell * 1000 * 20, 600_000);
+
 export const notebookRun = defineTool<{ path: string; cell_index?: number; timeout_s?: number }>({
   name: 'notebook_run',
   description:
@@ -205,6 +209,7 @@ export const notebookRun = defineTool<{ path: string; cell_index?: number; timeo
   sensitive: true,
   hostAccess: true,
   untrustedOutput: true,
+  timeoutFor: (a, ctx) => notebookMs(Math.max(1, a.timeout_s ?? 60)) + 15_000 + prepareMargin(ctx),
   needsApproval: (a) => `execute notebook ${a.path}${a.cell_index != null ? ` (cell ${a.cell_index})` : ''}`,
   parameters: params(
     {
@@ -244,7 +249,7 @@ export const notebookRun = defineTool<{ path: string; cell_index?: number; timeo
     let r: CommandResult;
     try {
       // Allow generous wall-clock time: per-cell timeout * a cushion, capped.
-      r = await runArgv(argv, { cwd: ctx.workdir, timeoutMs: Math.min(perCell * 1000 * 20, 600_000) });
+      r = await runInPlace(ctx, argv, { cwd: ctx.workdir, timeoutMs: notebookMs(perCell), runsCode: true });
     } catch (e) {
       return errorResult(`notebook_run failed to start jupyter: ${errMsg(e)}`);
     }

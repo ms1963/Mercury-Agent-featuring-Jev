@@ -3,7 +3,7 @@
  *  - auto:   (default since v5.14.0) docker when a Docker daemon is reachable, otherwise the
  *            command is refused (fail closed); see sandbox/docker.ts
  *  - docker: `docker run --rm` in a throwaway container: only the per-user workspace is mounted
- *            (read-write at /workspace), non-root user, all capabilities dropped, no-new-privileges,
+ *            (read-write, at its own path and at /workspace), non-root user, all capabilities dropped, no-new-privileges,
  *            memory/CPU/pids limits; the default bridge network stays on (package installs)
  *  - local:  child_process on this machine (cwd confined to the path jail) - explicit opt-in
  *  - ssh:    `ssh -n user@host` using the configured key (no password prompts)
@@ -105,6 +105,7 @@ export function runArgv(argv: string[], opts: RunCommandOptions & { spawnCwd?: s
     }, opts.timeoutMs);
     const onAbort = () => kill();
     opts.signal?.addEventListener('abort', onAbort, { once: true });
+    if (opts.signal?.aborted) kill();
     child.on('error', (err) => {
       stderr += String(err);
     });
@@ -144,8 +145,13 @@ export interface DockerShellOptions {
 /** The container working directory for `cwd`: the same relative path when cwd is inside the workspace. */
 export function containerWorkdir(workspace: string, cwd: string): string {
   const rel = relative(workspace, cwd);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return CONTAINER_WORKSPACE;
+  if (!rel || !inside(workspace, cwd)) return CONTAINER_WORKSPACE;
   return posix.join(CONTAINER_WORKSPACE, ...rel.split(sep));
+}
+
+function inside(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
 export class DockerBackend implements TerminalBackend {
@@ -157,15 +163,19 @@ export class DockerBackend implements TerminalBackend {
     // the working directory takes its place. The default bridge network stays enabled: agents often
     // need package installs. Hardening: non-root user, every capability dropped, no privilege gain via
     // setuid, memory/CPU/process caps (fork bombs) and an init reaper.
+    // The workspace has its own path inside as well (v6.5.0): a path the file tools name is then right in a
+    // command, and the other way round. Windows paths do not exist in the container.
     const hostDir = opts.workspace ?? opts.cwd;
-    const workdir = opts.workspace ? containerWorkdir(opts.workspace, opts.cwd) : CONTAINER_WORKSPACE;
+    const inWorkspace = opts.workspace ? containerWorkdir(opts.workspace, opts.cwd) : CONTAINER_WORKSPACE;
+    const same = !!opts.workspace && process.platform !== 'win32' && inside(opts.workspace, opts.cwd);
+    const workdir = same ? opts.cwd : inWorkspace;
     const o = this.options;
     return [
       'docker', 'run', '--rm', '-i', '--init', '--name', name,
       '--user', o.user ?? containerUser(), '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
       '--pids-limit', String(o.pidsLimit ?? 512), '--memory', o.memory ?? '1g', '--cpus', o.cpus ?? '1',
       '-e', 'HOME=/tmp', '-e', 'LANG=C.UTF-8',
-      '-v', `${hostDir}:${CONTAINER_WORKSPACE}`, '-w', workdir,
+      '-v', `${hostDir}:${CONTAINER_WORKSPACE}`, ...(same ? ['-v', `${hostDir}:${hostDir}`] : []), '-w', workdir,
       this.image, 'sh', '-lc', command,
     ];
   }

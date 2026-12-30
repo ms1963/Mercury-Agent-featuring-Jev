@@ -2,7 +2,7 @@
  * Path jail: file tools may only touch paths inside the configured roots.
  * Symlinks are resolved so `ln -s / escape` cannot break out.
  */
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { PermissionDeniedError } from '../types/common.js';
 
@@ -50,11 +50,16 @@ function isInside(root: string, target: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel) && !rel.startsWith(`..${sep}`));
 }
 
-/** realpath for existing paths; for new files, realpath of the nearest existing parent. */
-function realOrResolved(p: string): string {
+/**
+ * realpath for existing paths; for new files, realpath of the nearest existing parent. A link whose target does
+ * not exist yet counts as its target: writing to it creates that file.
+ */
+function realOrResolved(p: string, links = 0): string {
   let cur = p;
   const tail: string[] = [];
   while (!existsSync(cur)) {
+    const target = links < 40 ? linkTarget(cur) : undefined;
+    if (target) return realOrResolved(resolve(dirname(cur), target, ...tail), links + 1);
     const parent = dirname(cur);
     if (parent === cur) return p;
     tail.unshift(cur.slice(parent.length + 1));
@@ -62,4 +67,12 @@ function realOrResolved(p: string): string {
   }
   const real = realpathSync(cur);
   return tail.length ? resolve(real, ...tail) : real;
+}
+
+function linkTarget(p: string): string | undefined {
+  try {
+    return lstatSync(p).isSymbolicLink() ? readlinkSync(p) : undefined;
+  } catch {
+    return undefined;
+  }
 }

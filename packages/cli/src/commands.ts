@@ -9,7 +9,7 @@ import { effectiveExecution, probeDocker, type EffectiveBackend, type Mercury } 
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { flag, type Args } from './args.js';
 import { detectInstall, platformCommand, runUpdate } from './npm-update.js';
-import { repl } from './repl.js';
+import { chatFolder, repl } from './repl.js';
 
 const out = (v: unknown, json?: boolean) => console.log(json || typeof v !== 'string' ? JSON.stringify(v, null, 2) : v);
 const need = (v: string | undefined, usage: string): string => {
@@ -3232,12 +3232,12 @@ config summary). Equivalent to 'mercury chat' plus the banner; all REPL slash-co
 /usage, ...) are available.
 
 Usage:
-  mercury console [--user <name>] [--model <id>] [--session <id>] [--pattern <name>]`;
+  mercury console [--user <name>] [--model <id>] [--session <id>] [--pattern <name>] [--folder <dir>|--no-folder]`;
 
 export async function consoleCmd(m: Mercury, a: Args): Promise<void> {
   if (a.flags.help) return out(CONSOLE_HELP);
   const principal = flag(a, 'user') ? m.principalFor(flag(a, 'user')) : await m.localPrincipal();
-  const opts = { model: flag(a, 'model'), sessionId: flag(a, 'session'), pattern: flag(a, 'pattern') };
+  const opts = { model: flag(a, 'model'), sessionId: flag(a, 'session'), pattern: flag(a, 'pattern'), folder: chatFolder(m, a.flags) };
   console.log(
     operatorBanner({
       version: cliVersion(),

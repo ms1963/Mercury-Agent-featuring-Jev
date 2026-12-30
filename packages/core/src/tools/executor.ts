@@ -21,7 +21,7 @@ import type { GrantBroker } from '../auth/grants.js';
 import type { ChaosController } from '../reliability/chaos.js';
 import { redactSecrets } from '../security/redact.js';
 import { scanForInjection, spotlight, type InjectionScan } from '../security/injection.js';
-import { errorMessage, truncate } from '../types/common.js';
+import { errorMessage, headAndTail } from '../types/common.js';
 import type { JsonSchema, ToolCall } from '../types/messages.js';
 import { failureFacts } from './failure-facts.js';
 import type { ToolRegistry } from './registry.js';
@@ -367,7 +367,7 @@ export class ToolExecutor {
         .then(() => tool.execute(args, { ...ctx, signal: callCtl.signal }))
         .finally(() => { settled = true; });
       try {
-        const raw = await withTimeout(pending, tool.timeoutMs ?? this.config.agent.toolTimeoutMs, ctx.signal, tool.name, callCtl);
+        const raw = await withTimeout(pending, tool.timeoutFor?.(args, ctx) ?? tool.timeoutMs ?? this.config.agent.toolTimeoutMs, ctx.signal, tool.name, callCtl);
         result = typeof raw === 'string' ? { content: raw } : raw;
       } catch (err) {
         thrown = err;
@@ -401,7 +401,7 @@ export class ToolExecutor {
     }
 
     let content = this.config.security.redactSecrets ? redactSecrets(result.content).text : result.content;
-    content = truncate(content, tool.maxOutputChars ?? 20_000);
+    content = headAndTail(content, tool.maxOutputChars ?? 20_000);
     // The text of an error is as foreign as any other output (a 404 page, the message of an MCP server, the
     // stderr of a program), so it is treated the same, whether the tool returned it or threw it. Only texts
     // that Mercury wrote itself are exempt; anything not known to be one is screened.

@@ -120,10 +120,11 @@ describe('docker shell argv', () => {
   const argv = new DockerBackend('node:22-slim', { user: '1000:1000' }).argv('ls', { cwd: join(ws, 'docs'), workspace: ws }, 'mercury-t1');
   const s = argv.join(' ');
   it('mounts only the per-user workspace, read-write, at /workspace', () => {
-    expect(argv.filter((a) => a === '-v')).toHaveLength(1);
-    expect(s).toContain(`-v ${ws}:/workspace `);
+    // The same folder a second time under its own path (v6.5.0): the file tools and the shell name files alike.
+    expect(argv.filter((a) => a === '-v')).toHaveLength(2);
+    expect(s).toContain(`-v ${ws}:/workspace -v ${ws}:${ws} `);
     expect(s).not.toMatch(/:\/workspace:ro/);
-    expect(s).toContain('-w /workspace/docs');
+    expect(s).toContain(`-w ${ws}/docs`);
   });
   it('runs as a non-root user with every capability dropped and no privilege gain', () => {
     expect(s).toContain('--user 1000:1000');

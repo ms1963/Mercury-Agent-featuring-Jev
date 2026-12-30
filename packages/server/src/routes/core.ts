@@ -2,7 +2,7 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { SCOPES, audioFormat, ensureUserWorkspace, listUserWorkspace, newId, type Attachment } from '@mercury/core';
+import { SCOPES, audioFormat, ensureUserWorkspace, listUserWorkspace, newId, requireProjectFolder, type Attachment } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { defaultRepoDir, detectServerInstall, getVersionStatus, isUpdateRunning, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, settleProgress, startUpdate, type VersionStatus } from '../self-update.js';
 import { AgentOrchestrator, OrchestratorBusyError } from '../agents/orchestrator.js';
@@ -193,6 +193,11 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
 
   // ---- chat -------------------------------------------------------------------
   app.get('/api/commands', async (req) => (auth(req), { commands: m.commands.list() }));
+  /** The project folder a request names: a string sets it, null takes it away, nothing leaves it as it is. */
+  const folderOf = (b: Body): string | null | undefined => {
+    if (b.folder === undefined || b.folder === null || b.folder === '') return b.folder === undefined ? undefined : null;
+    return str(b.folder, 'folder');
+  };
   app.post('/api/chat', async (req, reply) => {
     const p = auth(req, 'chat');
     const b = req.body as Body;
@@ -209,9 +214,11 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     // detached (commands.handle already strips the request signal/onDelta). Only a brand-new turn on
     // an idle session becomes a background SessionAgent the stream attaches to.
     const rawSessionId = b.sessionId as string | undefined;
+    const projectFolder = folderOf(b);
+    if (projectFolder) requireProjectFolder(m.config.dataDir, p.username, projectFolder); // before a session is created for it
     const isControl = m.commands.isControlCommand(input);
     const sessionBusy = rawSessionId ? m.queue.isBusy(rawSessionId) : false;
-    const opts = { principal: p, input, platform: 'web', sessionId: rawSessionId, model: b.model as string | undefined, pattern: b.pattern as string | undefined, personality: b.personality as string | undefined, attachments };
+    const opts = { principal: p, input, platform: 'web', sessionId: rawSessionId, model: b.model as string | undefined, pattern: b.pattern as string | undefined, personality: b.personality as string | undefined, projectFolder, attachments };
     if (!b.stream) return m.commands.handle(opts);
 
     const stream = sse(req, reply);
@@ -364,6 +371,22 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     return result;
   });
 
+  // ---- project folders ----------------------------------------------------------
+  app.get('/api/folders', async (req) => ({ folders: m.folders.list(auth(req, 'chat')) }));
+  // Answers at once: a repository is copied in the background, GET shows `state` until it is done.
+  app.post('/api/folders', async (req) => {
+    const p = auth(req, 'chat');
+    const b = (req.body ?? {}) as Body;
+    const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined);
+    if (!text(b.name) && !text(b.url)) throw new HttpError(400, 'name or url is required');
+    return { folder: await m.folders.create(p, { name: text(b.name), url: text(b.url) }) };
+  });
+  app.delete('/api/folders/:name', async (req) => {
+    const p = auth(req, 'chat');
+    m.folders.remove(p, (req.params as Body).name as string);
+    return { ok: true };
+  });
+
   // ---- sessions ---------------------------------------------------------------
   app.get('/api/sessions', async (req) => {
     const p = auth(req, 'memory.read');
@@ -386,8 +409,11 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
   app.get('/api/sessions/:id', async (req) => {
     const p = auth(req, 'memory.read');
     const id = (req.params as Body).id as string;
-    const session = m.db.get('SELECT * FROM sessions WHERE id = ? AND user_id = ?', id, p.userId);
-    if (!session) throw new HttpError(404, 'session not found');
+    const row = m.db.get<Body>('SELECT * FROM sessions WHERE id = ? AND user_id = ?', id, p.userId);
+    if (!row) throw new HttpError(404, 'session not found');
+    // `meta` also holds the summary of a compacted conversation: only what the client uses leaves the server.
+    const { meta: _meta, ...columns } = row;
+    const session = { ...columns, folder: m.memory.episodic.getSession(id)?.meta.folder ?? null };
     // Return only user turns and assistant turns that actually carry text; empty assistant
     // rows are intermediate tool-step turns (they hold tool_calls, not a reply) and must not
     // surface as blank bubbles in the Web UI. Double-safety with the client-side skip.
@@ -401,7 +427,18 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
   });
   app.patch('/api/sessions/:id', async (req) => {
     const p = auth(req, 'memory.write');
-    m.db.run('UPDATE sessions SET title = ? WHERE id = ? AND user_id = ?', String((req.body as Body).title ?? ''), (req.params as Body).id as string, p.userId);
+    const id = (req.params as Body).id as string;
+    const b = req.body as Body;
+    const folder = folderOf(b);
+    if (folder !== undefined) {
+      const session = m.memory.episodic.getSession(id);
+      if (!session || session.userId !== p.userId) throw new HttpError(404, 'session not found');
+      // A folder that is still being filled can be chosen already; a turn there has to wait for it.
+      if (folder && !m.folders.list(p).some((f) => f.name === folder && f.state === 'copying')) requireProjectFolder(m.config.dataDir, p.username, folder);
+      const { folder: _old, ...meta } = session.meta;
+      m.memory.episodic.updateSession(id, { meta: folder ? { ...meta, folder } : meta });
+    }
+    if (b.title !== undefined || folder === undefined) m.db.run('UPDATE sessions SET title = ? WHERE id = ? AND user_id = ?', String(b.title ?? ''), id, p.userId);
     return { ok: true };
   });
   // Delete every session the panel lists (v5.22.0): a user's own, or for an admin those of all users.

@@ -10,6 +10,7 @@
 import type { MercuryConfig } from '../config/schema.js';
 import { MercuryError, Semaphore, type Principal } from '../types/common.js';
 import type { Agent, RunResult } from '../agent/agent.js';
+import type { RunFolder } from '../workspace/project-folders.js';
 
 export interface ParentInfo {
   principal: Principal;
@@ -21,6 +22,9 @@ export interface ParentInfo {
   maxSubagents?: number;
   maxDepth?: number;
   maxRuns?: number;
+  /** Where the parent works. A subagent works there as well (v6.5.0), unless its task names a folder inside. */
+  folder?: RunFolder;
+  workdir?: string;
   /** Task type recorded on the subagents' run receipts (e.g. the workflow name; default "subagent"). */
   taskType?: string;
 }
@@ -82,7 +86,8 @@ export class Spawner {
         model: task.model,
         pattern: task.pattern,
         systemExtra: task.role ? `## Your role${task.name ? ` (${task.name})` : ''}\n${task.role}` : undefined,
-        workdir: task.workdir,
+        folder: parent.folder,
+        workdir: task.workdir ?? parent.workdir,
         maxIterations: task.maxIterations,
         signal: parent.signal,
         reflect: false,

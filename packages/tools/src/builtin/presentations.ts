@@ -186,6 +186,7 @@ export const generatePptx = defineTool<{
     'Generate a valid PowerPoint (.pptx) from a structured outline using python-pptx and attach it to the reply. Takes a title plus a JSON `slides` array ([{title, bullets:[...], notes?}]); populates the title + body placeholders, applies the Mercury brand theme, and VALIDATES the output by re-parsing it (slide count + non-empty text) before returning. Use this instead of document_generate(to="pptx") for reliable, non-empty decks.',
   toolset: 'data',
   risk: 'safe',
+  timeoutMs: 300_000, // up to two conversions with 120 seconds each
   parameters: params(
     {
       title: str('Deck title (shown on the title slide)'),

@@ -2,13 +2,14 @@
  * Inline context references in user messages (Hermes syntax):
  *   @file:path/to/file   @folder:src   @diff   @staged   @url:https://...
  * Each reference is expanded into an attached context block. Files are read through
- * the path jail; URLs are fetched through the SSRF guard and marked untrusted.
+ * the path jail and the deny list for secrets (`.env`, keys); URLs are fetched through the SSRF guard and marked untrusted.
  */
 import { execFile } from 'node:child_process';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import type { PathJail } from '../security/paths.js';
+import { assertAllowed } from '../security/path-policy.js';
 import { safeFetch } from '../security/ssrf.js';
 import { spotlight } from '../security/injection.js';
 import { decodeEntities, dropElements, stripTags } from '../text/markup.js';
@@ -23,7 +24,7 @@ export interface ExpandedReferences {
   untrusted: boolean;
 }
 
-export async function expandReferences(input: string, opts: { workdir: string; jail: PathJail; allowPrivateNetworks?: boolean }): Promise<ExpandedReferences> {
+export async function expandReferences(input: string, opts: { workdir: string; jail: PathJail; allowPrivateNetworks?: boolean; git?: (args: string[]) => Promise<string> }): Promise<ExpandedReferences> {
   const blocks: string[] = [];
   let untrusted = false;
   for (const m of input.matchAll(REF_RE)) {
@@ -32,14 +33,15 @@ export async function expandReferences(input: string, opts: { workdir: string; j
     try {
       if (kind === 'file') {
         const p = opts.jail.check(arg, opts.workdir);
+        assertAllowed(p);
         blocks.push(`<file path="${arg}">\n${truncate(readFileSync(p, 'utf8'), 30_000)}\n</file>`);
       } else if (kind === 'folder') {
         const p = opts.jail.check(arg, opts.workdir);
         blocks.push(`<folder path="${arg}">\n${listTree(p, 3).join('\n')}\n</folder>`);
       } else if (kind === 'diff' || kind === 'staged') {
         const args = kind === 'staged' ? ['diff', '--staged'] : ['diff'];
-        const { stdout } = await run('git', args, { cwd: opts.workdir, maxBuffer: 5_000_000 });
-        blocks.push(`<git-${kind}>\n${truncate(stdout || '(no changes)', 30_000)}\n</git-${kind}>`);
+        const diff = opts.git ? await opts.git(args) : (await run('git', args, { cwd: opts.workdir, maxBuffer: 5_000_000 })).stdout;
+        blocks.push(`<git-${kind}>\n${truncate(diff || '(no changes)', 30_000)}\n</git-${kind}>`);
       } else if (kind === 'url') {
         const res = await safeFetch(arg, {}, { allowPrivate: opts.allowPrivateNetworks });
         const text = decodeEntities(stripTags(dropElements(await res.text(), ['script', 'style']), ' ')).replace(/\s+/g, ' ');
@@ -58,7 +60,7 @@ function listTree(root: string, depth: number, prefix = root): string[] {
   const out: string[] = [];
   for (const e of readdirSync(root).filter((n) => !n.startsWith('.') && n !== 'node_modules').slice(0, 200)) {
     const p = join(root, e);
-    const isDir = statSync(p).isDirectory();
+    const isDir = lstatSync(p).isDirectory(); // a link is named, not followed
     out.push(`${relative(prefix, p)}${isDir ? '/' : ''}`);
     if (isDir && depth > 1) out.push(...listTree(p, depth - 1, prefix));
   }

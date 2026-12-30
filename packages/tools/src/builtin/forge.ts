@@ -17,7 +17,9 @@
  * marked sensitive + hostAccess. We NEVER merge pull requests from any tool.
  */
 import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
+import { tmpdir } from 'node:os';
 import { runArgv } from '../terminal/backends.js';
+import { containedFolder, prepareMargin, runInPlace } from '../terminal/place.js';
 import { bool, num, params, resolvePath, str } from '../util.js';
 import { limitOutput, ok, errorResult } from '../coding/index.js';
 
@@ -40,10 +42,10 @@ export function forgeToken(): string | undefined {
 }
 
 /** Whether the `gh` CLI is installed (and not disabled via the MERCURY_DISABLE_GH offline seam). */
-async function ghAvailable(cwd: string): Promise<boolean> {
+async function ghAvailable(): Promise<boolean> {
   if (process.env.MERCURY_DISABLE_GH === '1') return false;
   try {
-    const r = await runArgv(['gh', '--version'], { cwd, timeoutMs: 10_000 });
+    const r = await runArgv(['gh', '--version'], { cwd: tmpdir(), timeoutMs: 10_000 });
     return r.exitCode === 0;
   } catch {
     return false;
@@ -60,11 +62,19 @@ export function parseRepoSlug(remoteUrl: string): { owner: string; repo: string 
 }
 
 /** Resolve the origin repo slug for a working directory. */
-async function repoSlug(cwd: string): Promise<{ owner: string; repo: string } | undefined> {
-  const r = await runArgv(['git', 'remote', 'get-url', 'origin'], { cwd, timeoutMs: 10_000 });
+async function repoSlug(ctx: ToolContext, cwd: string): Promise<{ owner: string; repo: string } | undefined> {
+  const r = await runInPlace(ctx, ['git', 'remote', 'get-url', 'origin'], { cwd, timeoutMs: 30_000 });
   if (r.exitCode !== 0) return undefined;
   return parseRepoSlug(r.stdout.trim());
 }
+
+/** The branch checked out in a repository; 'HEAD' when it is a single commit. */
+async function branchOf(ctx: ToolContext, cwd: string): Promise<string> {
+  return (await runInPlace(ctx, ['git', 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd, timeoutMs: 30_000 })).stdout.trim();
+}
+
+/** Limits all of them share: the calls to git and GitHub, and an image that may have to be built first. */
+const forgeTime = { timeoutFor: (_a: unknown, ctx: ToolContext) => 180_000 + prepareMargin(ctx), maxOutputChars: 32_000 };
 
 interface RestResult {
   status: number;
@@ -96,9 +106,21 @@ async function ghApi(method: string, path: string, token: string, body?: unknown
   return { status: res.status, ok: res.ok, json, text };
 }
 
-/** Run a gh subcommand, returning combined output and success. */
-async function gh(args: string[], cwd: string, timeoutMs = 60_000): Promise<{ ok: boolean; out: string }> {
-  const r = await runArgv(['gh', ...args], { cwd, timeoutMs });
+interface Repo {
+  cwd: string;
+  slug?: { owner: string; repo: string };
+  /** The repository lies in the workspace of a user, where commands of the agent write. */
+  contained: boolean;
+}
+
+/**
+ * Run a gh subcommand, returning combined output and success. gh calls git in its folder, and git runs what
+ * the `.git/config` there names: on a repository in the workspace of a user gh therefore gets the name of
+ * the repository and stays out of the folder.
+ */
+async function gh(args: string[], repo: Repo, timeoutMs = 60_000): Promise<{ ok: boolean; out: string }> {
+  const named = repo.contained && args[0] !== 'api' ? ['-R', `${repo.slug!.owner}/${repo.slug!.repo}`] : [];
+  const r = await runArgv(['gh', ...args, ...named], { cwd: repo.contained ? tmpdir() : repo.cwd, timeoutMs });
   const out = (`${r.stdout}\n${r.stderr}`).trim();
   return { ok: r.exitCode === 0, out };
 }
@@ -112,7 +134,7 @@ function noBackendError(): ReturnType<typeof errorResult> {
 
 /** Resolve backend + repo slug for a tool call, or return an ERROR result. */
 async function prepare(ctx: ToolContext, repoPath?: string): Promise<
-  | { kind: 'ok'; cwd: string; backend: ForgeBackend; token?: string; slug?: { owner: string; repo: string } }
+  | { kind: 'ok'; cwd: string; contained: boolean; backend: ForgeBackend; token?: string; slug?: { owner: string; repo: string } }
   | { kind: 'err'; result: ReturnType<typeof errorResult> }
 > {
   let cwd: string;
@@ -122,13 +144,17 @@ async function prepare(ctx: ToolContext, repoPath?: string): Promise<
     return { kind: 'err', result: errorResult(errMsg(e)) };
   }
   const token = forgeToken();
-  const backend = chooseForgeBackend(await ghAvailable(cwd), token);
+  const backend = chooseForgeBackend(await ghAvailable(), token);
   if (backend === 'none') return { kind: 'err', result: noBackendError() };
-  const slug = await repoSlug(cwd);
-  if (backend === 'rest' && !slug) {
+  const contained = !!containedFolder(ctx, cwd);
+  if (contained && ctx.principal.role !== 'admin') {
+    return { kind: 'err', result: errorResult('pull requests, issues and CI use the GitHub account of this server, so only an admin can ask for them here') };
+  }
+  const slug = await repoSlug(ctx, cwd);
+  if ((backend === 'rest' || contained) && !slug) {
     return { kind: 'err', result: errorResult('could not determine the GitHub repo: add an `origin` remote pointing at github.com, or run inside a cloned repo') };
   }
-  return { kind: 'ok', cwd, backend, token, slug };
+  return { kind: 'ok', cwd, contained, backend, token, slug };
 }
 
 // ---------------------------------------------------------------------------
@@ -156,6 +182,7 @@ export const prCreate = defineTool<{ title: string; body?: string; base?: string
     },
     ['title'],
   ),
+  ...forgeTime,
   async execute(a, ctx) {
     const p = await prepare(ctx, a.path);
     if (p.kind === 'err') return p.result;
@@ -166,13 +193,13 @@ export const prCreate = defineTool<{ title: string; body?: string; base?: string
       const args = ['pr', 'create', '--title', title, '--body', a.body ?? ''];
       if (a.base?.trim()) args.push('--base', a.base.trim());
       if (a.draft) args.push('--draft');
-      const r = await gh(args, p.cwd);
+      if (p.contained) args.push('--head', await branchOf(ctx, p.cwd));
+      const r = await gh(args, p);
       return r.ok ? ok('pull request created', limitOutput(r.out)) : errorResult(`gh pr create failed: ${limitOutput(r.out, 2000)}`);
     }
 
     // REST: need the current branch as head and a base branch.
-    const brRes = await runArgv(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd: p.cwd, timeoutMs: 10_000 });
-    const head = brRes.stdout.trim();
+    const head = await branchOf(ctx, p.cwd);
     if (!head || head === 'HEAD') return errorResult('cannot open a PR from a detached HEAD — check out a branch first');
     let base = a.base?.trim();
     if (!base) {
@@ -204,6 +231,7 @@ export const prView = defineTool<{ number?: number; path?: string }>({
   toolset: 'forge',
   risk: 'safe',
   parameters: params({ number: num('PR number (default: PR for the current branch)'), path: str('Repository path') }, []),
+  ...forgeTime,
   async execute(a, ctx) {
     const p = await prepare(ctx, a.path);
     if (p.kind === 'err') return p.result;
@@ -211,8 +239,9 @@ export const prView = defineTool<{ number?: number; path?: string }>({
     if (p.backend === 'gh') {
       const args = ['pr', 'view'];
       if (Number.isFinite(a.number)) args.push(String(Math.floor(a.number as number)));
+      else if (p.contained) args.push(await branchOf(ctx, p.cwd));
       args.push('--json', 'number,title,state,author,headRefName,baseRefName,isDraft,url,body');
-      const r = await gh(args, p.cwd);
+      const r = await gh(args, p);
       if (!r.ok) return errorResult(`gh pr view failed: ${limitOutput(r.out, 2000)}`);
       try {
         const d = JSON.parse(r.out) as Record<string, unknown>;
@@ -268,6 +297,7 @@ export const prComments = defineTool<{ number: number; unresolved_only?: boolean
   toolset: 'forge',
   risk: 'safe',
   parameters: params({ number: num('PR number'), unresolved_only: bool('Only unresolved review threads'), path: str('Repository path') }, ['number']),
+  ...forgeTime,
   async execute(a, ctx) {
     const p = await prepare(ctx, a.path);
     if (p.kind === 'err') return p.result;
@@ -277,9 +307,9 @@ export const prComments = defineTool<{ number: number; unresolved_only?: boolean
     if (p.backend === 'gh' && a.unresolved_only) {
       // Resolution state is only available through the GraphQL review-thread API.
       const q = `query($owner:String!,$repo:String!,$n:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved comments(first:20){nodes{author{login} body path}}}}}}}`;
-      const slug = p.slug ?? (await repoSlug(p.cwd));
+      const slug = p.slug ?? (await repoSlug(ctx, p.cwd));
       if (!slug) return errorResult('could not determine the repo for GraphQL comment lookup');
-      const r = await gh(['api', 'graphql', '-f', `query=${q}`, '-F', `owner=${slug.owner}`, '-F', `repo=${slug.repo}`, '-F', `n=${n}`], p.cwd);
+      const r = await gh(['api', 'graphql', '-f', `query=${q}`, '-F', `owner=${slug.owner}`, '-F', `repo=${slug.repo}`, '-F', `n=${n}`], p);
       if (!r.ok) return errorResult(`gh api graphql failed: ${limitOutput(r.out, 2000)}`);
       try {
         const threads = (JSON.parse(r.out) as { data?: { repository?: { pullRequest?: { reviewThreads?: { nodes?: Array<{ isResolved: boolean; comments: { nodes: Array<{ author?: { login?: string }; body: string; path?: string }> } }> } } } } }).data?.repository?.pullRequest?.reviewThreads?.nodes ?? [];
@@ -300,7 +330,7 @@ export const prComments = defineTool<{ number: number; unresolved_only?: boolean
     // All comments (issue + review) via REST (works for both backends when a token is present).
     if (!p.token) {
       // gh backend without a token: use gh to fetch issue comments.
-      const r = await gh(['pr', 'view', String(n), '--json', 'comments'], p.cwd);
+      const r = await gh(['pr', 'view', String(n), '--json', 'comments'], p);
       if (!r.ok) return errorResult(`gh pr view comments failed: ${limitOutput(r.out, 2000)}`);
       try {
         const comments = (JSON.parse(r.out) as { comments?: Array<{ author?: { login?: string }; body?: string }> }).comments ?? [];
@@ -311,7 +341,7 @@ export const prComments = defineTool<{ number: number; unresolved_only?: boolean
         return ok('comments', limitOutput(r.out));
       }
     }
-    const slug = p.slug ?? (await repoSlug(p.cwd));
+    const slug = p.slug ?? (await repoSlug(ctx, p.cwd));
     if (!slug) return errorResult('could not determine the repo for comment lookup');
     const issueC = await ghApi('GET', `/repos/${slug.owner}/${slug.repo}/issues/${n}/comments`, p.token);
     const reviewC = await ghApi('GET', `/repos/${slug.owner}/${slug.repo}/pulls/${n}/comments`, p.token);
@@ -341,6 +371,7 @@ export const prReply = defineTool<{ number: number; comment_id: number; body: st
   hostAccess: true,
   needsApproval: (a) => `reply to review comment ${a.comment_id} on PR #${a.number}`,
   parameters: params({ number: num('PR number'), comment_id: num('Review comment id to reply to'), body: str('Reply text'), path: str('Repository path') }, ['number', 'comment_id', 'body']),
+  ...forgeTime,
   async execute(a, ctx) {
     const p = await prepare(ctx, a.path);
     if (p.kind === 'err') return p.result;
@@ -349,11 +380,11 @@ export const prReply = defineTool<{ number: number; comment_id: number; body: st
     if (!body) return errorResult('pr_reply requires a non-empty body');
     const n = Math.floor(a.number);
     const cid = Math.floor(a.comment_id);
-    const slug = p.slug ?? (await repoSlug(p.cwd));
+    const slug = p.slug ?? (await repoSlug(ctx, p.cwd));
     if (!slug) return errorResult('could not determine the GitHub repo for the reply');
 
     if (p.backend === 'gh') {
-      const r = await gh(['api', '--method', 'POST', `/repos/${slug.owner}/${slug.repo}/pulls/${n}/comments/${cid}/replies`, '-f', `body=${body}`], p.cwd);
+      const r = await gh(['api', '--method', 'POST', `/repos/${slug.owner}/${slug.repo}/pulls/${n}/comments/${cid}/replies`, '-f', `body=${body}`], p);
       return r.ok ? ok('reply posted') : errorResult(`gh reply failed: ${limitOutput(r.out, 2000)}`);
     }
     const res = await ghApi('POST', `/repos/${slug.owner}/${slug.repo}/pulls/${n}/comments/${cid}/replies`, p.token!, { body });
@@ -374,29 +405,26 @@ export const ciStatus = defineTool<{ ref?: string; pr?: number; path?: string }>
   toolset: 'forge',
   risk: 'safe',
   parameters: params({ ref: str('Branch or commit sha (default: current branch)'), pr: num('PR number'), path: str('Repository path') }, []),
+  ...forgeTime,
   async execute(a, ctx) {
     const p = await prepare(ctx, a.path);
     if (p.kind === 'err') return p.result;
 
     if (p.backend === 'gh') {
       if (Number.isFinite(a.pr)) {
-        const r = await gh(['pr', 'checks', String(Math.floor(a.pr as number))], p.cwd);
+        const r = await gh(['pr', 'checks', String(Math.floor(a.pr as number))], p);
         // gh pr checks exits non-zero when any check failed, but still prints the table.
         return r.out ? ok('PR checks', limitOutput(r.out)) : errorResult('no checks reported for that PR');
       }
       const args = ['run', 'list', '--limit', '10'];
       if (a.ref?.trim()) args.push('--branch', a.ref.trim());
-      const r = await gh(args, p.cwd);
+      const r = await gh(args, p);
       return r.ok ? ok('recent workflow runs', limitOutput(r.out || '(none)')) : errorResult(`gh run list failed: ${limitOutput(r.out, 2000)}`);
     }
 
     // REST: resolve the ref sha, then list check-runs.
     const slug = p.slug!;
-    let ref = a.ref?.trim();
-    if (!ref) {
-      const br = await runArgv(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd: p.cwd, timeoutMs: 10_000 });
-      ref = br.stdout.trim();
-    }
+    const ref = a.ref?.trim() || (await branchOf(ctx, p.cwd));
     const res = await ghApi('GET', `/repos/${slug.owner}/${slug.repo}/commits/${encodeURIComponent(ref)}/check-runs`, p.token!);
     if (!res.ok) return errorResult(`GitHub API ${res.status}: ${limitOutput(res.text, 1500)}`);
     const runs = (res.json as { check_runs?: Array<{ name: string; status: string; conclusion: string | null }> }).check_runs ?? [];
@@ -418,6 +446,7 @@ export const ciLogs = defineTool<{ run_id: number; failed_only?: boolean; path?:
   toolset: 'forge',
   risk: 'safe',
   parameters: params({ run_id: num('Workflow run id'), failed_only: bool('Only failed steps'), path: str('Repository path') }, ['run_id']),
+  ...forgeTime,
   async execute(a, ctx) {
     const p = await prepare(ctx, a.path);
     if (p.kind === 'err') return p.result;
@@ -426,7 +455,7 @@ export const ciLogs = defineTool<{ run_id: number; failed_only?: boolean; path?:
 
     if (p.backend === 'gh') {
       const args = ['run', 'view', String(id), a.failed_only ? '--log-failed' : '--log'];
-      const r = await gh(args, p.cwd, 120_000);
+      const r = await gh(args, p, 120_000);
       if (!r.ok && !r.out) return errorResult(`gh run view failed for run ${id}: install gh and ensure the run exists`);
       return ok(`logs for run ${id}${a.failed_only ? ' (failed steps)' : ''}`, limitOutput(r.out));
     }
@@ -459,6 +488,7 @@ export const issueView = defineTool<{ number: number; path?: string }>({
   toolset: 'forge',
   risk: 'safe',
   parameters: params({ number: num('Issue number'), path: str('Repository path') }, ['number']),
+  ...forgeTime,
   async execute(a, ctx) {
     const p = await prepare(ctx, a.path);
     if (p.kind === 'err') return p.result;
@@ -466,7 +496,7 @@ export const issueView = defineTool<{ number: number; path?: string }>({
     const n = Math.floor(a.number);
 
     if (p.backend === 'gh') {
-      const r = await gh(['issue', 'view', String(n), '--json', 'number,title,state,author,labels,url,body'], p.cwd);
+      const r = await gh(['issue', 'view', String(n), '--json', 'number,title,state,author,labels,url,body'], p);
       if (!r.ok) return errorResult(`gh issue view failed: ${limitOutput(r.out, 2000)}`);
       try {
         const d = JSON.parse(r.out) as Record<string, unknown>;

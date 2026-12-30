@@ -16,6 +16,10 @@ export interface ManagedProcess {
   running: boolean;
   output: string;
   child: ChildProcess;
+  /** Name of the container it runs in. */
+  container?: string;
+  /** Folder of the run that started it. */
+  folder?: string;
 }
 
 const MAX_BUFFER = 100_000;
@@ -23,9 +27,9 @@ const MAX_BUFFER = 100_000;
 export class ProcessManager {
   private procs = new Map<string, ManagedProcess>();
 
-  start(userId: string, argv: string[], cwd: string, command: string): ManagedProcess {
+  start(userId: string, argv: string[], cwd: string, command: string, folder?: string): ManagedProcess {
     const child = spawn(argv[0]!, argv.slice(1), { cwd, env: safeEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: false });
-    const p: ManagedProcess = { id: newId('proc'), userId, command, startedAt: new Date().toISOString(), exitCode: null, running: true, output: '', child };
+    const p: ManagedProcess = { id: newId('proc'), userId, command, startedAt: new Date().toISOString(), exitCode: null, running: true, output: '', child, folder, container: argv[0] === 'docker' ? argv[argv.indexOf('--name') + 1] : undefined };
     const append = (d: Buffer) => (p.output = (p.output + d.toString()).slice(-MAX_BUFFER));
     child.stdout?.on('data', append);
     child.stderr?.on('data', append);
@@ -54,11 +58,17 @@ export class ProcessManager {
     const p = this.get(id, userId);
     if (!p) return false;
     p.child.kill('SIGTERM');
-    setTimeout(() => p.running && p.child.kill('SIGKILL'), 3000).unref();
+    setTimeout(() => p.running && this.end(p), 3000).unref();
     return true;
   }
 
   killAll(): void {
-    for (const p of this.procs.values()) if (p.running) p.child.kill('SIGKILL');
+    for (const p of this.procs.values()) if (p.running) this.end(p);
+  }
+
+  /** A killed docker program leaves its container running. */
+  private end(p: ManagedProcess): void {
+    p.child.kill('SIGKILL');
+    if (p.container) spawn('docker', ['rm', '-f', p.container], { stdio: 'ignore', env: safeEnv() }).on('error', () => undefined).unref();
   }
 }
