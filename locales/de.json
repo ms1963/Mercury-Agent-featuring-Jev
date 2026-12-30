@@ -237,6 +237,7 @@
   },
   "folder": {
     "title": "Projektordner",
+    "short": "Projekt",
     "what": "Dateien, Befehle, Prüfungen und Git dieser Unterhaltung arbeiten in einem Ordner.",
     "choose": "Den Ordner wählen, in dem diese Unterhaltung arbeitet",
     "none": "Kein Projektordner",

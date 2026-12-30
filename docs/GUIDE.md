@@ -171,7 +171,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.4.1"
+node packages/cli/dist/bin.js version      # → "mercury 6.5.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -763,7 +763,8 @@ mercury chat                                           # no message → interact
 ```
 
 `chat` flags: `--model <id>` (override the model for this turn), `--session <id>` (continue a
-specific session), `--pattern <name>` (force a reasoning pattern), `--user <id>` (act as a user).
+specific session), `--pattern <name>` (force a reasoning pattern), `--folder <dir>` (work in this project folder), `--no-folder` (work without one),
+`--user <id>` (act as a user).
 In the REPL, type messages; lines beginning with `/` are **slash commands** (below), and `/exit` or
 `/quit` leave the REPL.
 
@@ -815,6 +816,7 @@ Slash commands are implemented once (`core/src/agent/commands.ts`) and work the 
 | `/undo` | Undo the last exchange |
 | `/stop` | Abort the running agent |
 | `/compress` | Compress the working context now |
+| `/folder [name\|new <name or address>\|none]` | List, choose, create or leave a project folder |
 | `/usage` | Token/cost usage for the session |
 | `/insights [days]` | Usage insights (admin may append `all` for everyone) |
 | `/skills [name]` | List skills, or view one |
@@ -1773,7 +1775,7 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 
 | Command | Purpose | Key flags / sub-arguments |
 | --- | --- | --- |
-| `chat [message]` | One-shot or interactive chat with the agent. With no message, starts an interactive REPL. | `--model <id>`, `--session <id>`, `--pattern <name>`, `--user <id>` |
+| `chat [message]` | One-shot or interactive chat with the agent. With no message, starts an interactive REPL. | `--model <id>`, `--session <id>`, `--pattern <name>`, `--folder <dir>`, `--no-folder`, `--user <id>` |
 | `serve` | Start the HTTP server (REST + SSE + web UI + MCP endpoint). | `--port <n>` (default 3000) |
 | `setup` | Interactive first-run wizard: creates the admin user, picks a provider and default model, chooses where shell/code run (isolated in Docker, or host), writes config. | `--username`, `--password`, `--provider`, `--model`, `--execution isolated\|host` |
 | `model [provider/model]` | Show the active default model, or set it (e.g. `model openai/gpt-4o`). | — |
@@ -1806,11 +1808,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 6.4.1`). | — |
+| `version`, `-v` | Print the version (prints `mercury 6.5.0`). | — |
 
-> **Version note.** This guide documents the **6.4.1** release (every workspace `package.json` is `6.4.1`).
+> **Version note.** This guide documents the **6.5.0** release (every workspace `package.json` is `6.5.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 6.4.1` and tracks the release automatically.
+> package.json, so it reports `mercury 6.5.0` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been
@@ -1937,7 +1939,7 @@ build them. The whole subsystem is a hard no-op while `enabled` is false. Manage
 | Key | Default | Notes |
 | --- | --- | --- |
 | `agent.pattern` | `'react'` | Default reasoning pattern. |
-| `agent.maxIterations` | `12` | Max reasoning steps per turn. |
+| `agent.maxIterations` | `12` | Max reasoning steps per turn. With a project folder: `tools.projectFolders.maxIterations`. |
 | `agent.maxSubagents` | `3` | Max concurrent sub-agents. |
 | `agent.maxDepth` | `2` | Max sub-agent nesting depth. |
 | `agent.personality` | `'default'` | Personality profile. |
@@ -2115,7 +2117,12 @@ build them. The whole subsystem is a hard no-op while `enabled` is false. Manage
 | `tools.terminal.backend` | `'auto'` | `auto` (Docker when reachable, else refused), `docker`, `local` (host), or `ssh`. |
 | `tools.terminal.dockerImage` | `'node:22-slim'` | Image for the Docker backend. |
 | `tools.terminal.ssh` | `{ host?, user?, keyPath? }` | SSH backend target. |
-| `tools.terminal.timeoutMs` | `60000` | Terminal command timeout. |
+| `tools.terminal.timeoutMs` | `60000` | Terminal command timeout. The model may ask for up to 10 minutes. |
+| `tools.projectFolders.image` | `'auto'` | Container image of project folders. `auto` builds one on first use. |
+| `tools.projectFolders.memory` | `'4g'` | Memory of the container. |
+| `tools.projectFolders.cpus` | `2` | Processors of the container. |
+| `tools.projectFolders.maxIterations` | `100` | Steps one message may take in a project folder. |
+| `tools.projectFolders.model` | `''` | Fixed model for conversations with a project folder. Empty: the model of the chat. |
 | `tools.web.searchProvider` | `'duckduckgo'` | `duckduckgo`, `searxng`, or `brave`. (`mock` removed.) |
 | `tools.web.searxngUrl` | *(unset)* | SearXNG instance URL. |
 | `tools.web.braveUrl` | `https://api.search.brave.com` | Base address of the Brave Search API. Change it for a gateway that speaks the same API. The key is `BRAVE_API_KEY`. |

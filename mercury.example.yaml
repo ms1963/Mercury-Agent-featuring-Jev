@@ -100,6 +100,17 @@ router:
   # chain tried on provider UNAVAILABILITY. Most users want `llm.fallback`.
   # fallback: [ollama/llama3.1]
 
+# --- Project folders (OPTIONAL) --------------------------------------------
+# The folder a conversation works in: files, commands, checks and git share it.
+# `mercury help project-folders` explains it. The values below are the defaults.
+# tools:
+#   projectFolders:
+#     image: auto              # auto = built once with git, Node.js, Python and a C compiler
+#     memory: 4g
+#     cpus: 2
+#     maxIterations: 100       # steps per message
+#     model: ''                # fixed model for these conversations, e.g. openrouter/openai/gpt-6.2-sol
+
 # ---------------------------------------------------------------------------
 # Jev decision engine — OPTIONAL. Jev is a typed decision/judgment model used for
 # routing, injection classification, tool-approval, triage, retry and reflection.

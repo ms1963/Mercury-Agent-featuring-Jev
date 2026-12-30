@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.4.1
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.5.0
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v6.4.1**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v6.5.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -48,6 +48,7 @@ Throughout, boxes marked **👤 For users**, **🛠 For admins** and **🧑‍�
 | Connect an LLM provider, switch models, set a fallback chain | user / admin | Part 2 (§2.2–§2.6) |
 | Change settings in the browser / look up a config key | user / admin | §3.2 (Settings, LLM panels) · [`GUIDE.md` Appendix B](./GUIDE.md) |
 | Chat, use slash commands, attachments, voice | user | Part 3 |
+| Let Mercury read, change, build and test a program | user / developer | §3.9 · [`help/project-folders.md`](./help/project-folders.md) |
 | Let Mercury remember things, edit what it learned about me | user | Part 5 (§5.2, §5.3), §11.5 · [`help/memory.md`](./help/memory.md) |
 | Schedule a recurring or one-shot task, run a multi-agent workflow | user | Part 6 |
 | Turn on the proactive companion, the morning briefing, event rules and digests | user / admin | §11.5 |
@@ -257,7 +258,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.4.1"
+node packages/cli/dist/bin.js version      # → "mercury 6.5.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -670,7 +671,7 @@ Now that Mercury has a home (Part 1) and a brain (Part 2), you can talk to it. T
 | **CLI REPL** | `mercury chat` (no message) | an interactive back-and-forth in the terminal |
 | **Web UI** | `mercury serve`, open `http://<host>:3000`, use the **Chat** panel | the richest experience: streaming, markdown, tool chips, inline approvals, attachments |
 
-Useful `chat` flags: `--model <id>` (override the model for this one turn), `--session <id>` (continue a specific past conversation), `--pattern <name>` (force a reasoning pattern, see [§10.4](#104-custom-llm-decision-memory--pattern-providers)), and `--user <id>` (act as a particular user). In the REPL, anything you type is a message; anything beginning with `/` is a **slash command** (next section), and `/exit` or `/quit` leaves.
+Useful `chat` flags: `--model <id>` (override the model for this one turn), `--session <id>` (continue a specific past conversation), `--pattern <name>` (force a reasoning pattern, see [§10.4](#104-custom-llm-decision-memory--pattern-providers)), `--folder <dir>` (work in this project folder), `--no-folder` (work without one), and `--user <id>` (act as a particular user). In the REPL, anything you type is a message; anything beginning with `/` is a **slash command** (next section), and `/exit` or `/quit` leaves.
 
 > **👤 For users — the fastest start.** Run `mercury serve`, open the page, register the first
 > account (that makes you the admin), pick a provider in **Settings**, and type into the Chat box.
@@ -737,6 +738,7 @@ Slash commands are implemented once (`core/src/agent/commands.ts`) and behave id
 | `/debug on\|off\|llm\|tool\|list\|resume <id>\|skip <id>` | Live debugging & breakpoints ([Part 9](#93-live-debugging-breakpoints-for-an-agent)) |
 | `/tools` | List currently available tools |
 | `/sessions [query]` | List or search sessions |
+| `/folder [name\|new <name or address>\|none]` | List, choose, create or leave a project folder (§3.9) |
 | `/exit`, `/quit` | Leave the REPL (REPL only) |
 
 ## 3.4 Sessions: Mercury's long-term conversation memory
@@ -816,6 +818,26 @@ While a run is in flight, both the **CLI** and the **web Chat** display a **cont
 In the **CLI** the status is a single live line with a spinner, the coloured `●` dot + label, the action and the running clock; it tidies itself away before the answer streams in. In a non-interactive shell (piping output to a file, CI) it degrades to plain periodic `[BUSY] …` lines with no escape codes, and it honours **`NO_COLOR`** (labels stay, colour goes). In the **web Chat** the same information appears as an accessible status strip in the panel header (`role="status"`, `aria-live`, and an `aria-label` on the dot so the state is conveyed without relying on colour), updated live over the existing streaming channel and respecting `prefers-reduced-motion`.
 
 > **🧑‍💻 For developers — where it lives.** The status layer is `packages/core/src/agent/status.ts`: `attachAgentStatus(bus)` subscribes to the existing EventBus and re-emits one typed `agent.status` event per real transition (`run.start`, `llm.*`, `tool.*`, `approval.*`, `run.end`/`run.error`) — it never invents progress, measures elapsed with an injectable clock, and emits an ETA **only** when a tool's timeout makes one derivable. It is wired once in `packages/runtime/src/mercury.ts`. The CLI renderer and pure formatters are in `packages/cli/src/status-line.ts` (wired into `repl.ts`); the web strip is in `packages/server/public/js/chat.js` with pure helpers in `chat-helpers.js`, styling in `styles.css`, and `agent.status` added to the server's SSE `STREAM_EVENTS`. Traffic-light semantics live in one place (`trafficLight(phase)` in core, mirrored by `trafficLightState(phase)` for the web). Covered offline by `tests/agent-status.test.ts`. See [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) §2v.
+
+## 3.9 Project folders: let Mercury work on a program
+
+A conversation can work in one **project folder**. File tools, commands, checks and git then see the same files, so Mercury can read a program, change it, build it, run its tests and commit the result.
+
+![The list of project folders above the message box: a copied repository is chosen](screenshots/project-folder.png)
+
+| Where you are | Which folder | Where commands run |
+|---|---|---|
+| Web chat, chat platforms | a folder in your own workspace: empty, or a copy of a git repository | in a container that sees only this folder and attached files |
+| `mercury chat` | the software project you are in, or `--folder <dir>` | in a container on that folder; checks and git on your computer |
+| Editor (ACP, §10.10) | the folder the editor has open | as with `mercury chat` |
+
+**Three steps in the web chat:** choose **Project** next to the message box, choose **New project folder**, enter the https address of a repository. When the copy is ready, write for example "Run the tests and fix what fails". The conversation keeps its folder until you choose another one.
+
+- One message may take up to 100 steps. When a conversation fills the window of the model, Mercury shortens older parts and keeps the task. After a stop, "continue" goes on from there.
+- Mercury commits in the folder, but does not push. Ask for a download to get the folder as a zip file.
+- Files such as `.env` stay closed for reading, searching, renaming and downloading.
+
+> **🛠 For admins.** The container needs Docker. Its image is built once on first use (about 900 MB, access to Docker Hub and the Debian package servers). Memory, processors, steps, an image of your own and a fixed model are set under `tools.projectFolders`. For private repositories the server needs `GH_TOKEN`; only an admin may copy those.
 
 ---
 
@@ -897,6 +919,7 @@ Some tools are thin front-ends over a backend you choose:
 - **`web_*`** go through `safeFetch` (SSRF guard + size cap). Search provider is `tools.web.searchProvider`: `duckduckgo` (default, **no key needed**), `searxng` (needs `searxngUrl`), or `brave` (needs `BRAVE_API_KEY`).
 - **`image_generate`** uses `tools.image.provider` (`openai` default, or any OpenAI-compatible image provider/model).
 - **`generate_image`** calls OpenAI `gpt-image-1` directly and attaches the PNG to the reply. Its key resolves through Mercury's secret mechanism — secret name `openai_api_key` (default `env` backend, so `OPENAI_API_KEY` in `~/.mercury/.env` works) with a fallback to the `OPENAI_API_KEY` environment variable; a missing key fails with a clear error instead of placeholder output.
+- **In a project folder** (§3.9) commands, checks and git run in the container of that folder instead (`tools.projectFolders`).
 - **`file_*`** are confined by the **path jail** (`tools.jail`) — the agent cannot read or write outside the allowed roots.
 
 > **🛠 For admins — no mock answers.** Mercury uses mocks only in its tests. An unconfigured
@@ -2139,7 +2162,7 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 
 | Command | Purpose | Key flags / sub-args |
 |---|---|---|
-| `chat [message]` | One-shot or interactive REPL chat | `--model`, `--session`, `--pattern`, `--user` |
+| `chat [message]` | One-shot or interactive REPL chat | `--model`, `--session`, `--pattern`, `--folder`, `--no-folder`, `--user` |
 | `serve` | Start HTTP server (REST + SSE + web UI + `/mcp`) | `--port <n>` (default 3000) |
 | `setup` | First-run wizard (admin, provider, model, config) | `--username`, `--password`, `--provider`, `--model` |
 | `model [provider/model]` | Show or set the default model | — |
@@ -2177,11 +2200,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 6.4.1**) | — |
+| `version`, `-v` | Print the version (**mercury 6.5.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v6.4.1** release (every workspace
-> `package.json` is `6.4.1`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 6.4.1** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v6.5.0** release (every workspace
+> `package.json` is `6.5.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 6.5.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

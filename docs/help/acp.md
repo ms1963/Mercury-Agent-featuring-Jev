@@ -30,7 +30,7 @@ This is the mode an ACP client launches as a subprocess. You normally configure 
 | Method | Kind | Purpose |
 |---|---|---|
 | `initialize` | request (client→agent) | Negotiate the integer protocol version and exchange capabilities. No auth methods are advertised; the client's `fs` / `terminal` capabilities are captured. |
-| `session/new` | request (client→agent) | Open a conversation session → `{ sessionId }`. |
+| `session/new` | request (client→agent) | Open a conversation session → `{ sessionId }`. Mercury works in the folder given as `cwd` (see `mercury help project-folders`). |
 | `session/list` | request (client→agent) | List open sessions. |
 | `session/prompt` | request (client→agent) | Run one prompt turn; streams `session/update` notifications, then answers `{ stopReason }`. |
 | `session/cancel` | notification (client→agent) | Abort the in-flight turn for a session (real abort). |

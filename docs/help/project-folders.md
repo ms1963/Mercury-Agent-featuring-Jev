@@ -5,7 +5,7 @@ Mercury can read a program, change it, build it, run its tests and commit the re
 
 ## In the web interface
 
-Choose **Project folder** next to the message box. Create an empty folder, or give the https address of a git
+Choose **Project** next to the message box. Create an empty folder, or give the https address of a git
 repository to copy it. The conversation remembers its folder. In any chat `/folder` lists your folders,
 `/folder <name>` switches, `/folder new <name>` or `/folder new <address>` creates one, `/folder none` leaves it.
 

@@ -7,6 +7,39 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.5.0] - 2026-12-30
+
+A conversation can work in a project folder. Files, commands, checks and git then share one place, and long tasks run to their end.
+
+**Please check before you update:**
+- A web chat without a project folder now works in the workspace of its user, no longer in the folder the server was started in. A path
+  you list under `tools.jail.roots` is used as before.
+- Inside a software project `mercury chat` works in that folder. `--no-folder` gives the earlier behaviour.
+
+### Added
+- **Project folders in the web chat.** The button next to the message box creates an empty folder or copies a git repository. The conversation
+  remembers its folder. `/folder` does the same in every chat.
+- **One container for each project folder**, with git, Node.js, Python, a C compiler and ripgrep. It sees that folder and attached files, nothing
+  else. Packages installed there stay.
+- `mercury chat --folder <dir>` and `--no-folder`. An editor connected over ACP works in the folder it has open, and can now stop a running answer.
+- `tools.projectFolders`: image, memory, processors, steps per message (100) and a fixed model for conversations with a folder.
+- `mercury help project-folders`, and a test set of 28 real repairs (`evals/code`, `scripts/code-bench.mjs`).
+
+### Changed
+- **Long runs make room while they work.** Outputs of older calls go first, then a summary is written that keeps the task. Before, this
+  happened only between messages, and a long run could outgrow the window of the model.
+- A run that is stopped keeps what it had done, and "continue" goes on from there.
+- A model that repeats the same call with the same result is told so, and after six times the run ends.
+- Output that is too long loses its middle and no longer its end, where a build says what failed.
+- `terminal` may take up to ten minutes when the model asks for it.
+- Search leaves out what `.gitignore` lists, understands patterns such as `*.{ts,js}`, and says when it stopped early.
+
+### Fixed
+- **`search_files` showed the contents of `.env` and other protected files**, although `read_file` refused them. A protected file can
+  no longer be renamed or downloaded either.
+- A command that reached its time limit kept running in the background. Servers started by Mercury now end with it.
+- File tools and commands saw different folders when commands ran in Docker.
+
 ## [6.4.1] - 2026-12-30
 
 Completes 6.4.0: tool calls that broke off are also recognised behind OpenRouter.

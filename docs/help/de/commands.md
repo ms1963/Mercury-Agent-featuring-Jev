@@ -13,6 +13,7 @@ genannten Ausnahmen für Chat-Apps (Telegram, Discord, Slack, ...).
 | /undo | Den letzten Austausch entfernen (Web-Chat und CLI) |
 | /stop | Den laufenden Agenten abbrechen |
 | /compress | Die Sitzung zusammenfassen, um Kontext zu sparen |
+| /folder [name], /folder new ..., /folder none | Projektordner auflisten, wählen, anlegen oder verlassen |
 | /usage | Token- und Kostennutzung |
 | /insights | Nutzungseinblicke über 30 Tage |
 | /skills | Skills auflisten |

@@ -13,6 +13,7 @@ below for chat apps (Telegram, Discord, Slack, ...).
 | /undo | Remove the last exchange (web chat and CLI) |
 | /stop | Abort the running agent |
 | /compress | Summarise the session to save context |
+| /folder [name], /folder new ..., /folder none | List, choose, create or leave a project folder |
 | /usage | Token and cost usage |
 | /insights | Usage insights over 30 days |
 | /skills | List skills |

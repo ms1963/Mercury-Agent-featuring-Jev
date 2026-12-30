@@ -1,12 +1,12 @@
-# Mercury — Build Status (honest snapshot, 2026-12-30, through v6.4.1)
+# Mercury — Build Status (honest snapshot, 2026-12-30, through v6.5.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is
 recorded in [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) or quoted here.
 
-Gates for v6.4.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 158 files, 3098 tests, 3095 passed, 0 failed, 3 skipped
-(one full run; the checks of the documents were repeated after their last change).
+Gates for v6.5.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 161 files, 3167 tests, 3164 passed, 0 failed, 3 skipped
+(one full run; the version check and the checks of the documents were repeated after their last change).
 
 This file describes the current release only. What earlier releases changed and how they were tested is in
 [CHANGELOG.md](CHANGELOG.md) (short) and [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) (in detail).
@@ -29,6 +29,7 @@ This file describes the current release only. What earlier releases changed and 
 | Memory providers | self-hosted Mem0, Hindsight and Supermemory | 2026-12-19 | the cloud variants of all three |
 | Web tools | `web_search` through DuckDuckGo, `web_fetch`, `web_read`, `rss_read` | 2026-12-23 | SearXNG, Brave, the Playwright browser backend, image generation |
 | Web UI | all 28 panels in WebKit (Safari), Chromium and Firefox at desktop, tablet and phone size, dark and light, English and German; an update from two older releases behind a cache; "Delete all" for sessions on a real iPad | 2026-12-29 | the present look on a real iPad, Windows or Android device; "Read aloud" on a real iPad |
+| Project folders | web chat with a copied repository: install, test, change, commit, in a real container; three repairs from Mercury's own history with two models | 2026-12-30 | a real editor over ACP, a Mac or Windows computer, 25 further repairs of the test set |
 | CI | build, lint, tests, CodeQL and the Docker image build run on GitHub | 2026-12-23 | `docker compose up` |
 
 DuckDuckGo limits automated searches: of 6,564 recorded searches on the live server 4,003 came back without results. For

@@ -5,7 +5,7 @@ Dateien. So kann Mercury ein Programm lesen, ändern, bauen, seine Tests ausfüh
 
 ## In der Weboberfläche
 
-Wählen Sie **Projektordner** neben dem Nachrichtenfeld. Legen Sie einen leeren Ordner an, oder geben Sie die
+Wählen Sie **Projekt** neben dem Nachrichtenfeld. Legen Sie einen leeren Ordner an, oder geben Sie die
 https-Adresse eines git-Repositorys an, um es zu kopieren. Die Unterhaltung merkt sich ihren Ordner. In jedem Chat
 listet `/folder` Ihre Ordner auf, `/folder <name>` wechselt, `/folder new <name>` oder `/folder new <adresse>` legt
 einen an, `/folder none` verlässt ihn.

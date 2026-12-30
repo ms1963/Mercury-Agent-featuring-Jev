@@ -237,6 +237,7 @@
   },
   "folder": {
     "title": "Project folder",
+    "short": "Project",
     "what": "Files, commands, checks and git of this conversation work in one folder.",
     "choose": "Choose the folder this conversation works in",
     "none": "No project folder",

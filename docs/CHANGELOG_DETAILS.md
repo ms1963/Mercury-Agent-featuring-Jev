@@ -18,6 +18,23 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.5.0 (2026-12-30): one project folder per conversation (GAPS §2cr).** Stage 1 of the plan to make Mercury useful for work on code.
+
+| Check | How |
+|---|---|
+| Files, commands and git see the same folder; a private file next to it is not visible | real Docker containers in the tests, 69 new tests |
+| A run beyond the window of the model keeps its task | stand-in model with a small window |
+| Three repairs from Mercury's own history (`evals/code`) | live, `openrouter/anthropic/claude-sonnet-5.6`: v6.4.1 solved 2, v6.5.0 solved 3 |
+| The same three repairs | live, `openrouter/openai/gpt-6.2-sol`: v6.5.0 solved 3, in a third of the time |
+| Web chat: copy a public repository, install its packages, run its tests, add a test, run them again, commit | live, `chatllm/route-llm`, 87 seconds; the commit was read back in the folder |
+| Button, list, form, copying, deleting, `/folder` | Safari and Chrome engines, English and German, dark and light, phone to desktop |
+
+Not checked: the other 25 repairs of the set, a real editor over ACP, a Mac or Windows computer, a real iPad. Three repairs are too few to
+say which model is best, so no fixed model is preset.
+
+Release record: 161 test files, 3167 tests, 3164 passed, 3 skipped. In the full run one check failed, the version number expected by
+`tests/webui-styles.test.ts`; the check was corrected and repeated.
+
 **v6.4.1 (2026-12-30): cut tool calls behind OpenRouter (GAPS §2cq).** Found in a last test of v6.4.0 with a real model, while its packages were
 being published.
 
@@ -837,6 +854,12 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v6.5.0
+
+A conversation can work in a project folder: the web chat copies a git repository or creates an empty folder, and files, commands, checks and
+git share it in a container of its own (GAPS §2cr). On the command line and in an editor Mercury works in the real project. Long tasks may
+take 100 steps, make room while they run and keep their work when they are stopped. Search no longer shows protected files.
 
 ### What's new in v6.4.1
 
@@ -4120,6 +4143,28 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cr — Release v6.5.0: one project folder per conversation, room in long runs
+
+- **Gap 1, three places:** file tools worked in the folder of the server, `terminal` in Docker saw only `~/.mercury/workspace/<user>`, and checks
+  and git ran on the host in the folder of the server. A change made by one was invisible to the other. **Closed:** a run has one `RunFolder`
+  (`core/src/workspace`), stored with the session. In the web interface and on chat platforms it is `workspace/<user>/projects/<name>`, and
+  commands, checks and git run in its container (`tools/src/terminal/project-container.ts`). On the command line and over ACP it is a real
+  folder; there `.git` is read-only in the container, because a hook written there would run on the host.
+- **Gap 2, no room within a run:** compression cut only at messages of the user, so one long run was never shortened. **Closed:** in `compression.ts`
+  the outputs of older calls go first; when that is not enough, a summary replaces whole pairs of call and result and keeps the prompt and the
+  task; the last resort shortens long messages.
+- **Gap 3, limits made for chats:** 12 steps, 60 seconds for every tool, and output cut at its end. **Closed:** 100 steps with a folder
+  (`tools.projectFolders.maxIterations`), a time limit per call (`timeoutFor`), `headAndTail`. Against endless runs: the same call with the same
+  result is pointed out at the third time and ends the run at the sixth.
+- **Gap 4, secrets in the search:** `search_files` opened files directly and did not ask `path-policy.ts`. **Closed:** all file tools ask it, also
+  for renaming, zip files and through links.
+- **Gap 5, ACP:** the folder of the editor was ignored, and `session/cancel` waited for the end of the turn it should stop. **Closed.**
+- **Options for the web chat.** (A) Any folder of the server; every user of the web chat could then change the files of the machine. (B) Only
+  folders in the workspace of the user, in a container. The user chose B; real repositories stay with the command line and the editor.
+- **Known limits:** no push from a folder of the web chat; no automatic checks for Maven and Gradle; `diagnostics` knows only TypeScript; the image
+  needs about 900 MB and is built on first use.
+- **Tests:** `tests/project-folders.test.ts`, `project-container.test.ts`, `run-compaction.test.ts`. The next free anchor is §2cs.
 
 ### §2cq — Release v6.4.1: cut tool calls behind OpenRouter
 
