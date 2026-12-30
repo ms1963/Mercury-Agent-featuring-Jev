@@ -28,6 +28,9 @@ being published.
 | `auto` without a fallback list | live, `openrouter/openai/gpt-4o-mini` was chosen |
 | Second reason of OpenRouter, unreadable arguments, end after three cut calls | stand-in server; 3 new tests |
 
+Release record: 158 test files, 3098 tests, 3095 passed, 3 skipped, none failed. CI, CodeQL and the install check on `main` were green before the
+tag `v6.4.1`. The package managers go from v6.3.1 straight to v6.4.1.
+
 **v6.4.0 (2026-12-30): the settings of a model reach the provider (GAPS §2cp).** Found while answering a question about the context window:
 `params` was in the configuration and was never sent.
 
