@@ -142,7 +142,7 @@ import {
   createProviderHttpClientFactory,
   redactOutbound,
 } from '@mercury/core';
-import { registerBuiltinTools, registerPolyglotTools, makeProtocolRunner, makeSynthRunners, describeToolEnvironment, gitText } from '@mercury/tools';
+import { registerBuiltinTools, registerPolyglotTools, makeProtocolRunner, makeSynthRunners, describeToolEnvironment, gitText, type ProcessManager } from '@mercury/tools';
 import { ProjectFolders } from './folders.js';
 import { McpClientManager } from '@mercury/mcp';
 import { Gateway, registerAdapterType, type Adapter, type HttpTransport } from '@mercury/gateway';
@@ -1386,6 +1386,8 @@ export class Mercury {
 
   async shutdown(): Promise<void> {
     this.scheduler.stop();
+    // Servers the agent started in the background: a container would go on without Mercury (v6.5.0).
+    (this.services.extra.processes as ProcessManager | undefined)?.killAll();
     await this.verificationIdle();
     await this.gateway.stop();
     await this.mcp.closeAll().catch(() => undefined);

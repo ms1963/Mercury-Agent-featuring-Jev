@@ -103,4 +103,5 @@ export { batchOf, MAX_BATCH, parseFeed, webSearch } from './builtin/web.js';
 export { mediaBlock, youtubeId, youtubeEmbedUrl, pubchemImageUrl, pubchemCidUrl, pubchemDescriptionUrl, gptImageRequestBody, resolveOpenAiImageKey, GPT_IMAGE_SIZES, OPENAI_IMAGE_KEY_REF } from './builtin/media.js';
 export type { MediaRef, GptImageSize } from './builtin/media.js';
 export { terminalOf, processesOf } from './builtin/terminal.js';
+export { ProcessManager } from './terminal/processes.js';
 export { generatePptx, parseSlides } from './builtin/presentations.js';

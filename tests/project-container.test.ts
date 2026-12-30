@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PathJail, type AnyTool, type RunFolder, type ToolContext } from '@mercury/core';
-import { BUILTIN_TOOLS } from '@mercury/tools';
+import { BUILTIN_TOOLS, ProcessManager } from '@mercury/tools';
 import { isIgnored, parseIgnore } from '../packages/tools/src/coding/ignore.js';
 import { FolderContainer } from '../packages/tools/src/terminal/project-container.js';
 import { makeMercury } from './helpers.js';
@@ -111,5 +111,16 @@ describe('the file tools', () => {
     await expect(run('move_file', { from: '.env', to: 'env.txt' })).rejects.toThrow(/denied/);
     const r = await run('offer_download', { path: 'src/../.env' });
     expect(r).toContain('ERROR');
+  });
+});
+
+describe('servers started in the background', () => {
+  it('end with Mercury', async () => {
+    const { m, close } = await makeMercury();
+    const manager = new ProcessManager();
+    m.services.extra.processes = manager;
+    const p = manager.start('u', [process.execPath, '-e', 'setInterval(() => {}, 1000)'], temp, 'server');
+    await close();
+    await expect.poll(() => p.running, { timeout: 5000 }).toBe(false);
   });
 });
