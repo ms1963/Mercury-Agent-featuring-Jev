@@ -418,6 +418,7 @@ export class Agent {
       platform: run.platform,
       workdir: place.workdir,
       folder: place.folder,
+      terminal: d.config.tools.terminal.backend,
       userName: run.principal.username,
       contextFiles: ctxFiles.instructions,
       skillsIndex: d.skills.index(run.platform),

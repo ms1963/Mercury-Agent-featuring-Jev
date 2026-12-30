@@ -188,15 +188,15 @@ export class CommandProcessor {
       if (!folders || !session) return 'Project folders are not available here.';
       const { folder: current, ...rest } = session.meta;
       const choose = (name?: string) => mem.updateSession(o.sessionId, { meta: name ? { ...rest, folder: name } : rest });
-      const [first = '', second = '', third] = args.split(/\s+/);
+      const [first = '', ...words] = args.split(/\s+/);
       if (!first) return folderList(folders.list(o.principal), typeof current === 'string' ? current : undefined);
       if (first === 'none') {
         choose();
         return { output: 'This conversation works without a project folder.', sessionId: o.sessionId, data: { folder: null } };
       }
       if (first === 'new') {
-        const address = /^[a-z][a-z0-9+.-]*:\/\//i.test(second) ? second : third;
-        const made = await folders.create(o.principal, { name: address === second ? undefined : second, url: address });
+        const address = words.find((w) => /[/:@]/.test(w));
+        const made = await folders.create(o.principal, { name: words.filter((w) => w !== address).join(' ') || undefined, url: address });
         choose(made.name);
         const output = made.state === 'copying'
           ? `Copying ${made.remote} into the project folder "${made.name}". /folder shows when it is ready. This conversation will work there.`

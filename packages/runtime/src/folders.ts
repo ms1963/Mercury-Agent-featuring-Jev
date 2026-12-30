@@ -28,7 +28,7 @@ export class ProjectFolders implements ProjectFolderService {
     if (!o.url?.trim()) {
       const { name } = createProjectFolder(dataDir, user, o.name ?? '');
       this.copies.delete(`${user}/${name!}`);
-      this.prepare();
+      this.prepare(principal);
       return this.info(principal, name!);
     }
     const url = await repositoryUrl(o.url, this.m.config.tools.web.allowPrivateNetworks);
@@ -67,8 +67,8 @@ export class ProjectFolders implements ProjectFolderService {
   }
 
   /** The first command in a project folder should not have to wait for its image. */
-  private prepare(): void {
-    const backend = terminalOf(directToolContext(this.m, this.m.principalFor(), 'cli')).name;
+  private prepare(principal: Principal): void {
+    const backend = terminalOf(directToolContext(this.m, principal, 'cli')).name;
     if (backend !== 'auto' && backend !== 'docker') return;
     void probeDocker()
       .then((p) => (p.reachable ? ensureProjectImage(this.m.config, (l) => this.m.logger.info(l)) : undefined))

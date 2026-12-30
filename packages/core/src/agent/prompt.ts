@@ -13,6 +13,8 @@ export interface PromptParts {
   workdir: string;
   /** The folder the conversation works in. */
   folder?: RunFolder;
+  /** `tools.terminal.backend`: where commands of a folder of the user's own machine run. */
+  terminal?: string;
   userName: string;
   contextFiles?: string;
   skillsIndex?: string;
@@ -23,11 +25,13 @@ export interface PromptParts {
   textOnlyPlatform?: boolean;
 }
 
-function folderLine(folder: RunFolder | undefined): string {
+function folderLine(folder: RunFolder | undefined, terminal = 'auto'): string {
   if (!folder) return '';
   if (folder.kind === 'project')
     return `- Project folder: ${folder.name}. File tools, commands, checks and git all work in this folder, inside a container with git, Node.js, Python and a C compiler. Packages you install stay for this folder. Nothing outside it can be reached except files the user attached.`;
-  return "- Project folder: the working directory, on the user's own machine. File tools, commands, checks and git all work on the same files.";
+  const own = "- Project folder: the working directory, on the user's own machine. File tools, commands, checks and git all work on the same files.";
+  if (terminal !== 'auto' && terminal !== 'docker') return own;
+  return `${own} Shell commands run in a Linux container that sees only this folder; its .git is read-only there, so commit and change branches with the git tools. Checks and git tools run on the machine itself.`;
 }
 
 export function buildSystemPrompt(p: PromptParts): string {
@@ -40,7 +44,7 @@ export function buildSystemPrompt(p: PromptParts): string {
       `- Date/time: ${new Date().toISOString()}`,
       `- Platform: ${p.platform}${p.textOnlyPlatform ? ' (plain text; keep formatting simple)' : ''}`,
       `- Working directory: ${p.workdir}`,
-      folderLine(p.folder),
+      folderLine(p.folder, p.terminal),
       `- User: ${p.userName}`,
       p.depth > 0 ? `- You are a subagent (depth ${p.depth}). Focus only on the delegated task and return a concise result.` : '',
     ]

@@ -1,0 +1,551 @@
+{
+ "about": "Repair tasks from the history of Mercury. The code is the state before a fix, the tests are those of the fix. \"failing\" fail before and pass after it (checked).",
+ "tasks": [
+  {
+   "id": "e66483d",
+   "fix": "e66483da3499d628cb128736a72596099cd6a0de",
+   "base": "556ba9f62104263bcce058a03c83f83a649d3142",
+   "title": "Release v6.4.1: cut tool calls behind OpenRouter",
+   "tests": [
+    "tests/llm-output-limits.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "what an OpenAI-compatible provider is sent believes the word of the service behind OpenRouter, which says \"tool_calls\" for a cut call",
+    "what an OpenAI-compatible provider is sent marks arguments that can not be read, whatever the reason; no arguments are fine",
+    "in a running Mercury stops after three cut calls in a row and says what to change"
+   ],
+   "linesAdded": 76,
+   "files": 14
+  },
+  {
+   "id": "556ba9f",
+   "fix": "556ba9f62104263bcce058a03c83f83a649d3142",
+   "base": "679b9b388f0b948465a32f74306a6857e410a814",
+   "title": "auto works without a fallback list",
+   "tests": [
+    "tests/llm-output-limits.test.ts"
+   ],
+   "failing": [
+    "in a running Mercury \"auto\" works without a fallback list, and summarises for the model it picks"
+   ],
+   "linesAdded": 36,
+   "files": 2
+  },
+  {
+   "id": "0440f51",
+   "fix": "0440f51f20af817dda5561d00095f81064a4700b",
+   "base": "0d964d145dfba524225d64594b50452413d4787a",
+   "title": "v5.22.0: Delete all in the Sessions panel (GAPS §2cc)",
+   "tests": [
+    "tests/sessions-delete-all.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "DELETE /api/sessions needs a signed-in user and an explicit confirm=all",
+    "DELETE /api/sessions deletes only the caller’s sessions for a normal user, with their messages and search text",
+    "DELETE /api/sessions deletes everyone’s sessions for an admin, more than the list shows, and writes an audit entry",
+    "DELETE /api/sessions stops a running turn, drops the waiting one, and the deleted session does not come back",
+    "Sessions panel: Delete all asks first and deletes only when approved (en)",
+    "Sessions panel: Delete all asks first and deletes only when approved (de)",
+    "Sessions panel: Delete all names no other users when there are none, and is disabled on an empty list"
+   ],
+   "linesAdded": 112,
+   "files": 14
+  },
+  {
+   "id": "0d964d1",
+   "fix": "0d964d145dfba524225d64594b50452413d4787a",
+   "base": "f74423ea001a8609cb7ba1e1e467d10bc30d540f",
+   "title": "v5.21.2: bundle file picker in the UI language, Approve applies policy and MCP (GAPS §2cb)",
+   "tests": [
+    "tests/bundles-routes.test.ts",
+    "tests/bundles.test.ts",
+    "tests/webui-file-picker.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "bundle routes says what is wrong with a file that is not a bundle",
+    "bundle routes inspect changes nothing; install waits; approve with an empty body applies policy and MCP",
+    "bundle routes answers 409 instead of pretending when the contents of an old install are gone",
+    "bundle routes the switches of the panel act without a restart",
+    "bundles — approval applies what was installed (v5.21.2) approving without passing the bundle writes the config from the ledger",
+    "bundles — approval applies what was installed (v5.21.2) never marks a section as applied when its contents are missing; installing again supplies them",
+    "bundles — approval applies what was installed (v5.21.2) a section the config writer refuses stays pending and does not reach the live config"
+   ],
+   "linesAdded": 313,
+   "files": 19
+  },
+  {
+   "id": "0bf1ddc",
+   "fix": "0bf1ddce2b0255ee09413b56d29ef97d4d359a3d",
+   "base": "aa5cc496a6fadda5cbd4c872b5a23fc9da0d21fb",
+   "title": "v5.20.1: the active model is always listed in the LLM panel (GAPS §2by)",
+   "tests": [
+    "tests/llm-panel-router.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "LLM panel: any number of models lists a model that is only set as active, so it can be tested and added",
+    "router (auto) previews the choice with a reason and gives every candidate a state",
+    "router (auto) answers with the next model when the chosen one fails (key rejected, no credit)",
+    "router (auto) skips models of a provider without a key and treats a missing key as unavailable"
+   ],
+   "linesAdded": 54,
+   "files": 12
+  },
+  {
+   "id": "c8d9b52",
+   "fix": "c8d9b52ef357f9c13d680c7c07832196e46e231f",
+   "base": "410745ec51090a80ae2c36298d33e6d169508611",
+   "title": "v5.15.1: Discord answers replace the deferred /ask response; failed sends raise; mentions disabled (GAPS §2bq)",
+   "tests": [
+    "tests/discord-adapter.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "Discord replies replaces the deferred response, then sends follow-ups, without the bot token",
+    "Discord replies retries the edit while Discord has not registered the deferred ACK (404)",
+    "Discord replies throws with the Discord error instead of dropping a failed send"
+   ],
+   "linesAdded": 117,
+   "files": 9
+  },
+  {
+   "id": "0ae6da7",
+   "fix": "0ae6da7433af7b9c7ae18b784546e1aba51e50be",
+   "base": "c87e6ab0f9b155184aa392aeb65e175861063f7c",
+   "title": "v5.13.1: policy approve rules bind GREEN tools; package on the npm registry",
+   "tests": [
+    "tests/policy-approve-green.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "policy-as-code approve is binding for GREEN tools (v5.13.1) a matching approve rule asks the human; YES runs the call",
+    "policy-as-code approve is binding for GREEN tools (v5.13.1) a matching approve rule asks the human; NO blocks the call",
+    "policy-as-code approve is binding for GREEN tools (v5.13.1) emits policy.approval (state green) and writes a policy.approve audit entry",
+    "policy-as-code approve is binding for GREEN tools (v5.13.1) the built-in external-email rule prompts for a GREEN email tool",
+    "policy-as-code approve is binding for GREEN tools (v5.13.1) nobody to answer + unattended=deny refuses the call",
+    "policy-as-code approve is binding for GREEN tools (v5.13.1) nobody to answer + unattended=gate lets the smart gate decide (approve and reject)",
+    "policy-as-code approve is binding for GREEN tools (v5.13.1) nobody to answer + unattended=gate fails closed for a dangerous GREEN tool",
+    "policy-as-code approve is binding for GREEN tools (v5.13.1) a non-admin host-access GREEN tool: the policy prompt requires an admin answer"
+   ],
+   "linesAdded": 62,
+   "files": 9
+  },
+  {
+   "id": "ce8074b",
+   "fix": "ce8074b610f186ad779c47faaae47d59dee4aa51",
+   "base": "1f2b346448acf01a5584726b98cce3fa3bb7194e",
+   "title": "Release v5.8.0: native generate_image tool (gpt-image-1) + ppt-mcp macOS docs",
+   "tests": [
+    "tests/generate-image.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "gpt-image-1 request body builds the model/prompt/size/n payload",
+    "gpt-image-1 request body honours an explicit model and size",
+    "gpt-image-1 request body exposes the documented size set",
+    "OpenAI key resolution via ${SECRET:...} resolves the secret through the env backend (secret name openai_api_key)",
+    "OpenAI key resolution via ${SECRET:...} falls back to the OPENAI_API_KEY env var",
+    "OpenAI key resolution via ${SECRET:...} returns undefined when no key is available (graceful missing-key handling)",
+    "OpenAI key resolution via ${SECRET:...} uses the openai_api_key reference by default",
+    "generate_image registration is registered as a built-in media tool",
+    "generate_image registration defaults to the GREEN traffic-light state (not exec/delete_file)",
+    "generate_image registration requires a prompt parameter"
+   ],
+   "linesAdded": 126,
+   "files": 13
+  },
+  {
+   "id": "1f2b346",
+   "fix": "1f2b346448acf01a5584726b98cce3fa3bb7194e",
+   "base": "18eb07000a66a4d1105d2ea4a3a42da2f11bfbec",
+   "title": "release: v5.7.0 — Tools panel keeps open category, Learning shows learned facts, richer + editable schedules",
+   "tests": [
+    "tests/server.test.ts",
+    "tests/subsystems.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "scheduler parses explicit one-shot \"once at TIME\"",
+    "scheduler parses anchored interval \"every … starting with TIME\""
+   ],
+   "linesAdded": 150,
+   "files": 16
+  },
+  {
+   "id": "8f5479c",
+   "fix": "8f5479c225a7498a4d2d9a3d064c00a91757a90e",
+   "base": "725c6f6372de27ce3f6d379e5c9a05149fc8166c",
+   "title": "fix(webui): resync chat.sessionId from localStorage on render to fix Continue-in-chat (v5.3.4)",
+   "tests": [
+    "tests/webui-dataloss.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "G — v5.3.4 cross-module/cross-tab session sync (chat.js / panels-work.js) renderChat re-reads chat.sessionId from localStorage immediately before loadHistory"
+   ],
+   "linesAdded": 32,
+   "files": 9
+  },
+  {
+   "id": "725c6f6",
+   "fix": "725c6f6372de27ce3f6d379e5c9a05149fc8166c",
+   "base": "590acb0a34b83b1e05ae145e6de1e64e2714fa6b",
+   "title": "v5.3.3: fix Web UI chat data-loss (session pointer, queued turns, blank bubbles)",
+   "tests": [
+    "tests/webui-dataloss.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "A — api() attaches HTTP status to thrown errors (core.js) sets error.status from res.status before throwing",
+    "B — loadHistory only clears the pointer on 404 and skips empty assistant bubbles (chat.js) wraps the history fetch in try/catch and clears the session only on a 404",
+    "B — loadHistory only clears the pointer on 404 and skips empty assistant bubbles (chat.js) continues past empty assistant messages instead of rendering a blank bubble",
+    "C — session pointer is persisted on run.start (chat.js) persists the session via the guarded setter on the first run.start event",
+    "D — stale-stream turn-token guard (chat.js) declares a monotonic turnSeq on chat state",
+    "D — stale-stream turn-token guard (chat.js) routes stream-originated setSession through the guarded setter",
+    "E — queued-turn answers are surfaced via a capped poll (chat.js) renders a queued notice and polls the queue endpoint with a hard attempt cap",
+    "F — server history route excludes empty assistant content (routes/core.ts) filters the message query to user rows and non-empty assistant rows"
+   ],
+   "linesAdded": 98,
+   "files": 13
+  },
+  {
+   "id": "74444df",
+   "fix": "74444df9c1a9597969439995277b28aec6ed63c1",
+   "base": "aae5305e1acbf9f73533da8f685b813645be3fa5",
+   "title": "Release v4.1.0: skill delete + compliance, easy distilling, help detail & scrolling",
+   "tests": [
+    "tests/skills-manage.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "skill format validation (AgentSkills.io) accepts a compliant SKILL.md",
+    "skill format validation (AgentSkills.io) flags missing frontmatter",
+    "skill format validation (AgentSkills.io) flags a missing/empty name and description",
+    "skill format validation (AgentSkills.io) flags an invalid skill name",
+    "skill format validation (AgentSkills.io) flags an empty body",
+    "creating / deleting user skills creates a compliant user skill and then deletes it",
+    "creating / deleting user skills rejects creating a skill with an empty body (non-compliant)",
+    "creating / deleting user skills refuses to delete a built-in (external) skill",
+    "compliance check on install rejects a non-compliant source with a clear error and installs nothing",
+    "compliance check on install rejects the whole multi-skill install if ANY skill is non-compliant"
+   ],
+   "linesAdded": 187,
+   "files": 19
+  },
+  {
+   "id": "aae5305",
+   "fix": "aae5305e1acbf9f73533da8f685b813645be3fa5",
+   "base": "830264e548cac7250c667bf01544197eea372fae",
+   "title": "release: v4.0.3 — guarantee tool-produced media renders (server-side media reconciliation)",
+   "tests": [
+    "tests/media-reconcile.test.ts"
+   ],
+   "failing": [
+    "captureMedia captures a renderable image media ref with its attachment URL as marker",
+    "captureMedia captures an embed (video/audio) ref by its embedUrl",
+    "captureMedia ignores non-media tool data (no kind, unknown kind, or no url)",
+    "captureMedia does not record the same marker twice",
+    "reconcileMedia appends the correct media block when the model used a WRONG/hallucinated id",
+    "reconcileMedia appends the media block when the model omitted the reference entirely",
+    "reconcileMedia leaves the reply untouched when the real reference is already present",
+    "reconcileMedia leaves the reply untouched when the model wrote the real id as plain markdown",
+    "reconcileMedia is a no-op when no media was produced this turn",
+    "reconcileMedia returns only the block when the model produced no text at all"
+   ],
+   "linesAdded": 56,
+   "files": 9
+  },
+  {
+   "id": "1538069",
+   "fix": "15380698c253dd23acea7750f34becb03f28dfc1",
+   "base": "04371062ca6df58ed85efffdcf93e49671cac5d5",
+   "title": "fix(server): revalidate static web-UI assets (no-cache + ETag/Last-Modified + 304) so updates deliver fresh JS and fix stale-module blank images (GAPS §2an)",
+   "tests": [
+    "tests/server.test.ts"
+   ],
+   "failing": [
+    "server serves static JS with Cache-Control: no-cache and an ETag (§2am)",
+    "server answers a matching If-None-Match with 304 and no body (§2am)",
+    "server revalidates index.html itself too, so the SPA shell is never stale (§2am)",
+    "server does not 304 when the ETag no longer matches (stale validator → fresh 200) (§2am)"
+   ],
+   "linesAdded": 19,
+   "files": 1
+  },
+  {
+   "id": "0437106",
+   "fix": "04371062ca6df58ed85efffdcf93e49671cac5d5",
+   "base": "8efe129b5ab75c3af8baf56fd580a97aa2892965",
+   "title": "release(v4.0.1): fix attachment/molecule images not rendering in web UI (GAPS §2am)",
+   "tests": [
+    "tests/webui-media.test.ts"
+   ],
+   "failing": [
+    "markdown image attachments — sandbox:/file: normalization (GAPS §2am) normalizeAttachmentUrl strips a bogus scheme only in front of /api/attachments",
+    "markdown image attachments — sandbox:/file: normalization (GAPS §2am) renders a model markdown image with a sandbox: attachment URL as a same-origin <img>",
+    "markdown image attachments — sandbox:/file: normalization (GAPS §2am) renders a plain /api/attachments markdown image and whitelisted https image host",
+    "chat.js authenticated attachment blob loader (source guard) defines a hydrateAttachments loader that fetches same-origin attachments with the bearer token",
+    "chat.js authenticated attachment blob loader (source guard) restricts the loader to same-origin /api/attachments URLs",
+    "chat.js authenticated attachment blob loader (source guard) calls the loader after every rendered message (stream delta, done, history)"
+   ],
+   "linesAdded": 100,
+   "files": 10
+  },
+  {
+   "id": "bb4d6e7",
+   "fix": "bb4d6e75a7887a416abd73edd814a46657e0e470",
+   "base": "51ecd50a1f2b64bad36657b96d1f115379be4612",
+   "title": "feat(webui): per-answer read-aloud (voice output) gated to voice turns + global voice",
+   "tests": [
+    "tests/voice-web.test.ts",
+    "tests/webui-chat.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "replyPlaybackEligible (per-answer loudspeaker gate) is eligible ONLY when global voice is ON *and* the answer came from voice input",
+    "replyPlaybackEligible (per-answer loudspeaker gate) is NOT eligible when global voice is OFF (even for a voice-origin answer)",
+    "replyPlaybackEligible (per-answer loudspeaker gate) is NOT eligible when the answer did not come from voice input (even with voice ON)",
+    "replyPlaybackEligible (per-answer loudspeaker gate) is NOT eligible when both conditions are off",
+    "replyPlaybackEligible (per-answer loudspeaker gate) coerces falsy/nullish inputs to a boolean false",
+    "createSpeaker onEnd (per-answer play/stop toggle support) invokes onEnd when browser speech finishes",
+    "createSpeaker onEnd (per-answer play/stop toggle support) invokes onEnd when browser speech errors",
+    "createSpeaker onEnd (per-answer play/stop toggle support) invokes onEnd immediately for empty/markdown-only text (nothing to play)",
+    "chat.js — per-answer voice output (read answer aloud) wiring imports the pure gate helper from voice.js",
+    "chat.js — per-answer voice output (read answer aloud) wiring gates the per-answer loudspeaker on global voice AND voice-origin",
+    "chat.js — per-answer voice output (read answer aloud) wiring threads the voice-origin flag from the user turn into the rendered answer",
+    "chat.js — per-answer voice output (read answer aloud) wiring makes the per-answer button a play/stop toggle and reacts to the global toggle",
+    "chat.js — per-answer voice output (read answer aloud) wiring labels the button via the i18n key chat.playReply",
+    "locales — chat.playReply EN/DE parity defines chat.playReply in both locales"
+   ],
+   "linesAdded": 81,
+   "files": 6
+  },
+  {
+   "id": "a189eff",
+   "fix": "a189eff67b1d8eb5ad26b517bc83bcc0324ea78c",
+   "base": "f0ba48fa52b98827dae0c6d20f62cabe86486f54",
+   "title": "feat(ui): §2ad create workflow from Templates — Use template + New workflow form POSTing to /api/workflows",
+   "tests": [
+    "tests/webui-interactions.test.ts"
+   ],
+   "failing": [
+    "§2ad Workflows panel: create-workflow from templates #1 imports the modal() helper to build the create-workflow form",
+    "§2ad Workflows panel: create-workflow from templates #2 renderWorkflows is reload-able and reloads after a successful create",
+    "§2ad Workflows panel: create-workflow from templates #3 the Templates card has a per-template \"Use template\" action",
+    "§2ad Workflows panel: create-workflow from templates #4 a general \"New workflow\" button opens the same form defaulting to type single",
+    "§2ad Workflows panel: create-workflow from templates #5 the form POSTs a WorkflowSpec to /api/workflows and validates the name shape",
+    "§2ad Workflows panel: create-workflow from templates #6 surfaces server validation / 403-overwrite errors inline and toasts success",
+    "§2ad Workflows panel: create-workflow from templates #7 workflows create i18n keys exist in both EN and DE catalogs"
+   ],
+   "linesAdded": 91,
+   "files": 3
+  },
+  {
+   "id": "c77d934",
+   "fix": "c77d9348e9cd097a767f6ef7581b192958c0b8b2",
+   "base": "a845b850c10a7a9f4d7b32fb16a88f3de216bfad",
+   "title": "web UI: admin Learning/Evaluations enable-disable toggles + empty-state sweep",
+   "tests": [
+    "tests/server.test.ts",
+    "tests/webui-interactions.test.ts"
+   ],
+   "failing": [
+    "server toggles the learning subsystem live (new: Enable/Disable toggle)",
+    "server toggles the evals subsystem live (new: Enable/Disable toggle)",
+    "enable/disable + editable feature settings are wired (§2z) learning status card has an admin-only Enable/Disable toggle",
+    "enable/disable + editable feature settings are wired (§2z) the server persists the learning toggle live (+ start/stop)",
+    "enable/disable + editable feature settings are wired (§2z) evals status card has an admin-only Enable/Disable toggle",
+    "enable/disable + editable feature settings are wired (§2z) the server persists the evals toggle live"
+   ],
+   "linesAdded": 62,
+   "files": 4
+  },
+  {
+   "id": "efaf92b",
+   "fix": "efaf92bae89c8611da6395d58e5d4ddf2e8468b1",
+   "base": "a451d7e468a7eec9a7620b120a1b49d7bd8c098f",
+   "title": "fix(ui): §2ab blinking run status light + clickable run detail with intermediate & final results",
+   "tests": [
+    "tests/webui-interactions.test.ts",
+    "tests/webui-styles.test.ts"
+   ],
+   "failing": [
+    "§2ab Runs panel: status light + clickable run detail with results #1 a runLight() helper maps status → traffic-light colour (red/green/yellow)",
+    "§2ab Runs panel: status light + clickable run detail with results #2 the Runs table shows the status light and keeps the Run id clickable",
+    "§2ab Runs panel: status light + clickable run detail with results #3 clicking a run opens a separate detail box with input, final result and event flow",
+    "§2ab Runs panel: status light + clickable run detail with results #5 /api/runs/:id/events also returns the run row (input + final output)",
+    "§2ab Runs panel: status light + clickable run detail with results #6 workflow recent-runs card uses the same status light and shows the final result",
+    "§2ab Runs panel: status light + clickable run detail with results #7 runs i18n keys exist in both EN and DE catalogs"
+   ],
+   "linesAdded": 89,
+   "files": 6
+  },
+  {
+   "id": "5ef7bec",
+   "fix": "5ef7bec62e7e576db3ecaf21c87748ef3c574a69",
+   "base": "51f9df0e775dea4bc887eb884d03473211a78ca3",
+   "title": "fix(ui): self-extend Enable toggle takes effect live (GAPS §2w)",
+   "tests": [
+    "tests/server.test.ts"
+   ],
+   "failing": [
+    "server toggles self-extending tools live (regression: Enable button did nothing)"
+   ],
+   "linesAdded": 17,
+   "files": 2
+  },
+  {
+   "id": "1ba83c5",
+   "fix": "1ba83c5f7847472ccd363107d817558b51463950",
+   "base": "9f8e6d4b08b2b6ea01afdeac00994867f3a4f4f5",
+   "title": "fix(cli): tear the live status line down exactly once so streamed answers aren't clobbered (GAPS §2v)",
+   "tests": [
+    "tests/agent-status.test.ts"
+   ],
+   "failing": [
+    "cli: pure status formatters tears the TTY line down exactly once, so repeated stop() never clobbers streamed output (regression)",
+    "cli: pure status formatters never repaints or re-clears the status line once released (a late status/log cannot overwrite the answer)"
+   ],
+   "linesAdded": 19,
+   "files": 1
+  },
+  {
+   "id": "4ee350b",
+   "fix": "4ee350b4df9d0cb4e0b62eace805a69b31d8b7c1",
+   "base": "b992dac1ec008bc3148fc45ac34cf00c35be54c1",
+   "title": "feat(ui): revise traffic-light mapping (done/error -> green) and pulse all three states (GAPS §2v)",
+   "tests": [
+    "tests/agent-status.test.ts"
+   ],
+   "failing": [
+    "core: attachAgentStatus tracker maps a run.error to an error status (green — finished, ready for a new instruction)",
+    "core: traffic-light mapping maps busy → red, needs-input → yellow, finished/ready → green (all 9 phases)",
+    "web ui: pure status helpers trafficLightState mirrors the core mapping exactly"
+   ],
+   "linesAdded": 29,
+   "files": 6
+  },
+  {
+   "id": "47b66c6",
+   "fix": "47b66c6c8697e3b35cf7611db2bc6cfec8554ab8",
+   "base": "1ce1b70dfeff596dbe21fa400e0ea5fa0e5b08f1",
+   "title": "feat(webui): beautify slash-command & help output rendering",
+   "tests": [
+    "tests/webui-chat.test.ts"
+   ],
+   "failing": [
+    "slash-command & help output rendering looksLikeMarkdown: true for headings, pipe tables and fenced code",
+    "slash-command & help output rendering looksLikeMarkdown: false for generated padded command/topic listings",
+    "slash-command & help output rendering renderCommandOutput: padded listings land in a monospace cmd-output card with alignment preserved",
+    "slash-command & help output rendering renderCommandOutput: markdown help renders as a help-topic card with tables",
+    "slash-command & help output rendering renderCommandOutput: escapes HTML (XSS-safe)",
+    "chat.js wiring (source-level guards for DOM-bound code) renders control-command output via renderCommandOutput gated on d.command && !d.runId"
+   ],
+   "linesAdded": 53,
+   "files": 3
+  },
+  {
+   "id": "68d9589",
+   "fix": "68d9589a962e0f8689e9dc2d62f8b94eb03cc5b9",
+   "base": "baac313dcd8a86147de05c2b687f4284bb6bbf1b",
+   "title": "feat(files): offer_download tool so agent returns real download links (fixes dead sandbox: links)",
+   "tests": [
+    "tests/offer-download.test.ts"
+   ],
+   "failing": [
+    "offer_download tool is registered under the files toolset at safe risk",
+    "offer_download tool saves an existing jailed file and returns an attachment whose id resolves in the store",
+    "offer_download tool honours a custom download name",
+    "offer_download tool returns isError (not a throw) for a missing path",
+    "offer_download tool zips a whole directory into a downloadable .zip (kind \"other\", application/zip)",
+    "offer_download tool appends .zip when a directory download name lacks the suffix"
+   ],
+   "linesAdded": 99,
+   "files": 2
+  },
+  {
+   "id": "c09fa40",
+   "fix": "c09fa40df22a5596602fc01972235aff3ab31589",
+   "base": "23437039cea37425359fb450f6bd1cbef7091cae",
+   "title": "fix(llm): fail fast on a malformed provider API key (Web UI 401 'Missing Authentication header')",
+   "tests": [
+    "tests/provider-missing-key.test.ts"
+   ],
+   "failing": [
+    "isKeyMalformed flags an OpenRouter key missing the sk-or-v1- prefix (the shadow-export case)",
+    "isKeyMalformed flags an OpenRouter key that is too short even with the right prefix",
+    "isKeyMalformed accepts a well-formed OpenRouter key",
+    "isKeyMalformed never second-guesses a provider without an enforced format (openai)",
+    "OpenRouter provider fails fast on a malformed key (no cryptic upstream 401) throws an actionable error naming the sk-or-v1- prefix and the shadow cause",
+    "OpenRouter provider fails fast on a malformed key (no cryptic upstream 401) error mentions the Web UI / mercury serve so the user knows it is the same key path"
+   ],
+   "linesAdded": 40,
+   "files": 1
+  },
+  {
+   "id": "2343703",
+   "fix": "23437039cea37425359fb450f6bd1cbef7091cae",
+   "base": "74e128914ef6046ddb231961029666b6f1c3b656",
+   "title": "feat(budget): mercury budget CLI (list/add/remove/usage) + worked budgets.rules example",
+   "tests": [
+    "tests/budget-cli.test.ts"
+   ],
+   "failing": [
+    "mercury budget prints help with no subcommand and on --help",
+    "mercury budget lists nothing on a fresh instance",
+    "mercury budget adds a token rule and shows it in list and list --json",
+    "mercury budget adds a monthly cost rule for a specific user/model glob",
+    "mercury budget records a rule via setBudget that BudgetService.rules() returns (stored id)",
+    "mercury budget rejects an add with neither --max-tokens nor --max-cost",
+    "mercury budget rejects a non-positive or non-numeric cap and a bad period",
+    "mercury budget removes a stored rule only with --force",
+    "mercury budget refuses to remove a read-only config rule and an unknown id",
+    "mercury budget surfaces config budgets.rules as read-only alongside stored rules",
+    "mercury budget reports usage (empty ledger) in text and json",
+    "mercury budget reflects recorded ledger usage in usage and list"
+   ],
+   "linesAdded": 107,
+   "files": 3
+  },
+  {
+   "id": "3e61604",
+   "fix": "3e61604a516a6cccde01702576414f4e565b6dd1",
+   "base": "f9d7d488516d91fcb5db67ed5d9fc7d92e652dc1",
+   "title": "fix(llm): fail fast with actionable error when a cloud provider has no API key",
+   "tests": [
+    "tests/provider-missing-key.test.ts"
+   ],
+   "failing": [
+    "resolveProviderApiKey uses the config apiKey when present",
+    "resolveProviderApiKey treats an empty-string config apiKey as missing and falls through to the env var",
+    "resolveProviderApiKey treats an empty-string env var as missing (no key resolved)",
+    "resolveProviderApiKey honours an explicit apiKeyEnv before the conventional one",
+    "resolveProviderApiKey falls back to ABACUS_API_KEY for chatllm",
+    "resolveProviderApiKey returns undefined when nothing supplies a key",
+    "cloud providers fail fast without an API key (no silent 401) OpenAI-compatible (openrouter) throws an actionable error naming the env var",
+    "cloud providers fail fast without an API key (no silent 401) OpenAI-compatible (openai) throws naming OPENAI_API_KEY",
+    "cloud providers fail fast without an API key (no silent 401) error mentions the ./.env / shell-variable shadowing caveat",
+    "cloud providers fail fast without an API key (no silent 401) Anthropic throws an actionable error naming ANTHROPIC_API_KEY"
+   ],
+   "linesAdded": 62,
+   "files": 3
+  },
+  {
+   "id": "7975e70",
+   "fix": "7975e70223288400611d75b4bba3ed7841a9185c",
+   "base": "d6566c1967701adc692e0d03a147058a59065527",
+   "title": "fix(llm): pass model-profile capabilities to providers so vision images aren't dropped",
+   "tests": [
+    "tests/providers.test.ts"
+   ],
+   "failing": [
+    "ChatLLM provider propagates profile vision capability to the provider (route-llm images are not dropped)"
+   ],
+   "linesAdded": 19,
+   "files": 1
+  }
+ ]
+}

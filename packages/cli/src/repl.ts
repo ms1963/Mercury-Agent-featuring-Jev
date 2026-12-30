@@ -38,7 +38,6 @@ export function chatFolder(m: Mercury, flags: Record<string, string | boolean>, 
   return folder;
 }
 
-
 /** One turn with streaming output. Returns the session id. */
 export async function chatOnce(m: Mercury, principal: Principal, input: string, opts: ChatOptions, signal?: AbortSignal): Promise<string> {
   let streamed = false;
