@@ -35,7 +35,7 @@ export interface ToolCall {
   id: string;
   name: string;
   arguments: Record<string, unknown>;
-  /** The answer was cut off inside this call, so its arguments are not complete. It must not run. */
+  /** The arguments can not be read, mostly because the answer was cut off inside this call. It must not run. */
   incomplete?: boolean;
 }
 

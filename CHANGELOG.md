@@ -7,6 +7,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.4.1] - 2026-12-30
+
+Completes 6.4.0: tool calls that broke off are also recognised behind OpenRouter.
+
+### Fixed
+- **Half a tool call could still be run with models of OpenRouter.** OpenRouter reports such a call as complete and names the real reason
+  in a second field; Mercury now reads both.
+- Arguments of a tool call that are not valid JSON were replaced by empty ones, and the tool ran. The model is now told and can
+  send the call again.
+- When three answers in a row break off inside a tool call, the run ends and says which setting to change. Before, it went on
+  until the step limit, and every step was paid for.
+
 ## [6.4.0] - 2026-12-30
 
 The settings of a model now really reach the provider, and long answers arrive complete.

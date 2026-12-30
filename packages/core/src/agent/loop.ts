@@ -48,6 +48,9 @@ export interface ProducedMedia {
   ref: Record<string, unknown>;
 }
 
+/** After so many answers in a row that broke off inside a tool call, the run stops and says why. */
+const MAX_CUT_CALLS = 3;
+
 const MEDIA_KINDS = new Set(['image', 'animation', 'audio', 'video']);
 
 /** If a tool returned a renderable media reference, capture it so we can guarantee it reaches the UI. */
@@ -96,6 +99,7 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
   const newMessages: ChatMessage[] = [];
   const producedMedia: ProducedMedia[] = [];
   let toolCalls = 0;
+  let cutInARow = 0;
   let toolsVersion = deps.tools.version;
   let specs = opts.tools === false ? [] : deps.tools.specs(run.platform, run.allowedToolsets);
 
@@ -147,7 +151,10 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
       } else if (call.incomplete) {
         // Half of the arguments is not a call: a file would be written with half of its text, or empty.
         const limit = res.maxTokens ? ` of ${res.maxTokens} tokens` : '';
-        toolMsg = { role: 'tool', toolCallId: call.id, name: call.name, content: `Not run: your answer reached the output limit${limit} in the middle of this call, so its arguments are incomplete. Send the call again with shorter arguments, or split the work into several smaller calls.` };
+        const why = res.cutOff
+          ? `your answer reached the output limit${limit} in the middle of this call, so its arguments are incomplete. Send the call again with shorter arguments, or split the work into several smaller calls.`
+          : 'the arguments of this call are not valid JSON. Send the call again with corrected arguments.';
+        toolMsg = { role: 'tool', toolCallId: call.id, name: call.name, content: `Not run: ${why}` };
       } else {
         const args = (step.payload?.args as Record<string, unknown> | undefined) ?? call.arguments;
         const ex = await deps.executor.execute({ ...call, arguments: args }, run.toolCtx, run.security);
@@ -160,6 +167,15 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
       }
       messages.push(toolMsg);
       newMessages.push(toolMsg);
+    }
+
+    // A limit that is too small for any call would repeat this until the step limit, at full price.
+    cutInARow = run.cutOff && res.toolCalls.every((c) => c.incomplete) ? cutInARow + 1 : 0;
+    if (run.cutOff && cutInARow === MAX_CUT_CALLS) {
+      run.cutOff = { ...run.cutOff, empty: true }; // the explanation is the whole answer
+      const output = reconcileMedia(emptyCutOffText(run.cutOff), producedMedia);
+      newMessages.push({ role: 'assistant', content: output });
+      return { output, newMessages, toolCalls, iterations: i + 1, exhausted: false };
     }
   }
 

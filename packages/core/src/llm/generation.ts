@@ -8,6 +8,8 @@
  * model, the messages, the tools, streaming) can not be set there.
  */
 import type { ModelProfile } from '../config/schema.js';
+import { safeJsonParse } from '../types/common.js';
+import type { ToolCall } from '../types/messages.js';
 
 /** Spellings of the output limit, in the order in which they count. */
 export const OUTPUT_LIMIT_KEYS = ['max_tokens', 'maxTokens', 'max_completion_tokens', 'max_output_tokens', 'maxOutputTokens', 'num_predict'] as const;
@@ -16,7 +18,17 @@ const RESERVED = new Set(['model', 'messages', 'system', 'tools', 'functions', '
 
 /** Finish reasons that mean "the model had to stop before it was done". */
 const CUT_OFF = /^(?:length|max_tokens|max_output_tokens|model_context_window_exceeded)$/i;
-export const isCutOff = (reason: string | null | undefined): boolean => CUT_OFF.test(reason ?? '');
+export const isCutOff = (...reasons: Array<string | null | undefined>): boolean => reasons.some((r) => CUT_OFF.test(r ?? ''));
+
+/**
+ * The arguments of a tool call from their wire form. Text that can not be read is marked and never replaced
+ * by empty arguments: the tool would run with them. Without any text the tool has no arguments, unless
+ * the answer was cut off there.
+ */
+export function readArguments(text: string | undefined, cutOff: boolean): Pick<ToolCall, 'arguments' | 'incomplete'> {
+  const parsed = text?.trim() ? safeJsonParse<Record<string, unknown> | null>(text) : cutOff ? undefined : {};
+  return { arguments: parsed ?? {}, ...(parsed === undefined ? { incomplete: true } : {}) };
+}
 
 export interface GenerationSettings {
   /** null: never send a temperature (some models refuse the parameter). */

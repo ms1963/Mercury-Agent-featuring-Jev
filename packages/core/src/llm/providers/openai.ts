@@ -5,7 +5,7 @@
 import type { DeltaHandler, LLMRequest, LLMResponse, ModelCapabilities, ModelInfo, ToolCall } from '../../types/messages.js';
 import { MercuryError, safeJsonParse } from '../../types/common.js';
 import { nativeImages, textWithAttachments } from '../content.js';
-import { isCutOff, requestBody } from '../generation.js';
+import { isCutOff, readArguments, requestBody } from '../generation.js';
 import { guessCapabilities, isEventStream, postJson, ProviderError, sseData, STREAM_ABOVE_TOKENS, type LLMProvider } from '../provider.js';
 
 export interface OpenAICompatibleOptions {
@@ -62,10 +62,10 @@ export function isKeyMalformed(type: string, key: string): boolean {
 
 type WireMessage = Record<string, unknown>;
 
-/** One tool call from its wire form. Arguments that broke off at the output limit are marked, not guessed. */
-function toolCallOf(id: string, name: string, args: string | undefined, cutOff: boolean): ToolCall {
-  const parsed = safeJsonParse<Record<string, unknown>>(args || '{}');
-  return { id, name, arguments: parsed ?? {}, ...(cutOff && (!args || !parsed) ? { incomplete: true } : {}) };
+/** OpenRouter says "tool_calls" for a call that was cut off; the word of the model's own service has the truth. */
+interface FinishReasons {
+  finish_reason?: string | null;
+  native_finish_reason?: string | null;
 }
 
 export class OpenAICompatibleProvider implements LLMProvider {
@@ -203,7 +203,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
   private async readJson(res: Response, model: string): Promise<LLMResponse> {
     const json = (await res.json()) as {
       model?: string;
-      choices?: Array<{ message?: { content?: string | null; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }; finish_reason?: string }>;
+      choices?: Array<{ message?: { content?: string | null; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> } } & FinishReasons>;
       usage?: { prompt_tokens?: number; completion_tokens?: number };
       error?: { message?: string; code?: number | string };
     };
@@ -213,8 +213,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
       throw new ProviderError(`${status ?? 'error'} from ${new URL(this.opts.baseUrl).host}: ${json.error.message ?? 'no details'}`, status, status === undefined || status === 429 || status >= 500);
     }
     const choice = json.choices?.[0];
-    const cutOff = isCutOff(choice?.finish_reason);
-    const toolCalls: ToolCall[] = (choice?.message?.tool_calls ?? []).map((c) => toolCallOf(c.id, c.function.name, c.function.arguments, cutOff));
+    const cutOff = isCutOff(choice?.finish_reason, choice?.native_finish_reason);
+    const toolCalls: ToolCall[] = (choice?.message?.tool_calls ?? []).map((c) => ({ id: c.id, name: c.function.name, ...readArguments(c.function.arguments, cutOff) }));
     return {
       content: choice?.message?.content ?? '',
       toolCalls,
@@ -228,12 +228,13 @@ export class OpenAICompatibleProvider implements LLMProvider {
   private async readStream(res: Response, model: string, onDelta: DeltaHandler): Promise<LLMResponse> {
     let content = '';
     let finish = 'stop';
+    let native: string | undefined;
     let usage = { inputTokens: 0, outputTokens: 0 };
     const calls = new Map<number, { id: string; name: string; args: string }>();
     for await (const data of sseData(res)) {
       if (data === '[DONE]') break;
       const chunk = safeJsonParse<{
-        choices?: Array<{ delta?: { content?: string; tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }> }; finish_reason?: string }>;
+        choices?: Array<{ delta?: { content?: string; tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }> } } & FinishReasons>;
         usage?: { prompt_tokens?: number; completion_tokens?: number };
       }>(data);
       if (!chunk) continue;
@@ -252,9 +253,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
         calls.set(tc.index, cur);
       }
       if (choice.finish_reason) finish = choice.finish_reason;
+      if (choice.native_finish_reason) native = choice.native_finish_reason;
     }
-    const cutOff = isCutOff(finish);
-    const toolCalls = [...calls.values()].map((c, i) => toolCallOf(c.id || `call_${i}`, c.name, c.args, cutOff));
+    const cutOff = isCutOff(finish, native);
+    const toolCalls = [...calls.values()].map((c, i) => ({ id: c.id || `call_${i}`, name: c.name, ...readArguments(c.args, cutOff) }));
     return { content, toolCalls, usage, model, finishReason: toolCalls.length ? 'tool_calls' : finish, ...(cutOff ? { cutOff } : {}) };
   }
 }

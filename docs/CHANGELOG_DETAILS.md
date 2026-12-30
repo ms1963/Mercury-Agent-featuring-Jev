@@ -18,6 +18,16 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.4.1 (2026-12-30): cut tool calls behind OpenRouter (GAPS §2cq).** Found in a last test of v6.4.0 with a real model, while its packages were
+being published.
+
+| Check | How |
+|---|---|
+| Limit of 60 and of 200 tokens with a tool: the cut call does not run, the run ends with an explanation | live, `openrouter/openai/gpt-6-luna-pro` |
+| Limit of 16,000 tokens: the same task is finished, with two calls of `word_count` | live, the same model |
+| `auto` without a fallback list | live, `openrouter/openai/gpt-4o-mini` was chosen |
+| Second reason of OpenRouter, unreadable arguments, end after three cut calls | stand-in server; 3 new tests |
+
 **v6.4.0 (2026-12-30): the settings of a model reach the provider (GAPS §2cp).** Found while answering a question about the context window:
 `params` was in the configuration and was never sent.
 
@@ -824,6 +834,11 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v6.4.1
+
+Mercury recognises tool calls that broke off at the output limit also behind OpenRouter, which reports them as complete (GAPS §2cq). A
+tool never runs with arguments that can not be read, and a run ends after three such answers in a row.
 
 ### What's new in v6.4.0
 
@@ -4103,6 +4118,22 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2cq — Release v6.4.1: cut tool calls behind OpenRouter
+
+- **Gap 1, the wrong reason:** §2cp, gap 4 looks at `finish_reason`. For a tool call that was cut off, OpenRouter answers
+  `finish_reason: "tool_calls"` and `native_finish_reason: "max_output_tokens"`; without a tool call it answers `length`. The tool ran with empty
+  arguments. The stand-in server of the tests had not done that. **Closed:** `isCutOff` gets both fields.
+- **Gap 2, unreadable arguments:** `toolCallOf` made `{}` from arguments that are not JSON, unless the answer was known to be cut. A tool
+  whose arguments are all optional then did something nobody had asked for. **Closed:** `readArguments` in `llm/generation.ts`, for OpenAI
+  and Anthropic, marks every such call as `incomplete`. An empty text or `null` still means "no arguments".
+- **Gap 3, no end:** with a limit that is too small for any call the model tried again until `agent.maxIterations`, about 30,000 input
+  tokens each time. **Closed:** after three such answers in a row the run ends with the explanation from §2cp, gap 5.
+- **Options for the end.** (A) At the first one; a model that splits its work after the hint would be stopped too. (B) Raise the limit on
+  its own; it is the decision of the user and costs money. (C) After three. C was chosen.
+- **Known limit:** a service counts in its own way. With a limit of 60, `openai/gpt-6-luna-pro` reported up to 424 output tokens,
+  most of them for thinking.
+- **Tests:** `tests/llm-output-limits.test.ts`. The next free anchor is §2cr.
+
 ### §2cp — Release v6.4.0: output limit and `params` of a model
 
 - **Gap 1, no effect:** `ModelProfile.params` was read from the configuration, accepted by the API and used nowhere. **Closed:**
@@ -4133,7 +4164,7 @@ cache token → `v5.11.1`.
   decides. B was chosen.
 - **Known limit:** the note below a cut answer is not kept with the session; after loading the page again it is gone. Built-in models have
   no form of their own; "Add a model" with the same name gives them one.
-- **Tests:** `tests/llm-output-limits.test.ts`. The next free anchor is §2cq.
+- **Tests:** `tests/llm-output-limits.test.ts`.
 
 ### §2co — Release v6.3.1: the earlier look of the web interface, alike on every system
 

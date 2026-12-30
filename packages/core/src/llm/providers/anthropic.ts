@@ -4,7 +4,7 @@
 import type { DeltaHandler, LLMRequest, LLMResponse, ModelCapabilities, ModelInfo, ToolCall } from '../../types/messages.js';
 import { MercuryError, safeJsonParse } from '../../types/common.js';
 import { nativeImages, textWithAttachments } from '../content.js';
-import { isCutOff, requestBody } from '../generation.js';
+import { isCutOff, readArguments, requestBody } from '../generation.js';
 import { guessCapabilities, isEventStream, postJson, ProviderError, sseData, STREAM_ABOVE_TOKENS, type LLMProvider } from '../provider.js';
 
 export interface AnthropicOptions {
@@ -207,10 +207,7 @@ export class AnthropicProvider implements LLMProvider {
       }
     }
     const cutOff = isCutOff(stop);
-    const toolCalls: ToolCall[] = [...blocks.values()].map((b) => {
-      const parsed = safeJsonParse<Record<string, unknown>>(b.json || '{}');
-      return { id: b.id, name: b.name, arguments: parsed ?? {}, ...(cutOff && (!b.json || !parsed) ? { incomplete: true } : {}) };
-    });
+    const toolCalls: ToolCall[] = [...blocks.values()].map((b) => ({ id: b.id, name: b.name, ...readArguments(b.json, cutOff) }));
     return { content, toolCalls, usage, model, finishReason: toolCalls.length ? 'tool_calls' : stop, ...(cutOff ? { cutOff } : {}) };
   }
 }

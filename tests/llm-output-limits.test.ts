@@ -175,6 +175,27 @@ describe('what an OpenAI-compatible provider is sent', () => {
     server.on = (_b, res) => reply(res, toolCall('{"path":"a.txt"}'), 'tool_calls');
     expect((await ask(provider())).toolCalls[0]).not.toHaveProperty('incomplete');
   });
+
+  it('believes the word of the service behind OpenRouter, which says "tool_calls" for a cut call', async () => {
+    // As measured with openai/gpt-6-luna-pro on 2026-12-30: finish_reason "tool_calls", half of the arguments.
+    const message = toolCall('{"path":"a.txt","content":"half');
+    server.on = (_b, res) => json(res, 200, { choices: [{ message, finish_reason: 'tool_calls', native_finish_reason: 'max_output_tokens' }] });
+    expect(await ask(provider())).toMatchObject({ cutOff: true, toolCalls: [{ incomplete: true }] });
+    const delta = { tool_calls: [{ index: 0, id: 'c1', function: { name: 'file_write' } }] };
+    server.on = (_b, res) => sse(res, [{ choices: [{ delta }] }, { choices: [{ delta: {}, finish_reason: 'tool_calls', native_finish_reason: 'max_output_tokens' }] }]);
+    expect(await ask(provider(), {}, () => undefined)).toMatchObject({ cutOff: true, toolCalls: [{ name: 'file_write', arguments: {}, incomplete: true }] });
+    server.on = (_b, res) => json(res, 200, { choices: [{ message: toolCall('{"path":"a.txt"}'), finish_reason: 'tool_calls', native_finish_reason: 'completed' }] });
+    expect(await ask(provider())).not.toHaveProperty('cutOff');
+  });
+
+  it('marks arguments that can not be read, whatever the reason; no arguments are fine', async () => {
+    for (const [args, incomplete] of [['{"path":', true], ['', undefined], ['null', undefined], ['{}', undefined]] as const) {
+      server.on = (_b, res) => reply(res, toolCall(args), 'tool_calls');
+      const [call] = (await ask(provider())).toolCalls;
+      expect(call, args).toMatchObject({ arguments: {} });
+      expect(call!.incomplete, args).toBe(incomplete);
+    }
+  });
 });
 
 describe('Anthropic without a fixed output limit', () => {
@@ -303,6 +324,25 @@ describe('in a running Mercury', () => {
       expect(told).toHaveLength(1);
       expect(told[0]).toMatch(/Not run: .*output limit of 40 tokens/);
       expect(r.cutOff).toBeUndefined();
+    } finally {
+      await close();
+    }
+  });
+
+  it('stops after three cut calls in a row and says what to change', async () => {
+    const { m, close } = await boot({ maxOutputTokens: 40, tools: true });
+    try {
+      server.on = (_b, res) => reply(res, toolCall('{"path":"half.txt","content":"half of the te'), 'length');
+      const r = await run(m, 'write the file');
+      expect(server.bodies).toHaveLength(3);
+      expect(r).toMatchObject({ status: 'completed', toolCalls: 0, cutOff: { model: 'acme/m', maxTokens: 40, empty: true } });
+      expect(r.output).toMatch(/limit of 40 output tokens .*Set a higher "Maximum output tokens"/);
+      // Unreadable arguments without a limit: the model is told, and it goes on.
+      server.reset();
+      let n = 0;
+      server.on = (_b, res) => (n++ < 4 ? reply(res, toolCall('{path:'), 'tool_calls') : reply(res, { content: 'Repaired.' }));
+      expect((await run(m, 'write the file')).output).toBe('Repaired.');
+      expect(JSON.stringify(server.last.messages)).toContain('not valid JSON');
     } finally {
       await close();
     }
