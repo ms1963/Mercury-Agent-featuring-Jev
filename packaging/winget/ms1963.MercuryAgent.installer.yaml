@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 
 PackageIdentifier: ms1963.MercuryAgent
-PackageVersion: 6.6.0
+PackageVersion: 6.6.1
 Platform:
 - Windows.Desktop
 MinimumOSVersion: 10.0.17763.0
@@ -16,7 +16,7 @@ Commands:
 ReleaseDate: 2026-12-30
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v6.6.0/mercury-agent-v6.6.0-windows-x64.zip
-  InstallerSha256: E4D251876AB8DB4F9E33C80C5D19F66547B00BD1BE687066E94A36C802C3BFA6
+  InstallerUrl: https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v6.6.1/mercury-agent-v6.6.1-windows-x64.zip
+  InstallerSha256: AF663AE926B3B5B0DDAC19CB493D07C92229FEFCD2F5FA380F0141934469DB58
 ManifestType: installer
 ManifestVersion: 1.28.0
