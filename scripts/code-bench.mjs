@@ -9,6 +9,7 @@
  * decide. --mercury names the checkout whose build is measured, so two versions can be compared.
  * The key comes from OPENROUTER_API_KEY; the model id is one of OpenRouter ("openrouter/<vendor>/<model>").
  */
+/* global AbortSignal */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
