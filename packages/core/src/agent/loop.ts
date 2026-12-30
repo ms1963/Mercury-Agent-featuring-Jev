@@ -16,7 +16,7 @@ import type { ToolRegistry } from '../tools/registry.js';
 import type { EventBus } from '../events/bus.js';
 import { generationSettings } from '../llm/generation.js';
 import { MercuryError } from '../types/common.js';
-import type { ChatMessage } from '../types/messages.js';
+import type { ChatMessage, ToolSpec } from '../types/messages.js';
 import { compressMessages, needsCompression } from './compression.js';
 import type { DebugController } from './debug.js';
 import type { LoopOptions, LoopResult } from './patterns/types.js';
@@ -106,7 +106,7 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
       toolsVersion = deps.tools.version;
       specs = deps.tools.specs(run.platform, run.allowedToolsets);
     }
-    messages = await maybeCompress(deps, run, messages);
+    messages = await maybeCompress(deps, run, messages, specs);
 
     const dbg = await deps.debug.checkpoint(run.runId, 'llm', { iteration: i, messages }, run.signal);
     if (dbg.action === 'abort') throw new RunStoppedError();
@@ -172,12 +172,20 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
   return { output, newMessages, toolCalls, iterations: max, exhausted: true };
 }
 
-async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessage[]): Promise<ChatMessage[]> {
-  const model = run.lastModel ?? run.model ?? deps.config.router.fallback[0] ?? 'mock/echo';
-  const window = deps.llm.registry.capabilities(model).contextWindow;
-  const { maxOutputTokens } = generationSettings(deps.llm.registry.profile(model));
+async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessage[], tools: ToolSpec[]): Promise<ChatMessage[]> {
   const { threshold, keepLast } = deps.config.agent.compression;
-  if (!needsCompression(messages, window, threshold, maxOutputTokens)) return messages;
+  const { registry } = deps.llm;
+  const tooLong = (model: string) => needsCompression(messages, registry.capabilities(model).contextWindow, threshold, generationSettings(registry.profile(model)).maxOutputTokens);
+  let model = run.lastModel ?? run.model;
+  if (!model || model === 'auto') {
+    // Before the first answer of a run only the router knows the model. It is asked when the
+    // conversation is too long for one of the models it can choose from.
+    const possible = registry.profilesList().filter((p) => p.enabled && registry.get(p.id.split('/')[0]!));
+    if (possible.length && !possible.some((p) => tooLong(p.id))) return messages;
+    model = await deps.llm.modelFor({ principal: run.principal, messages, model, tools, runId: run.runId });
+    if (!registry.get(model.split('/')[0]!)) return messages; // the call itself reports it, or falls back
+  }
+  if (!tooLong(model)) return messages;
   const out = await compressMessages(messages, keepLast, (t) => deps.summarize(run, t));
   if (out.removed) deps.bus.emit({ type: 'context.compressed', runId: run.runId, data: { removed: out.removed } });
   return out.messages;

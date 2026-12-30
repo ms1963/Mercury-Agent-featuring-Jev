@@ -44,6 +44,21 @@ export interface ChatCall {
   kind?: string;
 }
 
+/** What the router has to know about a call. */
+function routeQuestion(call: Pick<ChatCall, 'principal' | 'messages' | 'model' | 'tools' | 'task' | 'tags' | 'runId'>) {
+  return {
+    task: call.task ?? [...call.messages].reverse().find((m) => m.role === 'user')?.content ?? '',
+    model: call.model,
+    tags: call.tags,
+    needs: {
+      tools: !!call.tools?.length,
+      vision: call.messages.some((m) => m.attachments?.some((a) => a.kind === 'image' || (a.kind === 'video' && a.frames?.length))),
+    },
+    principal: call.principal,
+    runId: call.runId,
+  };
+}
+
 export interface ChatResult extends LLMResponse {
   modelId: string;
   route?: RouteDecision;
@@ -133,13 +148,13 @@ export class LLMService {
     return byCriteria ? { ...route, reason: 'criteria', step: 'criteria' } : route;
   }
 
+  /** The model a call would go to, without calling it (GAPS §2cp: with "auto" only the router knows it). */
+  async modelFor(call: Pick<ChatCall, 'principal' | 'messages' | 'model' | 'tools' | 'task' | 'tags' | 'runId'>): Promise<string> {
+    return (await this.chooseModel(routeQuestion(call))).model;
+  }
+
   async chat(call: ChatCall): Promise<ChatResult> {
-    const task = call.task ?? [...call.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-    const needs = {
-      tools: !!call.tools?.length,
-      vision: call.messages.some((m) => m.attachments?.some((a) => a.kind === 'image' || (a.kind === 'video' && a.frames?.length))),
-    };
-    const route = await this.chooseModel({ task, model: call.model, tags: call.tags, needs, principal: call.principal, runId: call.runId }, (model, criteria) =>
+    const route = await this.chooseModel(routeQuestion(call), (model, criteria) =>
       this.bus.emit({ type: 'llm.route', runId: call.runId, data: { model, reason: 'criteria', criteria } }),
     );
     // Feature 1 — automatic fallback chain. Append the user-configured `llm.fallback` entries

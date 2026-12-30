@@ -5,7 +5,7 @@ This file says what is tested and what is not. "Offline-tested" means covered by
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is
 recorded in [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) or quoted here.
 
-Gates for v6.4.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 158 files, 3094 tests, 3091 passed, 0 failed, 3 skipped
+Gates for v6.4.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 158 files, 3095 tests, 3092 passed, 0 failed, 3 skipped
 (one full run; the checks of the documents were repeated after their last change).
 
 This file describes the current release only. What earlier releases changed and how they were tested is in

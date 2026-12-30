@@ -308,6 +308,43 @@ describe('in a running Mercury', () => {
     }
   });
 
+  it('"auto" works without a fallback list, and summarises for the model it picks', async () => {
+    // A real installation has no mock provider; the run used to ask for one before its first call.
+    const before = process.env.MERCURY_ENABLE_MOCK;
+    delete process.env.MERCURY_ENABLE_MOCK;
+    const { m, close } = await makeMercury({
+      llm: {
+        defaultModel: 'auto',
+        providers: { acme: { type: 'openai-compatible', baseUrl: server.url, enabled: true } },
+        models: [{ id: 'acme/small', contextWindow: 40_000, quality: 0.9, costPer1MInput: 1, costPer1MOutput: 1 }, { id: 'acme/large', contextWindow: 400_000, quality: 0.9, costPer1MInput: 5, costPer1MOutput: 5 }],
+      },
+      router: { fallback: [] },
+      reflection: { enabled: false },
+      agent: { compression: { keepLast: 2 } },
+    });
+    try {
+      for (const model of [undefined, 'auto']) {
+        server.reset();
+        expect(await m.agent.run({ input: 'hi', model, principal, pattern: 'react', platform: 'test' })).toMatchObject({ status: 'completed', output: 'hello', model: 'acme/small' });
+      }
+      const compressed: unknown[] = [];
+      m.bus.on('context.compressed', (e: unknown) => compressed.push(e));
+      const long = 'word '.repeat(24_000);
+      const sessionId = 'ses_auto_long';
+      for (const input of [long, 'short', long, 'short']) expect((await m.agent.run({ input, sessionId, principal, pattern: 'react', platform: 'test' })).status).toBe('completed');
+      expect(compressed.length).toBeGreaterThan(0);
+      // The large model has room for the same conversation.
+      compressed.length = 0;
+      m.llm.registry.upsertProfile({ ...m.llm.registry.profile('acme/large'), costPer1MInput: 0.1, costPer1MOutput: 0.1 });
+      const second = 'ses_auto_large';
+      for (const input of [long, 'short', long, 'short']) expect(await m.agent.run({ input, sessionId: second, principal, pattern: 'react', platform: 'test' })).toMatchObject({ status: 'completed', model: 'acme/large' });
+      expect(compressed).toEqual([]);
+    } finally {
+      await close();
+      if (before !== undefined) process.env.MERCURY_ENABLE_MOCK = before;
+    }
+  });
+
   it('keeps room for the answer when it decides to summarise', () => {
     const messages = [{ role: 'user' as const, content: 'word '.repeat(6_000) }]; // about 6,000 to 7,500 tokens
     expect(needsCompression(messages, 16_000, 0.75)).toBe(false);

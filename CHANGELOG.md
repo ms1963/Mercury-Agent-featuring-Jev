@@ -28,6 +28,8 @@ no longer want.
 - **Answers of Anthropic models ended after 4,096 tokens.** Mercury now asks for the maximum of the model.
 - **Long answers were cut off after two minutes**, even while they were still arriving. `llm.timeoutMs` is now the longest pause; in total an
   answer may take ten times as long.
+- **With `auto` as the model every chat failed** with `Unknown or unconfigured provider "mock"`, unless `router.fallback` had an entry.
+  Mercury now asks the router which model comes next when it has to know the size of its window.
 - **Half a tool call was carried out.** When the limit came in the middle of a call, a file could be written empty. Such a call is no longer
   run, and the model is asked to split it.
 - The newer models of OpenAI refuse `max_tokens`; they now get `max_completion_tokens`.

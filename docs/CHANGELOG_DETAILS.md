@@ -23,7 +23,8 @@ describe the current release only. A statement in this file was true on its date
 
 | Check | How |
 |---|---|
-| Limit, temperature and further fields in the request | stand-in server that keeps what it was sent; 27 new tests |
+| Limit, temperature and further fields in the request | stand-in server that keeps what it was sent; 28 new tests |
+| `auto` without a fallback list | failed the same way in v6.3.1; new test, and a server without the mock provider |
 | Limit of 60 tokens: the answer ends there and is marked | live, `chatllm/route-llm` and `openrouter/openai/gpt-6-luna-pro` |
 | Limit of 16,000 tokens, read as a stream | live, the same two models |
 | Form, list and note in the chat | WebKit and Chromium; the form also in English and German, dark and light, tablet and phone |
@@ -4119,6 +4120,12 @@ cache token → `v5.11.1`.
   `ToolCall.incomplete`; the loop does not run it and tells the model why.
 - **Gap 5, silent end:** nobody was told that an answer was cut. **Closed:** `cutOff` in the result of a run, shown in the web chat, the
   terminal and the chat platforms. An answer without any text (models that think first) is replaced by an explanation.
+- **Gap 6, `auto`:** before the first answer of a run nobody knows the model, and the check for the context window then took
+  `router.fallback[0]` or `mock/echo`. The mock provider exists only in the tests, so the check stopped every chat of an installation without a
+  fallback list. The tests did not see it, because they switch the mock provider on. **Closed:** when the conversation is too long for one of
+  the possible models, `LLMService.modelFor` asks the router which one it will use. Options: (A) the largest window of all models; the
+  router often picks a small one, and the service then refuses the request. (B) The smallest; one small local model would shorten every
+  conversation. (C) Ask the router. C was chosen.
 - **Compression** starts early enough that the longest answer still fits into the window, but never below a quarter of it.
 - **Options for the limit.** (A) Only `params`; nobody would find it. (B) Only a field; other settings stay without effect. (C) Both, and the
   field counts. C was chosen. The field takes a limit out of `params` when it is saved, so that there is one place for it.
