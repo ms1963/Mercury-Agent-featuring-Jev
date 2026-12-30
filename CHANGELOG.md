@@ -7,6 +7,30 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.7.0] - 2026-12-31
+
+Dictation works every time on an iPhone and iPad, and you choose the model for work on code wherever you are.
+
+### Added
+- **The model is your choice everywhere.** `/model` works in every chat and on the command line, `mercury code --model` starts with one, and an editor
+  shows a menu of models next to the modes. What you choose counts before `tools.projectFolders.model` and the default model.
+- **A recording ends by itself** two seconds after you stop speaking. A ring around the microphone grows with your voice, so you see that you are heard.
+- **Which model for work on code?** `mercury help code-mode` has a comparison: 28 repairs from Mercury's own history with three models.
+
+### Changed
+- On an iPhone and iPad Mercury records you and writes it down itself. The speech recognition of the browser works there only once per tab since iOS 27.
+- A model Mercury does not know gets its real window size from the list of its service. Before, 8,192 tokens were assumed and long conversations were
+  shortened too early.
+
+### Fixed
+- **Dictation: the second time the microphone was red, but nothing was written.** A recognition that hears nothing is noticed after nine seconds, on
+  every device, and Mercury records instead. A microphone without sound is reported.
+- `/model` accepted names that do not exist; the next message then failed. It now says so and lists the models.
+- The project folder was lost when the first message of a conversation was a command.
+- Text from a speech program came with line breaks in the middle of a sentence.
+- With Abacus the number of input tokens and the cost of cached input were counted too low.
+- Zed forgot how to start Mercury after a choice in its menus: the setting needs `"type": "custom"` (`mercury help acp`).
+
 ## [6.6.1] - 2026-12-30
 
 Code mode, completed: tested in the editor Zed and with a Claude model, easier to read, and smaller for the model.

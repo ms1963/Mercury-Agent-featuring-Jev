@@ -8,7 +8,7 @@ import { copyButton } from './chat.js';
 import { isAdmin } from './panels-common.js';
 import { confirmDialog } from './modal.js';
 import { autonomyIncidentText, autonomyProgressText, pinChoices, trackedTools } from './receipt-format.js';
-import { createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, loadVoices, rankVoices, resolveSpeechLang, serverCan, speechRequest, supportsSpeechRecognition, supportsSpeechSynthesis } from './voice.js';
+import { createServerVoice, createSpeaker, createVoicePrefs, isAppleTouch, isLocalVoice, loadVoices, rankVoices, resolveSpeechLang, serverCan, speechRequest, supportsSpeechRecognition, supportsSpeechSynthesis } from './voice.js';
 import { fetchUpdateStatus, formatUpdateMessage } from './update-check.js';
 import { fetchVersionStatus, fetchUpdateProgress, triggerUpdate, isUpdateAvailable, isUpdateInProgress, formatVersionLine, updateButtonLabel, formatProgressMessage, progressSeverity, updateByPackageManager, waitForVersionChange } from './self-update.js';
 
@@ -154,7 +154,7 @@ async function voiceControls() {
       listenNote.textContent = choice.listen === 'browser' ? t('voice.listenNoteBrowser')
         : !heard ? t('voice.listenNoServer')
         : isLocalVoice(choice.listen, server?.stt) ? t('voice.listenNoteLocal')
-        : fill(choice.listen === 'server' ? 'voice.listenNoteServer' : 'voice.listenNote', { service: service(server.stt) }) + failed('stt');
+        : fill(choice.listen === 'server' ? 'voice.listenNoteServer' : isAppleTouch() ? 'voice.listenNoteTouch' : 'voice.listenNote', { service: service(server.stt) }) + failed('stt');
     }
     refresh();
     box.replaceChildren(...[

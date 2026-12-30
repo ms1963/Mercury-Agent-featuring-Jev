@@ -763,7 +763,8 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 }
 
 /* Compact model pill + run-settings / switcher popovers */
-.model-pill { font-size: var(--fs-1); padding: 3px 11px; border-radius: var(--radius-pill); background: var(--code); color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-pill { font-size: var(--fs-1); padding: 3px 11px; border-radius: var(--radius-pill); border-color: transparent; background: var(--code); color: var(--muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-pill:hover { background: var(--accent-soft); color: var(--text); }
 .gear-wrap { position: relative; }
 /* Run-settings / switcher popovers are portaled to <body> and positioned with
    position:fixed by togglePopover() so they escape the chat panel's stacking /
@@ -878,7 +879,11 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 
 /* Hands-free voice: toggle buttons and the mic "listening" state. */
 button.ghost.active { background: var(--accent-grad); color: #fff; }
-button.listening { background: var(--danger); color: #fff; animation: mic-pulse 1.2s ease-in-out infinite; }
+button.listening {
+  background: var(--danger); color: #fff; animation: mic-pulse 1.2s ease-in-out infinite;
+  /* The ring grows with the voice while Mercury records (--mic-level, 0 to 1): it shows that you are heard. */
+  box-shadow: 0 0 0 calc(var(--mic-level, 0) * 9px) color-mix(in srgb, var(--danger) 35%, transparent); transition: box-shadow .12s linear;
+}
 @keyframes mic-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 /* Read-aloud button under every answer: filled while this answer is being read. */
 .msg-action.voice-reply-btn.speaking,

@@ -228,3 +228,14 @@ export function statusLineText(status, label) {
 export function isTerminalPhase(phase) {
   return phase === 'done' || phase === 'error';
 }
+
+/**
+ * The model the next message goes to. A conversation's own model (`/model`) comes first, then the one chosen in
+ * the settings of the chat, then the one for work in a project folder, then the default. In a folder that model
+ * also stands in for "auto". The server decides the same way (`Agent.modelInUse`).
+ */
+export function modelInUse({ own, picked, inFolder, folderModel, defaultModel }) {
+  const usual = (inFolder && folderModel) || defaultModel || '';
+  const chosen = own || picked;
+  return chosen && !(chosen === 'auto' && inFolder && folderModel) ? chosen : usual;
+}

@@ -66,10 +66,27 @@ interface WireUsage {
   prompt_tokens?: number;
   completion_tokens?: number;
   prompt_tokens_details?: { cached_tokens?: number | null; cache_write_tokens?: number | null } | null;
+  /** Abacus, not when streaming: tokens that are neither read from nor written to the cache. */
+  raw_input_tokens?: number | null;
+  cache_read_input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
 }
 
-const usageOf = (u: WireUsage | undefined): TokenUsage =>
-  withCacheUsage({ inputTokens: u?.prompt_tokens ?? 0, outputTokens: u?.completion_tokens ?? 0 }, u?.prompt_tokens_details?.cached_tokens, u?.prompt_tokens_details?.cache_write_tokens);
+/** Abacus weights `prompt_tokens` by price: a token read from the cache counts 0.05 there. Mercury needs the real number. */
+const ABACUS_CACHED_WEIGHT = 0.05;
+
+const usageOf = (u: WireUsage | undefined, abacus: boolean): TokenUsage => {
+  const prompt = u?.prompt_tokens ?? 0;
+  const outputTokens = u?.completion_tokens ?? 0;
+  const read = u?.prompt_tokens_details?.cached_tokens ?? 0;
+  if (!abacus) return withCacheUsage({ inputTokens: prompt, outputTokens }, read, u?.prompt_tokens_details?.cache_write_tokens);
+  if (typeof u?.raw_input_tokens === 'number') {
+    const r = u.cache_read_input_tokens ?? 0;
+    const w = u.cache_creation_input_tokens ?? 0;
+    return withCacheUsage({ inputTokens: u.raw_input_tokens + r + w, outputTokens }, r, w);
+  }
+  return withCacheUsage({ inputTokens: Math.max(0, Math.round(prompt - read * ABACUS_CACHED_WEIGHT)) + read, outputTokens }, read, 0);
+};
 
 /** OpenRouter says "tool_calls" for a call that was cut off; the word of the model's own service has the truth. */
 interface FinishReasons {
@@ -77,18 +94,38 @@ interface FinishReasons {
   native_finish_reason?: string | null;
 }
 
+/** An entry of /models. The size of the window has no common name: OpenRouter and Abacus, Groq, vLLM. */
+interface ListedModel {
+  id: string;
+  context_length?: number | null;
+  context_window?: number | null;
+  max_model_len?: number | null;
+}
+/** A service that did not say how much a model can read is not asked again at every step. */
+const ASK_AGAIN_MS = 10 * 60_000;
+
 export class OpenAICompatibleProvider implements LLMProvider {
   readonly id: string;
   readonly type: string;
   /** Models that want the output limit as `max_completion_tokens`, learned from their answer. */
   private readonly newLimitName = new Set<string>();
+  /** Tokens each model can read, as far as the list of the service says so. */
+  private readonly windows = new Map<string, number>();
+  private windowsAsked = -Infinity;
   constructor(private opts: OpenAICompatibleOptions) {
     this.id = opts.id;
     this.type = opts.type ?? 'openai-compatible';
   }
 
   capabilities(model: string): ModelCapabilities {
-    return { ...guessCapabilities(model), ...this.opts.capabilityOverrides?.(model) };
+    const contextWindow = this.windows.get(model);
+    return { ...guessCapabilities(model), ...(contextWindow ? { contextWindow } : {}), ...this.opts.capabilityOverrides?.(model) };
+  }
+
+  async learnWindow(model: string): Promise<void> {
+    if (this.windows.has(model) || Date.now() - this.windowsAsked < ASK_AGAIN_MS) return;
+    this.windowsAsked = Date.now();
+    await this.listModels().catch(() => []);
   }
 
   /**
@@ -146,7 +183,11 @@ export class OpenAICompatibleProvider implements LLMProvider {
   async listModels(): Promise<ModelInfo[]> {
     const res = await fetch(`${this.opts.baseUrl}/models`, { headers: this.headers(), signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return [];
-    const json = (await res.json()) as { data?: Array<{ id: string }> };
+    const json = (await res.json()) as { data?: ListedModel[] };
+    for (const m of json.data ?? []) {
+      const window = Number(m.context_length ?? m.context_window ?? m.max_model_len);
+      if (window > 0) this.windows.set(m.id, window);
+    }
     return (json.data ?? []).map((m) => ({ id: `${this.id}/${m.id}`, provider: this.id, model: m.id, capabilities: this.capabilities(m.id) }));
   }
 
@@ -231,7 +272,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     return {
       content: choice?.message?.content ?? '',
       toolCalls,
-      usage: usageOf(json.usage),
+      usage: usageOf(json.usage, this.type === 'chatllm'),
       model: json.model ?? model,
       finishReason: toolCalls.length ? 'tool_calls' : (choice?.finish_reason ?? 'stop'),
       ...(cutOff ? { cutOff } : {}),
@@ -251,7 +292,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
         usage?: WireUsage;
       }>(data);
       if (!chunk) continue;
-      if (chunk.usage) usage = usageOf(chunk.usage);
+      if (chunk.usage) usage = usageOf(chunk.usage, this.type === 'chatllm');
       const choice = chunk.choices?.[0];
       if (!choice) continue;
       if (choice.delta?.content) {

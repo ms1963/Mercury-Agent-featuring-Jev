@@ -14,6 +14,9 @@ import { runTemplate } from '../exec.js';
 
 const run = promisify(execFile);
 
+/** These programs break the line after every few seconds of speech; in a prompt that would be in the middle of a sentence. */
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
 export class CliSttPort implements SttPort {
   constructor(readonly provider: string, private command: string | undefined, private outDir: string) {}
 
@@ -25,10 +28,10 @@ export class CliSttPort implements SttPort {
       if (existsSync(candidate)) {
         const text = readFileSync(candidate, 'utf8');
         unlinkSync(candidate);
-        return text.trim();
+        return oneLine(text);
       }
     }
-    return stdout.trim();
+    return oneLine(stdout);
   }
 }
 

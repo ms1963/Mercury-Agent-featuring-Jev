@@ -2,7 +2,7 @@
 
 # ☿ The Mercury Agent Handbook
 
-### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.6.1
+### The complete, end-to-end handbook for users, administrators and developers — Mercury Agent v6.7.0
 
 ---
 
@@ -20,7 +20,7 @@ This handbook is the single book that takes you from *"I just heard of Mercury"*
 
 ## About this edition
 
-This edition of the handbook documents **Mercury Agent v6.6.1**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
+This edition of the handbook documents **Mercury Agent v6.7.0**, the current release. It describes how Mercury works now and does not repeat when a feature arrived. What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md) (short) and in [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) (in detail). References such as "GAPS §2cd" name a technical entry in part 3 of that file.
 
 To see which version you run, type `mercury --version`; to get the newest one, see [§1.9](#19-updating-mercury).
 
@@ -258,7 +258,7 @@ npm run build        # tsc project references → each package's dist/
 `npm run build` runs `tsc -b packages/cli packages/server`, which transitively builds every package through TypeScript project references. When it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.6.1"
+node packages/cli/dist/bin.js version      # → "mercury 6.7.0"
 node packages/cli/dist/bin.js doctor       # environment health check (see Appendix C)
 ```
 
@@ -610,7 +610,7 @@ You can change the model at three scopes, from most permanent to most transient:
 | **This session** | `/model <id>` inside a chat | For that session |
 | **This one turn** | `mercury chat --model <id> "…"` | For that single message |
 
-`/model` with no argument shows the current model; `/model auto` hands the choice back to the router.
+`/model` with no argument shows the model in use; `/model auto` goes back to the usual one. In a conversation with a project folder that is `tools.projectFolders.model`, when it is set.
 
 ## 2.6 The model router (let Mercury choose)
 
@@ -769,7 +769,7 @@ Runs are **first-class and fully recorded**. You don't need to think about them 
 
 Mercury's web **Chat** panel can **talk and listen**. Voice mode is a ChatLLM-style layer on top of the ordinary text chat: it never changes what the agent does, only how you give it input and receive its answer. It has two parts: a **Read aloud** button below every answer, which is always there and does nothing until you press it, and three independent controls in the header, **all off by default**, for speaking and for having every new answer read by itself. What your browser cannot do, Mercury does on its server (see *How it picks an engine*). Nothing about voice is required: as long as you press nothing, the chat stays the text experience of §3.1.
 
-> **👤 For users — the one-paragraph version.** Every answer has a **Read aloud** button below it: press it to hear that answer, press it again to stop. This works at once, without switching anything on. The controls in the header of the Chat panel are for more: the **🔊 / 🔇** button makes Mercury read *every new answer* by itself. The **microphone** button lets you *speak instead of type*; while it listens the mic pulses red and a "listening…" hint appears. The **🗣 / 🖐** button decides whether what you dictate is *sent automatically* or just dropped into the input box for you to edit first. The two switches remember your choice in the browser, and all three controls start **off** — you opt in.
+> **👤 For users — the one-paragraph version.** Every answer has a **Read aloud** button below it: press it to hear that answer, press it again to stop. This works at once, without switching anything on. The controls in the header of the Chat panel are for more: the **🔊 / 🔇** button makes Mercury read *every new answer* by itself. The **microphone** button lets you *speak instead of type*; while it listens the mic pulses red, and a pause of two seconds ends it. The **🗣 / 🖐** button decides whether what you dictate is *sent automatically* or just dropped into the input box for you to edit first. The two switches remember your choice in the browser, and all three controls start **off** — you opt in.
 
 ### Read one answer aloud
 
@@ -795,15 +795,15 @@ The button does not depend on the switches below. Starting the microphone or a n
 Settings → Voice decides; the default for both directions is *Automatic*:
 
 - **Mercury's own voice**. Voice works with every language model: `mercury voice install`, or the button in Settings → Voice, downloads a voice and a speech recognition (about 320 MB) that run on the computer Mercury runs on, without a key and without sending anything anywhere.
-- **Speech-to-text.** *Automatic* uses Mercury's own voice when that is what listens on the server. Otherwise it uses the browser's own recognition (`SpeechRecognition` / `webkitSpeechRecognition`); if the browser has none, cannot reach its speech service, or never answers, Mercury records with `MediaRecorder` and `POST`s the audio to **`/api/voice/transcribe`**. You can also choose one way for good. Note that browsers may send the audio to their vendor's speech service.
+- **Speech-to-text.** *Automatic* uses Mercury's own voice when that is what listens on the server. Otherwise it uses the browser's own recognition (`SpeechRecognition` / `webkitSpeechRecognition`); if the browser has none, cannot reach its speech service, or does not answer, Mercury records with `MediaRecorder` and `POST`s the audio to **`/api/voice/transcribe`**. On an iPhone or iPad it always records when the server can write it down, because the recognition of iOS 27 hears nothing after the first time in a tab ([WebKit bug 326069](https://bugs.webkit.org/show_bug.cgi?id=326069)). A recording ends by itself after two seconds without speech; the microphone is opened for each recording and closed after it. You can also choose one way for good. Note that browsers may send the audio to their vendor's speech service.
 - **Text-to-speech.** *Automatic* uses the server's natural voices (**`POST /api/voice/speak`**: OpenAI or OpenRouter when there is a key, otherwise Mercury's own voice when it is downloaded), and otherwise the best-rated browser voice; novelty voices are skipped. The voice and the speed are selectable, and **Listen to this voice** plays a sample.
 - **Language.** Dictation follows the interface language (German UI → `de-DE`, otherwise `en-US`). For read-aloud the language of the answer itself is detected, so an English answer in a German UI is not read with a German voice.
 
 Before the assistant's markdown is spoken it is run through a **"speakable text" filter** that strips code fences, URLs, markdown punctuation and other things that sound like noise when read aloud, so the voice reads the prose, not the syntax.
 
-> **🧑‍💻 For developers — where it lives and how it's tested.** The voice logic is isolated in a dependency-free module **`packages/server/public/js/voice.js`** — pure helpers for the markdown→speech stripper (`speakableText`), language resolution (`resolveSpeechLang`), voice selection (`pickVoice`), and capability/fallback selection, plus thin speaker/listener wrappers. `packages/server/public/js/chat.js` consumes it to wire the header buttons and the button of each answer (`readButton`; `chat.reading` holds the answer being read, `stopReading` ends it); styling (the pulsing-mic animation, the toggle states and the filled button) is in `packages/server/public/styles.css`. The server side is `POST /api/voice/transcribe` and `POST /api/voice/speak`; Mercury's own voice lives in `packages/core/src/voice/local/` and is covered by `tests/voice-local.test.ts`. The EN/DE i18n keys — `chat.readAloud*`, `chat.listening`, `chat.autoSend*` — keep both locale catalogs at full parity. The pure helpers are covered by **26 offline unit tests** in `tests/voice-web.test.ts`, which inject *fake* browser globals (no real microphone, speaker or DOM); `tests/webui-chat.test.ts` checks the wiring of the button in the source.
+> **🧑‍💻 For developers — where it lives and how it's tested.** The voice logic is isolated in a dependency-free module **`packages/server/public/js/voice.js`** — pure helpers for the markdown→speech stripper (`speakableText`), language resolution (`resolveSpeechLang`), voice selection (`pickVoice`), and capability/fallback selection, plus thin speaker/listener wrappers. Recording, the end after a pause and the check for a microphone that gives no sound are in **`packages/server/public/js/recorder.js`**, covered by `tests/voice-recorder.test.ts`. `packages/server/public/js/chat.js` consumes it to wire the header buttons and the button of each answer (`readButton`; `chat.reading` holds the answer being read, `stopReading` ends it); styling (the pulsing-mic animation, the toggle states and the filled button) is in `packages/server/public/styles.css`. The server side is `POST /api/voice/transcribe` and `POST /api/voice/speak`; Mercury's own voice lives in `packages/core/src/voice/local/` and is covered by `tests/voice-local.test.ts`. The EN/DE i18n keys — `chat.readAloud*`, `chat.listening`, `chat.autoSend*` — keep both locale catalogs at full parity. The pure helpers are covered by **26 offline unit tests** in `tests/voice-web.test.ts`, which inject *fake* browser globals (no real microphone, speaker or DOM); `tests/webui-chat.test.ts` checks the wiring of the button in the source.
 
-> **A note on honesty (voice).** The browser-native path depends on APIs that **vary by browser**: Firefox and older Safari have no `SpeechRecognition` (there Mercury records and writes it down on the server), and `speechSynthesis` voice availability differs per OS/browser. The pure helpers are unit-tested offline, but the **DOM wiring in `chat.js` — the actual button clicks, the live mic stream and real `speechSynthesis` playback — is not exercised in CI** (there is no headless browser with a microphone in the suite). The **Read aloud** button was operated by hand-run scripts in Chromium and in WebKit with an iPad profile, not on a real iPad. Treat voice mode as a tested *core* with a hand-verified *edge*. See [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) §2c for the precise caveat and §2cd for the button.
+> **A note on honesty (voice).** The browser-native path depends on APIs that **vary by browser**: Firefox and older Safari have no `SpeechRecognition` (there Mercury records and writes it down on the server), and `speechSynthesis` voice availability differs per OS/browser. The pure helpers are unit-tested offline, but the **DOM wiring in `chat.js` — the actual button clicks, the live mic stream and real `speechSynthesis` playback — is not exercised in CI** (there is no headless browser with a microphone in the suite). The **Read aloud** button was operated by hand-run scripts in Chromium and in WebKit with an iPad profile, not on a real iPad. Several dictations in a row were run the same way with a sound file as the microphone: in Chromium with its own recorder, in WebKit with a stand-in for the recorder (WebKit for Linux has none), in Firefox with the second click as the end. Treat voice mode as a tested *core* with a hand-verified *edge*. See [`CHANGELOG_DETAILS.md`](./CHANGELOG_DETAILS.md) §2c for the precise caveat and §2cd for the button.
 
 ## 3.8 Live agentic status & the traffic light
 
@@ -853,13 +853,17 @@ The button next to the folder shows the mode of the conversation. You can change
 
 On the command line `mercury code` works on the project in the current folder and asks before changes; `--plan`, `--ask` and `--auto` choose the mode, `--folder <dir>` another folder. In an editor the modes are in its own menu, in any chat `/code` shows and changes them.
 
+### Which model does the work
+
+You can choose the model yourself, and your choice always counts. The name above the conversation shows the model in use; a click on it opens the list. In any chat `/model` shows and changes it, on the command line also `mercury code --model <provider/model>`, and in an editor such as Zed a menu next to the mode. Without a choice Mercury takes the model set for project folders, or else its default model.
+
 "Activity" above the answer lists each step with its file or command; a click on a step shows its result. When Mercury finishes, a line under the answer says whether the changes were checked.
 
 ![After the work: the decisions, the list of steps with their files and commands, and the answer](screenshots/code-mode-steps.png)
 
 `/rollback` takes back changes, also those made by a shell command.
 
-> **🛠 For admins.** The container needs Docker. Its image is built once on first use (about 900 MB, access to Docker Hub and the Debian package servers). Memory, processors, steps, an image of your own and a fixed model are set under `tools.projectFolders`. For private repositories the server needs `GH_TOKEN`; only an admin may copy those.
+> **🛠 For admins.** The container needs Docker. Its image is built once on first use (about 900 MB, access to Docker Hub and the Debian package servers). Memory, processors, steps, an image of your own and the usual model are set under `tools.projectFolders`. For private repositories the server needs `GH_TOKEN`; only an admin may copy those.
 
 ---
 
@@ -2091,14 +2095,18 @@ ACP lets an editor open a session and prompt the Mercury agent. Mercury speaks i
 ```jsonc
 {
   "agent_servers": {
-    "Mercury": { "command": "mercury", "args": ["acp", "serve"] }
+    "Mercury": { "type": "custom", "command": "mercury", "args": ["acp", "serve"] }
   }
 }
 ```
 
-Then open Zed's agent panel, press **+** and choose **Mercury**. The menu below the message box shows the mode: Plan, Ask, Auto or Chat.
+Then open Zed's agent panel, press **+** and choose **Mercury**. Two menus below the message box show the mode (Plan, Ask, Auto or Chat) and the model; choose another one there at any time. Zed remembers your choice for new threads.
+
+The line `"type": "custom"` matters: without it Zed forgets the command as soon as you choose a mode or a model, and the next start fails with "not registered".
 
 ![Mercury in the editor Zed: the steps with their files, the lines that would change, and the choices Allow once, Allow all file changes and Reject](screenshots/code-mode-zed.png)
+
+![The menu for the model in Zed, next to the mode](screenshots/model-menu-zed.png)
 
 The session runs as the local admin user unless you add `"--user", "<name>"` to `args` — ACP advertises no auth methods, so identity is fixed at launch. During a turn Mercury streams the answer (`agent_message_chunk`) and each tool call (`tool_call` / `tool_call_update`), asks the editor for permission via `session/request_permission` whenever Mercury's approval rules would ask (fail-closed), and reads or writes files through the editor when it advertises `fs` support (so unsaved buffers are seen). `session/cancel` really aborts the turn. Sessions are not resumable across restarts (`loadSession: false`). `mercury acp info` and `mercury acp methods` (both accept `--json`) show the negotiated surface.
 
@@ -2107,7 +2115,7 @@ The session runs as the local admin user unless you add `"--user", "<name>"` to 
 `mercury lsp serve` speaks LSP over stdio with standard `Content-Length` framing, so any editor that can launch a generic language server can reach it. It tracks opened documents (full sync) and answers `workspace/executeCommand` for three commands — `mercury.prompt` (run one agent turn; answers `{ output, stopReason }` and streams `$/progress`), `mercury.tools.list` and `mercury.tools.call` — plus the vendor extensions `_mercury/agent/prompt` and `_mercury/tools/list|call`. Point your editor's language-client configuration at the command `mercury` with the arguments `lsp serve` (add `--user <name>` to run as another user). `mercury lsp info` and `mercury lsp methods` show the surface.
 
 > **Status.** Both servers are exercised by deterministic offline tests (`tests/acp.test.ts`,
-> `tests/lsp.test.ts`) against injected stubs. ACP was also tried in Zed 1.33.0 on Linux with a stand-in model. LSP has not
+> `tests/lsp.test.ts`) against injected stubs. ACP was also tried in Zed 1.33.0 on Linux with real models. LSP has not
 > been tried in a real VS Code or Neovim.
 
 ### Any language — the HTTP API
@@ -2226,11 +2234,11 @@ Invoke as `mercury <command>` (after `npm link` or the published bin) or `node p
 | `doctor` | Environment/config health check | — |
 | `update` | Update Mercury: an npm install gets the new package, a git checkout runs `git pull --ff-only`, `npm install`, `npm run build`. Restart yourself afterwards (§1.9) | — |
 | `help [topic]` | Help; with a topic prints that help doc | — |
-| `version`, `-v` | Print the version (**mercury 6.6.1**) | — |
+| `version`, `-v` | Print the version (**mercury 6.7.0**) | — |
 
-> **Version note.** This handbook documents the **Mercury Agent v6.6.1** release (every workspace
-> `package.json` is `6.6.1`). `mercury version` resolves its string dynamically from the CLI
-> package.json, so it reports **mercury 6.6.1** and tracks the release automatically. The full,
+> **Version note.** This handbook documents the **Mercury Agent v6.7.0** release (every workspace
+> `package.json` is `6.7.0`). `mercury version` resolves its string dynamically from the CLI
+> package.json, so it reports **mercury 6.7.0** and tracks the release automatically. The full,
 > always-current command list is `mercury help` (and `GUIDE.md` Appendix A).
 
 ## Appendix B — Data directory layout

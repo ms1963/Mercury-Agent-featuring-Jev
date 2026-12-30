@@ -2,7 +2,8 @@
  *  trace, run-settings popover, attachments, mic, audio playback, feedback. Dependency-free. */
 import { api, apiCached, esc, h, markdown, safe, state, stream, t, toast, when } from './core.js';
 import { confirmDialog, promptDialog } from './modal.js';
-import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, isLocalVoice, listenErrorKey, recognitionNeedsServer, serverCan, speakableText, speechRequest, supportsSpeechRecognition, toWav } from './voice.js';
+import { createRecognitionListener, createServerVoice, createSpeaker, createVoicePrefs, isAppleTouch, isLocalVoice, listenErrorKey, listenPath, recognitionNeedsServer, serverCan, speakableText, speechRequest, supportsSpeechRecognition, toWav } from './voice.js';
+import { canOpenMicrophone, createRecorder } from './recorder.js';
 import { settings } from './settings.js';
 import { buildCompanionAside, isCompanionCollapsed, setCompanionCollapsed } from './companion.js';
 import { changesView, checkNote, createModePicker, rememberText } from './code-mode.js';
@@ -15,6 +16,7 @@ import {
   formatBytes,
   isTerminalPhase,
   lastUserText,
+  modelInUse,
   normalizeSessions,
   renderCommandOutput,
   shownResult,
@@ -38,7 +40,7 @@ import {
   verifyText,
 } from './receipt-format.js';
 
-const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, attach: null, recorder: null, listener: null, lastUser: '', reading: null, turnSeq: 0 };
+const chat = { sessionId: localStorage.getItem('mercury.session') || undefined, attachments: [], running: null, attach: null, recorder: null, listener: null, lastUser: '', reading: null, turnSeq: 0, model: null };
 
 // Hands-free voice state, persisted via the shared settings store so the Settings panel and the
 // chat voice toggles read/write the SAME localStorage keys (no duplicated state).
@@ -621,6 +623,7 @@ async function send(ui, text) {
   ui.clearEmpty();
   chat.lastUser = text;
   const opts = Object.fromEntries(['model', 'pattern', 'personality'].map((k) => [k, ui[k].value || undefined]));
+  if (chat.model) opts.model = undefined; // the conversation has its own (`/model`)
   const userB = bubble('user', text);
   if (chat.attachments.length) userB.meta.append(...chat.attachments.map((a) => h('span.chip', {}, `📎 ${a.name}`)));
   fillUserActions(userB);
@@ -662,6 +665,7 @@ async function send(ui, text) {
           ui.folder.show(d.data?.folder, d.data?.code);
           if (d.data?.folder) ui.folder.refresh().catch(() => {});
         } else if (chat.turnSeq === myTurn && d.data?.code !== undefined) ui.mode.show(d.data.code, !!ui.folder.current); // `/code`
+        if (chat.turnSeq === myTurn && (d.data?.model !== undefined || d.command === 'new')) ui.showModel(d.data?.model); // `/model`
         // Turn was queued behind an in-flight turn on this session: no answer streamed here.
         // Surface a notice and poll the queue so the background answer appears when it finishes.
         if (d.queued) { surfaceQueued(ui, b, d.sessionId || chat.sessionId, myTurn); return; }
@@ -805,6 +809,7 @@ async function loadHistory(ui) {
   }
   if (!r || !r.messages) { setSession(undefined); return ui.showEmpty(); }
   ui.folder.show(r.session?.folder, r.session?.code);
+  ui.showModel(r.session?.model);
   ui.messages.replaceChildren();
   // v5.16.0: run receipts keyed by run id, and since v6.6.1 the notes under an answer. A run can leave several
   // assistant messages; both go under the LAST shown one of that run (the final reply), like in the live chat.
@@ -863,11 +868,12 @@ function onTranscript(ui, text) {
   }
 }
 
-/** Show/clear the "listening…" state on the mic button. */
-function setMicState(ui, listening) {
+/** Show/clear the "listening" state on the mic button; the hint stands where the prompt will be. */
+function setMicState(ui, listening, hint) {
   ui.mic.textContent = listening ? '🔴' : '🎤';
   ui.mic.title = listening ? t('chat.listening') : t('chat.record');
   ui.mic.classList.toggle('listening', !!listening);
+  ui.input.placeholder = hint ?? (listening ? t('chat.listening') : t('chat.placeholder'));
 }
 
 /** Browser speech recognition; shows what it understands while the user speaks. */
@@ -879,8 +885,7 @@ function startRecognition(ui, canRecord) {
     localeOf: () => state.locale,
     onState: (st) => {
       setMicState(ui, st === 'listening');
-      ui.input.placeholder = st === 'listening' ? t('chat.listening') : t('chat.placeholder');
-      // The recognition service is out of reach: from now on record here and let the server listen.
+      // The browser cannot do it: from now on record here and let the server listen.
       if (st === 'idle' && record) { toast(t('voice.switched')); safe(() => startRecording(ui))(); }
       // Some browsers offer speech recognition that never answers: say so, and record the next time.
       else if (st === 'idle' && silent && Date.now() - started > 2000) {
@@ -891,8 +896,8 @@ function startRecognition(ui, canRecord) {
     onInterim: (text) => { silent = false; ui.input.placeholder = text; },
     onFinal: (text) => { silent = false; onTranscript(ui, text); },
     onError: (code) => {
+      if (code === 'aborted') return; // stopped without a word: the same as silence
       silent = false;
-      if (code === 'aborted') return;
       if (canRecord && recognitionNeedsServer(code)) { chat.recognitionBroken = true; record = true; return; }
       toast(t(listenErrorKey(code)), true);
     },
@@ -900,40 +905,33 @@ function startRecognition(ui, canRecord) {
   chat.listener.start();
 }
 
-/** Record until the next click and let the server write down what was said. */
+/** Record until the user pauses or clicks again, and let the server write down what was said. */
 async function startRecording(ui) {
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast(t(listenErrorKey('insecure')), true);
-  let media;
+  const recorder = createRecorder();
+  chat.recorder = recorder;
+  let r;
   try {
-    media = await navigator.mediaDevices.getUserMedia({ audio: true });
-  } catch (err) {
-    return toast(t(listenErrorKey(err?.name)), true);
-  }
-  const rec = new MediaRecorder(media);
-  const chunks = [];
-  const limit = setTimeout(() => rec.state !== 'inactive' && rec.stop(), 5 * 60_000);
-  rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
-  rec.onstop = safe(async () => {
-    clearTimeout(limit);
-    media.getTracks().forEach((tr) => tr.stop());
+    r = await recorder.record({
+      onOpen: (auto) => setMicState(ui, true, auto === null ? undefined : t(auto ? 'voice.recordingPause' : 'voice.recording')),
+      onLevel: (level) => ui.mic.style.setProperty('--mic-level', level.toFixed(2)),
+    });
+  } finally {
     chat.recorder = null;
     setMicState(ui, false);
-    ui.input.placeholder = t('chat.transcribing');
-    try {
-      let blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
-      if ((await voiceServer())?.stt?.wav) blob = await toWav(blob);
-      const path = `/api/voice/transcribe${voiceChoice.listen === 'local' ? '?provider=local' : ''}`;
-      const text = blob.size ? (await api(path, { body: blob })).text : '';
-      if (text?.trim()) onTranscript(ui, text);
-      else toast(t(listenErrorKey('empty')), true);
-    } finally {
-      ui.input.placeholder = t('chat.placeholder');
-    }
-  });
-  rec.start();
-  chat.recorder = rec;
-  setMicState(ui, true);
-  ui.input.placeholder = t('voice.recording');
+  }
+  if (r.problem) return toast(t(listenErrorKey(r.problem)), true);
+  if (!r.blob) return;
+  ui.input.placeholder = t('chat.transcribing');
+  try {
+    const blob = (await voiceServer())?.stt?.wav ? await toWav(r.blob) : r.blob;
+    const path = `/api/voice/transcribe${voiceChoice.listen === 'local' ? '?provider=local' : ''}`;
+    const { text } = await api(path, { body: blob });
+    if (text?.trim()) onTranscript(ui, text);
+    else toast(t(listenErrorKey('empty')), true);
+  } finally {
+    // The next recording may already be running and shows its own hint.
+    if (!chat.recorder && !chat.listener?.active) setMicState(ui, false);
+  }
 }
 
 /** Microphone button: start, or stop what is running. Settings → Voice can fix the way it listens. */
@@ -943,23 +941,23 @@ async function micClick(ui) {
   if (chat.recorder) return chat.recorder.stop();
   if (chat.micStarting) return;
   chat.micStarting = true;
+  const wish = voiceChoice.listen;
+  let canRecord;
+  let path;
   try {
     stopReading(); // otherwise the microphone hears the answer
-    const wish = voiceChoice.listen;
     const server = await voiceServer();
-    const canRecord = serverCan('stt', wish, server);
-    // Mercury's own voice is there: free, private and the same in every browser, so nothing else is tried first.
-    const own = canRecord && isLocalVoice(wish, server?.stt);
-    const canRecognise = supportsSpeechRecognition();
-    // Mercury's own voice was chosen so that nothing goes online: never use the browser's service instead.
-    if (wish === 'local' && !canRecord) toast(t('voice.errLocalMissing'), true);
-    else if (canRecognise && !own && wish !== 'server' && (wish === 'browser' || !canRecord || !chat.recognitionBroken)) startRecognition(ui, canRecord && wish !== 'browser');
-    else if (canRecord) await startRecording(ui);
-    else if (canRecognise) startRecognition(ui, false);
-    else toast(t('voice.errNoService'), true);
+    canRecord = serverCan('stt', wish, server);
+    path = listenPath({
+      wish, canRecord, own: canRecord && isLocalVoice(wish, server?.stt),
+      canRecognise: supportsSpeechRecognition(), broken: chat.recognitionBroken, appleTouch: isAppleTouch() && canOpenMicrophone(),
+    });
   } finally {
     chat.micStarting = false;
   }
+  if (path === 'record') return startRecording(ui);
+  if (path === 'recognise') return startRecognition(ui, canRecord && wish !== 'browser');
+  toast(t(path === 'missing' ? 'voice.errLocalMissing' : 'voice.errNoService'), true);
 }
 
 /** Auto-grow the composer textarea up to a cap. */
@@ -1048,7 +1046,7 @@ function closePopover(pop) {
 export async function renderChat(view) {
   const models = await apiCached('/api/models').catch(() => ({ providers: [], patterns: [], personalities: [] }));
   const select = (items, label) => h('select', { title: label }, h('option', { value: '' }, `${label}: ${t('chat.default')}`), items.map((v) => h('option', { value: v.name ?? v }, v.title ?? v.name ?? v)));
-  const modelOpts = [...new Set([models.defaultModel, ...(models.profiles || []).map((p) => p.id ?? p.name ?? p), ...models.providers.map((p) => `${p}/`)].filter((x) => typeof x === 'string' && !x.endsWith('/')))];
+  const modelOpts = [...new Set([models.folderModel, models.defaultModel, ...(models.profiles || []).map((p) => p.id ?? p.name ?? p), ...models.providers.map((p) => `${p}/`)].filter((x) => typeof x === 'string' && !x.endsWith('/')))];
   const ui = {
     messages: h('div.messages'),
     input: h('textarea', { placeholder: t('chat.placeholder'), title: t('chat.newLine', 'Shift+Enter starts a new line'), rows: 1 }),
@@ -1061,7 +1059,7 @@ export async function renderChat(view) {
     readAloud: h('button.ghost', {}, '🔇'),
     autoSend: h('button.ghost', {}, '🖐'),
     charHint: h('span.small.muted.char-hint'),
-    modelPill: h('span.model-pill'),
+    modelPill: h('button.model-pill', { type: 'button' }),
     gear: h('button.ghost', { title: t('chat.runSettings') }, '⚙'),
     copyChatBtn: h('button.ghost.copy-chat-btn', { title: t('chat.copyChat'), 'aria-label': t('chat.copyChat') }, h('span.copy-chat-ico', {}, '⧉'), h('span.copy-chat-label', {}, t('chat.copyChatShort'))),
     switchBtn: h('button.ghost', { title: t('chat.conversations') }, '🗂'),
@@ -1085,7 +1083,7 @@ export async function renderChat(view) {
     sessionId: () => chat.sessionId,
     popover,
     mode: ui.mode,
-    onChange: () => { if (ui.messages.querySelector('.empty-state')) ui.showEmpty(); },
+    onChange: () => { updatePill(); if (ui.messages.querySelector('.empty-state')) ui.showEmpty(); },
   });
 
   // ---- Empty state (fresh chat) --------------------------------------------
@@ -1103,14 +1101,39 @@ export async function renderChat(view) {
   ui.clearEmpty = () => { ui.messages.querySelector('.empty-state')?.remove(); };
 
   // ---- Run-settings popover + model pill -----------------------------------
-  const updatePill = () => { ui.modelPill.textContent = settings.model || models.defaultModel || t('chat.default'); };
+  function updatePill() {
+    const where = { inFolder: !!ui.folder.current, folderModel: models.folderModel, defaultModel: models.defaultModel };
+    const usual = modelInUse(where);
+    const model = modelInUse({ own: chat.model, picked: settings.model, ...where }) || t('chat.default');
+    ui.model.options[0].textContent = `${t('chat.model')}: ${t('chat.default')}${usual ? ` (${usual})` : ''}`;
+    ui.modelPill.textContent = model;
+    ui.modelPill.title = `${t('chat.model')}: ${model}. ${t('chat.modelChange', 'Click to choose another one')}`;
+    ui.modelPill.setAttribute('aria-label', ui.modelPill.title);
+  }
+  /** The model this conversation got with `/model`, or none. */
+  ui.showModel = (own) => {
+    chat.model = own || null;
+    const chosen = chat.model ?? settings.model ?? '';
+    if (![...ui.model.options].some((o) => o.value === chosen)) ui.model.append(h('option', { value: chosen }, chosen)); // `/model` takes any
+    ui.model.value = chosen;
+    updatePill();
+  };
   for (const k of ['model', 'pattern', 'personality']) ui[k].onchange = () => { settings[k] = ui[k].value; updatePill(); };
-  updatePill();
+  // A choice here holds for all conversations of this browser. One that had its own model follows it from now on.
+  ui.model.onchange = safe(async () => {
+    settings.model = ui.model.value;
+    const had = chat.model;
+    chat.model = null;
+    updatePill();
+    if (had && chat.sessionId) await api(`/api/sessions/${chat.sessionId}`, { method: 'PATCH', body: { model: null } });
+  });
+  ui.showModel(null);
   const runPopover = h('div.popover.hidden', {},
     h('div.popover-row', {}, h('label', {}, t('chat.model')), ui.model),
     h('div.popover-row', {}, h('label', {}, t('chat.pattern')), ui.pattern),
     h('div.popover-row', {}, h('label', {}, t('chat.personality')), ui.personality));
   ui.gear.onclick = () => togglePopover(runPopover, ui.gear);
+  ui.modelPill.onclick = () => togglePopover(runPopover, ui.modelPill);
 
   // ---- Conversation switcher -----------------------------------------------
   const switchList = h('div.switcher-list');
@@ -1141,7 +1164,7 @@ export async function renderChat(view) {
       const del = h('button.ghost.danger', { title: t('common.delete'), onclick: safe(async () => {
         if (!(await confirmDialog(t('common.confirmDelete'), { danger: true }))) return;
         await api(`/api/sessions/${s.id}`, { method: 'DELETE' });
-        if (s.id === chat.sessionId) { setSession(undefined); ui.folder.show(null); ui.messages.replaceChildren(); ui.showEmpty(); }
+        if (s.id === chat.sessionId) { setSession(undefined); ui.folder.show(null); ui.showModel(null); ui.messages.replaceChildren(); ui.showEmpty(); }
         refreshSwitcher();
       }) }, '🗑');
       return h('div.switch-row', {}, open, rename, del);
@@ -1242,7 +1265,7 @@ export async function renderChat(view) {
     flashCopied(btn, btn.querySelector('.copy-code-ico'), btn.querySelector('.copy-code-label'));
   }));
 
-  const newBtn = h('button', { onclick: () => { chat.turnSeq += 1; setSession(undefined); chat.lastUser = ''; ui.folder.show(null); ui.messages.replaceChildren(); ui.showEmpty(); } }, t('chat.newSession'));
+  const newBtn = h('button', { onclick: () => { chat.turnSeq += 1; setSession(undefined); chat.lastUser = ''; ui.folder.show(null); ui.showModel(null); ui.messages.replaceChildren(); ui.showEmpty(); } }, t('chat.newSession'));
   // ---- Companion side panel (daemon output alongside the conversation) -------------------------
   const companion = buildCompanionAside({
     onSendToChat: (text) => {

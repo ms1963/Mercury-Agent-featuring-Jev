@@ -112,7 +112,7 @@ router:
 #     memory: 4g
 #     cpus: 2
 #     maxIterations: 100       # steps per message
-#     model: ''                # fixed model for these conversations, e.g. openrouter/openai/gpt-6.2-sol
+#     model: ''                # model for these conversations, unless the user chooses one, e.g. openrouter/anthropic/claude-sonnet-5.6
 #   # What Mercury may do in such a conversation without asking. `mercury help code-mode` explains it.
 #   codeMode:
 #     default: ask             # ask | plan | auto | off (off = normal chat)

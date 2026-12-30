@@ -443,8 +443,10 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     const b = req.body as Body;
     const folder = folderOf(b);
     const code = codeOf(b, 'code');
+    const model = b.model === undefined ? undefined : b.model === null ? null : str(b.model, 'model');
     const session = m.memory.episodic.getSession(id);
-    if ((folder !== undefined || code !== undefined) && (!session || session.userId !== p.userId)) throw new HttpError(404, 'session not found');
+    if ((folder !== undefined || code !== undefined || model !== undefined) && (!session || session.userId !== p.userId)) throw new HttpError(404, 'session not found');
+    if (model && model !== 'auto') m.providers.resolve(model);
     if (session && folder !== undefined) {
       // A folder that is still being filled can be chosen already; a turn there has to wait for it.
       if (folder && !m.folders.list(p).some((f) => f.name === folder && f.state === 'copying')) requireProjectFolder(m.config.dataDir, p.username, folder);
@@ -455,7 +457,8 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
       if (code && !m.memory.episodic.getSession(id)?.meta.folder) throw new HttpError(400, 'code mode needs a project folder: choose one first');
       m.agent.setCodeMode(id, code); // reaches a run that is going on, too
     }
-    if (b.title !== undefined || (folder === undefined && code === undefined)) m.db.run('UPDATE sessions SET title = ? WHERE id = ? AND user_id = ?', String(b.title ?? ''), id, p.userId);
+    if (model !== undefined) m.memory.episodic.updateSession(id, { model: model ?? undefined });
+    if (b.title !== undefined || (folder === undefined && code === undefined && model === undefined)) m.db.run('UPDATE sessions SET title = ? WHERE id = ? AND user_id = ?', String(b.title ?? ''), id, p.userId);
     return { ok: true };
   });
   // Delete every session the panel lists (v5.22.0): a user's own, or for an admin those of all users.

@@ -111,6 +111,25 @@ export interface AcpModes {
   availableModes: Array<{ id: string; name: string; description?: string }>;
 }
 
+/** The models a session offers in the editor, and the one it works with. */
+export interface AcpModels {
+  currentModelId: string;
+  availableModels: Array<{ id: string; name: string; description?: string }>;
+}
+
+/**
+ * What the editor shows as menus of a session (`configOptions`, `session/set_config_option`). An editor that knows
+ * them ignores `modes`, so the modes are in here as well.
+ */
+export function configOptions({ modes, models }: Pick<AcpSession, 'modes' | 'models'>): Array<Record<string, unknown>> {
+  const menu = (id: string, name: string, currentValue: string, options: Array<{ id: string; name: string; description?: string }>) =>
+    ({ id, name, category: id, type: 'select', currentValue, options: options.map(({ id: value, ...o }) => ({ value, ...o })) });
+  return [
+    ...(modes ? [menu('mode', 'Mode', modes.currentModeId, modes.availableModes)] : []),
+    ...(models ? [menu('model', 'Model', models.currentModelId, models.availableModels)] : []),
+  ];
+}
+
 /**
  * Capabilities the *client* (editor) advertises in `initialize`. Mercury negotiates against these:
  * when the client offers client-mediated filesystem access the agent routes file reads/writes through
@@ -137,6 +156,8 @@ export interface AcpPromptOptions {
   cwd?: string;
   /** The mode chosen in the editor; undefined when the session offers none. */
   mode?: string;
+  /** The model chosen in the editor; undefined as long as nobody chose one. */
+  model?: string;
   /** Abort signal raised when the client sends `session/cancel`. */
   signal?: AbortSignal;
   /** Push a `session/update` sub-notification (streaming chunks / tool calls). */
@@ -162,6 +183,8 @@ export interface AcpAgent {
   runPrompt(input: string, opts: AcpPromptOptions): Promise<{ output: string; stopReason?: AcpStopReason; streamed?: boolean }>;
   /** The modes of a session in this folder; undefined when there is nothing to choose. */
   modes?(cwd: string | undefined): AcpModes | undefined;
+  /** The models a session in this folder can work with; undefined when there is nothing to choose. */
+  models?(cwd: string | undefined): AcpModels | undefined;
   /** The mode was changed, possibly in the middle of a turn. */
   setMode?(sessionId: string, mode: string): void;
   /** List the Mercury tool specs reachable over ACP (optional extension surface). */
@@ -175,6 +198,9 @@ export interface AcpSession {
   id: string;
   cwd?: string;
   modes?: AcpModes;
+  models?: AcpModels;
+  /** Set once the user chose a model in the editor. */
+  model?: string;
   /** Monotonic counter used to mint stable session ids when no id generator is injected. */
   turns: number;
   /** Set when the client cancels the in-flight turn. */
@@ -295,6 +321,23 @@ export function promptText(blocks: unknown): string {
 
 // ── method dispatch ──────────────────────────────────────────────────────────
 
+function chooseMode(agent: AcpAgent, session: AcpSession, value: unknown): boolean {
+  const mode = session.modes?.availableModes.find((x) => x.id === value);
+  if (!session.modes || !mode) return false;
+  session.modes = { ...session.modes, currentModeId: mode.id };
+  agent.setMode?.(session.id, mode.id);
+  return true;
+}
+
+/** Counts from the next message on: a turn that is going on keeps its model. */
+function chooseModel(session: AcpSession, value: unknown): boolean {
+  const model = session.models?.availableModels.find((x) => x.id === value);
+  if (!session.models || !model) return false;
+  session.models = { ...session.models, currentModelId: model.id };
+  session.model = model.id;
+  return true;
+}
+
 /**
  * Handle one parsed JSON-RPC message. Pure with respect to IO: all side effects are the returned
  * response and any `emit`ted notifications. Returns `null` for notifications (no response expected).
@@ -340,19 +383,27 @@ export async function handleAcpMessage(
         const sid = state.nextSessionId();
         const cwd = typeof params.cwd === 'string' ? params.cwd : undefined;
         const modes = agent.modes?.(cwd);
-        state.sessions.set(sid, { id: sid, cwd, turns: 0, cancelled: false, ...(modes ? { modes } : {}) });
-        return respond(id, notification, { sessionId: sid, ...(modes ? { modes } : {}) });
+        const models = agent.models?.(cwd);
+        state.sessions.set(sid, { id: sid, cwd, turns: 0, cancelled: false, ...(modes ? { modes } : {}), ...(models ? { models } : {}) });
+        return respond(id, notification, { sessionId: sid, ...(modes ? { modes } : {}), ...(modes || models ? { configOptions: configOptions({ modes, models }) } : {}) });
       }
 
       case 'session/set_mode': {
         if (!state.initialized) return guardInit(id, notification);
         const session = state.sessions.get(String(params.sessionId));
         if (!session) return respond(id, notification, undefined, acpError(id, ACP_ERROR.invalidParams, `unknown session "${String(params.sessionId)}"`));
-        const mode = session.modes?.availableModes.find((x) => x.id === params.modeId);
-        if (!session.modes || !mode) return respond(id, notification, undefined, acpError(id, ACP_ERROR.invalidParams, `unknown mode "${String(params.modeId)}"`));
-        session.modes = { ...session.modes, currentModeId: mode.id };
-        agent.setMode?.(session.id, mode.id);
+        if (!chooseMode(agent, session, params.modeId)) return respond(id, notification, undefined, acpError(id, ACP_ERROR.invalidParams, `unknown mode "${String(params.modeId)}"`));
         return respond(id, notification, {});
+      }
+
+      case 'session/set_config_option': {
+        if (!state.initialized) return guardInit(id, notification);
+        const session = state.sessions.get(String(params.sessionId));
+        if (!session) return respond(id, notification, undefined, acpError(id, ACP_ERROR.invalidParams, `unknown session "${String(params.sessionId)}"`));
+        const { configId, value } = params;
+        const done = configId === 'mode' ? chooseMode(agent, session, value) : configId === 'model' && chooseModel(session, value);
+        if (!done) return respond(id, notification, undefined, acpError(id, ACP_ERROR.invalidParams, `unknown option "${String(configId)}" or value "${String(value)}"`));
+        return respond(id, notification, { configOptions: configOptions(session) });
       }
 
       case 'session/load':
@@ -435,6 +486,7 @@ async function handlePrompt(
       sessionId: sid,
       cwd: session.cwd,
       mode: session.modes?.currentModeId,
+      model: session.model,
       signal: controller.signal,
       onUpdate,
       clientCapabilities: state.clientCapabilities,

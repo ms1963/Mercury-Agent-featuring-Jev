@@ -594,7 +594,7 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
   // ---- models, router, budgets, usage -------------------------------------------
   app.get('/api/models', async (req) => {
     auth(req);
-    return { defaultModel: m.config.llm.defaultModel, providers: m.providers.list().map((p) => p.id), profiles: m.providers.profilesList(), router: m.config.router, patterns: m.patterns.list().map((p) => ({ name: p.name, description: p.description })), personalities: m.personalities.list().map((p) => ({ name: p.name, title: p.title })) };
+    return { defaultModel: m.config.llm.defaultModel, folderModel: m.config.tools.projectFolders.model || null, providers: m.providers.list().map((p) => p.id), profiles: m.providers.profilesList(), router: m.config.router, patterns: m.patterns.list().map((p) => ({ name: p.name, description: p.description })), personalities: m.personalities.list().map((p) => ({ name: p.name, title: p.title })) };
   });
   // Preview: which model `auto` picks for a task, for THIS user (criteria, rules, permissions), and what the
   // router knows about every candidate. Uses the same code path as a real request and calls no chat model.

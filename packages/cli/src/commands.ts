@@ -1524,6 +1524,8 @@ Subcommands:
 Wire surface (JSON-RPC 2.0 over stdio):
   initialize            negotiate protocol version + capabilities (no auth methods advertised)
   session/new           open a session -> { sessionId }
+  session/set_config_option  change the mode or the model of a session
+  session/set_mode      change the mode (editors without configOptions)
   session/list          list open sessions
   session/prompt        run one turn; streams session/update, answers { stopReason }
   session/cancel        (notification) abort the in-flight turn
@@ -1542,6 +1544,8 @@ export async function acpCmd(m: Mercury, a: Args): Promise<void> {
   const methods = [
     { method: 'initialize', kind: 'request', description: 'Negotiate protocol version and exchange capabilities.' },
     { method: 'session/new', kind: 'request', description: 'Open a conversation session; returns a sessionId.' },
+    { method: 'session/set_config_option', kind: 'request', description: 'Change the mode or the model of a session.' },
+    { method: 'session/set_mode', kind: 'request', description: 'Change the mode; for editors that do not know configOptions.' },
     { method: 'session/list', kind: 'request', description: 'List open sessions.' },
     { method: 'session/prompt', kind: 'request', description: 'Run one prompt turn; streams session/update, returns a stopReason.' },
     { method: 'session/cancel', kind: 'notification', description: 'Abort the in-flight turn.' },
@@ -1554,7 +1558,7 @@ export async function acpCmd(m: Mercury, a: Args): Promise<void> {
   }
   if (sub === 'methods') {
     if (a.flags.json) return out(methods, true);
-    return out(methods.map((x) => `${x.method.padEnd(22)} ${x.kind.padEnd(12)} ${x.description}`).join('\n'));
+    return out(methods.map((x) => `${x.method.padEnd(26)} ${x.kind.padEnd(12)} ${x.description}`).join('\n'));
   }
   // info (default)
   const info = {

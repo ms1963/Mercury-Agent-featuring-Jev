@@ -30,8 +30,9 @@ This is the mode an ACP client launches as a subprocess. You normally configure 
 | Method | Kind | Purpose |
 |---|---|---|
 | `initialize` | request (client→agent) | Negotiate the integer protocol version and exchange capabilities. No auth methods are advertised; the client's `fs` / `terminal` capabilities are captured. |
-| `session/new` | request (client→agent) | Open a conversation session → `{ sessionId }`. Mercury works in the folder given as `cwd` (see `mercury help project-folders`). The answer also carries the modes Plan, Ask, Auto and Chat; the editor shows them in its menu. |
-| `session/set_mode` | request (client→agent) | Change the mode of a session (see `mercury help code-mode`). |
+| `session/new` | request (client→agent) | Open a conversation session → `{ sessionId }`. Mercury works in the folder given as `cwd` (see `mercury help project-folders`). The answer also carries the modes Plan, Ask, Auto and Chat and the models you may use, as `configOptions`; the editor shows them as menus. |
+| `session/set_config_option` | request (client→agent) | Change the mode or the model of a session (see `mercury help code-mode`). A new model counts from the next message on. |
+| `session/set_mode` | request (client→agent) | Change the mode; for editors that do not know `configOptions`. |
 | `session/list` | request (client→agent) | List open sessions. |
 | `session/prompt` | request (client→agent) | Run one prompt turn; streams `session/update` notifications, then answers `{ stopReason }`. |
 | `session/cancel` | notification (client→agent) | Abort the in-flight turn for a session (real abort). |
@@ -63,12 +64,15 @@ JSON-RPC batching).
 ```jsonc
 {
   "agent_servers": {
-    "Mercury": { "command": "mercury", "args": ["acp", "serve"] }
+    "Mercury": { "type": "custom", "command": "mercury", "args": ["acp", "serve"] }
   }
 }
 ```
 
-Then open Zed's agent panel, press **+** and choose **Mercury**. The menu below the message box shows the mode: Plan, Ask, Auto or Chat.
+Then open Zed's agent panel, press **+** and choose **Mercury**. Two menus below the message box show the mode (Plan, Ask, Auto or Chat) and the model; choose another one there at any time. Zed remembers
+your choice for new threads.
+
+The line `"type": "custom"` matters: without it Zed forgets the command as soon as you choose a mode or a model, and the next start fails with "not registered".
 
 - After a restart of Zed start a new thread: an old one cannot be continued.
 - Save your files before Mercury works on them. Some of its tools change files on the disk directly and do not see
@@ -116,6 +120,7 @@ Every method handler, the JSON-RPC framing, capability negotiation, the bidirect
 routing, the real `session/cancel` abort and the error paths are exercised offline and deterministically
 by `tests/acp.test.ts` against injected stubs (55 tests). The runtime adapter's real streaming, permission
 routing and fs-bridge selection are covered through its unit-tested pure helpers (`permissionDecision`,
-`requestPermissionFromClient`, `clientFsBridge`). `tests/code-mode.test.ts` runs the full adapter with a real
-Mercury instance and a stand-in model. In a real editor it was tried by hand in Zed 1.33.0 on Linux, also with a
-stand-in model: modes, questions, refusals and Stop. Other editors were not tried.
+`requestPermissionFromClient`, `clientFsBridge`). `tests/code-mode.test.ts` and `tests/model-choice.test.ts` run the
+full adapter with a real Mercury instance and a stand-in model. In a real editor it was tried by hand in Zed 1.33.0 on
+Linux: questions, refusals and Stop with a stand-in model, a repair with two real models, and both menus. Other editors
+were not tried.

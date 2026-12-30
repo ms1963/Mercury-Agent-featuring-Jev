@@ -31,8 +31,9 @@ Editor so, dass er `mercury acp serve` ausführt, statt es von Hand aufzurufen.
 | Methode | Art | Zweck |
 |---|---|---|
 | `initialize` | Request (Client→Agent) | Ganzzahlige Protokollversion aushandeln und Fähigkeiten austauschen. Es werden keine Auth-Methoden beworben; die `fs`- / `terminal`-Fähigkeiten des Clients werden erfasst. |
-| `session/new` | Request (Client→Agent) | Eine Konversationssitzung öffnen → `{ sessionId }`. Mercury arbeitet in dem als `cwd` angegebenen Ordner (siehe `mercury help project-folders`). Die Antwort nennt auch die Modi Planen, Fragen, Auto und Chat; der Editor zeigt sie in seinem Menü. |
-| `session/set_mode` | Request (Client→Agent) | Den Modus einer Sitzung ändern (siehe `mercury help code-mode`). |
+| `session/new` | Request (Client→Agent) | Eine Konversationssitzung öffnen → `{ sessionId }`. Mercury arbeitet in dem als `cwd` angegebenen Ordner (siehe `mercury help project-folders`). Die Antwort nennt als `configOptions` auch die Modi Plan, Ask, Auto und Chat und die Modelle, die Sie benutzen dürfen; der Editor zeigt sie als Menüs. |
+| `session/set_config_option` | Request (Client→Agent) | Den Modus oder das Modell einer Sitzung ändern (siehe `mercury help code-mode`). Ein neues Modell gilt ab der nächsten Nachricht. |
+| `session/set_mode` | Request (Client→Agent) | Den Modus ändern; für Editoren, die `configOptions` nicht kennen. |
 | `session/list` | Request (Client→Agent) | Offene Sitzungen auflisten. |
 | `session/prompt` | Request (Client→Agent) | Einen Prompt-Turn ausführen; streamt `session/update`-Benachrichtigungen und antwortet dann mit `{ stopReason }`. |
 | `session/cancel` | Benachrichtigung (Client→Agent) | Den laufenden Turn einer Sitzung abbrechen (echter Abbruch). |
@@ -64,12 +65,15 @@ verarbeitet (kein JSON-RPC-Batching).
 ```jsonc
 {
   "agent_servers": {
-    "Mercury": { "command": "mercury", "args": ["acp", "serve"] }
+    "Mercury": { "type": "custom", "command": "mercury", "args": ["acp", "serve"] }
   }
 }
 ```
 
-Öffnen Sie dann in Zed die Agenten-Leiste, drücken Sie **+** und wählen Sie **Mercury**. Das Menü unter dem Eingabefeld zeigt den Modus: Plan, Ask, Auto oder Chat.
+Öffnen Sie dann in Zed die Agenten-Leiste, drücken Sie **+** und wählen Sie **Mercury**. Zwei Menüs unter dem Eingabefeld zeigen den Modus (Plan, Ask, Auto oder Chat) und das Modell; dort wählen Sie jederzeit ein anderes.
+Zed merkt sich Ihre Wahl für neue Threads.
+
+Die Zeile `"type": "custom"` ist wichtig: Ohne sie vergisst Zed den Befehl, sobald Sie einen Modus oder ein Modell wählen, und der nächste Start scheitert mit "not registered".
 
 - Beginnen Sie nach einem Neustart von Zed einen neuen Thread: Ein alter lässt sich nicht fortsetzen.
 - Speichern Sie Ihre Dateien, bevor Mercury daran arbeitet. Einige seiner Werkzeuge ändern Dateien direkt auf der
@@ -121,6 +125,6 @@ Anfrage/Antwort-Routing, der echte `session/cancel`-Abbruch und die Fehlerpfade 
 deterministisch von `tests/acp.test.ts` gegen injizierte Stubs ausgeübt (55 Tests). Das echte Streaming,
 das Berechtigungs-Routing und die fs-Brücken-Auswahl des Runtime-Adapters sind über dessen unit-getestete
 reine Helfer (`permissionDecision`, `requestPermissionFromClient`, `clientFsBridge`) abgedeckt.
-`tests/code-mode.test.ts` führt den vollständigen Adapter mit einer echten Mercury-Instanz und einem Ersatzmodell aus. In
-einem echten Editor wurde er von Hand in Zed 1.33.0 unter Linux erprobt, ebenfalls mit einem Ersatzmodell: Modi, Fragen,
-Ablehnungen und Stopp. Andere Editoren wurden nicht erprobt.
+`tests/code-mode.test.ts` und `tests/model-choice.test.ts` führen den vollständigen Adapter mit einer echten Mercury-Instanz
+und einem Ersatzmodell aus. In einem echten Editor wurde er von Hand in Zed 1.33.0 unter Linux erprobt: Fragen, Ablehnungen
+und Stopp mit einem Ersatzmodell, eine Reparatur mit zwei echten Modellen und beide Menüs. Andere Editoren wurden nicht erprobt.

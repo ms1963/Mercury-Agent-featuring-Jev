@@ -32,5 +32,6 @@ Auf einem Mac oder unter Windows installiert `npm install` im Container daher Li
 
 Der erste Befehl baut das Image des Containers einmalig. Das braucht Docker, Zugriff auf Docker Hub und die
 Debian-Paketserver sowie etwa 900 MB. Die Einstellungen stehen unter `tools.projectFolders`: `image` (ein eigenes Image
-statt `auto`), `memory`, `cpus`, `maxIterations` (Schritte pro Nachricht, Vorgabe 100) und `model`, ein festes Modell
-für Unterhaltungen mit einem Ordner. Andere Chats behalten ihr Modell.
+statt `auto`), `memory`, `cpus`, `maxIterations` (Schritte pro Nachricht, Vorgabe 100) und `model`, das Modell
+für Unterhaltungen mit einem Ordner. Andere Chats behalten ihres, und ein Modell, das Sie selbst wählen, gilt immer:
+siehe "Das Modell wählen" in `mercury help code-mode`.

@@ -18,6 +18,32 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.7.0 (2026-12-31): dictation again and again, and the choice of the model (GAPS §2cu).**
+
+| Check | How |
+|---|---|
+| The fault: first dictation works, second and third stay red without text | v6.6.1 in Chromium as an iPad, with a recognition that behaves like the one of iOS 27 |
+| Several dictations in a row, sound file as microphone | Chromium as an iPad 3 of 3, with sending and reading aloud in between 4 of 4, Safari engine 3 of 3 in German (the recorder replaced by a stand-in, this engine has none on Linux), Firefox 4 of 4 with a second click |
+| A recognition that goes deaf on a computer | noticed after 9 seconds, then recorded |
+| Own voice against a command (Whisper base, the same recordings) | 0.4 to 1.6 seconds instead of 3.9 to 5.3, same texts, English and German |
+| Choice of the model | web interface, command line and Zed 1.33.0 on Linux, there with two real models |
+
+28 repairs from Mercury's own history (`evals/code`), one attempt each, at most ten minutes, through Abacus, code of v6.6.1:
+
+| Model | Solved | Median (s) | All (min) | Cost, relative |
+|---|---:|---:|---:|---:|
+| `claude-sonnet-5-6` | 28 | 101 | 61 | 1.0 |
+| `gpt-6.2-sol` | 28 | 108 | 62 | 3.1 |
+| `route-llm` | 22 | 84 | 57 | 3.8 |
+
+"Cost" adds input tokens, weighted by Abacus for its cache, and five times the output tokens. `route-llm` chooses among models with different prices, so its
+number says how much was read and written, not what was paid. Six runs shared one computer.
+
+Not checked: a real iPhone or iPad, the end of a recording by itself in Firefox, editors other than Zed, a Mac or Windows computer.
+
+Release record: 164 test files, 3389 tests, 3386 passed, 3 skipped, in one full run. Plan, Ask and Auto were repeated with `chatllm/claude-sonnet-5-6`:
+plan without changes, one question for the change, tests passed.
+
 **v6.6.1 (2026-12-30): code mode, completed (GAPS §2ct).** Closes the points that were open after v6.6.0.
 
 | Check | How |
@@ -883,6 +909,11 @@ server) and produced valid files, each returned as an attachment exactly as the 
 ---
 
 ## 2. What was new, release by release
+
+### What's new in v6.7.0
+
+Dictation works again and again on an iPhone and iPad, and a recording ends by itself after a pause (GAPS §2cu). The model for work on code can be
+chosen in the web interface, in every chat, on the command line and in an editor. 28 repairs with three models show which one suits this work.
 
 ### What's new in v6.6.1
 
@@ -4183,6 +4214,23 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cu — Release v6.7.0: dictation again and again, and the choice of the model
+
+- **Gap 1, dictation worked once per tab on an iPhone and iPad.** WebKit bug 326069 (iOS 27): from the second start on the recognition of the browser says
+  that it listens and never answers. **Closed:** `voice.js` does not use it there (`listenPath`), and `createRecognitionListener` watches it everywhere
+  else: no sound 9 seconds after the start, or no end 2 seconds after stop, ends it with `deaf`, and the next dictation is recorded.
+- **Gap 2, a recording needed a second click and said nothing about a dead microphone.** **Closed:** `recorder.js` measures the level, ends after 2 seconds
+  without speech, opens the microphone once more when it gives only silence, and then says so. Each recording opens and closes it.
+- **Options for the notice of Chrome on iOS.** It appears whenever the microphone opens. (A) Keep the microphone open for the whole visit: no notice, but
+  the privacy light stays on and other sound gets quieter. (B) Open it per recording. B was chosen.
+- **Gap 3, the model could be chosen only in the web interface.** **Closed:** `/model` in `agent/commands.ts` and `repl.ts`, `configOptions` and
+  `session/set_config_option` in `acp/acp.ts`, both checked against the models a user may use. The choice counts before `tools.projectFolders.model`.
+- **Gap 4, 8,192 tokens assumed for a model without a profile.** **Closed:** `learnWindow` asks the list of the service, once in ten minutes.
+- **Gap 5, Abacus weights `prompt_tokens` by price** (read from the cache 0.05, written 1.25). Taken as a number it was too small, and
+  what the cache gave could be larger than the whole input. **Closed:** `usageOf` in `llm/providers/openai.ts` counts the real tokens.
+- **Still open, for the next stage:** `session/load`, and `multi_edit` and `apply_patch` write to disk and not through the editor.
+- **Tests:** `tests/voice-recorder.test.ts`, `tests/model-choice.test.ts`, `tests/code-mode.test.ts`. The next free anchor is §2cv.
 
 ### §2ct — Release v6.6.1: code mode, completed
 

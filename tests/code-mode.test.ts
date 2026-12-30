@@ -594,6 +594,19 @@ describe('the prompt cache of the providers', () => {
     expect(sent[1]!.system).toBe('fixed|today');
   });
 
+  it('Abacus weights its number of input tokens by price; the real one is counted', async () => {
+    const p = new OpenAICompatibleProvider({ id: 'chatllm', type: 'chatllm', apiKey: 'k', baseUrl: 'http://x', timeoutMs: 1000 } as never);
+    const ask = async (usage: object) => {
+      reply = () => ({ json: { choices: [{ message: { content: 'ok' } }], usage: { completion_tokens: 5, ...usage } } });
+      return (await p.chat({ model: 'claude-x', messages, tools } as never)).usage;
+    };
+    expect(await ask({ prompt_tokens: 20_280, raw_input_tokens: 4, cache_creation_input_tokens: 16_221 })).toEqual({ inputTokens: 16_225, outputTokens: 5, cacheWriteTokens: 16_221 });
+    expect(await ask({ prompt_tokens: 461, raw_input_tokens: 11, cache_read_input_tokens: 9_012, prompt_tokens_details: { cached_tokens: 9_012 } })).toEqual({ inputTokens: 9_023, outputTokens: 5, cachedTokens: 9_012 });
+    // An answer that is streamed has no `raw_input_tokens`.
+    expect(await ask({ prompt_tokens: 814, prompt_tokens_details: { cached_tokens: 16_215 } })).toEqual({ inputTokens: 16_218, outputTokens: 5, cachedTokens: 16_215 });
+    expect(await ask({ prompt_tokens: 12 })).toEqual({ inputTokens: 12, outputTokens: 5 });
+  });
+
   it('OpenRouter: marks for Claude only', async () => {
     const p = new OpenAICompatibleProvider({ id: 'openrouter', type: 'openrouter', apiKey: `sk-or-v1-${'0'.repeat(64)}`, baseUrl: 'http://x', timeoutMs: 1000 } as never);
     reply = () => ({ json: { choices: [{ message: { content: 'ok' } }], usage: { prompt_tokens: 100, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 60 } } } });

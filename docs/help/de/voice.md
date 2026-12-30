@@ -58,13 +58,34 @@ Unter **Einstellungen → Sprache (Stimme)** steht alles, was Benutzer brauchen:
   dafür hat, sonst Mercurys eigene Stimme, sonst die Stimmen deines Geräts. Du kannst auch selbst wählen.
 - **Stimme und Tempo.** Stimme aus der Liste wählen und mit **Stimme anhören** ausprobieren.
 - **Mikrofon.** *Automatisch* nutzt Mercurys eigene Stimme, wenn sie auf dem Server zuhört. Sonst nutzt es die
-  Spracherkennung deines Browsers, und wenn der keine hat oder sie nicht erreicht, nimmt Mercury auf und der
-  Sprachdienst schreibt mit. Auch hier kannst du selbst wählen.
+  Spracherkennung deines Browsers, und wenn der keine hat oder sie nicht antwortet, nimmt Mercury auf und der
+  Sprachdienst schreibt mit. Auf iPhone und iPad nimmt Mercury dich immer auf (siehe unten). Auch hier kannst du
+  selbst wählen.
 
 ### Diktieren
 
-Zum Diktieren im Chat auf das Mikrofon drücken, sprechen und zum Beenden noch einmal drücken. Der Browser fragt
-einmal nach der Mikrofonfreigabe. Browser erlauben das Mikrofon nur über `https://` und auf `localhost`.
+1. Drücke im Chat auf das Mikrofon. Es wird rot.
+2. Sprich. Während Mercury dich aufnimmt, wächst ein Ring um den Knopf mit deiner Stimme: Du siehst, dass du gehört wirst.
+3. Hör auf zu sprechen. Nach zwei Sekunden Stille schreibt Mercury auf, was du gesagt hast. Willst du früher aufhören,
+   drücke noch einmal auf den Knopf.
+
+Das geht beliebig oft, auch gleich nach dem letzten Mal. Der Text kommt in das Eingabefeld. Mit der Hand
+oben rechts (**Sprache autom. senden**) wird er sofort abgeschickt.
+
+Browser erlauben das Mikrofon nur über `https://` und auf `localhost`. Beim ersten Mal fragen sie um Erlaubnis.
+
+**iPhone und iPad.** Alle Browser nutzen dort die Spracherkennung von Apple. Seit iOS 27 arbeitet sie in einem Tab nur
+beim ersten Mal; danach ist das Mikrofon an, aber es wird nichts gehört
+([WebKit-Fehler 326069](https://bugs.webkit.org/show_bug.cgi?id=326069)). Deshalb nimmt Mercury dich dort auf und schreibt
+selbst mit. Dafür braucht der Server einen Sprachdienst oder Mercurys eigene Stimme. Fehlt beides, muss Mercury den Browser
+nehmen und sagt dir, wenn er nichts hört.
+
+**Ein Hinweis, dass das Mikrofon erlaubt ist.** Chrome zeigt ihn auf iPhone und iPad jedes Mal, wenn das Mikrofon geöffnet
+wird. Er verschwindet von selbst, du musst nichts tun. Mercury könnte ihn nur vermeiden, wenn das Mikrofon ständig offen
+bliebe.
+
+**"Das Mikrofon liefert keinen Ton."** Schließe den Tab und öffne Mercury in einem neuen. Das hilft auch einmal nach einem
+Update, wenn in diesem Tab vorher die Spracherkennung des Browsers benutzt wurde.
 
 ## Welche Stimme "automatisch" nimmt
 

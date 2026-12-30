@@ -147,6 +147,13 @@ export class ProviderRegistry {
     for (const pid of [...this.profiles.keys()]) if (pid.startsWith(`${id}/`) && !userIds.has(pid)) this.profiles.delete(pid);
   }
 
+  /** Before a conversation is shortened: a model nobody described may be able to read far more than its name tells. */
+  async learnWindow(modelId: string): Promise<void> {
+    if (this.profiles.has(modelId)) return;
+    const { provider, model } = this.resolve(modelId);
+    await provider.learnWindow?.(model);
+  }
+
   capabilities(modelId: string): ModelCapabilities {
     const { provider, model } = this.resolve(modelId);
     const caps = provider.capabilities(model);

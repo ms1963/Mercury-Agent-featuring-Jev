@@ -93,7 +93,9 @@ export class CommandProcessor {
    */
   async handle(opts: RunOptions): Promise<TurnOutput> {
     const mem = this.agent.deps.memory.episodic;
-    const sessionId = opts.sessionId && mem.getSession(opts.sessionId) ? opts.sessionId : mem.createSession(opts.principal.userId, { id: opts.sessionId, platform: opts.platform, title: opts.input.slice(0, 60) }).id;
+    // A conversation can begin with a command: the folder chosen for it must not get lost.
+    const meta = opts.projectFolder ? withCode({ folder: opts.projectFolder }, opts.codeMode ? { mode: opts.codeMode } : undefined) : undefined;
+    const sessionId = opts.sessionId && mem.getSession(opts.sessionId) ? opts.sessionId : mem.createSession(opts.principal.userId, { id: opts.sessionId, platform: opts.platform, title: opts.input.slice(0, 60), meta }).id;
     const o = { ...opts, sessionId };
     const m = /^\/([\w-]+)\s*([\s\S]*)$/.exec(opts.input.trim());
     if (m) {
@@ -169,12 +171,18 @@ export class CommandProcessor {
       return 'Session history cleared.';
     });
     add('model', '/model [provider/model|auto]', 'Show or switch the model for this session', async (args, o) => {
-      if (!args) {
-        const models = d.llm.registry.profilesList().filter((p) => p.enabled).map((p) => p.id);
-        return `Current: ${mem.getSession(o.sessionId)?.model ?? d.config.llm.defaultModel}\nAvailable: ${models.join(', ')}`;
+      const session = mem.getSession(o.sessionId);
+      const inFolder = !!o.folder || typeof session?.meta.folder === 'string';
+      const available = () => `Available: ${d.llm.registry.profilesList().filter((p) => p.enabled).map((p) => p.id).join(', ')}`;
+      if (!args) return `Current: ${a.modelInUse(o.model ?? session?.model, inFolder)}\n${available()}`;
+      const chosen = args === 'auto' ? undefined : args;
+      try {
+        if (chosen) d.llm.registry.resolve(chosen);
+      } catch (e) {
+        return `${(e as Error).message}\n${available()}`; // now, not at the next message
       }
-      mem.updateSession(o.sessionId, { model: args === 'auto' ? undefined : args });
-      return `Model for this session: ${args}`;
+      mem.updateSession(o.sessionId, { model: chosen });
+      return { output: `Model for this session: ${a.modelInUse(chosen, inFolder)}`, sessionId: o.sessionId, data: { model: chosen ?? null } };
     });
     add('pattern', '/pattern [name|auto]', 'Show or switch the reasoning pattern', async (args, o) => {
       if (!args) return `Current: ${mem.getSession(o.sessionId)?.pattern ?? d.config.agent.pattern}\nAvailable: auto, ${d.patterns.list().map((p) => p.name).join(', ')}`;

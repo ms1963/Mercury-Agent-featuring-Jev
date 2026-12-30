@@ -9,6 +9,7 @@ import {
   safeJsonParse,
   type AcpAgent,
   type AcpClientCaller,
+  type AcpModels,
   type AcpModes,
   type AcpPromptOptions,
   type AcpStopReason,
@@ -191,6 +192,18 @@ const acpModes = (m: Mercury): AcpModes => ({
   ],
 });
 
+/** The models this user may work with, the one in use first. `auto` stands for the choice of the router. */
+function acpModels(m: Mercury, principal: Principal, inFolder: boolean): AcpModels | undefined {
+  const current = m.agent.modelInUse(undefined, inFolder);
+  const usable = m.providers.profilesList().filter((p) => {
+    const provider = m.providers.get(p.id.split('/')[0]!);
+    return p.enabled && !!provider && provider.ready?.() !== false && m.policy.can(principal, 'model.use', { model: p.id });
+  });
+  const nameOf = (id: string) => (id === 'auto' ? 'Automatic' : (usable.find((p) => p.id === id)?.displayName ?? id));
+  const ids = [...new Set([current, ...usable.map((p) => p.id)])];
+  return ids.length > 1 ? { currentModelId: current, availableModels: ids.map((id) => ({ id, name: nameOf(id), ...(nameOf(id) === id ? {} : { description: id === 'auto' ? 'Mercury picks a model for each message.' : id }) })) } : undefined;
+}
+
 /**
  * ACP agent adapter: exposes the same underlying agent + tool surface as the MCP backend, bound to one
  * authenticated `principal` via closure (exactly as `serveStdio` binds a principal for MCP).
@@ -207,6 +220,7 @@ const acpModes = (m: Mercury): AcpModes => ({
 export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
   return {
     modes: (cwd) => (editorFolder(m, cwd) ? acpModes(m) : undefined),
+    models: (cwd) => acpModels(m, principal, !!editorFolder(m, cwd)),
     setMode: (sessionId, mode) => m.agent.setCodeMode(sessionId, isCodeMode(mode) ? mode : null),
     async runPrompt(input, opts) {
       const sessionId = opts.sessionId;
@@ -262,6 +276,7 @@ export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
           kind: 'mcp',
           sessionId,
           folder: editorFolder(m, opts.cwd),
+          ...(opts.model ? { model: opts.model } : {}),
           ...(opts.mode === undefined ? {} : { codeMode: isCodeMode(opts.mode) ? opts.mode : null }),
           signal: opts.signal,
           onDelta,

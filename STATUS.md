@@ -1,11 +1,11 @@
-# Mercury — Build Status (honest snapshot, 2026-12-30, through v6.6.1)
+# Mercury — Build Status (honest snapshot, 2026-12-31, through v6.7.0)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is
 recorded in [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) or quoted here.
 
-Gates for v6.6.1: `npx eslint .` exits 0; `npm run build` passes; vitest: 162 files, 3348 tests, 3345 passed, 0 failed, 3 skipped
+Gates for v6.7.0: `npx eslint .` exits 0; `npm run build` passes; vitest: 164 files, 3389 tests, 3386 passed, 0 failed, 3 skipped
 (one full run; the checks of the documents were repeated after their last change).
 
 This file describes the current release only. What earlier releases changed and how they were tested is in
@@ -21,7 +21,7 @@ This file describes the current release only. What earlier releases changed and 
 | Jev decisions | `mercury decisions check` with Jev 1.16 on OpenRouter; injection screening of 20,000-character pages; all thresholds with about 40 texts; screening of error texts with 58 texts | 2026-12-27 | a real refusal, other decision providers |
 | Gateways | webhook, email, IRC and Matrix against real local servers; Telegram with a real bot | 2026-12-18 | Slack, WhatsApp, Signal, Mattermost, Teams, Facebook, X, LinkedIn, SMS/Twilio, Home Assistant |
 | Discord | endpoint verification and registration of `/ask` accepted by Discord | 2026-12-18 | a complete `/ask` round trip |
-| Voice | Mercury's own voice in Chromium and on Linux x64, macOS Apple silicon and Windows x64; Piper and Whisper; speech and transcription through OpenRouter | 2026-12-23 | the sound by ear, a real Mac microphone, Intel Mac, ARM Linux and Windows, edge-tts, direct OpenAI speech |
+| Voice | Mercury's own voice in Chromium and on Linux x64, macOS Apple silicon and Windows x64; Piper and Whisper; speech and transcription through OpenRouter; several dictations in a row in Chromium, Firefox and the Safari engine, with a sound file as microphone | 2026-12-31 | a real iPhone or iPad, the sound by ear, a real Mac microphone, Intel Mac, ARM Linux and Windows, edge-tts, direct OpenAI speech |
 | Isolation | `terminal` and `execute_code` in Docker on the live server and in `tests/isolation.test.ts` | 2026-12-17 | the refusal without Docker (unit-tested only), the SSH backend |
 | Package managers | Homebrew on macOS (Apple silicon) and Ubuntu; winget and Scoop on Windows Server; apt, dnf and zypper on seven Linux systems, x86-64 and ARM64: install, use, update, remove | 2026-12-29 | a Mac or PC in daily use, Intel Macs, the warnings of Windows for unsigned files |
 | Self-update | the button in Settings and `mercury update` for npm installs on Ubuntu and macOS, `mercury update` on Windows, and a git checkout; the tag workflow publishes to npm | 2026-12-23 | |
@@ -29,8 +29,8 @@ This file describes the current release only. What earlier releases changed and 
 | Memory providers | self-hosted Mem0, Hindsight and Supermemory | 2026-12-19 | the cloud variants of all three |
 | Web tools | `web_search` through DuckDuckGo, `web_fetch`, `web_read`, `rss_read` | 2026-12-23 | SearXNG, Brave, the Playwright browser backend, image generation |
 | Web UI | all 28 panels in WebKit (Safari), Chromium and Firefox at desktop, tablet and phone size, dark and light, English and German; an update from two older releases behind a cache; "Delete all" for sessions on a real iPad | 2026-12-29 | the present look on a real iPad, Windows or Android device; "Read aloud" on a real iPad |
-| Project folders | web chat with a copied repository: install, test, change, commit, in a real container; three repairs from Mercury's own history with two models | 2026-12-30 | a Mac or Windows computer, 25 further repairs of the test set |
-| Code mode | Plan, Ask and Auto with Abacus RouteLLM; prompt cache with Claude through OpenRouter; modes, questions and Stop in the editor Zed 1.33.0 on Linux with a stand-in model | 2026-12-30 | an editor with a real model, editors other than Zed, a real iPad |
+| Project folders | web chat with a copied repository: install, test, change, commit, in a real container; 28 repairs from Mercury's own history with three models | 2026-12-31 | a Mac or Windows computer |
+| Code mode | Plan, Ask and Auto with Abacus RouteLLM; prompt cache with Claude through OpenRouter; modes, choice of the model, questions and Stop in the editor Zed 1.33.0 on Linux, a repair there with two real models | 2026-12-31 | editors other than Zed, a real iPad |
 | CI | build, lint, tests, CodeQL and the Docker image build run on GitHub | 2026-12-23 | `docker compose up` |
 
 DuckDuckGo limits automated searches: of 6,564 recorded searches on the live server 4,003 came back without results. For

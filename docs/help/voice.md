@@ -57,13 +57,32 @@ conversations, and without switching anything on first.
   otherwise Mercury's own voice, otherwise the voices of your device. You can also choose one of them yourself.
 - **Voice and speed.** Pick a voice from the list and press **Listen to this voice** to hear a sample.
 - **Microphone.** *Automatic* uses Mercury's own voice if it is the one that listens on the server. Otherwise it uses
-  the speech recognition of your browser, and if the browser has none or cannot reach it, Mercury records you and
-  the speech service writes it down. You can also choose one of them yourself.
+  the speech recognition of your browser, and if the browser has none or it does not answer, Mercury records you and
+  the speech service writes it down. On an iPhone or iPad Mercury always records you (see below). You can also choose
+  one of them yourself.
 
 ### Dictate
 
-To dictate a prompt, press the microphone in the chat, speak, and press it again to stop. The browser asks for
-microphone permission once. Browsers allow the microphone only on `https://` addresses and on `localhost`.
+1. Press the microphone in the chat. It turns red.
+2. Speak. While Mercury records you, a ring around the button grows with your voice: it shows that you are heard.
+3. Stop speaking. After two seconds of silence Mercury writes down what you said. To end sooner, press the button again.
+
+You can do this as often as you like, also right after the last time. The text goes into the input box. With the
+hand at the top right (**Auto-send voice**) it is sent at once.
+
+Browsers allow the microphone only on `https://` addresses and on `localhost`. They ask for permission the first time.
+
+**iPhone and iPad.** All browsers there use Apple's speech recognition. Since iOS 27 it works only the first time in a
+tab; after that the microphone is on but nothing is heard
+([WebKit bug 326069](https://bugs.webkit.org/show_bug.cgi?id=326069)). So Mercury records you there and writes it down
+itself. This needs a speech service or Mercury's own voice on the server. If there is neither, Mercury has to use the
+browser and tells you when it hears nothing.
+
+**A notice that the microphone is allowed.** Chrome on an iPhone or iPad shows it each time the microphone is opened. It
+goes away by itself and you need not do anything. Mercury could avoid it only by keeping the microphone open all the time.
+
+**"The microphone gives no sound."** Close the tab and open Mercury in a new one. This also helps once after an update,
+if the speech recognition of the browser was used in that tab before.
 
 ## Which voice "automatic" takes
 

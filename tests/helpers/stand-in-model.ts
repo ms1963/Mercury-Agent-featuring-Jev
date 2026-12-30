@@ -24,11 +24,20 @@ export class StandInModel {
   bodies: SentBody[] = [];
   next: (body: SentBody, n: number) => Answer | Promise<Answer> = () => 'done';
   url = '';
+  /** What /models answers, and how often it was asked. */
+  listed: Array<{ id: string; context_length?: number | null; context_window?: number }> = [];
+  listAsked = 0;
   private server!: Server;
   private calls = 0;
 
   async start(): Promise<this> {
     this.server = createServer((req, res) => {
+      if (req.method === 'GET') {
+        this.listAsked++;
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ data: this.listed }));
+        return;
+      }
       let raw = '';
       req.on('data', (d) => (raw += d));
       req.on('end', () => {
@@ -56,6 +65,8 @@ export class StandInModel {
   reset(): void {
     this.bodies = [];
     this.next = () => 'done';
+    this.listed = [];
+    this.listAsked = 0;
   }
 
   get last(): SentBody {

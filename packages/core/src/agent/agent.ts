@@ -401,16 +401,20 @@ export class Agent {
   }
 
   /**
-   * The model of a run. In a folder a model that Mercury would pick on its own is replaced by the fixed one of
-   * `tools.projectFolders.model`: work on code needs the same capable model from the first step to the last.
+   * The model of a run: the one the user chose, else the one for work in a folder (`tools.projectFolders.model`),
+   * else the default. In a folder that model also stands in for 'auto', because work on code needs the same
+   * capable model from the first step to the last. 'auto': the router decides.
    */
-  private modelFor(opts: RunOptions, ofSession: string | undefined, place: RunPlace): string | undefined {
+  modelInUse(chosen: string | undefined, inFolder: boolean): string {
     const { config } = this.deps;
-    const fixed = place.folder && config.tools.projectFolders.model;
+    const usual = (inFolder && config.tools.projectFolders.model) || config.llm.defaultModel;
+    return chosen && !(chosen === 'auto' && inFolder && config.tools.projectFolders.model) ? chosen : usual;
+  }
+
+  private modelFor(opts: RunOptions, ofSession: string | undefined, place: RunPlace): string | undefined {
     const chosen = opts.model ?? ofSession;
-    if (chosen && !(fixed && chosen === 'auto')) return chosen;
-    if (fixed) return fixed;
-    return config.llm.defaultModel === 'auto' ? undefined : config.llm.defaultModel;
+    const model = this.modelInUse(chosen, !!place.folder);
+    return model === 'auto' && !chosen ? undefined : model;
   }
 
   /**

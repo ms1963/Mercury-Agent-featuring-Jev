@@ -22,6 +22,29 @@ force in every mode: a tool that is blocked stays blocked, and a tool that alway
 - **Command line**: `mercury code` starts in the current folder and asks. `mercury code --plan`, `mercury code --auto`, `mercury code --folder <dir>`. With a message, `mercury code "fix the failing test" --auto` does one task and ends.
 - **Editor**: an editor connected over ACP, for example Zed, shows the modes in its own menu. How to connect it: `mercury help acp`.
 
+## Choosing the model
+
+You decide which model does the work. What you choose for a conversation or a message always counts. Without a choice
+Mercury takes the model set for project folders (`tools.projectFolders.model`), or else its default model.
+
+- **Web interface**: the name of the model stands above the conversation. A click on it opens the list.
+- **Any chat**: `/model` shows the model in use and the list, `/model <provider/model>` changes it, `/model auto` goes back to the usual one.
+- **Command line**: `mercury code --model <provider/model>`. In a running conversation `/model` changes it.
+- **Editor**: the menu next to the mode, in Zed below the message box.
+
+With `auto` the router picks a model for every message. In a project folder the model set for folders takes its place,
+because work on a program goes better when one model does all of it.
+
+**Which one?** Three models did 28 repairs from Mercury's own history, one attempt each, through Abacus (December 2026):
+
+| Model | Solved | Median time | Cost compared |
+|---|---|---|---|
+| `claude-sonnet-5-6` | 28 of 28 | 101 s | 1 |
+| `gpt-6.2-sol` | 28 of 28 | 108 s | 3.1 |
+| `route-llm` (chooses by itself) | 22 of 28 | 84 s | depends on its choice |
+
+A large model with a good prompt cache is worth it here. The numbers say something about this kind of work, not about every project.
+
 ## When Mercury asks
 
 A question about a file shows the lines that would change. You can approve this one, allow all changes of files, or

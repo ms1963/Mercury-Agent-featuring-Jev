@@ -171,7 +171,7 @@ npm run build        # tsc project references → each package's dist/
 via TypeScript project references. After it finishes you can run the binary directly:
 
 ```bash
-node packages/cli/dist/bin.js version      # → "mercury 6.6.1"
+node packages/cli/dist/bin.js version      # → "mercury 6.7.0"
 node packages/cli/dist/bin.js doctor       # environment check (see Appendix E)
 ```
 
@@ -1117,8 +1117,8 @@ There is **no mock voice provider**: without a key and without the own voice the
 server offers. In the chat every answer has a **Read aloud** button (press again to stop); the loudspeaker at the top
 right only decides whether new answers are read by themselves. The gateway transcribes inbound voice memos. `voice.wakeWord.command` sets an optional wake-word hook.
 
-> **Status:** OpenRouter speech and transcription were run live, and the Web UI recording path with a
-> fake microphone in headless Chromium. The browsers' own speech recognition, the OpenAI audio endpoints and the
+> **Status:** OpenRouter speech and transcription were run live, and the Web UI recording path, several times in a
+> row, with a sound file as the microphone in headless Chromium. The browsers' own speech recognition, the OpenAI audio endpoints and the
 > local engines have not been run.
 
 
@@ -1811,11 +1811,11 @@ variables < CLI flags (see Appendix B), and `MERCURY_HOME` overrides the data di
 | `doctor` | Environment / configuration health check (see Appendix E). | — |
 | `update` | Update to the latest or a named release, depending on the install type: an npm install through `npm install`, a git checkout with `git pull --ff-only`, `npm install`, `npm run build`. Does not restart a running server; the Settings → Updates panel moves between release tags and restarts (see [help/updates.md](help/updates.md)). | — |
 | `help [topic]` | Show help; with a topic, prints the matching help doc. | — |
-| `version`, `-v` | Print the version (prints `mercury 6.6.1`). | — |
+| `version`, `-v` | Print the version (prints `mercury 6.7.0`). | — |
 
-> **Version note.** This guide documents the **6.6.1** release (every workspace `package.json` is `6.6.1`).
+> **Version note.** This guide documents the **6.7.0** release (every workspace `package.json` is `6.7.0`).
 > `mercury version` in `packages/cli/src/bin.ts` resolves its string dynamically from the CLI
-> package.json, so it reports `mercury 6.6.1` and tracks the release automatically.
+> package.json, so it reports `mercury 6.7.0` and tracks the release automatically.
 
 > Honest-status note: `update` was run against the real npm registry and the real GitHub repository on Ubuntu,
 > macOS and Windows. `import-agent` has not been run against a real Hermes install, and `install.sh` has not been
@@ -2125,7 +2125,7 @@ build them. The whole subsystem is a hard no-op while `enabled` is false. Manage
 | `tools.projectFolders.memory` | `'4g'` | Memory of the container. |
 | `tools.projectFolders.cpus` | `2` | Processors of the container. |
 | `tools.projectFolders.maxIterations` | `100` | Steps one message may take in a project folder. |
-| `tools.projectFolders.model` | `''` | Fixed model for conversations with a project folder. Empty: the model of the chat. |
+| `tools.projectFolders.model` | `''` | Model for conversations with a project folder. Empty: the default model. A model the user chose wins. |
 | `tools.codeMode.default` | `'ask'` | Mode of a new conversation with a project folder: `ask`, `plan`, `auto` or `off`. |
 | `tools.codeMode.extraTools` | `[]` | Tools or toolsets to add to the ones for programming. |
 | `tools.codeMode.finishCheck` | `true` | Changed files must be checked before a run ends. |
@@ -2308,7 +2308,7 @@ Admin-only routes require the `admin` role.
 | `POST` | `/api/chat` | Send a turn (JSON response or SSE stream). |
 | `GET` | `/api/sessions` | List or search (`?q=`) sessions; `total` and `own` are the counts. A session is created by the first `POST /api/chat`. |
 | `DELETE` | `/api/sessions?confirm=all` | Delete all your sessions, as an admin those of all users. 400 without `confirm=all`. Answers `{ deleted, stopped, cancelled }`. |
-| `GET`/`PATCH`/`DELETE` | `/api/sessions/:id` | Get / rename / delete a session. |
+| `GET`/`PATCH`/`DELETE` | `/api/sessions/:id` | Get / change / delete a session. `PATCH` takes `title`, `folder`, `code` (code mode) and `model` (`null`: the usual one). |
 | `GET` | `/api/runs` | List runs. |
 | `GET` | `/api/runs/:id/events` | Events for a run. |
 | `POST` | `/api/runs/:id/feedback` | Submit feedback on a run. |
@@ -2342,7 +2342,7 @@ Admin-only routes require the `admin` role.
 | `GET` | `/api/tools` | List tools. |
 | `POST` | `/api/tools/:name/run` | Run a tool directly. |
 | `POST` | `/api/tools/toggle` | Enable/disable a tool. |
-| `GET` | `/api/models` | List models. |
+| `GET` | `/api/models` | List models; `defaultModel` and `folderModel` say which ones are used without a choice. |
 | `POST` | `/api/models/route` | Ask the router to pick a model. |
 | `POST` | `/api/llm/test` | Test one model with a short real call: `{model}` → `{status: ok/warning/error, issues, latencyMs, testedAt}`. |
 

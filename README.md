@@ -17,7 +17,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v6.6.1-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v6.7.0-6f42c1.svg)
 
 [![Install on macOS with Homebrew](https://img.shields.io/badge/macOS-Homebrew-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white&logo=apple)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#macos)
 [![Install on Windows with winget or Scoop](https://img.shields.io/badge/Windows-winget_%C2%B7_Scoop-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#windows)
@@ -489,6 +489,7 @@ Mercury is the agent subprocess. Point Zed at the `mercury acp serve` command in
 {
   "agent_servers": {
     "Mercury": {
+      "type": "custom",
       "command": "mercury",
       "args": ["acp", "serve"]
     }
@@ -496,7 +497,8 @@ Mercury is the agent subprocess. Point Zed at the `mercury acp serve` command in
 }
 ```
 
-Then open Zed's agent panel, press **+** and choose **Mercury**. The menu below the message box shows the mode: Plan, Ask, Auto or Chat.
+Then open Zed's agent panel, press **+** and choose **Mercury**. Two menus below the message box show the mode (Plan, Ask, Auto or Chat) and the model; choose another one there at any time. Zed remembers your choice for new threads.
+The line `"type": "custom"` matters: without it Zed forgets the command as soon as you choose a mode or a model, and the next start fails with "not registered".
 (Any ACP-capable client can use Mercury; it only has to start `mercury acp serve`. Tried in Zed 1.33.0.)
 
 ![Mercury in the editor Zed: the steps with their files, the lines that would change, and the choices Allow once, Allow all file changes and Reject](docs/screenshots/code-mode-zed.png)
@@ -511,7 +513,8 @@ string or integer (never `null`), and each message is handled individually (no J
 - `initialize` — negotiates the integer protocol version and exchanges capabilities. Mercury
   advertises `loadSession=false` and `authMethods: []` (no auth — Mercury brings its own LLM
   config), and captures the client's `fs` / `terminal` capabilities.
-- `session/new` → `sessionId`, `session/list` — isolated per-session history + working dir.
+- `session/new` → `sessionId`, `session/list` — isolated per-session history + working dir. The mode and the
+  model of a session are menus of the editor (`configOptions`, `session/set_config_option`).
 - `session/prompt` — drives Mercury's agent loop and **streams** `session/update` notifications:
   `agent_message_chunk` as the assistant text is produced, plus a `tool_call` (status
   `in_progress`) and a `tool_call_update` (`completed` / `failed`) for each tool it runs, then

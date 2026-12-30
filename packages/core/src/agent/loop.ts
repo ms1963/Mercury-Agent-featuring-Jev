@@ -313,6 +313,8 @@ async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessag
     if (!registry.get(model.split('/')[0]!)) return messages; // the call itself reports it, or falls back
   }
   if (!tooLong(model)) return messages;
+  await registry.learnWindow(model);
+  if (!tooLong(model)) return messages;
   const limit = limitOf(model);
 
   const lean = clearOldToolOutputs(messages, keepLast);

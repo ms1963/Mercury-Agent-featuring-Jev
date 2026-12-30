@@ -389,35 +389,57 @@ export function createSpeaker({ win = globalThis, serverSpeak, serverReady, loca
  * @param {(state:'listening'|'idle'|'error')=>void} [opts.onState]
  * @param {(text:string)=>void} [opts.onFinal]
  * @param {(text:string)=>void} [opts.onInterim]  What was understood so far, while the user speaks.
- * @param {(msg:string)=>void} [opts.onError]
+ * @param {(msg:string)=>void} [opts.onError]  The browser's error code, or 'deaf' (see deafMs).
+ * @param {number} [opts.deafMs]  Listening, but not even a noise for this long: the browser gets no sound.
+ * @param {number} [opts.endMs]   The browser has this long to end after a stop; then it is let go.
  */
-export function createRecognitionListener({ win = globalThis, localeOf, onState, onFinal, onInterim, onError } = {}) {
+export function createRecognitionListener({ win = globalThis, localeOf, onState, onFinal, onInterim, onError, deafMs = 9000, endMs = 2000 } = {}) {
   const Ctor = recognitionCtor(win);
   if (!Ctor) return null;
   let rec = null;
+  let timer = null;
+  // A recogniser can stop answering without an error and without an end (iOS 27). Nothing may wait for it forever.
+  const finish = (r) => { if (rec !== r) return; clearTimeout(timer); rec = null; onState?.('idle'); };
+  const letGo = (r, how) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { try { r.abort?.(); } catch { /* it is gone */ } finish(r); }, endMs);
+    try { r[how]?.(); } catch { /* it is gone */ }
+  };
   return {
     get active() { return !!rec; },
     start() {
       if (rec) return;
-      rec = new Ctor();
-      rec.lang = resolveSpeechLang(localeOf ? localeOf() : undefined);
-      rec.interimResults = !!onInterim;
-      rec.maxAlternatives = 1;
-      rec.continuous = false;
-      rec.onresult = (e) => {
+      const r = new Ctor();
+      rec = r;
+      const alive = () => { if (rec === r) clearTimeout(timer); };
+      r.lang = resolveSpeechLang(localeOf ? localeOf() : undefined);
+      r.interimResults = !!onInterim;
+      r.maxAlternatives = 1;
+      r.continuous = false;
+      // Counted from the start of the sound, not from the click: the browser may ask for permission first.
+      r.onaudiostart = () => {
+        if (rec !== r) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => { if (rec !== r) return; onError?.('deaf'); letGo(r, 'abort'); }, deafMs);
+      };
+      r.onsoundstart = alive;
+      r.onspeechstart = alive;
+      r.onresult = (e) => {
+        if (rec !== r) return;
+        alive();
         const results = Array.from(e.results ?? []);
-        const text = results.map((r) => String(r?.[0]?.transcript ?? '')).join(' ').replace(/\s+/g, ' ').trim();
+        const text = results.map((x) => String(x?.[0]?.transcript ?? '')).join(' ').replace(/\s+/g, ' ').trim();
         if (!text) return;
-        if (results.some((r) => r.isFinal === false)) onInterim?.(text);
+        if (results.some((x) => x.isFinal === false)) onInterim?.(text);
         else onFinal?.(text);
       };
-      rec.onerror = (e) => { if (onError) onError(e && e.error ? String(e.error) : 'speech-error'); };
-      rec.onend = () => { rec = null; if (onState) onState('idle'); };
-      rec.start();
-      if (onState) onState('listening');
+      r.onerror = (e) => { if (rec === r) onError?.(e && e.error ? String(e.error) : 'speech-error'); };
+      r.onend = () => finish(r);
+      onState?.('listening');
+      try { r.start(); } catch (err) { onError?.(String(err?.name ?? 'speech-error')); finish(r); }
     },
     stop() {
-      if (rec) { try { rec.stop(); } catch { /* ignore */ } }
+      if (rec) letGo(rec, 'stop');
     },
   };
 }
@@ -457,7 +479,29 @@ export async function toWav(recording, win = globalThis) {
 
 /** Recognition errors after which a recording sent to the server can still work. */
 export function recognitionNeedsServer(code) {
-  return ['network', 'service-not-allowed', 'language-not-supported'].includes(String(code));
+  return ['network', 'service-not-allowed', 'language-not-supported', 'deaf'].includes(String(code));
+}
+
+/**
+ * An iPhone or iPad, in every browser (they all use Apple's engine; an iPad often says it is a Mac).
+ * Its speech recognition hears nothing from the second time on in the same tab since iOS 27
+ * (https://bugs.webkit.org/show_bug.cgi?id=326069). Recording is not affected.
+ */
+export function isAppleTouch(nav = globalThis.navigator) {
+  return /iPad|iPhone|iPod/.test(nav?.userAgent ?? '') || (/Macintosh/.test(nav?.userAgent ?? '') && nav?.maxTouchPoints > 1);
+}
+
+/**
+ * What a click on the microphone does: 'record' (Mercury writes it down), 'recognise' (the browser does),
+ * 'missing' (Mercury's own voice was chosen and is not there) or 'none'.
+ */
+export function listenPath({ wish = 'auto', canRecord, own, canRecognise, broken, appleTouch }) {
+  // Mercury's own voice was chosen so that nothing goes online: never use the browser's service instead.
+  if (wish === 'local' && !canRecord) return 'missing';
+  if (wish === 'browser' && canRecognise) return 'recognise';
+  // Mercury's own voice is free, private and the same in every browser, so nothing else is tried first.
+  if (canRecord && (own || wish === 'server' || broken || appleTouch || !canRecognise)) return 'record';
+  return canRecognise ? 'recognise' : canRecord ? 'record' : 'none';
 }
 
 /** i18n key of a readable text for a microphone or recognition error (names of both browser APIs). */
@@ -466,6 +510,8 @@ export function listenErrorKey(code) {
   if (c === 'not-allowed' || c === 'NotAllowedError' || c === 'SecurityError') return 'voice.errDenied';
   if (c === 'audio-capture' || c === 'NotFoundError' || c === 'NotReadableError') return 'voice.errNoMic';
   if (c === 'no-speech' || c === 'empty') return 'voice.errNoSpeech';
+  if (c === 'deaf') return 'voice.errDeaf';
+  if (c === 'mute') return 'voice.errMute';
   if (c === 'insecure') return 'voice.errInsecure';
   return 'voice.errRecognition';
 }

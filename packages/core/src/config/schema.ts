@@ -625,8 +625,8 @@ export const ConfigSchema = z.object({
           cpus: z.number().positive().default(2),
           /** Steps (model answers with tool calls) one message may take in a conversation with a folder. */
           maxIterations: z.number().int().positive().default(100),
-          /** Fixed model for conversations with a project folder, e.g. "openrouter/anthropic/claude-sonnet-5".
-           *  Empty: the model of the chat. A model chosen for the conversation or the message wins. */
+          /** Model for conversations with a project folder, e.g. "openrouter/openai/gpt-6.2-sol". Empty: the default
+           *  model. A model the user chose for the conversation or the message wins. */
           model: z.string().default(''),
         })
         .prefault({}),

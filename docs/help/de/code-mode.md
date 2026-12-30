@@ -22,6 +22,29 @@ jedem Modus weiter: Ein gesperrtes Werkzeug bleibt gesperrt, und eines, das imme
 - **Kommandozeile**: `mercury code` beginnt im aktuellen Ordner und fragt nach. `mercury code --plan`, `mercury code --auto`, `mercury code --folder <ordner>`. Mit einer Nachricht erledigt `mercury code "repariere den Test" --auto` eine Aufgabe und endet.
 - **Editor**: Ein über ACP verbundener Editor, zum Beispiel Zed, zeigt die Modi in seinem eigenen Menü. So verbinden Sie ihn: `mercury help acp`.
 
+## Das Modell wählen
+
+Sie bestimmen, welches Modell die Arbeit macht. Was Sie für eine Unterhaltung oder eine Nachricht wählen, gilt immer.
+Ohne Wahl nimmt Mercury das für Projektordner eingestellte Modell (`tools.projectFolders.model`), sonst sein Standardmodell.
+
+- **Weboberfläche**: Der Name des Modells steht über der Unterhaltung. Ein Klick darauf öffnet die Liste.
+- **In jedem Chat**: `/model` zeigt das benutzte Modell und die Liste, `/model <anbieter/modell>` wechselt, `/model auto` kehrt zum üblichen zurück.
+- **Kommandozeile**: `mercury code --model <anbieter/modell>`. In einer laufenden Unterhaltung wechselt `/model`.
+- **Editor**: Das Menü neben dem Modus, in Zed unter dem Eingabefeld.
+
+Mit `auto` wählt der Router für jede Nachricht ein Modell. In einem Projektordner tritt das dafür eingestellte Modell an
+seine Stelle, weil die Arbeit an einem Programm besser gelingt, wenn ein Modell sie ganz macht.
+
+**Welches?** Drei Modelle haben 28 Reparaturen aus Mercurys eigener Geschichte gemacht, je ein Versuch, über Abacus (Dezember 2026):
+
+| Modell | Gelöst | Mittlere Zeit | Kosten im Vergleich |
+|---|---|---|---|
+| `claude-sonnet-5-6` | 28 von 28 | 101 s | 1 |
+| `gpt-6.2-sol` | 28 von 28 | 108 s | 3,1 |
+| `route-llm` (wählt selbst) | 22 von 28 | 84 s | je nach Wahl |
+
+Ein großes Modell mit gutem Prompt-Cache lohnt sich hier. Die Zahlen gelten für diese Art Arbeit, nicht für jedes Projekt.
+
 ## Wenn Mercury fragt
 
 Eine Frage zu einer Datei zeigt die Zeilen, die sich ändern würden. Sie können diese eine Änderung erlauben, alle

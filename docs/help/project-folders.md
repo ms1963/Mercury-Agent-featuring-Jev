@@ -30,5 +30,6 @@ run directly on your computer.
 
 The first command builds the image of the container once. That needs Docker, access to Docker Hub and the Debian
 package servers, and about 900 MB. Settings are under `tools.projectFolders`: `image` (your own image instead of
-`auto`), `memory`, `cpus`, `maxIterations` (steps per message, default 100) and `model`, a fixed model for
-conversations with a folder. Other chats keep their model.
+`auto`), `memory`, `cpus`, `maxIterations` (steps per message, default 100) and `model`, the model
+for conversations with a folder. Other chats keep theirs, and a model you choose yourself always counts: see
+"Choosing the model" in `mercury help code-mode`.

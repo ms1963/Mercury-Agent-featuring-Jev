@@ -129,12 +129,12 @@ export async function chatOnce(m: Mercury, principal: Principal, input: string, 
   }
 }
 
-export async function repl(m: Mercury, principal: Principal, opts: ChatOptions): Promise<void> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
+export async function repl(m: Mercury, principal: Principal, opts: ChatOptions, rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY })): Promise<void> {
   m.approvals.setHandler('cli', (req) => askInTerminal(req, (text) => rl.question(text)));
   console.log(c.cyan('Mercury') + c.dim(' — type a message, /help for commands, Ctrl+D to exit.'));
   if (opts.folder) console.log(c.dim(`Working in ${opts.folder.dir}`));
-  let { sessionId, codeMode } = opts;
+  let { sessionId, codeMode, model } = opts;
+  if (opts.folder) console.log(c.dim(`Model: ${m.agent.modelInUse(model ?? (sessionId ? m.memory.episodic.getSession(sessionId)?.model : undefined), true)}. /model shows and changes it.`));
   if (codeMode) console.log(c.dim(`Code mode: ${codeMode}. /code plan, /code ask or /code auto changes it.`));
   let current: AbortController | undefined;
   rl.on('SIGINT', () => {
@@ -152,10 +152,11 @@ export async function repl(m: Mercury, principal: Principal, opts: ChatOptions):
     if (['/exit', '/quit'].includes(line.trim())) break;
     current = new AbortController();
     try {
-      const r = await chatOnce(m, principal, line, { ...opts, sessionId, codeMode }, current.signal);
+      const r = await chatOnce(m, principal, line, { ...opts, sessionId, codeMode, model }, current.signal);
       sessionId = r.sessionId;
-      const chosen = (r.data as { code?: CodeMode | null } | undefined)?.code; // `/code`
-      if (chosen !== undefined) codeMode = chosen;
+      const chosen = (r.data ?? {}) as { code?: CodeMode | null; model?: string | null };
+      if (chosen.code !== undefined) codeMode = chosen.code; // `/code`
+      if (chosen.model !== undefined) model = undefined; // `/model`: the conversation has its own now, --model is over
     } catch (err) {
       console.error(c.yellow(`Error: ${(err as Error).message}`));
     }

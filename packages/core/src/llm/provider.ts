@@ -18,6 +18,8 @@ export interface LLMProvider {
    * `auto` skips its models (v5.20.0). Says nothing about reachability. Absent means "assume ready".
    */
   ready?(): boolean;
+  /** Ask the service how much this model can read, when it publishes that; `capabilities` knows it afterwards (v6.7.0). */
+  learnWindow?(model: string): Promise<void>;
 }
 
 export const DEFAULT_CAPS: ModelCapabilities = {
@@ -34,9 +36,9 @@ export const DEFAULT_CAPS: ModelCapabilities = {
 export function guessCapabilities(model: string): ModelCapabilities {
   const m = model.toLowerCase();
   const caps = { ...DEFAULT_CAPS };
-  if (/gpt-4o|gpt-4\.1|gpt-5|o[134]|claude-(3|sonnet|opus|haiku)|gemini|llava|vision|pixtral|qwen.*vl|llama-?4/.test(m)) caps.vision = true;
+  if (/gpt-4o|gpt-4\.1|gpt-([5-9]|\d\d)|o[134]|claude-(3|sonnet|opus|haiku)|gemini|llava|vision|pixtral|qwen.*vl|llama-?4/.test(m)) caps.vision = true;
   if (/gpt-4o-audio|gemini/.test(m)) caps.audio = true;
-  if (/gpt-4o|gpt-4\.1|gpt-5|o[134]|claude|gemini-1\.5|gemini-2/.test(m)) caps.contextWindow = 128_000;
+  if (/gpt-4o|gpt-4\.1|gpt-([5-9]|\d\d)|o[134]|claude|gemini-1\.5|gemini-2|route-llm/.test(m)) caps.contextWindow = 128_000;
   if (/claude/.test(m)) caps.contextWindow = 200_000;
   if (/gemini/.test(m)) caps.contextWindow = 1_000_000;
   if (/llama-?3|mistral|qwen|phi|gemma|deepseek/.test(m)) caps.contextWindow = 32_768;
