@@ -1,7 +1,7 @@
 /**
  * Dictation that works every time (v6.7.0): the recorder (packages/server/public/js/recorder.js), the choice between
  * recording and the browser's speech recognition, and a recogniser that stops answering, as on iOS 27.
- * Microphone, recorder and level are stand-ins; tests with real browsers are described in docs/GAPS.md.
+ * Microphone, recorder and level are stand-ins; tests with real browsers are described in docs/CHANGELOG_DETAILS.md.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error — plain ES modules (not typed packages), imported by relative path.

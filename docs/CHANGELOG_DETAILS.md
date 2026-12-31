@@ -6,7 +6,7 @@ release.
 
 **Older version numbers appear on purpose here and in `CHANGELOG.md`, and nowhere else.** All other documents
 describe the current release only. A statement in this file was true on its date; for the state of today read
-[STATUS.md](../STATUS.md), [GAPS.md](GAPS.md) and the [Handbook](HANDBOOK.md).
+[STATUS.md](../STATUS.md), [GAPS.md](GAPS.md) and the [guides](README.md).
 
 | Part | Contents | Order |
 |---|---|---|
@@ -17,6 +17,8 @@ describe the current release only. A statement in this file was true on its date
 ---
 
 ## 1. Release and test records
+
+**v6.9.1 (2026-12-31): documents without a use removed (GAPS §2cy).** See §2cy below.
 
 **v6.9.0 (2026-12-31): one home for each subject in the documentation, diagrams (GAPS §2cx).** See §2cx below.
 
@@ -1092,7 +1094,7 @@ See `/help autonomy` (English and German). Not yet included: per-task-type level
 
 ### What's new in v5.11.2
 
-v5.11.2 is a **documentation patch** (GAPS §2bk): this handbook — last revised for v5.6.1 — is brought up to date. The tool catalogue (§4.3) now lists the real **123 built-in tools in 25 toolsets** (it still showed 81 tools in 19 toolsets), the Web UI panel inventory (§3.2) the real **28 panels, 13 admin-only** (was 27/12; the admin **LLM** panel was missing), and the gateway list (§7.2) the real **20 adapters** including the file-backed `calendar` adapter (was 19). §1.9 *Updating Mercury* is rewritten around the Settings-panel self-update and `mercury update`; §8.2 gains the GREEN/YELLOW/RED tool traffic light with the full approval decision order; the new §10.10 covers using Mercury from Zed, VS Code and Neovim (ACP/LSP) and from your own programs (HTTP API, in-process `createMercury()`); §11.5 now describes the proactive companion daemon and morning briefing; §1.2/§1.5 use the release repository URL and the macOS LaunchAgent details; Appendix A gains `acp`, `lsp`, `proactive`, `user-profile`, `backup`/`import` and `tools state`; and a [task finder](./HANDBOOK.md#task-finder--where-each-job-is-covered) maps everyday user, admin and developer jobs to the section that covers them. No runtime code changed.
+v5.11.2 is a **documentation patch** (GAPS §2bk): this handbook — last revised for v5.6.1 — is brought up to date. The tool catalogue (§4.3) now lists the real **123 built-in tools in 25 toolsets** (it still showed 81 tools in 19 toolsets), the Web UI panel inventory (§3.2) the real **28 panels, 13 admin-only** (was 27/12; the admin **LLM** panel was missing), and the gateway list (§7.2) the real **20 adapters** including the file-backed `calendar` adapter (was 19). §1.9 *Updating Mercury* is rewritten around the Settings-panel self-update and `mercury update`; §8.2 gains the GREEN/YELLOW/RED tool traffic light with the full approval decision order; the new §10.10 covers using Mercury from Zed, VS Code and Neovim (ACP/LSP) and from your own programs (HTTP API, in-process `createMercury()`); §11.5 now describes the proactive companion daemon and morning briefing; §1.2/§1.5 use the release repository URL and the macOS LaunchAgent details; Appendix A gains `acp`, `lsp`, `proactive`, `user-profile`, `backup`/`import` and `tools state`; and a task finder maps everyday user, admin and developer jobs to the section that covers them. No runtime code changed.
 
 ### What's new in v5.11.1
 
@@ -1138,7 +1140,7 @@ v3.6.0 was a minor release with two linked Web UI changes (GAPS §2ae). First, t
 
 | Version | Headline change | Where it lives in this book |
 |---|---|---|
-| **v5.0.0** | **Proactive companion agent & user profile** — a **major** release. A sensitive, user-authored `~/.mercury/user-profile.json` (0600, zod-validated, redacted) with *expectations* / *preferences* / append-only *learned*; **session reflection** that extends the learned section (always on, independent of the toggle); a **Proactive toggle** gating a scheduled **background daemon** that **spawns subagents** for six profile-driven, gracefully-degrading skills (team news & fixtures, calendar day-ahead, genre movies, product offers, mail alerts, interest news); a **Claude-Duet-style companion side panel** (keep / dismiss / send-to-chat; renamed **Companion** in v5.3.0). CLI `mercury user-profile show\|reflect`, `mercury proactive daemon`; slash `/profile`, `/reflect`. Bilingual EN/DE; `app.js?v=5.0.0`, `styles.css?v=v5.0.0`; new `tests/{profile,profile-learning,proactive-daemon}.test.ts`. | [`docs/EXTENDING.md`](./EXTENDING.md), [`CHANGELOG.md`](../CHANGELOG.md) |
+| **v5.0.0** | **Proactive companion agent & user profile** — a **major** release. A sensitive, user-authored `~/.mercury/user-profile.json` (0600, zod-validated, redacted) with *expectations* / *preferences* / append-only *learned*; **session reflection** that extends the learned section (always on, independent of the toggle); a **Proactive toggle** gating a scheduled **background daemon** that **spawns subagents** for six profile-driven, gracefully-degrading skills (team news & fixtures, calendar day-ahead, genre movies, product offers, mail alerts, interest news); a **Claude-Duet-style companion side panel** (keep / dismiss / send-to-chat; renamed **Companion** in v5.3.0). CLI `mercury user-profile show\|reflect`, `mercury proactive daemon`; slash `/profile`, `/reflect`. Bilingual EN/DE; `app.js?v=5.0.0`, `styles.css?v=v5.0.0`; new `tests/{profile,profile-learning,proactive-daemon}.test.ts`. | `docs/EXTENDING.md`, [`CHANGELOG.md`](../CHANGELOG.md) |
 | **v4.0.0** | **Rich media playback (GAPS §2ak)** — a **major** release. When the user explicitly asks to see/hear something, Mercury finds the media on the web and shows/plays it **inline**. Four new `safe` `media` tools: `show_molecule` (PubChem 2D/3D structures), `show_image` (Brave image search proxied same-origin), `play_video` (YouTube `/embed/` player), `play_audio` (legal embedded player — never raw copyrighted bytes). New pure renderer `js/media-embed.js` with a strict domain whitelist (youtube `/embed/` iframes; same-origin or PubChem images; same-origin audio) and full output escaping; app CSP gains `frame-src`. CSS change (`styles.css?v=` → `v323`), dependency-free, EN/DE parity unaffected, **tool count 109 → 113**; new `tests/media-tools.test.ts`, `tests/webui-media.test.ts`, `v323` pin in `tests/webui-styles.test.ts`. | [`docs/GAPS.md`](./GAPS.md) §2ak |
 | **v3.7.0** | **Per-answer read-aloud / voice output (GAPS §2aj)** — a minor release. When a turn originated from the microphone, the agent's answer can be read back aloud via a per-answer loudspeaker (play/stop) control under the answer, shown only when the global loudspeaker (`settings.autospeak`) is on and the turn came from voice input (hidden for typed turns and history replies). Browser Web Speech API (`speechSynthesis`), symmetric with voice input; `/api/voice/speak` retained as fallback. CSS change (`styles.css?v=` → `v322`), dependency-free, EN/DE parity (`chat.playReply`), tool count unchanged (109); new `tests/voice-web.test.ts`, `tests/webui-chat.test.ts`, `tests/webui-styles.test.ts`. Also ships `examples/config.openrouter-qwen.yaml`. | [`docs/GAPS.md`](./GAPS.md) §2aj |
 | **v3.6.1** | **Patch rollup since v3.6.0.** A **"Check for updates" button** in Settings that compares the running version to the latest GitHub release (GAPS §2af; `packages/server/src/update-check.ts` + `GET /api/version/latest`, client `js/update-check.js`); the config template **`mercury.example.yaml` documents the Jev model and the `llm.fallback` chain** (GAPS §2ag); and an uninstall helper `scripts/mercury-wipe-all.sh`. Front-end dependency-free, no CSS change (`styles.css?v=` stays `v321`), tool count unchanged (109); new `tests/update-check.test.ts`, `tests/webui-update-check.test.ts`, `tests/config-example.test.ts`. | [`docs/GAPS.md`](./GAPS.md) §2af, §2ag |
@@ -1156,7 +1158,7 @@ v3.6.0 was a minor release with two linked Web UI changes (GAPS §2ae). First, t
 | **v3.1.1** | **Live agentic-status feedback + traffic-light signal (GAPS §2v)** — both front-ends replace the static "Working…" indicator with a continuously-updating live status. A structured status layer (`attachAgentStatus`) re-emits the EventBus transitions as typed `agent.status` events across nine phases; a literal traffic-light (all three states pulse) maps them to **RED** (busy / actively processing), **YELLOW** (not done but needs your input) and **GREEN** (all activities complete, ready for a new instruction; includes a just-finished or failed turn). The CLI shows a live single-line status (spinner + coloured chip + elapsed; non-TTY and `NO_COLOR` fallbacks); the Web UI shows an accessible, pulsing status strip over SSE. A UI/feedback feature, not a new tool — tool count unchanged (109), dependency-free. | [`docs/GAPS.md`](./GAPS.md) §2v |
 | **v3.1.0** | **Native coding-agent toolset (GAPS §2q–§2t) + ACP editor integration (GAPS §2u)** — a self-contained, dependency-free coding-agent surface in four phases: reliability backbone (path policy, read-before-write, output limiter, `AGENTS.md`, result conventions, `ask_user`); reliability tools (`multi_edit`, `apply_patch`, `run_checks`, `diagnostics`, permission modes, `checkpoint_list`/`checkpoint_restore`); hosting/CI, git, repo-map & docs tools (`git_branch`/`git_worktree`/`git_blame`, `repo_map`, `pr_*`/`ci_*`/`issue_view`, `docs_lookup`, subagent role presets); and domain tools (`view_image`, `notebook_edit`/`notebook_run`, `db_query`, `package_info`). ACP editor integration adds real streaming, capability negotiation, agent-initiated `session/request_permission`, client-mediated fs and a real `session/cancel`. Tool count unchanged (109). | [`docs/GAPS.md`](./GAPS.md) §2q–§2u |
 | **v3.0.1** | **Knowledge document file ingestion (GAPS §2n)** — ingest document *files* (PDF, DOCX, XLSX, PPTX, Markdown, TXT, JSON, CSV, HTML) directly into the knowledge store, not just pasted text. Text is extracted with the same host-binary path attachments use (`pdftotext`, `unzip` + XML for OOXML), then chunked, embedded and indexed with provenance for grounded recall. Four surfaces: `mercury memory knowledge add --file <path>` (CLI), a raw-body / `{base64,filename}` upload on `POST /api/memory/knowledge`, a file picker in the Web UI Memory panel, and a new `knowledge_ingest` agent tool. A degradation placeholder (missing binary / scanned file / unsupported type) is **never** ingested — such cases fail cleanly. | §7.8; [`docs/GAPS.md`](./GAPS.md) §2n |
-| **v3.0.0** | **Complete Web UI overhaul (five phases)** — grouped/collapsible navigation with a mobile drawer; an in-place chat conversation switcher with per-message actions (copy / regenerate / edit & resend) and richer markdown; accessible, focus-trapped modals replacing all native `prompt`/`confirm`; schema-driven tool-run forms; a full accessibility & polish pass (loading/empty states, status semantics, WCAG-AA contrast, reduced-motion, density toggle); and split, lazy-loaded admin panels with client-side catalog caching — all dependency-free, no-build vanilla JS. | [`docs/WEB_UI.md`](./WEB_UI.md); [`docs/GAPS.md`](./GAPS.md) §2i–§2m |
+| **v3.0.0** | **Complete Web UI overhaul (five phases)** — grouped/collapsible navigation with a mobile drawer; an in-place chat conversation switcher with per-message actions (copy / regenerate / edit & resend) and richer markdown; accessible, focus-trapped modals replacing all native `prompt`/`confirm`; schema-driven tool-run forms; a full accessibility & polish pass (loading/empty states, status semantics, WCAG-AA contrast, reduced-motion, density toggle); and split, lazy-loaded admin panels with client-side catalog caching — all dependency-free, no-build vanilla JS. | `docs/WEB_UI.md`; [`docs/GAPS.md`](./GAPS.md) §2i–§2m |
 | **v2.3.0** | **Real download links (`offer_download` file tool)** — the agent can return a file it produced (or a whole directory, zipped automatically) as a real, clickable attachment served via `GET /api/attachments/:id`, instead of fabricating a dead `sandbox:/` path. System-prompt guidance now steers the model away from inventing such links. | §0.1 (at-a-glance), Appendix A (`offer_download` tool); [`docs/GAPS.md`](./GAPS.md) §2h |
 | **v2.2.0** | **Self-extending tools / dynamic tool synthesis** — when Mercury repeatedly lacks a capability, it can *draft a brand-new tool* (schema, implementation, generated test, capability manifest), validate it out-of-process and hold it for approval before it ever runs. Off by default. | §10.8 (deep dive), §0.1 (at-a-glance), Appendix A (`selfextend` CLI) |
 | **v2.2.1** | **Hands-free voice mode in the web chat UI** — read-aloud of assistant replies, a hands-free microphone (browser-native speech-to-text first, server Whisper/Piper as fallback) and optional auto-send of spoken commands. Progressive enhancement; every toggle is **off by default**. | §3.7 (new), §0.1 (at-a-glance) |
@@ -1369,7 +1371,7 @@ detection, `chooseSpeakPath`/`chooseListenPath` fallback selection, and `createS
 microphone, speaker or DOM). EN/DE i18n parity is maintained (new `chat.readAloud*`, `chat.listening`,
 `chat.autoSend*` keys in both catalogs).
 
-**Documentation.** The handbook now documents this end-to-end in **[`HANDBOOK.md`](./HANDBOOK.md) §3.7
+**Documentation.** The handbook now documents this end-to-end in **`HANDBOOK.md` §3.7
 ("Hands-free voice mode in the web chat")**, and the v2.2.1 release is reflected across the docs (handbook
 header, GUIDE version note, STATUS §0d, README) alongside every workspace `package.json` now reporting
 `2.2.1`. The architecture-level design (browser Web Speech layer, `voice.js` helpers, and the server
@@ -4222,6 +4224,22 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2cy — Release v6.9.1: documents without a use removed
+
+**Findings.** After §2cx, four documents had no use of their own. `HANDBOOK` was a page of links and only the install page led to it. `COMPARISON`
+described Hermes Agent without having looked at it, repeated the README and said that a heuristic decides when no model answers, which is wrong.
+No document led to `ARTICLE.txt` or its example `examples/llm-local-remote/llm-client.ts`; the article had the same wrong statement. No document
+showed `docs/screenshots/model-menu-zed.png`.
+
+**Change.** They are deleted; the tag `v6.9.0` still has them. `GAPS` is the only comparison with Hermes Agent. The install page leads to `docs/README.md`.
+The new test also found the descriptions of the bundled plugins and `examples/config.openrouter-qwen.yaml`. They are useful, so the guides lead to them now.
+
+**Kept.** `assets/mercury_agent_old.png` (archived on purpose), `license.txt` next to `LICENSE`, and `ANNOUNCEMENT.md` (texts for posts).
+
+**Tests.** `tests/docs-complete.test.ts` fails when nothing leads to a document, picture or example.
+
+**Open.** `GAPS` still describes closed gaps at length. The next free anchor is §2cz.
+
 ### §2cx — Release v6.9.0: one home for each subject in the documentation
 
 **Findings.** Installation was described in eight places, and `GUIDE.md` and `HANDBOOK.md` were both complete manuals on the same subjects. The
@@ -4241,7 +4259,6 @@ of which named a decision provider that does not exist. Two trees drawn with lin
 `shell`, now `terminal`.
 
 **Open.** `COMPARISON` and `GAPS` stay two documents. `ARCHITECTURE` and `WIKI` were corrected, not rewritten. The guides exist in English only.
-The next free anchor is §2cy.
 
 ### §2cw — Release v6.8.1: review of the work on code
 

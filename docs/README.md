@@ -61,4 +61,11 @@ One topic for each feature, in English and [German](help/de/). `mercury help <to
 
 ## Background
 
-[Architecture](ARCHITECTURE.md) · [Security model](SECURITY.md) · [Reliability patterns](RELIABILITY.md) · [Comparison with Hermes Agent](COMPARISON.md) and its [open gaps](GAPS.md) · [Contributing](../CONTRIBUTING.md) · [Report a security problem](../SECURITY.md)
+| Document | Content |
+|---|---|
+| [Architecture](ARCHITECTURE.md) | how Mercury is built and why |
+| [Security model](SECURITY.md) | what protects you, and where the protection ends |
+| [Reliability patterns](RELIABILITY.md) | the parts that deal with failures, for developers |
+| [Mercury and Hermes Agent](GAPS.md) | what both have, what Mercury adds, what it lacks |
+| [Contributing](../CONTRIBUTING.md) | how to send a change |
+| [Report a security problem](../SECURITY.md) | whom to tell, and what to include |

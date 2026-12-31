@@ -736,7 +736,7 @@ workspace file changes. Config block `autonomy` (mode `off|track|enforce`, defau
   level 0 (GREEN included) and skips the YELLOW prompt at levels 2/3 unless a keep condition applies
   (non-admin host access, untrusted-derived call, `approvals.mode: deny`, admin deny/ask/gate rule). Policy
   deny/approve, RED, grants, permission and code-exec denials and budgets are checked first at every
-  level. Bus events `autonomy.ask` / `autonomy.allow`. The full order is in HANDBOOK section 8.2.
+  level. Bus events `autonomy.ask` / `autonomy.allow`. The full order is in the [security model](SECURITY.md#what-an-agent-may-do).
 - Surfaces: routes in `server/src/routes/autonomy.ts` (`GET /api/receipts`, `GET /api/runs/:id/receipt`,
   `.../receipt/verify`, `POST /api/runs/:id/undo`, `GET /api/autonomy`, admin `PUT /api/autonomy/mode` and
   `PUT /api/autonomy/tools/:tool`); CLI `mercury receipt|undo|autonomy`; gateway `/receipt <id>` and

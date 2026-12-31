@@ -61,7 +61,7 @@ describe('documents name only the current version', () => {
   const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n').filter((p) => p && isDocument(p));
 
   it('covers the documents a reader opens first', () => {
-    for (const p of ['README.md', 'SECURITY.md', 'STATUS.md', 'docs/HANDBOOK.md', 'docs/USER_GUIDE.md', 'docs/GAPS.md', 'docs/help/voice.md', 'docs/help/de/voice.md', 'docs/Mercury_CLI_Cheatsheet.html']) expect(files).toContain(p);
+    for (const p of ['README.md', 'SECURITY.md', 'STATUS.md', 'docs/README.md', 'docs/USER_GUIDE.md', 'docs/GAPS.md', 'docs/help/voice.md', 'docs/help/de/voice.md', 'docs/Mercury_CLI_Cheatsheet.html']) expect(files).toContain(p);
   });
 
   it('finds an old version in each form and accepts the current one', () => {

@@ -3,7 +3,7 @@
 # Mercury vs Hermes Agent — Capability Gaps
 
 **What this document is.** A grounded, command-level diff between **Hermes Agent** (Nous Research;
-the real installation present on this machine) and **Mercury Agent** (this repository at **v6.9.0**).
+the real installation present on this machine) and **Mercury Agent** (this repository at **v6.9.1**).
 The Hermes version compared is **v0.19.0**; the command lists of both were last compared on 2026-12-24.
 
 **How it was produced (honesty note).**
@@ -14,9 +14,7 @@ The Hermes version compared is **v0.19.0**; the command lists of both were last 
 - This is a **presence-of-capability diff** (does a command/subsystem exist), **not** a measurement of
   depth or quality of each implementation, and **not** a runtime benchmark. No Hermes internals were
   inspected beyond its public CLI surface.
-- This complements [COMPARISON.md](COMPARISON.md). That document is written against a "parity
-  positioning reference"; **this** document is written against the real Hermes CLI, so where the two
-  disagree, trust this one for *what is missing*.
+- What was tested, and what was not, is in [STATUS.md](../STATUS.md).
 
 ---
 
@@ -89,7 +87,7 @@ priorities, today's meetings with their preparation, and the pending companion i
 
 The detailed log of enhancements and fixes is part of the change history:
 [CHANGELOG_DETAILS.md, part 3](CHANGELOG_DETAILS.md#3-enhancement-and-fix-log). Its entries keep their identifiers
-(`§2a`, `§2b`, ... `§2cx`), so a reference such as "GAPS §2bq" in the code, the tests or the documentation means the
+(`§2a`, `§2b`, ... `§2cy`), so a reference such as "GAPS §2bq" in the code, the tests or the documentation means the
 entry with that identifier there.
 
 ---
@@ -294,7 +292,7 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
     grounded-edge dropping, DOT export, timeline ordering + range/kind/limit filtering, and the empty
     cases; EN/DE help in `docs/help/memory-graph.md` + `docs/help/journey.md` (and `docs/help/de/…`).
     External memory providers (`mercury memory provider`: Mem0, Hindsight, Supermemory) are described in the
-    [Handbook, §5.10](USER_GUIDE.md).
+    [integration guide](INTEGRATION_GUIDE.md#memory-services).
 12. ✅ **Done — Shell hooks (`mercury hooks`)** — run a configured **shell command at a real lifecycle
     event**. Hooks bind to the curated HookManager interception points that already fire in the runtime
     (`run_start`/`run_end`, `before_llm_call`/`after_llm_call`, `before_tool_call`/`after_tool_call`,
@@ -340,6 +338,6 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
 - The Hermes side is Hermes Agent v0.19.0 (2026.7.20); a different Hermes version may expose a different
   command set. Its commands for basic operation (`setup`, `model`, `tools`, `skills`, `dashboard`, `uninstall`
   and similar) and its helpers `send`, `postinstall`, `slack` and `debug` are not rated in the table above.
-- The Mercury side is this repository at **v6.9.0**. Re-run `hermes --help` and `mercury help` to
+- The Mercury side is this repository at **v6.9.1**. Re-run `hermes --help` and `mercury help` to
   refresh this diff after either side changes.
 

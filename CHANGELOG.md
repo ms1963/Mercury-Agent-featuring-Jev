@@ -7,6 +7,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.9.1] - 2026-12-31
+
+Documents that the new documentation replaced are gone. The program works as before.
+
+### Removed
+- `docs/HANDBOOK.md` only led to the guides. The map of the documentation, [docs/README.md](docs/README.md), does that.
+- `docs/COMPARISON.md` repeated the feature list of the README and named a decision source that does not exist. The comparison with Hermes Agent is in
+  [docs/GAPS.md](docs/GAPS.md).
+- `docs/ARTICLE.txt`, an old article that no document led to, and its example `examples/llm-local-remote/`.
+- A picture that no document showed.
+
+### Changed
+- The install page leads to the documentation instead of the handbook.
+- The guides now lead to the descriptions of the bundled plugins and to the example configuration, which no document named before.
+- Tests stop the build when nothing leads to a document or picture.
+
 ## [6.9.0] - 2026-12-31
 
 The documentation was written anew, with one place for each subject and pictures that explain how Mercury works.

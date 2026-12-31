@@ -65,6 +65,16 @@ describe('docs/reference', () => {
     expect(files.filter(([path]) => !all.includes(path.replace('docs/', ''))).map(([path]) => path)).toEqual([]);
   });
 
+  it('keeps no document or picture that nothing leads to', () => {
+    const files = execFileSync('git', ['ls-files', 'docs', 'examples', 'packages/*.md', 'plugins/*.md', 'scripts/*.md'], { cwd: root, encoding: 'utf8' }).split('\n').filter((p) => p && existsSync(join(root, p)));
+    const all = [...documents, 'mercury.example.yaml'].map((p) => ({ p, text: read(p) }));
+    // The cheat sheets are written as HTML and read as PDF; the program itself reads the help topics, a second test compares both languages.
+    const source = (p: string) => /_Cheatsheet\.html$/.test(p) || p.startsWith('docs/help/');
+    const named = (p: string) => { const name = p.endsWith('/README.md') ? p.split('/').slice(-2).join('/') : p.split('/').pop()!; return all.some((d) => d.p !== p && d.text.includes(name)); };
+    expect(files.length).toBeGreaterThan(40);
+    expect(files.filter((p) => !source(p) && !named(p)), 'link it from a document, or delete it').toEqual([]);
+  });
+
   it('COMMANDS.md names every command of the program', () => {
     expect(commands.size).toBeGreaterThan(50);
     const aliases = new Set(['tz', 'receipts', 'route', 'chat']);

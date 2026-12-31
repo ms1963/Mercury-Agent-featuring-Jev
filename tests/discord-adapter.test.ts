@@ -1,7 +1,7 @@
 /**
  * v5.15.1 — Discord adapter: answers replace the deferred "thinking" response through the
  * interaction webhook, fall back to channel messages without a fresh interaction, and
- * surface Discord API errors. See docs/GAPS.md §2bq.
+ * surface Discord API errors. See docs/CHANGELOG_DETAILS.md §2bq.
  */
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';

@@ -289,7 +289,7 @@ hooks:
 ## Writing a memory provider
 
 A memory provider mirrors Mercury's facts to an external memory service and adds its hits to
-recall. Mercury ships three as bundled plugins (Mem0, Hindsight, Supermemory; Holographic is not
+recall. Mercury ships three as [bundled plugins](../plugins/README.md) (Mem0, Hindsight, Supermemory; Holographic is not
 included). A new provider is a plugin that calls `api.registerMemoryProvider`. Only the provider
 named by `memory.external.provider` ever receives data (`mercury memory provider use <name>`), so
 installing a provider plugin sends nothing on its own.

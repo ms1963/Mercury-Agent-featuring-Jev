@@ -1,6 +1,6 @@
 /**
  * v5.13.0 — adapter fixes found by live tests against real servers on the dev VM
- * (ngircd for IRC, a Conduit homeserver for Matrix). See docs/GAPS.md §2bm.
+ * (ngircd for IRC, a Conduit homeserver for Matrix). See docs/CHANGELOG_DETAILS.md §2bm.
  */
 import { describe, expect, it } from 'vitest';
 import { IrcAdapter } from '../packages/gateway/src/adapters/irc.js';

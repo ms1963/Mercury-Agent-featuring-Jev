@@ -89,7 +89,7 @@ mercury model myapi/<model>
 
 `apiKeyEnv` is the name of the variable with the key; leave it out when the service needs none. `headers` adds further headers.
 
-The folder [`examples/env`](../examples/env/README.md) has a finished `.env` file for OpenAI, Anthropic, OpenRouter, Abacus.AI ChatLLM, Groq, Mistral, DeepSeek, Together, Fireworks, Perplexity, xAI, Google Gemini, Azure OpenAI, Ollama and LM Studio.
+The folder [`examples/env`](../examples/env/README.md) has a finished `.env` file for OpenAI, Anthropic, OpenRouter, Abacus.AI ChatLLM, Groq, Mistral, DeepSeek, Together, Fireworks, Perplexity, xAI, Google Gemini, Azure OpenAI, Ollama and LM Studio. A complete configuration with a model from OpenRouter, a second one on your own computer and Jev: [`config.openrouter-qwen.yaml`](../examples/config.openrouter-qwen.yaml).
 
 **A service that speaks the API of Anthropic** works through its address:
 
@@ -465,9 +465,9 @@ Mercury has its own memory and needs no service. Three services can be connected
 
 | Service | Plugin | Complete description |
 |---|---|---|
-| Mem0 | `memory-mem0` | [memory-mem0](help/memory-mem0.md) |
-| Hindsight | `memory-hindsight` | [memory-hindsight](help/memory-hindsight.md) |
-| Supermemory | `memory-supermemory` | [memory-supermemory](help/memory-supermemory.md) |
+| Mem0 | [`memory-mem0`](../plugins/memory-mem0/README.md) | [memory-mem0](help/memory-mem0.md) |
+| Hindsight | [`memory-hindsight`](../plugins/memory-hindsight/README.md) | [memory-hindsight](help/memory-hindsight.md) |
+| Supermemory | [`memory-supermemory`](../plugins/memory-supermemory/README.md) | [memory-supermemory](help/memory-supermemory.md) |
 
 ```bash
 mercury plugins install memory-mem0
