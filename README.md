@@ -17,7 +17,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v6.9.1-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v6.9.2-6f42c1.svg)
 
 [![Install on macOS with Homebrew](https://img.shields.io/badge/macOS-Homebrew-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white&logo=apple)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#macos)
 [![Install on Windows with winget or Scoop](https://img.shields.io/badge/Windows-winget_%C2%B7_Scoop-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#windows)
@@ -358,7 +358,8 @@ tests and commit the result.
 - **Web chat:** choose **Project** next to the message box and enter the address of a git repository. Commands run in a container that sees
   only this folder.
 - **Terminal:** `cd my-project`, then `mercury code "Run the tests and fix what fails"`.
-- **Editor:** Mercury works in the folder the editor has open, see [Editors](docs/INTEGRATION_GUIDE.md#editors).
+- **Editor:** Mercury works in the folder the editor has open. The [editor guide](docs/EDITOR_GUIDE.md) shows it for Zed, VS Code, JetBrains IDEs,
+  Neovim and Emacs.
 
 You decide how much Mercury may do on its own: **Plan** only reads and answers with a plan, **Ask** shows every change first, **Auto** works alone
 and asks for risky commands and before anything leaves the folder. More: `mercury help code-mode` ([page](docs/help/code-mode.md)).
@@ -379,7 +380,7 @@ The [integration guide](docs/INTEGRATION_GUIDE.md) shows for each one how to set
 | mail, calendars, Home Assistant | [Email](docs/INTEGRATION_GUIDE.md#email), [Calendars](docs/INTEGRATION_GUIDE.md#calendars), [Home Assistant](docs/INTEGRATION_GUIDE.md#home-assistant) |
 | tool servers, or Mercury as one | [MCP servers](docs/INTEGRATION_GUIDE.md#mcp-servers) |
 | GitHub and CI jobs | [Code hosting and CI](docs/INTEGRATION_GUIDE.md#code-hosting-and-ci) |
-| Zed and other editors with ACP | [Editors](docs/INTEGRATION_GUIDE.md#editors) |
+| Zed, VS Code, a JetBrains IDE, Neovim, Emacs | [Editor guide](docs/EDITOR_GUIDE.md) |
 | Mem0, Hindsight, Supermemory | [Memory services](docs/INTEGRATION_GUIDE.md#memory-services) |
 | your own program | [Webhooks](docs/INTEGRATION_GUIDE.md#webhooks), [HTTP](docs/INTEGRATION_GUIDE.md#your-own-programs-over-http) |
 
@@ -391,6 +392,7 @@ Each subject has one home. The [map of the documentation](docs/README.md) leads 
 | --- | --- |
 | install, start, update or remove Mercury | [Installation guide](docs/INSTALL_GUIDE.md) |
 | work with it | [User guide](docs/USER_GUIDE.md), cheat sheets for the [web interface](docs/Mercury_WebUI_Cheatsheet.pdf) and the [command line](docs/Mercury_CLI_Cheatsheet.pdf) |
+| write code with it in your editor | [Editor guide](docs/EDITOR_GUIDE.md) |
 | run it for others | [Administration guide](docs/ADMIN_GUIDE.md), [Security model](docs/SECURITY.md) |
 | connect other programs and services | [Integration guide](docs/INTEGRATION_GUIDE.md) |
 | change or extend it | [Developer guide](docs/DEVELOPER_GUIDE.md), [Architecture](docs/ARCHITECTURE.md) |

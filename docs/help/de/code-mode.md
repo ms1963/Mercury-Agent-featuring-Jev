@@ -20,7 +20,7 @@ jedem Modus weiter: Ein gesperrtes Werkzeug bleibt gesperrt, und eines, das imme
 - **Weboberfläche**: Wählen Sie einen Projektordner. Die Schaltfläche daneben zeigt den Modus und ändert ihn, auch während Mercury arbeitet.
 - **In jedem Chat**: `/code plan`, `/code ask`, `/code auto`, `/code off`. `/code` allein zeigt den aktuellen Modus.
 - **Kommandozeile**: `mercury code` beginnt im aktuellen Ordner und fragt nach. `mercury code --plan`, `mercury code --auto`, `mercury code --folder <ordner>`. Mit einer Nachricht erledigt `mercury code "repariere den Test" --auto` eine Aufgabe und endet.
-- **Editor**: Ein über ACP verbundener Editor, zum Beispiel Zed, zeigt die Modi in seinem eigenen Menü. So verbinden Sie ihn: `mercury help acp`.
+- **Editor**: Ein über ACP verbundener Editor, zum Beispiel Zed oder VS Code, zeigt die Modi in seinem eigenen Menü. So verbinden Sie ihn: `mercury help acp`.
 
 ## Das Modell wählen
 
@@ -30,7 +30,7 @@ Ohne Wahl nimmt Mercury das für Projektordner eingestellte Modell (`tools.proje
 - **Weboberfläche**: Der Name des Modells steht über der Unterhaltung. Ein Klick darauf öffnet die Liste.
 - **In jedem Chat**: `/model` zeigt das benutzte Modell und die Liste, `/model <anbieter/modell>` wechselt, `/model auto` kehrt zum üblichen zurück.
 - **Kommandozeile**: `mercury code --model <anbieter/modell>`. In einer laufenden Unterhaltung wechselt `/model`.
-- **Editor**: Das Menü neben dem Modus, in Zed unter dem Eingabefeld.
+- **Editor**: Das Menü neben dem Modus, in Zed unter dem Eingabefeld, in VS Code darüber.
 
 Mit `auto` wählt der Router für jede Nachricht ein Modell. In einem Projektordner tritt das dafür eingestellte Modell an
 seine Stelle, weil die Arbeit an einem Programm besser gelingt, wenn ein Modell sie ganz macht.

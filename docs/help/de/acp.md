@@ -1,7 +1,7 @@
 # ACP-Server (Agent Client Protocol)
 
 Stellt Mercury über das [Agent Client Protocol](https://agentclientprotocol.com) (ACP) bereit, sodass
-externe *Clients* — Editoren und IDEs wie Zed — eine Sitzung öffnen und den Mercury-Agenten steuern
+externe *Clients* — Editoren und IDEs wie Zed, VS Code, Neovim und Emacs — eine Sitzung öffnen und den Mercury-Agenten steuern
 können. ACP **ergänzt den MCP-Server**: Während `mercury mcp serve` MCP-Clients den Aufruf der
 Mercury-Werkzeuge ermöglicht, lässt `mercury acp serve` einen ACP-Client den Mercury-Agenten anfragen
 und erreicht dieselbe zugrunde liegende Werkzeugoberfläche.
@@ -61,7 +61,10 @@ der Agent während eines Turns auch Anfragen **an** den Client.
 Request-IDs sind stets eine Zeichenkette oder Ganzzahl (nie `null`), und jede Nachricht wird einzeln
 verarbeitet (kein JSON-RPC-Batching).
 
-### Editor konfigurieren (Zed)
+### Editor konfigurieren
+
+Die [Anleitung für Editoren](https://github.com/ms1963/Mercury-Agent-featuring-Jev/blob/main/docs/EDITOR_GUIDE.md) (Englisch) zeigt es Schritt für Schritt für Zed, VS Code, JetBrains-IDEs, Neovim
+und Emacs. In jedem Editor heißt der Befehl `mercury`, die Argumente sind `acp` und `serve`. So sieht der Eintrag für Zed aus:
 
 ```jsonc
 {
@@ -128,4 +131,6 @@ das Berechtigungs-Routing und die fs-Brücken-Auswahl des Runtime-Adapters sind 
 reine Helfer (`permissionDecision`, `requestPermissionFromClient`, `clientFsBridge`) abgedeckt.
 `tests/code-mode.test.ts` und `tests/model-choice.test.ts` führen den vollständigen Adapter mit einer echten Mercury-Instanz
 und einem Ersatzmodell aus. In einem echten Editor wurde er von Hand in Zed 1.33.0 unter Linux erprobt: Fragen, Ablehnungen
-und Stopp mit einem Ersatzmodell, eine Reparatur mit zwei echten Modellen und beide Menüs. Andere Editoren wurden nicht erprobt.
+und Stopp mit einem Ersatzmodell, eine Reparatur mit zwei echten Modellen und beide Menüs.
+VS Code 1.151 (Erweiterung ACP Client), Neovim 0.13 (CodeCompanion) und Emacs 29.3 (agent-shell) erledigten unter Linux eine Reparatur mit einem
+Ersatzmodell. JetBrains-IDEs, macOS und Windows wurden nicht erprobt.

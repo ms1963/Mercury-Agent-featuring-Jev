@@ -20,7 +20,7 @@ force in every mode: a tool that is blocked stays blocked, and a tool that alway
 - **Web interface**: choose a project folder. The button next to it shows the mode and changes it, also while Mercury is working.
 - **Any chat**: `/code plan`, `/code ask`, `/code auto`, `/code off`. `/code` alone shows the current mode.
 - **Command line**: `mercury code` starts in the current folder and asks. `mercury code --plan`, `mercury code --auto`, `mercury code --folder <dir>`. With a message, `mercury code "fix the failing test" --auto` does one task and ends.
-- **Editor**: an editor connected over ACP, for example Zed, shows the modes in its own menu. How to connect it: `mercury help acp`.
+- **Editor**: an editor connected over ACP, for example Zed or VS Code, shows the modes in its own menu. How to connect it: `mercury help acp`.
 
 ## Choosing the model
 
@@ -30,7 +30,7 @@ Mercury takes the model set for project folders (`tools.projectFolders.model`), 
 - **Web interface**: the name of the model stands above the conversation. A click on it opens the list.
 - **Any chat**: `/model` shows the model in use and the list, `/model <provider/model>` changes it, `/model auto` goes back to the usual one.
 - **Command line**: `mercury code --model <provider/model>`. In a running conversation `/model` changes it.
-- **Editor**: the menu next to the mode, in Zed below the message box.
+- **Editor**: the menu next to the mode, in Zed below the message box, in VS Code above it.
 
 With `auto` the router picks a model for every message. In a project folder the model set for folders takes its place,
 because work on a program goes better when one model does all of it.

@@ -210,7 +210,7 @@ The commands under `memory` take `--ns <area>`, `--user <name>` and `--json`, th
 | `mercury mcp edit <server> --set <key=value,…>` | keys: `url`, `command`, `transport`, `trust`, `enabled`, `env.NAME`, `headers.NAME` |
 | `mercury mcp remove <server>` | remove it |
 | `mercury mcp serve` | offer the tools of Mercury to other programs |
-| `mercury acp [info\|methods\|serve]` | connection to editors such as Zed; `--json` |
+| `mercury acp [info\|methods\|serve]` | connection to editors such as Zed and VS Code ([editor guide](../EDITOR_GUIDE.md)); `--json` |
 | `mercury lsp [info\|methods\|serve]` | connection to editors through the language server protocol; `--json` |
 | `mercury voice [presets\|status\|show]` | speech recognition and voices |
 | `mercury voice install` | download the voice that works without a provider |

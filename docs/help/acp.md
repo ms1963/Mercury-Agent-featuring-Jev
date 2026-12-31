@@ -1,7 +1,7 @@
 # ACP server (Agent Client Protocol)
 
 Expose Mercury over the [Agent Client Protocol](https://agentclientprotocol.com) (ACP) so external
-*clients* — editors and IDEs such as Zed — can open a session and drive the Mercury agent. ACP
+*clients* — editors and IDEs such as Zed, VS Code, Neovim and Emacs — can open a session and drive the Mercury agent. ACP
 **complements the MCP server**: where `mercury mcp serve` lets MCP clients call Mercury's tools,
 `mercury acp serve` lets an ACP client prompt the Mercury agent and reach the same underlying tool
 surface.
@@ -62,7 +62,10 @@ agent also issues requests **to** the client during a turn.
 Request ids are always a string or integer (never `null`), and each message is handled individually (no
 JSON-RPC batching).
 
-### Configure your editor (Zed)
+### Configure your editor
+
+The [editor guide](https://github.com/ms1963/Mercury-Agent-featuring-Jev/blob/main/docs/EDITOR_GUIDE.md) shows it step by step for Zed, VS Code, JetBrains IDEs, Neovim and Emacs. In every
+editor the command is `mercury` and the arguments are `acp` and `serve`. This is the entry for Zed:
 
 ```jsonc
 {
@@ -125,5 +128,6 @@ routing and fs-bridge selection are covered through its unit-tested pure helpers
 `requestPermissionFromClient`, `clientFsBridge`). `tests/code-mode.test.ts` and `tests/model-choice.test.ts` run the
 full adapter with a real Mercury instance and a stand-in model. In a real editor it was tried by hand in Zed 1.33.0 on
 Linux: questions, refusals and Stop with a stand-in model, a repair with two real models, both menus, the comparison view, the task list, the commands, and a conversation
-opened again after a restart of Zed. Other editors
-were not tried.
+opened again after a restart of Zed.
+VS Code 1.151 (extension ACP Client), Neovim 0.13 (CodeCompanion) and Emacs 29.3 (agent-shell) did a repair with a stand-in model on Linux. JetBrains
+IDEs, macOS and Windows were not tried.

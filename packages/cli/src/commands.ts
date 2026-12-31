@@ -1509,7 +1509,7 @@ export async function mcpCmd(m: Mercury, a: Args): Promise<void> {
 export const ACP_HELP = `usage: mercury acp [serve|info|methods] [--json] [--user <name>]
 
 Expose Mercury over the Agent Client Protocol (ACP) so external clients (editors/IDEs such
-as Zed) can open a session and drive the Mercury agent. ACP complements the MCP server: where
+as Zed or VS Code) can open a session and drive the Mercury agent. ACP complements the MCP server: where
 'mercury mcp serve' lets MCP clients call Mercury's tools, 'mercury acp serve' lets an ACP
 client prompt the Mercury agent and reach the same tool surface.
 
@@ -1547,7 +1547,8 @@ export async function acpCmd(m: Mercury, a: Args): Promise<void> {
     { method: 'session/new', kind: 'request', description: 'Open a conversation session; returns a sessionId.' },
     { method: 'session/set_config_option', kind: 'request', description: 'Change the mode or the model of a session.' },
     { method: 'session/set_mode', kind: 'request', description: 'Change the mode; for editors that do not know configOptions.' },
-    { method: 'session/list', kind: 'request', description: 'List open sessions.' },
+    { method: 'session/load', kind: 'request', description: 'Open an earlier conversation again.' },
+    { method: 'session/list', kind: 'request', description: 'List open and earlier conversations.' },
     { method: 'session/prompt', kind: 'request', description: 'Run one prompt turn; streams session/update, returns a stopReason.' },
     { method: 'session/cancel', kind: 'notification', description: 'Abort the in-flight turn.' },
     { method: '_mercury/tools/list', kind: 'request', description: 'List Mercury tool specs (vendor extension).' },

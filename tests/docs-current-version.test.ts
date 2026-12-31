@@ -27,6 +27,7 @@ const OTHER_PRODUCTS = [
   /mem0ai \d/,
   /greenmail\/standalone:/,
   /@fontsource-variable\/inter \d/, // the text font of the web interface
+  /ACP Client \d/, // an extension of VS Code
 ];
 
 const released = new Set([...read('CHANGELOG.md').matchAll(/^## \[(\d+\.\d+\.\d+)\]/gm)].map((m) => m[1]!));

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 336" width="960" height="336" role="img" aria-label="Mercury as a code agent in an editor" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title>Mercury as a code agent in an editor</title>
+<rect x="0.5" y="0.5" width="959" height="335" rx="18" fill="#f4f6fc" stroke="#d6dcef" stroke-width="1"/>
+<rect x="28" y="28" width="646" height="280" rx="16" fill="#e9edf9" stroke="#d6dcef" stroke-width="1"/>
+<text x="48" y="54" font-size="11.5" font-weight="700" fill="#4b5478" letter-spacing="1">ON YOUR COMPUTER</text>
+<g><rect x="48" y="70" width="212" height="100" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="58" y="82" width="4" height="76" rx="2" fill="#6d3fd1"/>
+<text x="74" y="106.5" font-size="15" font-weight="600" fill="#0b1233">Your editor</text>
+<text x="74" y="126.5" font-size="13" fill="#4b5478">chat panel, questions,</text>
+<text x="74" y="144.5" font-size="13" fill="#4b5478">changed lines</text>
+</g>
+<text x="311" y="98" font-size="12" fill="#4b5478" text-anchor="middle">messages</text>
+<polyline points="271,120 351,120" fill="none" stroke="#6d3fd1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="358,120 349.0,115.0 349.0,125.0" fill="#6d3fd1"/>
+<polygon points="264,120 273.0,125.0 273.0,115.0" fill="#6d3fd1"/>
+<text x="311" y="144" font-size="12" fill="#4b5478" text-anchor="middle">questions</text>
+<g><rect x="362" y="70" width="292" height="100" rx="12" fill="#0b1233" stroke="#34418a" stroke-width="1"/>
+<text x="378" y="106.5" font-size="15" font-weight="600" fill="#ffffff">Mercury</text>
+<text x="378" y="126.5" font-size="13" fill="#c3cbec" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace">mercury acp serve</text>
+<text x="378" y="144.5" font-size="13" fill="#c3cbec">started by the editor</text>
+</g>
+<polyline points="154,181 154,205" fill="none" stroke="#6f7aa3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="154,212 159.0,203.0 149.0,203.0" fill="#6f7aa3"/>
+<polygon points="154,174 149.0,183.0 159.0,183.0" fill="#6f7aa3"/>
+<polyline points="412,181 412,205" fill="none" stroke="#6f7aa3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="412,212 417.0,203.0 407.0,203.0" fill="#6f7aa3"/>
+<polygon points="412,174 407.0,183.0 417.0,183.0" fill="#6f7aa3"/>
+<polyline points="560,181 560,205" fill="none" stroke="#6f7aa3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="560,212 565.0,203.0 555.0,203.0" fill="#6f7aa3"/>
+<polygon points="560,174 555.0,183.0 565.0,183.0" fill="#6f7aa3"/>
+<g><rect x="48" y="216" width="404" height="74" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="58" y="228" width="4" height="50" rx="2" fill="#15803d"/>
+<text x="74" y="248.5" font-size="15" font-weight="600" fill="#0b1233">Your project folder</text>
+<text x="74" y="268.5" font-size="13" fill="#4b5478">both work on the same files; Mercury also runs the tests</text>
+</g>
+<g><rect x="466" y="216" width="188" height="74" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="476" y="228" width="4" height="50" rx="2" fill="#a86400"/>
+<text x="492" y="248.5" font-size="15" font-weight="600" fill="#0b1233">Your data folder</text>
+<text x="492" y="268.5" font-size="13" fill="#4b5478">keys, models, memory</text>
+</g>
+<polyline points="665,120 709,120" fill="none" stroke="#2742d8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="716,120 707.0,115.0 707.0,125.0" fill="#2742d8"/>
+<polygon points="658,120 667.0,125.0 667.0,115.0" fill="#2742d8"/>
+<g><rect x="720" y="70" width="212" height="100" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="730" y="82" width="4" height="76" rx="2" fill="#2742d8"/>
+<text x="746" y="106.5" font-size="15" font-weight="600" fill="#0b1233">Language model</text>
+<text x="746" y="126.5" font-size="13" fill="#4b5478">a service, or a program</text>
+<text x="746" y="144.5" font-size="13" fill="#4b5478">on your computer</text>
+</g>
+<text x="722" y="236" font-size="12.5" fill="#4b5478">What Mercury reads goes to the</text>
+<text x="722" y="255" font-size="12.5" fill="#4b5478">model. With a model on your</text>
+<text x="722" y="274" font-size="12.5" fill="#4b5478">computer it stays with you.</text>
+</svg>

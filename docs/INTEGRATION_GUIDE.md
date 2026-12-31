@@ -21,7 +21,7 @@ Mercury must be [installed](INSTALL_GUIDE.md) first. Most connections on this pa
 | Notion, Confluence, Obsidian, PostgreSQL, Redis, a browser | [MCP servers](#mcp-servers) | Mercury uses their tools |
 | Claude Desktop or another program that speaks MCP | [Mercury as an MCP server](#mercury-as-an-mcp-server) | it uses Mercury's tools |
 | GitHub, a CI job | [Code hosting and CI](#code-hosting-and-ci) | both |
-| Zed, VS Code, Neovim | [Editors](#editors) | the editor uses Mercury |
+| Zed, VS Code, a JetBrains IDE, Neovim, Emacs | [Editors](#editors) | the editor uses Mercury |
 | any system that can send a web request | [Webhooks](#webhooks) | both |
 | your own program | [Your own programs over HTTP](#your-own-programs-over-http) | it uses Mercury |
 | Mem0, Hindsight, Supermemory | [Memory services](#memory-services) | both |
@@ -359,32 +359,18 @@ Options, exit codes, a finished GitHub workflow and advice about keys are in the
 
 ## Editors
 
-| Editor | Connection | Settings |
+Mercury works inside an editor as a code agent: you write in a panel of the editor, Mercury changes the open project, and the editor shows its questions and the changed lines. The [editor guide](EDITOR_GUIDE.md) shows it step by step, with pictures.
+
+| Editor | What it needs | How |
 |---|---|---|
-| **Zed** and others with the Agent Client Protocol | `mercury acp serve` | see below |
-| **VS Code**, **Neovim** and others that can start a language server | `mercury lsp serve` | command `mercury`, arguments `lsp serve` |
+| Zed | one entry in its settings | [Zed](EDITOR_GUIDE.md#zed) |
+| VS Code | the extension ACP Client | [VS Code](EDITOR_GUIDE.md#vs-code) |
+| IntelliJ IDEA, PyCharm and others | the plugin AI Assistant | [JetBrains IDEs](EDITOR_GUIDE.md#jetbrains-ides) |
+| Neovim | the plugin CodeCompanion | [Neovim](EDITOR_GUIDE.md#neovim) |
+| Emacs | the package agent-shell | [Emacs](EDITOR_GUIDE.md#emacs) |
+| another one that speaks ACP | command `mercury`, arguments `acp serve` | [another editor](EDITOR_GUIDE.md#another-editor) |
 
-The editor starts Mercury by itself. Mercury must be installed on the same computer.
-
-**Zed.** Add this to the settings:
-
-```json
-{
-  "agent_servers": {
-    "Mercury": { "type": "custom", "command": "mercury", "args": ["acp", "serve"] }
-  }
-}
-```
-
-Open the agent panel, press **+** and choose **Mercury**. Two menus below the message box set the mode (Plan, Ask, Auto, Chat) and the model. The line `"type": "custom"` matters: without it Zed forgets the command as soon as you choose a mode or a model.
-
-![Mercury in Zed asks before it changes files, with the lines that would change](screenshots/code-mode-zed.png)
-
-![The finished change in the comparison view of Zed, with the task list](screenshots/code-mode-zed-diff.png)
-
-Mercury works as the first administrator. Add `"--user", "<name>"` to `args` for another one. The protocol with all messages is in the topics [acp](help/acp.md) and [lsp](help/lsp.md).
-
-Through a language server the editor gets three commands, `mercury.prompt`, `mercury.tools.list` and `mercury.tools.call`, but no panel: this is a building block for an extension.
+**For your own extension** there is a second way: `mercury lsp serve` offers the commands `mercury.prompt`, `mercury.tools.list` and `mercury.tools.call` through the language server protocol. The editor gets no panel from it. All messages are in the topics [acp](help/acp.md) and [lsp](help/lsp.md).
 
 ## Webhooks
 
@@ -525,7 +511,7 @@ Every adapter has tests with a stand-in for the other side. That does not prove 
 | Discord | the registration of the address and of `/ask` | a complete question and answer |
 | Memory services | Mem0, Hindsight and Supermemory on a server of your own | their offers in the cloud |
 | MCP | — | all servers, and Mercury as a server |
-| Editors | Zed 1.33.0 on Linux | VS Code, Neovim |
+| Editors | Zed, VS Code, Neovim and Emacs on Linux ([details](EDITOR_GUIDE.md#what-was-tried)) | the connection as a language server |
 | Speech | Mercury's own voice, Whisper, Piper, OpenRouter | OpenAI directly, edge-tts |
 
 If one of them does not work for you, please report it at <https://github.com/ms1963/Mercury-Agent-featuring-Jev/issues>.

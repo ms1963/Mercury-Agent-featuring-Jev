@@ -147,6 +147,22 @@ const DIAGRAMS = {
     },
   },
 
+  /** docs/EDITOR_GUIDE.md */
+  editor: {
+    title: 'Mercury as a code agent in an editor',
+    height: 336,
+    draw: ({ c, text, rect, card, label, arrow }) => rect(28, 28, 646, 280, { r: 16, fill: c.band, stroke: c.edge }) + label(48, 54, 'On your computer')
+      + card(48, 70, 212, 100, 'Your editor', ['chat panel, questions,', 'changed lines'], { accent: c.violet })
+      + text(311, 98, 'messages', { size: 12, fill: c.soft, anchor: 'middle' }) + arrow([[264, 120], [358, 120]], { color: c.violet, both: true }) + text(311, 144, 'questions', { size: 12, fill: c.soft, anchor: 'middle' })
+      + card(362, 70, 292, 100, 'Mercury', ['mercury acp serve', 'started by the editor'], { accent: null, fill: c.core, stroke: c.coreLine, color: c.coreText, soft: c.coreSoft, mono: true })
+      + arrow([[154, 174], [154, 212]], { both: true }) + arrow([[412, 174], [412, 212]], { both: true }) + arrow([[560, 174], [560, 212]], { both: true })
+      + card(48, 216, 404, 74, 'Your project folder', ['both work on the same files; Mercury also runs the tests'], { accent: c.green })
+      + card(466, 216, 188, 74, 'Your data folder', ['keys, models, memory'], { accent: c.gold })
+      + arrow([[658, 120], [716, 120]], { color: c.blue, both: true })
+      + card(720, 70, 212, 100, 'Language model', ['a service, or a program', 'on your computer'], { accent: c.blue })
+      + ['What Mercury reads goes to the', 'model. With a model on your', 'computer it stays with you.'].map((l, i) => text(722, 236 + i * 19, l, { size: 12.5, fill: c.soft })).join(''),
+  },
+
   /** docs/ARCHITECTURE.md §2 */
   layers: {
     title: 'The layers of Mercury',

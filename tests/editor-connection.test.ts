@@ -1,12 +1,13 @@
 /** The editor connection, a push from a project folder, and more languages (GAPS §2cv). */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { authorParts, createAcpState, handleAcpMessage, ConfigSchema, promptText, providerTimeout } from '@mercury/core';
 import { createAcpAgent } from '@mercury/runtime';
 import { discoverChecks, extractSignatures, pushFromServer } from '@mercury/tools';
+import { ACP_HELP, acpCmd, parseArgs } from '@mercury/cli';
 import { StandInModel } from './helpers/stand-in-model.js';
 import { makeMercury } from './helpers.js';
 
@@ -147,4 +148,21 @@ it('waits longer for a model on the own computer, unless a time was set', () => 
   const p = (type: string, baseUrl?: string) => ({ type, baseUrl, enabled: true }) as never;
   const usual = ConfigSchema.parse({}).llm.timeoutMs;
   expect([providerTimeout(p('ollama'), usual), providerTimeout(p('openai-compatible', 'http://192.168.1.5:8000/v1'), usual), providerTimeout(p('openai'), usual), providerTimeout(p('ollama'), 5000)]).toEqual([1_800_000, 1_800_000, 120_000, 5000]);
+});
+
+it('mercury acp names every method that the server handles', async () => {
+  const code = readFileSync(new URL('../packages/core/src/acp/acp.ts', import.meta.url), 'utf8');
+  const handled = [...new Set([...code.matchAll(/case '((?:session|_mercury)\/[\w/]+)'/g)].map((m) => m[1]!))].sort();
+  expect(handled.length).toBeGreaterThan(8);
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  let printed = '';
+  try {
+    await acpCmd({} as never, parseArgs(['acp', 'methods', '--json']));
+    printed = log.mock.calls.flat().join('');
+  } finally {
+    log.mockRestore();
+  }
+  const named = (JSON.parse(printed) as { method: string }[]).map((m) => m.method).filter((m) => m !== 'initialize').sort();
+  expect(named).toEqual(handled);
+  expect(handled.filter((m) => !ACP_HELP.includes(m))).toEqual([]);
 });

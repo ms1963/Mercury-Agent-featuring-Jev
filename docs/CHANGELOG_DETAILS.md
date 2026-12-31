@@ -18,6 +18,8 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.9.2 (2026-12-31): a guide for editors (GAPS §2cz).** See §2cz below.
+
 **v6.9.1 (2026-12-31): documents without a use removed (GAPS §2cy).** See §2cy below.
 
 **v6.9.0 (2026-12-31): one home for each subject in the documentation, diagrams (GAPS §2cx).** See §2cx below.
@@ -4224,6 +4226,29 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2cz — Release v6.9.2: a guide for editors
+
+**Findings.** The integration guide had the settings for Zed and nothing else. It named VS Code and Neovim only with `mercury lsp serve`, which gives an
+editor three commands and no panel. A reader could not find out that these editors can use Mercury as a code agent through ACP.
+
+**Change.** `docs/EDITOR_GUIDE.md` is the one place for editors: what to prepare, five editors, a first task, commands, mistakes. The other documents lead to
+it. A diagram shows which program does what. `mercury acp info` names `session/load`.
+
+**Tried on Linux with a stand-in model,** the same repair with two questions and a test run:
+
+| Editor | Client | Result |
+|---|---|---|
+| Zed 1.33.0 | built in | complete; **Reject All** brings the old file back |
+| VS Code 1.151.1 | ACP Client 0.2.0 | complete; the question does not show the changed lines |
+| Neovim 0.13.0 | CodeCompanion | complete; the lines appear with `gv` |
+| Emacs 29.3 | agent-shell | complete; reopens conversations that began in another editor |
+
+In Zed on Linux Alt+Shift+A, the shortcut for "Allow once", makes a comment when the cursor is in the message box. A click works.
+
+**Tests.** `tests/editor-connection.test.ts` compares the methods that `mercury acp methods` names with those the server handles.
+
+**Open.** JetBrains IDEs, macOS and Windows were not tried. The next free anchor is §2da.
+
 ### §2cy — Release v6.9.1: documents without a use removed
 
 **Findings.** After §2cx, four documents had no use of their own. `HANDBOOK` was a page of links and only the install page led to it. `COMPARISON`
@@ -4238,7 +4263,7 @@ The new test also found the descriptions of the bundled plugins and `examples/co
 
 **Tests.** `tests/docs-complete.test.ts` fails when nothing leads to a document, picture or example.
 
-**Open.** `GAPS` still describes closed gaps at length. The next free anchor is §2cz.
+**Open.** `GAPS` still describes closed gaps at length.
 
 ### §2cx — Release v6.9.0: one home for each subject in the documentation
 

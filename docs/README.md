@@ -9,7 +9,8 @@ Each subject has one home. The guides explain and show the way, the help topics 
 | new | [Installation guide](INSTALL_GUIDE.md) | [User guide](USER_GUIDE.md) |
 | a user | [User guide](USER_GUIDE.md) | cheat sheets for the [web interface](Mercury_WebUI_Cheatsheet.pdf) and the [command line](Mercury_CLI_Cheatsheet.pdf) |
 | an administrator | [Administration guide](ADMIN_GUIDE.md) | [Security model](SECURITY.md), [Integration guide](INTEGRATION_GUIDE.md) |
-| a developer | [Developer guide](DEVELOPER_GUIDE.md) | [Architecture](ARCHITECTURE.md), [Source map](reference/SOURCE_MAP.md) |
+| a programmer who wants help with code | [Editor guide](EDITOR_GUIDE.md) | [code-mode](help/code-mode.md), [project-folders](help/project-folders.md) |
+| a developer of Mercury | [Developer guide](DEVELOPER_GUIDE.md) | [Architecture](ARCHITECTURE.md), [Source map](reference/SOURCE_MAP.md) |
 
 ## By question
 
@@ -20,7 +21,8 @@ Each subject has one home. The guides explain and show the way, the help topics 
 | It does not start. What now? | [When something does not work](INSTALL_GUIDE.md#when-something-does-not-work) |
 | What do the panels and buttons do? | [The web interface](USER_GUIDE.md#the-web-interface) |
 | How do I take back what Mercury did? | [Check and take back](USER_GUIDE.md#check-and-take-back) |
-| How do I connect Telegram, Slack, GitHub, Zed, Mem0 or my own program? | [Integration guide](INTEGRATION_GUIDE.md) |
+| How do I write code with Mercury in Zed, VS Code, a JetBrains IDE, Neovim or Emacs? | [Editor guide](EDITOR_GUIDE.md) |
+| How do I connect Telegram, Slack, GitHub, Mem0 or my own program? | [Integration guide](INTEGRATION_GUIDE.md) |
 | Who may do what, and when does Mercury ask? | [What people and agents may do](ADMIN_GUIDE.md#what-people-and-agents-may-do); every detail in the [security model](SECURITY.md#what-an-agent-may-do) |
 | How do I limit costs? | [Costs and limits](ADMIN_GUIDE.md#costs-and-limits) |
 | Where are my data, and how do I save them? | [Data, backup and restore](ADMIN_GUIDE.md#data-backup-and-restore) |

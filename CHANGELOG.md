@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.9.2] - 2026-12-31
+
+A guide for Mercury as a code agent inside an editor.
+
+### Added
+- [Editor guide](docs/EDITOR_GUIDE.md): connect Mercury with Zed, VS Code, JetBrains IDEs, Neovim and Emacs, step by step with pictures, a first
+  task, and what to do when it does not work. Zed, VS Code, Neovim and Emacs were run on Linux. The steps for JetBrains come from their documentation.
+
+### Fixed
+- `mercury acp info` and `mercury acp methods` did not name `session/load`, which reopens an earlier conversation. It worked all the time.
+
 ## [6.9.1] - 2026-12-31
 
 Documents that the new documentation replaced are gone. The program works as before.

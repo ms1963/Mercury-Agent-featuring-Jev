@@ -40,7 +40,7 @@ There are four ways to talk to Mercury. They share your conversations, memory an
 |---|---|---|
 | Web interface | start `mercury serve`, open `http://localhost:3000` | everyday work: files, pictures, voice, all panels |
 | Terminal | `mercury chat`, or `mercury chat "one question"` | quick questions, scripts |
-| Editor | [Zed](INTEGRATION_GUIDE.md#editors) and others | code |
+| Editor | [Zed, VS Code and others](EDITOR_GUIDE.md) | code |
 | Chat platform | [Telegram, Slack, mail and more](#chat-platforms) | on the way |
 
 Write what you want in normal words. A good message says the goal, the material and what the result should look like:
@@ -241,7 +241,7 @@ Mercury can read a program, change it, build it, run its tests and save the resu
 |---|---|
 | web interface | chosen with **Project** next to the message box: an empty one, or a copy of a git repository from its https address |
 | terminal | the one you are in: `mercury code "Run the tests and fix what fails"` |
-| editor | the one that is open |
+| editor | the one that is open, see the [editor guide](EDITOR_GUIDE.md) |
 
 How much Mercury does on its own is the mode. Change it at any time with the button next to the folder or `/code`:
 
