@@ -40,6 +40,8 @@ Usage: mercury <command> [options]
   setup                     First-run wizard (admin user, LLM provider, execution isolated|host)
                             non-interactive: --username --password --provider --model --execution
   model [provider/model]    Show or set the default model
+                            --code [provider/model|auto]   your own model for all work on code, in the cloud or
+                            on this computer, e.g. --code ollama/qwen3-coder:30b
   fallback [list|add|remove|clear]   Automatic provider/model fallback chain (tried in order when a
                             model is unavailable: model-not-found, bad/missing key, connection refused,
                             rate-limit/overload). add <provider> <model> [--base-url u]; remove/clear --force
@@ -281,6 +283,11 @@ async function main(argv: string[]): Promise<void> {
       case 'setup':
         return await setup(m, a);
       case 'model':
+        if (a.flags.code) {
+          const principal = flag(a, 'user') ? m.principalFor(flag(a, 'user')) : await m.localPrincipal();
+          const r = await m.commands.handle({ principal, platform: 'cli', input: `/model code ${typeof a.flags.code === 'string' ? a.flags.code : ''}`.trim() });
+          return console.log(r.output);
+        }
         if (a._[1]) return console.log(`default model saved to ${setConfigValue('llm.defaultModel', a._[1], m.configFile)}`);
         console.log(`default: ${m.config.llm.defaultModel}\n${m.providers.profilesList().map((p) => `  ${p.id}`).join('\n')}`);
         return;

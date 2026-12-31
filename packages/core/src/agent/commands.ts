@@ -3,6 +3,7 @@
  * `CommandProcessor.handle()` is the single entry point for a user turn: it executes
  * a slash command, invokes a skill via `/<skill-name> [args]`, or runs the agent.
  */
+import { smallModelText } from '../llm/model-hints.js';
 import { changesLine, countChanges, type ChangedFile, type CheckpointManager } from '../checkpoints/checkpoints.js';
 import type { HelpSystem } from '../help/help.js';
 import type { UserProfileStore } from '../profile/store.js';
@@ -170,11 +171,21 @@ export class CommandProcessor {
       mem.truncateFrom(o.sessionId, 0);
       return 'Session history cleared.';
     });
-    add('model', '/model [provider/model|auto]', 'Show or switch the model for this session', async (args, o) => {
+    add('model', '/model [code] [provider/model|auto]', 'Show or switch the model: of this session, or with "code" your own for all work on code', async (args, o) => {
       const session = mem.getSession(o.sessionId);
       const inFolder = !!o.folder || typeof session?.meta.folder === 'string';
       const available = () => `Available: ${d.llm.registry.profilesList().filter((p) => p.enabled).map((p) => p.id).join(', ')}`;
-      if (!args) return `Current: ${a.modelInUse(o.model ?? session?.model, inFolder)}\n${available()}`;
+      if (!args) return `Current: ${a.modelInUse(o.model ?? session?.model, inFolder, o.principal.userId)}\n${available()}`;
+      const code = /^code(?:\s+(\S+))?$/.exec(args);
+      if (code) {
+        try {
+          if (code[1]) a.setCodingModel(o.principal.userId, code[1] === 'auto' ? null : code[1]);
+        } catch (e) {
+          return `${(e as Error).message}\n${available()}`;
+        }
+        const now = a.modelInUse(undefined, true, o.principal.userId);
+        return `Your model for work on code: ${now}${a.codingModel(o.principal.userId) ? '' : ' (the one of this Mercury)'}. A conversation with a model of its own keeps that one.${smallModelText(now)}`;
+      }
       const chosen = args === 'auto' ? undefined : args;
       try {
         if (chosen) d.llm.registry.resolve(chosen);
@@ -182,7 +193,7 @@ export class CommandProcessor {
         return `${(e as Error).message}\n${available()}`; // now, not at the next message
       }
       mem.updateSession(o.sessionId, { model: chosen });
-      return { output: `Model for this session: ${a.modelInUse(chosen, inFolder)}`, sessionId: o.sessionId, data: { model: chosen ?? null } };
+      return { output: `Model for this session: ${a.modelInUse(chosen, inFolder, o.principal.userId)}${inFolder && chosen ? smallModelText(d.llm.registry.profile(chosen).id) : ''}`, sessionId: o.sessionId, data: { model: chosen ?? null } };
     });
     add('pattern', '/pattern [name|auto]', 'Show or switch the reasoning pattern', async (args, o) => {
       if (!args) return `Current: ${mem.getSession(o.sessionId)?.pattern ?? d.config.agent.pattern}\nAvailable: auto, ${d.patterns.list().map((p) => p.name).join(', ')}`;

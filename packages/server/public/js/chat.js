@@ -1073,6 +1073,9 @@ export async function renderChat(view) {
     model: select(modelOpts, t('chat.model')),
     pattern: select(models.patterns || [], t('chat.pattern')),
     personality: select(models.personalities || [], t('chat.personality')),
+    codeModel: h('select', { title: t('chat.codeModelHelp', 'Your model for all conversations with a project folder, in the cloud or on your own computer') },
+      h('option', { value: '' }, `${t('chat.default')} (${models.usualFolderModel ?? models.defaultModel ?? ''})`), modelOpts.map((v) => h('option', { value: v }, v))),
+    codeModelNote: h('p.small.muted.code-model-note', {}, t('chat.codeModelHelp', 'Your model for all conversations with a project folder, in the cloud or on your own computer')),
     attachList: h('div.attachments'),
     file: h('input', { type: 'file', multiple: true, hidden: true }),
     mic: h('button', { title: t('chat.record') }, '🎤'),
@@ -1140,6 +1143,14 @@ export async function renderChat(view) {
     updatePill();
   };
   for (const k of ['model', 'pattern', 'personality']) ui[k].onchange = () => { settings[k] = ui[k].value; updatePill(); };
+  ui.codeModel.value = models.ownFolderModel ?? '';
+  // Kept with the account, so the command line and the editor use it, too.
+  ui.codeModel.onchange = safe(async () => {
+    const r = await api('/api/models/code', { method: 'PUT', body: { model: ui.codeModel.value || null } });
+    models.folderModel = r.model;
+    ui.codeModelNote.textContent = r.note || t('chat.codeModelHelp', 'Your model for all conversations with a project folder, in the cloud or on your own computer');
+    updatePill();
+  });
   // A choice here holds for all conversations of this browser. One that had its own model follows it from now on.
   ui.model.onchange = safe(async () => {
     settings.model = ui.model.value;
@@ -1151,6 +1162,8 @@ export async function renderChat(view) {
   ui.showModel(null);
   const runPopover = h('div.popover.hidden', {},
     h('div.popover-row', {}, h('label', {}, t('chat.model')), ui.model),
+    h('div.popover-row', {}, h('label', {}, t('chat.codeModel', 'Model for code')), ui.codeModel),
+    ui.codeModelNote,
     h('div.popover-row', {}, h('label', {}, t('chat.pattern')), ui.pattern),
     h('div.popover-row', {}, h('label', {}, t('chat.personality')), ui.personality));
   ui.gear.onclick = () => togglePopover(runPopover, ui.gear);

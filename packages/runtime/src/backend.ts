@@ -194,7 +194,7 @@ const acpModes = (m: Mercury): AcpModes => ({
 
 /** The models this user may work with, the one in use first. `auto` stands for the choice of the router. */
 function acpModels(m: Mercury, principal: Principal, inFolder: boolean): AcpModels | undefined {
-  const current = m.agent.modelInUse(undefined, inFolder);
+  const current = m.agent.modelInUse(undefined, inFolder, principal.userId);
   const usable = m.providers.profilesList().filter((p) => {
     const provider = m.providers.get(p.id.split('/')[0]!);
     return p.enabled && !!provider && provider.ready?.() !== false && m.policy.can(principal, 'model.use', { model: p.id });

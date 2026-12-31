@@ -69,7 +69,7 @@ export async function runCi(m: Mercury, principal: Principal, req: CiRequest, op
   // A process that waits for a person would hang until the server ends it.
   m.config.tools.approvals.unattended = m.config.tools.approvals.unattended === 'wait' ? 'deny' : m.config.tools.approvals.unattended;
   const { folder, codeMode } = opts;
-  const model = m.agent.modelInUse(opts.model ?? (opts.sessionId ? m.memory.episodic.getSession(opts.sessionId)?.model : undefined), true);
+  const model = m.agent.modelInUse(opts.model ?? (opts.sessionId ? m.memory.episodic.getSession(opts.sessionId)?.model : undefined), true, principal.userId);
   if (req.limits.cost !== undefined && !m.providers.hasPrice(model)) throw new Error(`the price of ${model} is not known, so --max-cost cannot work. Use --max-tokens, or enter the price of the model in its profile`);
 
   const controller = new AbortController();

@@ -455,15 +455,32 @@ export class Agent {
    * else the default. In a folder that model also stands in for 'auto', because work on code needs the same
    * capable model from the first step to the last. 'auto': the router decides.
    */
-  modelInUse(chosen: string | undefined, inFolder: boolean): string {
+  modelInUse(chosen: string | undefined, inFolder: boolean, userId?: string): string {
     const { config } = this.deps;
-    const usual = (inFolder && config.tools.projectFolders.model) || config.llm.defaultModel;
-    return chosen && !(chosen === 'auto' && inFolder && config.tools.projectFolders.model) ? chosen : usual;
+    const forCode = inFolder ? this.codingModel(userId) || config.tools.projectFolders.model : '';
+    return chosen && !(chosen === 'auto' && forCode) ? chosen : forCode || config.llm.defaultModel;
+  }
+
+  /** The model a person chose for all work on code. Empty: the one of this Mercury (`tools.projectFolders.model`). */
+  codingModel(userId: string | undefined): string {
+    if (!userId) return '';
+    const own = this.deps.db.get<{ value: string }>('SELECT value FROM kv WHERE key = ?', `coding-model:${userId}`)?.value ?? '';
+    // A provider that was removed since then must not stop all work.
+    return own && this.deps.llm.registry.get(own.split('/')[0]!) ? own : '';
+  }
+
+  /** null goes back to the model of this Mercury. Throws when the provider of the model is not set up. */
+  setCodingModel(userId: string, model: string | null): void {
+    if (model === null) this.deps.db.run('DELETE FROM kv WHERE key = ?', `coding-model:${userId}`);
+    else {
+      if (model !== 'auto') this.deps.llm.registry.resolve(model);
+      this.deps.db.run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', `coding-model:${userId}`, model);
+    }
   }
 
   private modelFor(opts: RunOptions, ofSession: string | undefined, place: RunPlace): string | undefined {
     const chosen = opts.model ?? ofSession;
-    const model = this.modelInUse(chosen, !!place.folder);
+    const model = this.modelInUse(chosen, !!place.folder, opts.principal.userId);
     return model === 'auto' && !chosen ? undefined : model;
   }
 

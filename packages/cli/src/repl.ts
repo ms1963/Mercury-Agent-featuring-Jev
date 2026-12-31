@@ -7,7 +7,7 @@
 import { createInterface } from 'node:readline/promises';
 import {
   CODE_MODES, changesLine, checkLine, cutOffNote, isCodeMode, limitNote, localRunFolder, looksLikeProject,
-  type AgentStatus, type ApprovalAnswer, type ChangePreview, type CodeMode, type PendingApproval, type Principal, type RunFolder, type TurnOutput,
+  smallModelText, type AgentStatus, type ApprovalAnswer, type ChangePreview, type CodeMode, type PendingApproval, type Principal, type RunFolder, type TurnOutput,
 } from '@mercury/core';
 import { missingServers, type Mercury } from '@mercury/runtime';
 import { createStatusRenderer, shouldReleaseLine } from './status-line.js';
@@ -140,7 +140,10 @@ export async function repl(m: Mercury, principal: Principal, opts: ChatOptions, 
   console.log(c.cyan('Mercury') + c.dim(' — type a message, /help for commands, Ctrl+D to exit.'));
   if (opts.folder) console.log(c.dim(`Working in ${opts.folder.dir}`));
   let { sessionId, codeMode, model } = opts;
-  if (opts.folder) console.log(c.dim(`Model: ${m.agent.modelInUse(model ?? (sessionId ? m.memory.episodic.getSession(sessionId)?.model : undefined), true)}. /model shows and changes it.`));
+  if (opts.folder) {
+    const now = m.agent.modelInUse(model ?? (sessionId ? m.memory.episodic.getSession(sessionId)?.model : undefined), true, principal.userId);
+    console.log(c.dim(`Model: ${now}. /model shows and changes it, /model code <provider/model> sets yours for all work on code.${smallModelText(now)}`));
+  }
   if (codeMode) console.log(c.dim(`Code mode: ${codeMode}. /code plan, /code ask or /code auto changes it.`));
   if (codeMode && opts.folder) {
     const { enabled, servers } = m.config.tools.codeMode.languageServers;

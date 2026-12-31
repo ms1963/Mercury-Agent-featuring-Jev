@@ -5,7 +5,7 @@
  */
 import { join, sep } from 'node:path';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { assertBundleShape, installSkills, insights, redactDeep, redactSecrets, setConfigValue, unsetConfigValue, listInstalled, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, isLookupWithoutResult, isPrototypeKey, readableTitle, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
+import { assertBundleShape, installSkills, insights, redactDeep, redactSecrets, setConfigValue, unsetConfigValue, listInstalled, smallModelText, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, isLookupWithoutResult, isPrototypeKey, readableTitle, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -593,8 +593,21 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
 
   // ---- models, router, budgets, usage -------------------------------------------
   app.get('/api/models', async (req) => {
-    auth(req);
-    return { defaultModel: m.config.llm.defaultModel, folderModel: m.config.tools.projectFolders.model || null, providers: m.providers.list().map((p) => p.id), profiles: m.providers.profilesList(), router: m.config.router, patterns: m.patterns.list().map((p) => ({ name: p.name, description: p.description })), personalities: m.personalities.list().map((p) => ({ name: p.name, title: p.title })) };
+    const { userId } = auth(req);
+    const own = m.agent.codingModel(userId);
+    return { defaultModel: m.config.llm.defaultModel, folderModel: own || m.config.tools.projectFolders.model || null, ownFolderModel: own || null, usualFolderModel: m.config.tools.projectFolders.model || m.config.llm.defaultModel, providers: m.providers.list().map((p) => p.id), profiles: m.providers.profilesList(), router: m.config.router, patterns: m.patterns.list().map((p) => ({ name: p.name, description: p.description })), personalities: m.personalities.list().map((p) => ({ name: p.name, title: p.title })) };
+  });
+  // The model a person uses for all work on code (v6.8.0); null goes back to the one of this Mercury.
+  app.put('/api/models/code', async (req) => {
+    const p = auth(req, 'chat');
+    const { model } = (req.body ?? {}) as Body;
+    if (model !== null && (typeof model !== 'string' || !model || model.length > 300)) throw new HttpError(400, 'model must be the id of a model, or null');
+    try {
+      m.agent.setCodingModel(p.userId, model as string | null);
+    } catch (err) {
+      throw new HttpError(400, (err as Error).message);
+    }
+    return { model: m.agent.modelInUse(undefined, true, p.userId), note: smallModelText(m.agent.modelInUse(undefined, true, p.userId)).trim() };
   });
   // Preview: which model `auto` picks for a task, for THIS user (criteria, rules, permissions), and what the
   // router knows about every candidate. Uses the same code path as a real request and calls no chat model.

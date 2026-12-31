@@ -72,3 +72,18 @@ export function routingPrice(p: ModelProfile, local: boolean): RoutingPrice {
   if (price > 0 || local || p.lane === 'local' || p.tags.includes('mock') || /:free$/.test(p.id)) return { price, known: true };
   return { price: Math.round(20 * routingQuality(p).quality ** 4 * 100) / 100, known: false };
 }
+
+/** Billions of parameters named in a model id: `ollama/qwen3:4b` has 4, `qwen3-30b-a3b` 30. */
+export function modelSize(id: string): number | undefined {
+  const sizes = [...id.toLowerCase().matchAll(/(?<![a-z\d.])(\d+(?:\.\d+)?)b(?![a-z\d])/g)].map((m) => Number(m[1]));
+  return sizes.length ? Math.max(...sizes) : undefined;
+}
+
+/** Below this size a model often makes mistakes in work with many steps. */
+const SMALL_BILLIONS = 20;
+
+/** Said when a small model is chosen for code. Empty for others, and when the name does not tell the size. */
+export function smallModelText(id: string): string {
+  const size = modelSize(id);
+  return size !== undefined && size < SMALL_BILLIONS ? `\n${id} is a small model. It suits small, clear tasks and makes more mistakes than a large one: look at its changes before you keep them.` : '';
+}

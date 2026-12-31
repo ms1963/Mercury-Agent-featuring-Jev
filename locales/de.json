@@ -201,7 +201,9 @@
     "limitCost": "Die Grenze von {n} $ ist erreicht",
     "limitRepeat": "Derselbe Schritt brachte immer wieder dasselbe Ergebnis",
     "goOn": "Weiter",
-    "goOnText": "weiter"
+    "goOnText": "weiter",
+    "codeModel": "Modell für Code",
+    "codeModelHelp": "Ihr Modell für alle Gespräche mit einem Projektordner, aus der Cloud oder vom eigenen Rechner"
   },
   "common": {
     "refresh": "Aktualisieren",

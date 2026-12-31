@@ -319,6 +319,12 @@ async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessag
     model = await deps.llm.modelFor({ principal: run.principal, messages, model, tools, runId: run.runId });
     if (!registry.get(model.split('/')[0]!)) return messages; // the call itself reports it, or falls back
   }
+  if (registry.get(model.split('/')[0]!)?.type === 'ollama') {
+    await registry.learnWindow(model);
+    const window = registry.capabilities(model).contextWindow;
+    const needed = countTokens(messages.filter((m) => m.role === 'system')) + toolTokens;
+    if (needed > window * 0.9) throw new MercuryError(`Ollama lets ${model} read only ${window} tokens, and the instructions and tools of this conversation alone need about ${needed}. Start Ollama with OLLAMA_CONTEXT_LENGTH=32768 (or more), or choose another model.`, 'context_window', 'models', 400);
+  }
   if (!tooLong(model)) return messages;
   await registry.learnWindow(model);
   if (!tooLong(model)) return messages;

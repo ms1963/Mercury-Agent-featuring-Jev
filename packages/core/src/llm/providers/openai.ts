@@ -119,13 +119,36 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
   capabilities(model: string): ModelCapabilities {
     const contextWindow = this.windows.get(model);
-    return { ...guessCapabilities(model), ...(contextWindow ? { contextWindow } : {}), ...this.opts.capabilityOverrides?.(model) };
+    const caps = { ...guessCapabilities(model), ...(contextWindow ? { contextWindow } : {}), ...this.opts.capabilityOverrides?.(model) };
+    // What Ollama gives the model counts, whatever the profile says: the rest of a longer text is cut off without a word.
+    return this.type === 'ollama' && contextWindow ? { ...caps, contextWindow: Math.min(contextWindow, caps.contextWindow) } : caps;
   }
 
   async learnWindow(model: string): Promise<void> {
     if (this.windows.has(model) || Date.now() - this.windowsAsked < ASK_AGAIN_MS) return;
     this.windowsAsked = Date.now();
+    if (this.type === 'ollama') return this.askOllama(model);
     await this.listModels().catch(() => []);
+  }
+
+  /** Ollama tells the size only of a model that is loaded. The next message loads it anyway. */
+  private async askOllama(model: string): Promise<void> {
+    const root = this.opts.baseUrl.replace(/\/v1\/?$/, '');
+    const size = async (): Promise<number | undefined> => {
+      const res = await fetch(`${root}/api/ps`, { headers: this.headers(), signal: AbortSignal.timeout(10_000) });
+      const { models = [] } = (await res.json()) as { models?: Array<{ name?: string; context_length?: number }> };
+      return models.find((m) => m.name === model || m.name === `${model}:latest`)?.context_length;
+    };
+    try {
+      let window = await size();
+      if (!window) {
+        await (await fetch(`${root}/api/generate`, { method: 'POST', headers: this.headers(), body: JSON.stringify({ model }), signal: AbortSignal.timeout(180_000) })).text();
+        window = await size();
+      }
+      if (window) this.windows.set(model, window);
+    } catch {
+      // An Ollama that does not answer is reported by the message itself.
+    }
   }
 
   /**

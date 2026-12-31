@@ -155,8 +155,8 @@ export class ProviderRegistry {
 
   /** Before a conversation is shortened: a model nobody described may be able to read far more than its name tells. */
   async learnWindow(modelId: string): Promise<void> {
-    if (this.profiles.has(modelId)) return;
     const { provider, model } = this.resolve(modelId);
+    if (this.profiles.has(modelId) && provider.type !== 'ollama') return; // Ollama has a size of its own
     await provider.learnWindow?.(model);
   }
 
@@ -164,7 +164,7 @@ export class ProviderRegistry {
     const { provider, model } = this.resolve(modelId);
     const caps = provider.capabilities(model);
     const prof = this.profiles.get(modelId);
-    return prof ? { ...caps, tools: prof.tools, vision: prof.vision, audio: prof.audio, contextWindow: prof.contextWindow } : caps;
+    return prof ? { ...caps, tools: prof.tools, vision: prof.vision, audio: prof.audio, contextWindow: provider.type === 'ollama' ? Math.min(caps.contextWindow, prof.contextWindow) : prof.contextWindow } : caps;
   }
 }
 
