@@ -43,8 +43,8 @@ because work on a program goes better when one model does all of it.
 | `gpt-6.2-sol` | 28 of 28 | 76 s | not measured |
 | `route-llm` (chooses by itself) | 22 of 28 | 84 s | depends on its choice |
 
-`gpt-6.2-sol` was measured again with version 6.8.1, where 91% of its input came from the prompt cache instead of 16%. What Abacus charges for
-such input is not in its answers; before, the model cost about three times as much as `claude-sonnet-5-6`.
+With `gpt-6.2-sol` 91% of the input came from the prompt cache. What Abacus charges for such input is not in its answers. Without the cache the
+model cost about three times as much as `claude-sonnet-5-6`.
 
 A large model with a good prompt cache is worth it here. The numbers say something about this kind of work, not about every project.
 

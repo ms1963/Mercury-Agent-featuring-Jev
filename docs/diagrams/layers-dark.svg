@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 704" width="960" height="704" role="img" aria-label="The layers of Mercury" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title>The layers of Mercury</title>
+<rect x="0.5" y="0.5" width="959" height="703" rx="18" fill="#070d2b" stroke="#26316b" stroke-width="1"/>
+<rect x="28" y="28" width="904" height="91" rx="12" fill="#0c1539" stroke="#26316b" stroke-width="1"/>
+<rect x="38" y="42" width="4" height="63" rx="2" fill="#bb9cff"/>
+<text x="54" y="70" font-size="15" font-weight="700" fill="#bb9cff">Frontends</text>
+<text x="54" y="90" font-size="12" fill="#aab4dc">translate and pass on</text>
+<rect x="196" y="42" width="136.4" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="264.2" y="70" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Command line</text>
+<text x="264.2" y="89" font-size="12" fill="#aab4dc" text-anchor="middle">and REPL</text>
+<rect x="342.4" y="42" width="136.4" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="410.59999999999997" y="70" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">HTTP server</text>
+<text x="410.59999999999997" y="89" font-size="12" fill="#aab4dc" text-anchor="middle">web interface</text>
+<rect x="488.8" y="42" width="136.4" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="557" y="70" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">MCP server</text>
+<text x="557" y="89" font-size="12" fill="#aab4dc" text-anchor="middle">stdio, HTTP</text>
+<rect x="635.2" y="42" width="136.4" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="703.4000000000001" y="70" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Gateway</text>
+<text x="703.4000000000001" y="89" font-size="12" fill="#aab4dc" text-anchor="middle">chat platforms</text>
+<rect x="781.6" y="42" width="136.4" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="849.8000000000001" y="70" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Scheduler</text>
+<text x="849.8000000000001" y="89" font-size="12" fill="#aab4dc" text-anchor="middle">by the clock</text>
+<polyline points="480,120 480,131" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="480,138 485.0,129.0 475.0,129.0" fill="#8b97cc"/>
+<rect x="28" y="139" width="904" height="91" rx="12" fill="#0c1539" stroke="#26316b" stroke-width="1"/>
+<rect x="38" y="153" width="4" height="63" rx="2" fill="#8ea2ff"/>
+<text x="54" y="181" font-size="15" font-weight="700" fill="#8ea2ff">Composition</text>
+<text x="54" y="201" font-size="12" fill="#aab4dc">builds all services</text>
+<rect x="196" y="153" width="722" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="557" y="181" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Runtime: createMercury()</text>
+<text x="557" y="200" font-size="12" fill="#aab4dc" text-anchor="middle">the one root that every frontend calls</text>
+<polyline points="480,231 480,242" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="480,249 485.0,240.0 475.0,240.0" fill="#8b97cc"/>
+<rect x="28" y="250" width="762" height="91" rx="12" fill="#0c1539" stroke="#26316b" stroke-width="1"/>
+<rect x="38" y="264" width="4" height="63" rx="2" fill="#8ea2ff"/>
+<text x="54" y="292" font-size="15" font-weight="700" fill="#8ea2ff">Orchestration</text>
+<text x="54" y="312" font-size="12" fill="#aab4dc">who does what, when</text>
+<rect x="196" y="264" width="108" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="250" y="292" font-size="13" font-weight="600" fill="#eef1fb" text-anchor="middle">Workflows</text>
+<text x="250" y="311" font-size="12" fill="#aab4dc" text-anchor="middle">step by step</text>
+<rect x="314" y="264" width="108" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="368" y="292" font-size="13" font-weight="600" fill="#eef1fb" text-anchor="middle">Agent</text>
+<text x="368" y="311" font-size="12" fill="#aab4dc" text-anchor="middle">loop, patterns</text>
+<rect x="432" y="264" width="108" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="486" y="292" font-size="13" font-weight="600" fill="#eef1fb" text-anchor="middle">Router</text>
+<text x="486" y="311" font-size="12" fill="#aab4dc" text-anchor="middle">which model</text>
+<rect x="550" y="264" width="108" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="604" y="292" font-size="13" font-weight="600" fill="#eef1fb" text-anchor="middle">Tool executor</text>
+<text x="604" y="311" font-size="12" fill="#aab4dc" text-anchor="middle">may it run?</text>
+<rect x="668" y="264" width="108" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="722" y="292" font-size="13" font-weight="600" fill="#eef1fb" text-anchor="middle">Reflection</text>
+<text x="722" y="311" font-size="12" fill="#aab4dc" text-anchor="middle">how was it?</text>
+<polyline points="480,342 480,353" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="480,360 485.0,351.0 475.0,351.0" fill="#8b97cc"/>
+<rect x="28" y="361" width="762" height="91" rx="12" fill="#0c1539" stroke="#26316b" stroke-width="1"/>
+<rect x="38" y="375" width="4" height="63" rx="2" fill="#ffb43b"/>
+<text x="54" y="403" font-size="15" font-weight="700" fill="#ffb43b">Judgment</text>
+<text x="54" y="423" font-size="12" fill="#aab4dc">small typed questions</text>
+<rect x="196" y="375" width="580" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="486" y="403" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Decision engine</text>
+<text x="486" y="422" font-size="12" fill="#aab4dc" text-anchor="middle">Jev or your language model; a fixed substitute in tests</text>
+<polyline points="480,453 480,464" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="480,471 485.0,462.0 475.0,462.0" fill="#8b97cc"/>
+<rect x="28" y="472" width="762" height="91" rx="12" fill="#0c1539" stroke="#26316b" stroke-width="1"/>
+<rect x="38" y="486" width="4" height="63" rx="2" fill="#5fd38a"/>
+<text x="54" y="514" font-size="15" font-weight="700" fill="#5fd38a">Capabilities</text>
+<text x="54" y="534" font-size="12" fill="#aab4dc">no logic of their own</text>
+<rect x="196" y="486" width="137.5" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="264.75" y="514" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Models</text>
+<text x="264.75" y="533" font-size="12" fill="#aab4dc" text-anchor="middle">providers</text>
+<rect x="343.5" y="486" width="137.5" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="412.25" y="514" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Tools</text>
+<text x="412.25" y="533" font-size="12" fill="#aab4dc" text-anchor="middle">own, MCP</text>
+<rect x="491" y="486" width="137.5" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="559.75" y="514" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Memory</text>
+<text x="559.75" y="533" font-size="12" fill="#aab4dc" text-anchor="middle">six kinds</text>
+<rect x="638.5" y="486" width="137.5" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="707.25" y="514" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Skills</text>
+<text x="707.25" y="533" font-size="12" fill="#aab4dc" text-anchor="middle">and composer</text>
+<polyline points="480,564 480,575" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="480,582 485.0,573.0 475.0,573.0" fill="#8b97cc"/>
+<rect x="28" y="583" width="904" height="91" rx="12" fill="#0c1539" stroke="#26316b" stroke-width="1"/>
+<rect x="38" y="597" width="4" height="63" rx="2" fill="#aab4dc"/>
+<text x="54" y="625" font-size="15" font-weight="700" fill="#eef1fb">Foundation</text>
+<text x="54" y="645" font-size="12" fill="#aab4dc">may be used by all</text>
+<rect x="196" y="597" width="136.4" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="264.2" y="625" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Config</text>
+<text x="264.2" y="644" font-size="12" fill="#aab4dc" text-anchor="middle">zod schema</text>
+<rect x="342.4" y="597" width="136.4" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="410.59999999999997" y="625" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Events</text>
+<text x="410.59999999999997" y="644" font-size="12" fill="#aab4dc" text-anchor="middle">traces, metrics</text>
+<rect x="488.8" y="597" width="136.4" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="557" y="625" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Database</text>
+<text x="557" y="644" font-size="12" fill="#aab4dc" text-anchor="middle">SQLite, FTS5</text>
+<rect x="635.2" y="597" width="136.4" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="703.4000000000001" y="625" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Security</text>
+<text x="703.4000000000001" y="644" font-size="12" fill="#aab4dc" text-anchor="middle">guards, audit</text>
+<rect x="781.6" y="597" width="136.4" height="63" rx="9" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="849.8000000000001" y="625" font-size="14" font-weight="600" fill="#eef1fb" text-anchor="middle">Accounts</text>
+<text x="849.8000000000001" y="644" font-size="12" fill="#aab4dc" text-anchor="middle">rights, budgets</text>
+<rect x="812" y="250" width="120" height="313" rx="12" fill="#241d5c" stroke="#bb9cff" stroke-width="1"/>
+<text x="872" y="368" font-size="15" font-weight="700" fill="#bb9cff" text-anchor="middle">Learning</text>
+<text x="872" y="394" font-size="12.5" fill="#eef1fb" text-anchor="middle">watches the runs,</text>
+<text x="872" y="413" font-size="12.5" fill="#eef1fb" text-anchor="middle">gives hints that</text>
+<text x="872" y="432" font-size="12.5" fill="#eef1fb" text-anchor="middle">may be ignored</text>
+<polyline points="798,295 804,295" fill="none" stroke="#bb9cff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="811,295 802.0,290.0 802.0,300.0" fill="#bb9cff"/>
+<polygon points="791,295 800.0,300.0 800.0,290.0" fill="#bb9cff"/>
+<polyline points="872,564 872,575" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="872,582 877.0,573.0 867.0,573.0" fill="#8b97cc"/>
+</svg>

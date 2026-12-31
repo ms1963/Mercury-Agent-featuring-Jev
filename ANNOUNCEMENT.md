@@ -15,9 +15,9 @@ Facts you can quote:
 
 | Fact | Value |
 |---|---|
-| Version | v6.8.1 |
+| Version | v6.9.0 |
 | License | MIT |
-| Built-in tools | 124 (in 25 toolsets) |
+| Built-in tools | 127 (in 25 toolsets) |
 | Gateway adapters | 20 |
 | Adapters verified live | 5: webhook, email, IRC, Matrix, Telegram |
 | Voice verified live | Mercury's own offline voice (browser, Linux, macOS, Windows), Piper, Whisper, OpenRouter |

@@ -3,7 +3,7 @@
 # Mercury vs Hermes Agent — Capability Gaps
 
 **What this document is.** A grounded, command-level diff between **Hermes Agent** (Nous Research;
-the real installation present on this machine) and **Mercury Agent** (this repository at **v6.8.1**).
+the real installation present on this machine) and **Mercury Agent** (this repository at **v6.9.0**).
 The Hermes version compared is **v0.19.0**; the command lists of both were last compared on 2026-12-24.
 
 **How it was produced (honesty note).**
@@ -89,7 +89,7 @@ priorities, today's meetings with their preparation, and the pending companion i
 
 The detailed log of enhancements and fixes is part of the change history:
 [CHANGELOG_DETAILS.md, part 3](CHANGELOG_DETAILS.md#3-enhancement-and-fix-log). Its entries keep their identifiers
-(`§2a`, `§2b`, ... `§2cw`), so a reference such as "GAPS §2bq" in the code, the tests or the documentation means the
+(`§2a`, `§2b`, ... `§2cx`), so a reference such as "GAPS §2bq" in the code, the tests or the documentation means the
 entry with that identifier there.
 
 ---
@@ -233,7 +233,7 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
    clients (editors, IDEs such as Zed) can drive it; complements the existing MCP server. `mercury acp
    serve` runs a JSON-RPC 2.0 server over stdio (newline-delimited, one message per line) exposing the
    SAME underlying agent + tool surface the MCP server exposes. Implemented method surface: `initialize`
-   (negotiates the integer protocol version and advertises capabilities — `loadSession=true` since v6.8.1, empty
+   (negotiates the integer protocol version and advertises capabilities — `loadSession=true`, empty
    `authMethods`, `sessionCapabilities.list`), `session/new` (opens a session → `sessionId`),
    `session/list`, `session/prompt` (runs one turn; streams `session/update` notifications —
    `agent_message_chunk` plus any `tool_call`/`tool_call_update` the agent pushes — then answers with a
@@ -340,6 +340,6 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
 - The Hermes side is Hermes Agent v0.19.0 (2026.7.20); a different Hermes version may expose a different
   command set. Its commands for basic operation (`setup`, `model`, `tools`, `skills`, `dashboard`, `uninstall`
   and similar) and its helpers `send`, `postinstall`, `slack` and `debug` are not rated in the table above.
-- The Mercury side is this repository at **v6.8.1**. Re-run `hermes --help` and `mercury help` to
+- The Mercury side is this repository at **v6.9.0**. Re-run `hermes --help` and `mercury help` to
   refresh this diff after either side changes.
 

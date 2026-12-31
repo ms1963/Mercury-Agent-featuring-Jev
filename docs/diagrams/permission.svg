@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 356" width="960" height="356" role="img" aria-label="What happens before Mercury uses a tool" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title>What happens before Mercury uses a tool</title>
+<rect x="0.5" y="0.5" width="959" height="355" rx="18" fill="#f4f6fc" stroke="#d6dcef" stroke-width="1"/>
+<g><rect x="28" y="142" width="180" height="72" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="38" y="154" width="4" height="48" rx="2" fill="#2742d8"/>
+<text x="54" y="173.5" font-size="15" font-weight="600" fill="#0b1233">Mercury wants</text>
+<text x="54" y="193.5" font-size="13" fill="#4b5478">to use a tool</text>
+</g>
+<polyline points="210,178 238,178 238,76 257,76" fill="none" stroke="#6f7aa3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="264,76 255.0,71.0 255.0,81.0" fill="#6f7aa3"/>
+<polyline points="210,178 257,178" fill="none" stroke="#6f7aa3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="264,178 255.0,173.0 255.0,183.0" fill="#6f7aa3"/>
+<polyline points="210,178 238,178 238,280 257,280" fill="none" stroke="#6f7aa3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="264,280 255.0,275.0 255.0,285.0" fill="#6f7aa3"/>
+<g><rect x="268" y="40" width="196" height="72" rx="12" fill="#e7f6ec" stroke="#15803d" stroke-width="1"/>
+<rect x="278" y="52" width="4" height="48" rx="2" fill="#15803d"/>
+<text x="294" y="71.5" font-size="15" font-weight="600" fill="#0b1233">Green</text>
+<text x="294" y="91.5" font-size="13" fill="#4b5478">runs without a question</text>
+</g>
+<g><rect x="268" y="142" width="196" height="72" rx="12" fill="#fff4dd" stroke="#a86400" stroke-width="1"/>
+<rect x="278" y="154" width="4" height="48" rx="2" fill="#a86400"/>
+<text x="294" y="173.5" font-size="15" font-weight="600" fill="#0b1233">Yellow</text>
+<text x="294" y="193.5" font-size="13" fill="#4b5478">asks you first</text>
+</g>
+<g><rect x="268" y="244" width="196" height="72" rx="12" fill="#fdebeb" stroke="#c62828" stroke-width="1"/>
+<rect x="278" y="256" width="4" height="48" rx="2" fill="#c62828"/>
+<text x="294" y="275.5" font-size="15" font-weight="600" fill="#0b1233">Red</text>
+<text x="294" y="295.5" font-size="13" fill="#4b5478">is blocked</text>
+</g>
+<polyline points="466,76 721,76" fill="none" stroke="#6f7aa3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="728,76 719.0,71.0 719.0,81.0" fill="#6f7aa3"/>
+<polyline points="466,178 509,178" fill="none" stroke="#6f7aa3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="516,178 507.0,173.0 507.0,183.0" fill="#6f7aa3"/>
+<polyline points="466,280 721,280" fill="none" stroke="#6f7aa3" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="728,280 719.0,275.0 719.0,285.0" fill="#6f7aa3"/>
+<rect x="520" y="142" width="150" height="72" rx="12" fill="#ffffff" stroke="#a86400" stroke-width="1"/>
+<text x="595" y="173" font-size="15" font-weight="600" fill="#0b1233" text-anchor="middle">You decide</text>
+<text x="595" y="193" font-size="13" fill="#4b5478" text-anchor="middle">after a look at it</text>
+<polyline points="595,140 595,98 721,98" fill="none" stroke="#15803d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="728,98 719.0,93.0 719.0,103.0" fill="#15803d"/>
+<text x="583" y="126" font-size="13" font-weight="600" fill="#15803d" text-anchor="end">Approve</text>
+<polyline points="595,216 595,258 721,258" fill="none" stroke="#c62828" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="728,258 719.0,253.0 719.0,263.0" fill="#c62828"/>
+<text x="583" y="240" font-size="13" font-weight="600" fill="#c62828" text-anchor="end">Deny, or no answer</text>
+<g><rect x="732" y="46" width="200" height="82" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="742" y="58" width="4" height="58" rx="2" fill="#15803d"/>
+<text x="758" y="73.5" font-size="15" font-weight="600" fill="#0b1233">The tool runs</text>
+<text x="758" y="93.5" font-size="13" fill="#4b5478">The result is information,</text>
+<text x="758" y="111.5" font-size="13" fill="#4b5478">not an order</text>
+</g>
+<g><rect x="732" y="228" width="200" height="82" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="742" y="240" width="4" height="58" rx="2" fill="#c62828"/>
+<text x="758" y="255.5" font-size="15" font-weight="600" fill="#0b1233">Nothing happens</text>
+<text x="758" y="275.5" font-size="13" fill="#4b5478">Mercury looks for another</text>
+<text x="758" y="293.5" font-size="13" fill="#4b5478">way or tells you</text>
+</g>
+<text x="832" y="183" font-size="13" fill="#4b5478" text-anchor="middle">Every step is in the receipt</text>
+</svg>

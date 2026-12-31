@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="What Mercury connects with" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title>What Mercury connects with</title>
+<rect x="0.5" y="0.5" width="959" height="539" rx="18" fill="#f4f6fc" stroke="#d6dcef" stroke-width="1"/>
+<text x="28" y="40" font-size="11.5" font-weight="700" fill="#6d3fd1" letter-spacing="1">THEY USE MERCURY</text>
+<text x="932" y="40" font-size="11.5" font-weight="700" fill="#2742d8" text-anchor="end" letter-spacing="1">MERCURY USES THEM</text>
+<g><rect x="28" y="54" width="268" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="38" y="66" width="4" height="46" rx="2" fill="#6d3fd1"/>
+<text x="54" y="84.5" font-size="15" font-weight="600" fill="#0b1233">Editors</text>
+<text x="54" y="104.5" font-size="13" fill="#4b5478">Zed, VS Code, Neovim</text>
+</g>
+<polyline points="300,89 363,89" fill="none" stroke="#6d3fd1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="370,89 361.0,84.0 361.0,94.0" fill="#6d3fd1"/>
+<g><rect x="28" y="140" width="268" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="38" y="152" width="4" height="46" rx="2" fill="#6d3fd1"/>
+<text x="54" y="170.5" font-size="15" font-weight="600" fill="#0b1233">Your own programs</text>
+<text x="54" y="190.5" font-size="13" fill="#4b5478">over HTTP</text>
+</g>
+<polyline points="300,175 363,175" fill="none" stroke="#6d3fd1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="370,175 361.0,170.0 361.0,180.0" fill="#6d3fd1"/>
+<g><rect x="28" y="226" width="268" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="38" y="238" width="4" height="46" rx="2" fill="#6d3fd1"/>
+<text x="54" y="256.5" font-size="15" font-weight="600" fill="#0b1233">Programs that speak MCP</text>
+<text x="54" y="276.5" font-size="13" fill="#4b5478">Claude Desktop ...</text>
+</g>
+<polyline points="300,261 363,261" fill="none" stroke="#6d3fd1" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="370,261 361.0,256.0 361.0,266.0" fill="#6d3fd1"/>
+<g><rect x="664" y="54" width="268" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="674" y="66" width="4" height="46" rx="2" fill="#2742d8"/>
+<text x="690" y="84.5" font-size="15" font-weight="600" fill="#0b1233">Language models</text>
+<text x="690" y="104.5" font-size="13" fill="#4b5478">services, or on your computer</text>
+</g>
+<polyline points="590,89 653,89" fill="none" stroke="#2742d8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="660,89 651.0,84.0 651.0,94.0" fill="#2742d8"/>
+<g><rect x="664" y="140" width="268" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="674" y="152" width="4" height="46" rx="2" fill="#2742d8"/>
+<text x="690" y="170.5" font-size="15" font-weight="600" fill="#0b1233">MCP servers</text>
+<text x="690" y="190.5" font-size="13" fill="#4b5478">Notion, PostgreSQL ...</text>
+</g>
+<polyline points="590,175 653,175" fill="none" stroke="#2742d8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="660,175 651.0,170.0 651.0,180.0" fill="#2742d8"/>
+<g><rect x="664" y="226" width="268" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="674" y="238" width="4" height="46" rx="2" fill="#2742d8"/>
+<text x="690" y="256.5" font-size="15" font-weight="600" fill="#0b1233">Calendar, speech, web</text>
+<text x="690" y="276.5" font-size="13" fill="#4b5478">search engines, a browser</text>
+</g>
+<polyline points="590,261 653,261" fill="none" stroke="#2742d8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="660,261 651.0,256.0 651.0,266.0" fill="#2742d8"/>
+<rect x="374" y="54" width="212" height="242" rx="16" fill="#0b1233" stroke="#34418a" stroke-width="1"/>
+<text x="480" y="156" font-size="21" font-weight="700" fill="#ffffff" text-anchor="middle">Mercury</text>
+<text x="480" y="184" font-size="13" fill="#c3cbec" text-anchor="middle">keys in .env</text>
+<text x="480" y="204" font-size="13" fill="#c3cbec" text-anchor="middle">settings in config.yaml</text>
+<polyline points="480,305 480,343" fill="none" stroke="#15803d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="480,350 485.0,341.0 475.0,341.0" fill="#15803d"/>
+<polygon points="480,298 475.0,307.0 485.0,307.0" fill="#15803d"/>
+<text x="28" y="342" font-size="11.5" font-weight="700" fill="#15803d" letter-spacing="1">BOTH DIRECTIONS</text>
+<g><rect x="28" y="356" width="290.6666666666667" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="38" y="368" width="4" height="46" rx="2" fill="#15803d"/>
+<text x="54" y="386.5" font-size="15" font-weight="600" fill="#0b1233">Chat platforms</text>
+<text x="54" y="406.5" font-size="13" fill="#4b5478">Telegram, Discord, Slack, WhatsApp</text>
+</g>
+<g><rect x="334.6666666666667" y="356" width="290.6666666666667" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="344.6666666666667" y="368" width="4" height="46" rx="2" fill="#15803d"/>
+<text x="360.6666666666667" y="386.5" font-size="15" font-weight="600" fill="#0b1233">Email</text>
+<text x="360.6666666666667" y="406.5" font-size="13" fill="#4b5478">reads and sends</text>
+</g>
+<g><rect x="641.3333333333334" y="356" width="290.6666666666667" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="651.3333333333334" y="368" width="4" height="46" rx="2" fill="#15803d"/>
+<text x="667.3333333333334" y="386.5" font-size="15" font-weight="600" fill="#0b1233">Home Assistant</text>
+<text x="667.3333333333334" y="406.5" font-size="13" fill="#4b5478">your home</text>
+</g>
+<g><rect x="28" y="442" width="290.6666666666667" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="38" y="454" width="4" height="46" rx="2" fill="#15803d"/>
+<text x="54" y="472.5" font-size="15" font-weight="600" fill="#0b1233">GitHub and CI</text>
+<text x="54" y="492.5" font-size="13" fill="#4b5478">issues, reviews, build jobs</text>
+</g>
+<g><rect x="334.6666666666667" y="442" width="290.6666666666667" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="344.6666666666667" y="454" width="4" height="46" rx="2" fill="#15803d"/>
+<text x="360.6666666666667" y="472.5" font-size="15" font-weight="600" fill="#0b1233">Webhooks</text>
+<text x="360.6666666666667" y="492.5" font-size="13" fill="#4b5478">every system with web requests</text>
+</g>
+<g><rect x="641.3333333333334" y="442" width="290.6666666666667" height="70" rx="12" fill="#ffffff" stroke="#ccd4ec" stroke-width="1"/>
+<rect x="651.3333333333334" y="454" width="4" height="46" rx="2" fill="#15803d"/>
+<text x="667.3333333333334" y="472.5" font-size="15" font-weight="600" fill="#0b1233">Memory services</text>
+<text x="667.3333333333334" y="492.5" font-size="13" fill="#4b5478">Mem0, Hindsight, Supermemory</text>
+</g>
+</svg>

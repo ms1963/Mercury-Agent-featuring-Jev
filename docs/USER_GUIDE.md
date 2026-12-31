@@ -210,7 +210,12 @@ If nobody answers within a minute, it counts as no. Mercury then looks for anoth
 
 ![A question for permission in the web interface](screenshots/tool-approval.png)
 
-Each tool has a traffic light. Green runs without a question, yellow asks, red is blocked. You see the lights in **Tools & MCP**, and your administrator sets them.
+Each tool has a traffic light. Green runs without a question, yellow asks, red is blocked. You see the lights in **Tools & MCP**, and your administrator sets them. A rule of your administrator can still ask or refuse for a green tool.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/permission-dark.svg">
+  <img alt="A green tool runs. A yellow tool asks you: with Approve it runs, with Deny or without an answer nothing happens. A red tool is blocked." src="diagrams/permission.svg" width="960">
+</picture>
 
 ![The tools with their traffic lights](screenshots/tool-states.png)
 

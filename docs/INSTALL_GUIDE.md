@@ -6,6 +6,11 @@ What comes afterwards: the [user guide](USER_GUIDE.md) for working with Mercury,
 
 ## In short
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/install-dark.svg">
+  <img alt="Four steps: install, set up with mercury setup, start with mercury serve, check with mercury doctor" src="diagrams/install.svg" width="960">
+</picture>
+
 1. Install the program: [macOS](#macos), [Windows](#windows), [Debian or Ubuntu](#debian-and-ubuntu), [Fedora or Red Hat](#fedora-and-red-hat), [openSUSE](#opensuse), [any system with Node.js](#any-system-with-nodejs-npm), [Docker](#docker) or [the source code](#source-code).
 2. Set it up: `mercury setup` creates your user and asks for a language model.
 3. Start it: `mercury serve`, then open <http://localhost:3000>.

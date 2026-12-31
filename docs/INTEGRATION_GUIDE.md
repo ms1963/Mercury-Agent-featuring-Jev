@@ -6,6 +6,11 @@ Mercury must be [installed](INSTALL_GUIDE.md) first. Most connections on this pa
 
 ## Find your integration
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/integrations-dark.svg">
+  <img alt="Editors, your own programs and programs that speak MCP use Mercury. Mercury uses language models, MCP servers, calendars, speech and web search. Chat platforms, email, Home Assistant, GitHub and CI, webhooks and memory services work in both directions." src="diagrams/integrations.svg" width="960">
+</picture>
+
 | I want to connect | Go to | Direction |
 |---|---|---|
 | a language model | [Language models](#language-models) | Mercury asks it |

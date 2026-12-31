@@ -7,11 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.9.0] - 2026-12-31
+
+The documentation was written anew, with one place for each subject and pictures that explain how Mercury works.
+
 ### Changed
 - **The documentation has one home for each subject.** Five guides: installation, use, administration, integration with other programs, development.
   They replace nine manuals that told the same things differently. Start at [docs/README.md](docs/README.md).
 - **A reference made from the code** lists every setting, address of the HTTP API, tool, variable, table, event and source file. Tests stop the build when
   something has no explanation, or when a document names something that does not exist.
+- **Six diagrams** show the installation, permissions for tools, integrations, the structure of Mercury and one turn of a conversation. They fit light and
+  dark pages and replace drawings that npm did not show.
 - New help topic `proactive`, in English and German.
 
 ### Added

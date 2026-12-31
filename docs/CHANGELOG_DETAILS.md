@@ -18,6 +18,8 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.9.0 (2026-12-31): one home for each subject in the documentation, diagrams (GAPS §2cx).** See §2cx below.
+
 **v6.8.1 (2026-12-31): review of the work on code (GAPS §2cw).** A security release. See §2cw below.
 
 **v6.8.0 (2026-12-31): changed files, language servers, own copies, CI, the own model for code (GAPS §2cv).** See §2cv below for the design, the
@@ -4220,7 +4222,7 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
-### §2cx — One home for each subject in the documentation
+### §2cx — Release v6.9.0: one home for each subject in the documentation
 
 **Findings.** Installation was described in eight places, and `GUIDE.md` and `HANDBOOK.md` were both complete manuals on the same subjects. The
 reference of the HTTP API lacked 111 of 222 addresses, the one of the configuration 71 of 454 settings.
@@ -4232,10 +4234,14 @@ reference of the HTTP API lacked 111 of 222 addresses, the one of the configurat
 **Tests.** `tests/docs-complete.test.ts` compares the reference with the code and checks names of commands, settings, addresses, variables and links in
 all documents.
 
+**Diagrams.** `scripts/gen-diagrams.mjs` draws six diagrams, each for light and dark pages, into `docs/diagrams/`. They replace three Mermaid graphs, one
+of which named a decision provider that does not exist. Two trees drawn with line characters in `ARCHITECTURE` are tables now.
+
 **In the program.** `server.maxConcurrentAgents` (8) was read but not in the schema, so it could not be set. The add-in scaffold used the tool set
 `shell`, now `terminal`.
 
 **Open.** `COMPARISON` and `GAPS` stay two documents. `ARCHITECTURE` and `WIKI` were corrected, not rewritten. The guides exist in English only.
+The next free anchor is §2cy.
 
 ### §2cw — Release v6.8.1: review of the work on code
 

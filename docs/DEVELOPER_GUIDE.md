@@ -935,6 +935,7 @@ Each subject has one home; other documents link to it. The map is [docs/README](
 |---|---|
 | `docs/reference/`, except `COMMANDS.md` | written by `node scripts/gen-reference.mjs` from the code and the explanations in `scripts/docs/`. Never change these files by hand |
 | `docs/reference/COMMANDS.md` and the guides | by hand |
+| `docs/diagrams/` | drawn by `node scripts/gen-diagrams.mjs`, for light and dark pages. Change the script, never the pictures |
 | `docs/help/` and `docs/help/de/` | by hand, in both languages; `mercury help` and the web interface show them |
 
 `tests/docs-complete.test.ts` fails when a setting, address, table, event, variable or command has no explanation, and when a document names one that does not exist or links to a missing heading. Documents describe the current version only; older ones belong into the two change logs.

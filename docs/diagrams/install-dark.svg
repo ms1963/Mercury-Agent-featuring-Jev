@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 178" width="960" height="178" role="img" aria-label="Installation in four steps" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title>Installation in four steps</title>
+<rect x="0.5" y="0.5" width="959" height="177" rx="18" fill="#070d2b" stroke="#26316b" stroke-width="1"/>
+<g><rect x="28" y="46" width="200.5" height="104" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="44" y="84.5" font-size="15" font-weight="600" fill="#eef1fb">Install</text>
+<text x="44" y="104.5" font-size="13" fill="#aab4dc">package, npm, Docker</text>
+<text x="44" y="122.5" font-size="13" fill="#aab4dc">or source code</text>
+</g>
+<circle cx="54" cy="46" r="13" fill="#8ea2ff"/>
+<text x="54" y="50.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">1</text>
+<polyline points="234.5,98 249.5,98" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="256.5,98 247.5,93.0 247.5,103.0" fill="#8b97cc"/>
+<g><rect x="262.5" y="46" width="200.5" height="104" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="278.5" y="84.5" font-size="15" font-weight="600" fill="#eef1fb">Set up</text>
+<text x="278.5" y="104.5" font-size="13" fill="#aab4dc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace">mercury setup</text>
+<text x="278.5" y="122.5" font-size="13" fill="#aab4dc">your user, your model</text>
+</g>
+<circle cx="288.5" cy="46" r="13" fill="#8ea2ff"/>
+<text x="288.5" y="50.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">2</text>
+<polyline points="469,98 484,98" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="491,98 482.0,93.0 482.0,103.0" fill="#8b97cc"/>
+<g><rect x="497" y="46" width="200.5" height="104" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="513" y="84.5" font-size="15" font-weight="600" fill="#eef1fb">Start</text>
+<text x="513" y="104.5" font-size="13" fill="#aab4dc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace">mercury serve</text>
+<text x="513" y="122.5" font-size="13" fill="#aab4dc">open localhost:3000</text>
+</g>
+<circle cx="523" cy="46" r="13" fill="#8ea2ff"/>
+<text x="523" y="50.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">3</text>
+<polyline points="703.5,98 718.5,98" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="725.5,98 716.5,93.0 716.5,103.0" fill="#8b97cc"/>
+<g><rect x="731.5" y="46" width="200.5" height="104" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="747.5" y="84.5" font-size="15" font-weight="600" fill="#eef1fb">Check</text>
+<text x="747.5" y="104.5" font-size="13" fill="#aab4dc" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace">mercury doctor</text>
+<text x="747.5" y="122.5" font-size="13" fill="#aab4dc">names what is missing</text>
+</g>
+<circle cx="757.5" cy="46" r="13" fill="#5fd38a"/>
+<text x="757.5" y="50.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">4</text>
+</svg>

@@ -56,6 +56,15 @@ describe('docs/reference', () => {
     expect(old, 'run: node scripts/gen-reference.mjs').toEqual([]);
   }, 60_000);
 
+  it('has the diagrams that scripts/gen-diagrams.mjs draws, and every one stands in a document', async () => {
+    const { diagrams } = (await import(pathToFileURL(join(root, 'scripts/gen-diagrams.mjs')).href)) as { diagrams(): Record<string, string> };
+    const files = Object.entries(diagrams());
+    expect(files.length).toBeGreaterThan(9);
+    expect(files.filter(([path, text]) => !existsSync(join(root, path)) || read(path) !== text).map(([path]) => path), 'run: node scripts/gen-diagrams.mjs').toEqual([]);
+    const all = documents.map(read).join('\n');
+    expect(files.filter(([path]) => !all.includes(path.replace('docs/', ''))).map(([path]) => path)).toEqual([]);
+  });
+
   it('COMMANDS.md names every command of the program', () => {
     expect(commands.size).toBeGreaterThan(50);
     const aliases = new Set(['tz', 'receipts', 'route', 'chat']);

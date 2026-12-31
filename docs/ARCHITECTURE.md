@@ -49,51 +49,10 @@ and, in more detail, in [CHANGELOG_DETAILS.md](CHANGELOG_DETAILS.md).
 
 ## 2. Layered architecture
 
-```mermaid
-flowchart TB
-  subgraph Frontends
-    CLI[CLI / REPL] ---|uses| RT
-    WEB[Web UI SPA] -->|HTTP+SSE| SRV[HTTP Server - Fastify]
-    MCPS[MCP Server stdio/HTTP] --> RT
-    GW[Messaging Gateway] --> RT
-    SCH[Scheduler] --> RT
-  end
-  SRV --> RT[Runtime: createMercury]
-  subgraph Orchestration
-    RT --> AG[Agent + Patterns]
-    RT --> WF[Workflow Engine]
-    WF --> AG
-    AG --> RTR[Model Router]
-    AG --> TX[Tool Executor]
-    AG --> REF[Reflection]
-  end
-  subgraph Judgment
-    DEC[Decision Engine: Jev / LLM / Mock]
-  end
-  RTR --> DEC
-  TX --> DEC
-  REF --> DEC
-  subgraph Capabilities
-    TX --> TOOLS[Built-in tools, polyglot tools, MCP client tools]
-    AG --> MEM[Memory: working, episodic, semantic, procedural, user model, blackboard]
-    AG --> SK[Skills]
-    RTR --> LLM[LLM providers]
-    SK --> COMP[Skill composer]
-  end
-  subgraph Learning
-    LRN[Learning service: experience hints, auto-tuned routing, failure playbooks]
-  end
-  AG --> LRN
-  RTR --> LRN
-  LRN --> DB
-  subgraph Foundation
-    CFG[Config zod] --- BUS[EventBus + Tracer + Metrics]
-    DB[(SQLite + FTS5)] --- SEC[Security: guardrails, audit, redaction, SSRF, jail]
-    AUTH[Auth + RBAC/ABAC + Budgets]
-  end
-  Capabilities --> Foundation
-  Orchestration --> Foundation
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/layers-dark.svg">
+  <img alt="Six layers from top to bottom: frontends, composition, orchestration, judgment, capabilities, foundation. Learning stands beside orchestration, judgment and capabilities." src="diagrams/layers.svg" width="960">
+</picture>
 
 | Layer | Responsibility | Packages / folders |
 |---|---|---|
@@ -113,15 +72,15 @@ Mercury to other agents over stdio/HTTP), the messaging gateway and the schedule
 does nothing but translate its transport into a call on the single composition root `RT`
 (`createMercury()`). Because they all share that one root, a capability added once (a new tool, a
 new pattern) appears on every frontend at the same time with no per-frontend wiring. **Orchestration**
-is the agent loop and the workflow engine that drives it; note that `WF → AG`, i.e. a workflow is
+is the agent loop and the workflow engine that drives it; a workflow is
 just a structured way to spawn and sequence agents, not a parallel code path. The agent fans out to
 three services — the model **Router**, the **Tool Executor** and **Reflection** — and each of those
 consults the **Judgment** layer (Jev/LLM/Mock decisions) rather than hard-coding a choice; that
-single `… --> DEC` convergence is why routing, tool-approval gating and self-scoring can all be
+single point is why routing, tool-approval gating and self-scoring can all be
 swapped between a real decision model and a deterministic mock without touching their callers.
 **Capabilities** (LLM providers, memory, skills, the tool catalog) are leaf services that hold no
 orchestration logic. **Learning** sits off to the side on purpose: it only *observes* the run
-history (`AG/RTR → LRN → DB`) and feeds back a suggestion the router is free to ignore, so it can
+history (agent and router write it to the database) and feeds back a suggestion the router is free to ignore, so it can
 be disabled with zero behavioural change. Everything ultimately rests on **Foundation** — config,
 the SQLite+FTS5 database, the event bus/tracer, and the security/auth/budget gates — which is the
 only layer every other layer is allowed to depend on. The table above maps each of these boxes to
@@ -131,36 +90,48 @@ the concrete package or folder that implements it.
 
 ## 3. Package map
 
-```
-mercury/
-├─ packages/
-│  ├─ core/        @mercury/core     — domain logic, interfaces, no HTTP server
-│  │  └─ src/
-│  │     types/  config/  db/  events/  logging/  security/  auth/  budgets/
-│  │     llm/  router/  decision/  agent/  agent/patterns/  memory/  skills/ (+composer)
-│  │     learning/  distill/  timetravel/  evals/  bundles/  teams/  reflection/  tools/ (registry+executor)  workflows/  scheduler/
-│  │     synthesis/ (self-extending tools)  attachments/  voice/  plugins/  checkpoints/  i18n/  help/  extensions/
-│  ├─ tools/       @mercury/tools    — 127 built-in tools, 25 toolsets, polyglot runner,
-│  │                                    execute_code sandbox, terminal & browser backends,
-│  │                                    synthesis/ (out-of-process compile/test runners for synthesized tools)
-│  ├─ mcp/         @mercury/mcp      — MCP client manager + Mercury-as-MCP-server + curated presets
-│  ├─ gateway/     @mercury/gateway  — adapter SDK, gateway runner, 20 adapters
-│  ├─ runtime/     @mercury/runtime  — createMercury(): composition root
-│  ├─ server/      @mercury/server   — Fastify REST/SSE API, webhooks, /mcp, web UI
-│  └─ cli/         @mercury/cli      — `mercury` binary, REPL, subcommands, scaffolding
-├─ skills/            bundled skills (SKILL.md, agentskills.io format)
-├─ tools/             polyglot example tools (Python, JS, C++, Java, Go) with tool.json
-├─ workflows/         bundled workflow specs (YAML)
-├─ personalities/     bundled personalities (*.md)
-├─ locales/           i18n catalogs (en.json, de.json)
-├─ docs/              architecture, security, extending, help topics (docs/help/*.md + docs/help/de/*.md)
-└─ deploy/            Dockerfile, Dockerfile.voice (offline voice), docker-compose.yml, systemd unit
-```
+**Packages**
+
+| Folder | Package | Content |
+|---|---|---|
+| `packages/core` | `@mercury/core` | domain logic and interfaces, no HTTP server |
+| `packages/tools` | `@mercury/tools` | 127 built-in tools in 25 toolsets, runner for tools in other languages, sandbox of `execute_code`, terminal and browser backends, compilers and test runners for synthesized tools |
+| `packages/mcp` | `@mercury/mcp` | client for MCP servers, Mercury as an MCP server, ready-made entries |
+| `packages/gateway` | `@mercury/gateway` | adapter SDK, runner, 20 adapters |
+| `packages/runtime` | `@mercury/runtime` | `createMercury()`, the composition root |
+| `packages/server` | `@mercury/server` | REST and SSE API on Fastify, webhooks, `/mcp`, web interface |
+| `packages/cli` | `@mercury/cli` | the program `mercury`, REPL, subcommands, scaffolding |
+
+**Inside `packages/core/src`**
+
+| Subject | Folders |
+|---|---|
+| Agent | `agent/`, `agent/patterns/`, `tools/` (registry and executor), `workflows/`, `teams/`, `moa/` (several models at once), `scheduler/`, `proactive/`, `operator/`, `sessions/`, `reflection/`, `verification/` |
+| Models | `llm/`, `router/`, `decision/`, `budgets/`, `insights/` |
+| Knowledge | `memory/`, `skills/` (with the composer), `memgraph/`, `wiki/`, `documents/`, `learning/`, `distill/`, `profile/` |
+| Code | `projects/`, `workspace/`, `lsp/` (language servers), `acp/` (editors), `checkpoints/` |
+| Safety | `security/`, `auth/`, `autonomy/`, `secrets/`, `reliability/`, `timetravel/`, `eval/`, `evals/`, `backup/` |
+| Extension | `plugins/`, `extensions/`, `addins/`, `hooks/`, `bundles/`, `synthesis/` (tools that Mercury makes itself) |
+| Base | `types/`, `config/`, `db/`, `events/`, `logging/`, `attachments/`, `voice/`, `profiles/`, `text/`, `i18n/`, `help/` |
+
+Every file with its purpose is in the [source map](reference/SOURCE_MAP.md).
+
+**Content that is not code**
+
+| Folder | Content |
+|---|---|
+| `skills/` | bundled skills (`SKILL.md`, format of agentskills.io) |
+| `tools/` | example tools in Python, JavaScript, C++, Java and Go, each with `tool.json` |
+| `workflows/` | bundled workflows (YAML) |
+| `personalities/` | bundled personalities (Markdown) |
+| `locales/` | texts in English and German |
+| `docs/` | guides, reference and help topics |
+| `deploy/` | `Dockerfile`, `Dockerfile.voice` (speech without internet), `docker-compose.yml`, systemd unit |
 
 Dependency direction: `cli, server → runtime → {tools, mcp, gateway} → core`. `core` depends
 only on `zod` and `yaml` (and Node built-ins, including `node:sqlite`).
 
-**Reading the tree.** The repository is an npm-workspaces monorepo, and the nesting mirrors the
+**Reading the tables.** The repository is an npm-workspaces monorepo, and the packages mirror the
 dependency rule stated just above: the seven `packages/*` are the only publishable units, and the
 arrow `cli, server → runtime → {tools, mcp, gateway} → core` is acyclic — `core` is the leaf that
 everything imports and that imports nothing from its siblings, which is why its only third-party
@@ -183,36 +154,12 @@ binaries kept out of the default image.
 
 ## 4. Main data flow (one chat turn)
 
-```mermaid
-sequenceDiagram
-  participant U as User (CLI/UI/chat app)
-  participant F as Frontend
-  participant A as Agent
-  participant G as Guardrails
-  participant R as Router(+Jev)
-  participant B as Budgets
-  participant L as LLM
-  participant T as ToolExecutor
-  participant M as Memory/Skills
-  participant X as Reflection(+Jev)
-  U->>F: message (+attachments, @refs, /commands)
-  F->>A: run({sessionId, userId, input})
-  A->>G: input guardrail (injection heuristics + classifier, PII)
-  A->>M: build context (SOUL/AGENTS files, curated memory, skills index, recall, learned hint)
-  A->>R: pick model (rules, capabilities, cost/latency/quality, Jev choice, learned routing)
-  loop pattern (ReAct by default)
-    A->>B: pre-call budget check
-    A->>L: chat(messages, tools) [stream deltas -> events]
-    A->>B: record usage
-    A->>T: tool calls (policy, approval, hooks, sandbox, timeout)
-    T-->>A: results tagged <untrusted> when external
-  end
-  A->>G: output guardrail (secret/PII redaction)
-  A-->>F: streamed answer + events
-  A->>X: post-task reflection (score, lessons, skill create/refine, calibration)
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/turn-dark.svg">
+  <img alt="Eleven steps. Before the loop: message, check of the input, context, choice of the model. In the loop: budget, model, usage, tools. After the loop: check of the output, answer, look back." src="diagrams/turn.svg" width="960">
+</picture>
 
-**Reading the diagram.** This is the life of a single chat turn, and the order of the arrows is the
+**Reading the diagram.** This is the life of a single chat turn, and the order of the steps is the
 order the guarantees are enforced. The turn begins when any frontend normalizes its input and calls
 `run()` with a `{sessionId, userId, input}` triple — the `userId` is what every downstream scope
 (memory, budgets, RBAC) keys on, so authentication has already happened before the agent sees the
@@ -226,7 +173,7 @@ learned-routing table. The **loop** is the ReAct pattern by default (other patte
 here unchanged): every iteration does a *pre-call* budget check (so a turn cannot overspend by making
 the call first and counting after), streams the LLM response as `llm.delta` events, records actual
 usage, and then runs any tool calls through the full `ToolExecutor` pipeline (policy → grants →
-approval → sandbox → timeout → taint, §5.6/§5.13). The `T-->>A: results tagged <untrusted>` arrow is
+approval → sandbox → timeout → taint, §5.6/§5.13). Results from outside come back tagged `<untrusted>`:
 the trust boundary in action — anything a tool brought back from outside is marked so it can never
 silently trigger a sensitive action later. After the loop, the *output* guardrail redacts secrets/PII
 from the final answer, the answer streams back to the frontend, and only then — out of the user's
@@ -234,7 +181,7 @@ critical path — does post-task **reflection** score the run, extract lessons, 
 feed the calibration loop. When self-extending tools are enabled (§5.25), the gap service then examines the
 run for signs of a missing tool; a call that matches no registered tool (`tool.miss`) is one of them.
 
-Every arrow above emits an event (`run.start`, `llm.request`, `llm.delta`, `llm.response`,
+Every step above emits an event (`run.start`, `llm.request`, `llm.delta`, `llm.response`,
 `tool.call`, `tool.result`, `tool.miss` (§5.25), `decision`, `memory.*`, `guardrail.*`, `run.end`)
 carrying `runId`, `spanId` and `parentSpanId`. Events are persisted (`events` table) for replay and
 debugging — this single stream is also the substrate every later subsystem reuses: traces (§5.20),
@@ -875,20 +822,22 @@ Full threat model: [SECURITY.md](SECURITY.md).
 
 ## 8. Data directory layout (`~/.mercury`, override with `MERCURY_HOME`)
 
-```
-~/.mercury/
-├─ config.yaml        user config (layer 2)         ├─ .env            secrets (layer 3)
-├─ mercury.db         SQLite (users, sessions, messages, facts, usage, schedules, events, audit…)
-├─ users/<id>/        MEMORY.md, USER.md             ├─ attachments/    uploaded files
-├─ skills/ tools/ workflows/ plugins/ adapters/ personalities/ patterns/   user extensions
-├─ checkpoints/<session>/<n>/                        ├─ mcp.json        external MCP servers (hot reload)
-├─ addins/ permissions/   declarative Add-Ins & permission profiles (§5.12)
-├─ synth-tools/<name>/   persisted self-extending tools + `.synth.json` provenance (§5.25, when enabled)
-├─ bundles/           exported/installed Mercury packs (§5.22)
-├─ undo/<runId>/      pre-images of workspace files for run undo (§5.27, pruned after 14 days)
-├─ audit.key          HMAC key for the audit chain and run receipts (generated, 0600)
-└─ secret.key         JWT signing key (generated, 0600)
-```
+| Path in the data folder | Content | Written by |
+|---|---|---|
+| `config.yaml` | settings of the user (layer 2) | you, setup |
+| `.env` | keys and passwords (layer 3) | you, setup |
+| `mcp.json` | external MCP servers, read again when it changes | you, panel |
+| `mercury.db` | SQLite: users, sessions, messages, facts, usage, schedules, events, audit | Mercury |
+| `users/<id>/` | `MEMORY.md` and `USER.md` | Mercury, you |
+| `attachments/` | uploaded files | Mercury |
+| `skills/`, `tools/`, `workflows/`, `plugins/`, `adapters/`, `personalities/`, `patterns/` | your extensions | you, Mercury |
+| `addins/`, `permissions/` | add-ins and permission profiles (§5.12) | you |
+| `synth-tools/<name>/` | tools that Mercury made itself, with `.synth.json` (§5.25, when switched on) | Mercury |
+| `bundles/` | exported and installed packs (§5.22) | Mercury |
+| `checkpoints/<session>/<n>/` | files before a change, for `/rollback` | Mercury |
+| `undo/<runId>/` | files before a run, kept 14 days (§5.27) | Mercury |
+| `audit.key` | key of the audit chain and the receipts, mode 0600 | Mercury |
+| `secret.key` | key that signs logins, mode 0600 | Mercury |
 
 **Reading the layout.** `~/.mercury` (overridable with `MERCURY_HOME`) is the single writable root for
 one install, and it embodies the three-layer config model: `config.yaml` is layer 2 (user config) and

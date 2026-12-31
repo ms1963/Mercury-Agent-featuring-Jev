@@ -17,7 +17,7 @@ as config, hard spending budgets, and a step-by-step replay of every run.
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.5-5FA04E.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-ESM-3178C6.svg)
-![Release](https://img.shields.io/badge/release-v6.8.1-6f42c1.svg)
+![Release](https://img.shields.io/badge/release-v6.9.0-6f42c1.svg)
 
 [![Install on macOS with Homebrew](https://img.shields.io/badge/macOS-Homebrew-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white&logo=apple)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#macos)
 [![Install on Windows with winget or Scoop](https://img.shields.io/badge/Windows-winget_%C2%B7_Scoop-2742d8?style=for-the-badge&labelColor=00072a&logoColor=white)](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#windows)
@@ -289,7 +289,7 @@ here on: [the choice of a model](docs/INSTALL_GUIDE.md#choose-a-language-model),
 | **Agent loop** | Streaming ReAct-style loop, patterns (react, plan-execute, reflexion…), subagents, `/stop`, `/retry`, `/undo`, `/compress`, `/rollback` |
 | **LLM providers** | OpenRouter, Ollama, LM Studio, any OpenAI-compatible API, Anthropic (local **or** remote); a model router with tiers; per-user/model token and cost **budgets** |
 | **Economics & routing** | Cheapest-model-likely-to-succeed selection with **local vs frontier lanes** (routine tasks stay on the near-zero-cost local lane, harder tasks go to frontier/default); **hard per-task budgets** that halt or escalate on exceed; a running **cost-vs-value** estimate (cost so far, projected final cost, value/cost ratio, budget-used) via `GET /api/tasks` and the Models & budgets panel; configure under `router.economics` and `budgets.perTask`; an **automatic provider/model fallback chain** (`mercury fallback`, config `llm.fallback`) tried in order when a model is unavailable, and **criteria-based model selection** (`mercury route`, config `llm.routing`) that picks a model per request by tags (general/code/reasoning/fast/cheap/vision/local/private) |
-| **Decision engine (optional)** | `jev` (OpenRouter decisions API) or the configured `llm`; drives model routing, injection classification, tool-approval "smart" mode, gateway triage, retries and reflection. Falls back to a safe heuristic when unconfigured |
+| **Decision engine (optional)** | `jev` (OpenRouter decisions API) or the configured `llm`; drives model routing, injection classification, tool-approval "smart" mode, gateway triage, retries and reflection. When nobody can answer, foreign content is withheld instead of passed on unchecked |
 | **Memory** | Working, episodic (sessions + search), semantic facts, procedural (skills), user model, shared blackboard; `MEMORY.md` / `USER.md`; optional **external memory providers** (off by default): Mem0, Hindsight and Supermemory as bundled plugins, with outbound redaction, SSRF-guarded egress and delete propagation (`mercury memory provider ...`, `mercury help memory`) |
 | **Reflection** | Post-run lessons and user-model updates, viewable in the UI |
 | **Skills** | agentskills.io `SKILL.md` format, bundled examples, install from path/git; **self-distilling skills** — the agent writes precise procedures from its own successful (or 👍-rated) runs (inputs, steps with arguments, pitfalls, a check), governs them (review → approve, versioned, auto-promote/retire by success-rate & cost) and reuses an approved match as a "proven skill" plan hint; `GET /api/distilled-skills`, **Distilled Skills** panel; **on by default** under `skills.distill`, and nothing is reused before someone approved it |
@@ -328,31 +328,10 @@ What Mercury adds, and what it still lacks, is in the [comparison](docs/COMPARIS
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  subgraph Frontends
-    CLI[CLI / REPL]
-    WEB[Web UI] -->|HTTP + SSE| SRV[HTTP server]
-    CHAT[Chat platforms] --> GW[Gateway]
-    MCPC[MCP clients] -->|/mcp| SRV
-  end
-  CLI --> RT
-  SRV --> RT[Runtime: Mercury]
-  GW --> RT
-  SCH[Scheduler] --> RT
-  EVT[Event sources<br/>email · webhook/CI] --> PRO[Proactive<br/>priority · interrupt-vs-defer · digest]
-  PRO --> RT
-  RT --> AG[Agent loop + patterns]
-  RT --> WF[Workflow engine] --> AG
-  AG --> RTR[Model router + budgets<br/>economics lanes · per-task budgets] --> LLM[LLM providers]
-  AG --> TX[Tool executor + guardrails<br/>policy-as-code · grants · taint · chaos] --> TOOLS[Built-in / polyglot / MCP tools]
-  AG --> VER[Verification<br/>evidence checks · confidence · escalation]
-  AG --> MEM[Memory + skills]
-  AG --> REF[Reflection]
-  RT --> REL[Reliability eng.<br/>record/replay · SLOs]
-  RTR & TX & REF & GW & VER & PRO --> DEC[Decision engine: Jev / LLM / heuristic]
-  RT --> DB[(node:sqlite)]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/docs/diagrams/overview-dark.svg">
+  <img alt="You reach Mercury through the web interface, a terminal, chat apps, editors and programs, or it starts by itself. Inside, the agent works with models and budgets, tools under control, memory and skills, checks and records; the decision engine answers small questions of all parts. Below: language models, built-in tools, your tools and one data folder." src="https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/docs/diagrams/overview.svg" width="960">
+</picture>
 
 Monorepo packages:
 

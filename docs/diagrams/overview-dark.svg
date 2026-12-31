@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 562" width="960" height="562" role="img" aria-label="How Mercury works" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title>How Mercury works</title>
+<rect x="0.5" y="0.5" width="959" height="561" rx="18" fill="#070d2b" stroke="#26316b" stroke-width="1"/>
+<text x="28" y="40" font-size="11.5" font-weight="700" fill="#aab4dc" letter-spacing="1">YOU REACH MERCURY THROUGH</text>
+<g><rect x="28" y="54" width="140.66666666666666" height="66" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="44" y="82.5" font-size="15" font-weight="600" fill="#eef1fb">Web interface</text>
+<text x="44" y="102.5" font-size="13" fill="#aab4dc">chat and panels</text>
+</g>
+<g><rect x="180.66666666666666" y="54" width="140.66666666666666" height="66" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="196.66666666666666" y="82.5" font-size="15" font-weight="600" fill="#eef1fb">Terminal</text>
+<text x="196.66666666666666" y="102.5" font-size="13" fill="#aab4dc">mercury chat</text>
+</g>
+<g><rect x="333.3333333333333" y="54" width="140.66666666666666" height="66" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="349.3333333333333" y="82.5" font-size="15" font-weight="600" fill="#eef1fb">Chat apps</text>
+<text x="349.3333333333333" y="102.5" font-size="13" fill="#aab4dc">Telegram, Slack ...</text>
+</g>
+<g><rect x="486" y="54" width="140.66666666666666" height="66" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="502" y="82.5" font-size="15" font-weight="600" fill="#eef1fb">Editors</text>
+<text x="502" y="102.5" font-size="13" fill="#aab4dc">Zed, VS Code ...</text>
+</g>
+<g><rect x="638.6666666666666" y="54" width="140.66666666666666" height="66" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="654.6666666666666" y="82.5" font-size="15" font-weight="600" fill="#eef1fb">Programs</text>
+<text x="654.6666666666666" y="102.5" font-size="13" fill="#aab4dc">HTTP API, MCP</text>
+</g>
+<g><rect x="791.3333333333333" y="54" width="140.66666666666666" height="66" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<text x="807.3333333333333" y="82.5" font-size="15" font-weight="600" fill="#eef1fb">By itself</text>
+<text x="807.3333333333333" y="102.5" font-size="13" fill="#aab4dc">schedules, events</text>
+</g>
+<polyline points="98.3,122 98.3,145" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="98.33333333333333,152 103.3,143.0 93.3,143.0" fill="#8b97cc"/>
+<polyline points="251,122 251,145" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="251,152 256.0,143.0 246.0,143.0" fill="#8b97cc"/>
+<polyline points="403.7,122 403.7,145" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="403.66666666666663,152 408.7,143.0 398.7,143.0" fill="#8b97cc"/>
+<polyline points="556.3,122 556.3,145" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="556.3333333333334,152 561.3,143.0 551.3,143.0" fill="#8b97cc"/>
+<polyline points="709,122 709,145" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="709,152 714.0,143.0 704.0,143.0" fill="#8b97cc"/>
+<polyline points="861.7,122 861.7,145" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="861.6666666666666,152 866.7,143.0 856.7,143.0" fill="#8b97cc"/>
+<rect x="28" y="154" width="904" height="268" rx="16" fill="#1b2768" stroke="#3d4ca0" stroke-width="1"/>
+<text x="52" y="186" font-size="19" font-weight="700" fill="#ffffff">Mercury</text>
+<text x="908" y="186" font-size="13" fill="#c3cbec" text-anchor="end">one program, on your computer or server</text>
+<rect x="52" y="202" width="856" height="56" rx="12" fill="#0e1746" stroke="#3d4ca0" stroke-width="1"/>
+<text x="480" y="226" font-size="15" font-weight="600" fill="#ffffff" text-anchor="middle">Agent: think, act, check, until the task is done</text>
+<text x="480" y="245" font-size="13" fill="#c3cbec" text-anchor="middle">alone, in a workflow or in a team</text>
+<g><rect x="52" y="272" width="203.5" height="66" rx="12" fill="#0e1746" stroke="#3d4ca0" stroke-width="1"/>
+<text x="68" y="300.5" font-size="15" font-weight="600" fill="#ffffff">Models and budgets</text>
+<text x="68" y="320.5" font-size="13" fill="#c3cbec">which model, at what price</text>
+</g>
+<g><rect x="269.5" y="272" width="203.5" height="66" rx="12" fill="#0e1746" stroke="#3d4ca0" stroke-width="1"/>
+<text x="285.5" y="300.5" font-size="15" font-weight="600" fill="#ffffff">Tools under control</text>
+<text x="285.5" y="320.5" font-size="13" fill="#c3cbec">rules, questions, sandbox</text>
+</g>
+<g><rect x="487" y="272" width="203.5" height="66" rx="12" fill="#0e1746" stroke="#3d4ca0" stroke-width="1"/>
+<text x="503" y="300.5" font-size="15" font-weight="600" fill="#ffffff">Memory and skills</text>
+<text x="503" y="320.5" font-size="13" fill="#c3cbec">what it knows and learned</text>
+</g>
+<g><rect x="704.5" y="272" width="203.5" height="66" rx="12" fill="#0e1746" stroke="#3d4ca0" stroke-width="1"/>
+<text x="720.5" y="300.5" font-size="15" font-weight="600" fill="#ffffff">Checks and records</text>
+<text x="720.5" y="320.5" font-size="13" fill="#c3cbec">evidence, receipts, replay</text>
+</g>
+<rect x="52" y="352" width="856" height="50" rx="12" fill="#332a22" stroke="#ffb43b" stroke-width="1"/>
+<text x="480" y="374" font-size="15" font-weight="600" fill="#ffb43b" text-anchor="middle">Decision engine</text>
+<text x="480" y="392" font-size="13" fill="#eef1fb" text-anchor="middle">answers the small questions of all parts, with Jev or your language model</text>
+<polyline points="135.8,431 135.8,453" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="135.75,460 140.8,451.0 130.8,451.0" fill="#8b97cc"/>
+<polygon points="135.75,424 130.8,433.0 140.8,433.0" fill="#8b97cc"/>
+<polyline points="365.3,431 365.3,453" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="365.25,460 370.3,451.0 360.3,451.0" fill="#8b97cc"/>
+<polygon points="365.25,424 360.3,433.0 370.3,433.0" fill="#8b97cc"/>
+<polyline points="594.8,431 594.8,453" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="594.75,460 599.8,451.0 589.8,451.0" fill="#8b97cc"/>
+<polygon points="594.75,424 589.8,433.0 599.8,433.0" fill="#8b97cc"/>
+<polyline points="824.3,431 824.3,453" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="824.25,460 829.3,451.0 819.3,451.0" fill="#8b97cc"/>
+<polygon points="824.25,424 819.3,433.0 829.3,433.0" fill="#8b97cc"/>
+<g><rect x="28" y="462" width="215.5" height="72" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<rect x="38" y="474" width="4" height="48" rx="2" fill="#8ea2ff"/>
+<text x="54" y="493.5" font-size="15" font-weight="600" fill="#eef1fb">Language models</text>
+<text x="54" y="513.5" font-size="13" fill="#aab4dc">a service or your own</text>
+</g>
+<g><rect x="257.5" y="462" width="215.5" height="72" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<rect x="267.5" y="474" width="4" height="48" rx="2" fill="#5fd38a"/>
+<text x="283.5" y="493.5" font-size="15" font-weight="600" fill="#eef1fb">Built-in tools</text>
+<text x="283.5" y="513.5" font-size="13" fill="#aab4dc">files, web, code, mail ...</text>
+</g>
+<g><rect x="487" y="462" width="215.5" height="72" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<rect x="497" y="474" width="4" height="48" rx="2" fill="#bb9cff"/>
+<text x="513" y="493.5" font-size="15" font-weight="600" fill="#eef1fb">Your tools</text>
+<text x="513" y="513.5" font-size="13" fill="#aab4dc">any language, MCP servers</text>
+</g>
+<g><rect x="716.5" y="462" width="215.5" height="72" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<rect x="726.5" y="474" width="4" height="48" rx="2" fill="#ffb43b"/>
+<text x="742.5" y="493.5" font-size="15" font-weight="600" fill="#eef1fb">One data folder</text>
+<text x="742.5" y="513.5" font-size="13" fill="#aab4dc">SQLite, files, keys</text>
+</g>
+</svg>

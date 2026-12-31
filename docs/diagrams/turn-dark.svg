@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 502" width="960" height="502" role="img" aria-label="One turn of a conversation" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title>One turn of a conversation</title>
+<rect x="0.5" y="0.5" width="959" height="501" rx="18" fill="#070d2b" stroke="#26316b" stroke-width="1"/>
+<text x="28" y="38" font-size="11.5" font-weight="700" fill="#aab4dc" letter-spacing="1">BEFORE</text>
+<text x="344" y="38" font-size="11.5" font-weight="700" fill="#ffb43b" letter-spacing="1">THE LOOP, UNTIL THE ANSWER IS READY</text>
+<text x="676" y="38" font-size="11.5" font-weight="700" fill="#aab4dc" letter-spacing="1">AFTER</text>
+<rect x="28" y="54" width="256" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="54" cy="89" r="13" fill="#8ea2ff"/>
+<text x="54" y="93.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">1</text>
+<text x="78" y="85" font-size="14.5" font-weight="600" fill="#eef1fb">Message arrives</text>
+<text x="78" y="104" font-size="12.5" fill="#aab4dc">the sender is known</text>
+<rect x="28" y="156" width="256" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="54" cy="191" r="13" fill="#ff8a8a"/>
+<text x="54" y="195.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">2</text>
+<text x="78" y="187" font-size="14.5" font-weight="600" fill="#eef1fb">Input is checked</text>
+<text x="78" y="206" font-size="12.5" fill="#aab4dc">injection, personal data</text>
+<rect x="28" y="258" width="256" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="54" cy="293" r="13" fill="#8ea2ff"/>
+<text x="54" y="297.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">3</text>
+<text x="78" y="289" font-size="14.5" font-weight="600" fill="#eef1fb">Context is built</text>
+<text x="78" y="308" font-size="12.5" fill="#aab4dc">memory, skills, project</text>
+<rect x="28" y="360" width="256" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="54" cy="395" r="13" fill="#8ea2ff"/>
+<text x="54" y="399.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">4</text>
+<text x="78" y="391" font-size="14.5" font-weight="600" fill="#eef1fb">Model is chosen</text>
+<text x="78" y="410" font-size="12.5" fill="#aab4dc">rules, costs, decision</text>
+<polyline points="156,126 156,147" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="156,154 161.0,145.0 151.0,145.0" fill="#8b97cc"/>
+<polyline points="156,228 156,249" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="156,256 161.0,247.0 151.0,247.0" fill="#8b97cc"/>
+<polyline points="156,330 156,351" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="156,358 161.0,349.0 151.0,349.0" fill="#8b97cc"/>
+<rect x="328" y="48" width="304" height="406" rx="16" fill="#332a22" stroke="#ffb43b" stroke-width="1"/>
+<rect x="344" y="62" width="250" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="370" cy="97" r="13" fill="#ff8a8a"/>
+<text x="370" y="101.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">5</text>
+<text x="394" y="93" font-size="14.5" font-weight="600" fill="#eef1fb">Budget is checked</text>
+<text x="394" y="112" font-size="12.5" fill="#aab4dc">before the call</text>
+<rect x="344" y="164" width="250" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="370" cy="199" r="13" fill="#8ea2ff"/>
+<text x="370" y="203.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">6</text>
+<text x="394" y="195" font-size="14.5" font-weight="600" fill="#eef1fb">Model answers</text>
+<text x="394" y="214" font-size="12.5" fill="#aab4dc">the text streams at once</text>
+<rect x="344" y="266" width="250" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="370" cy="301" r="13" fill="#8ea2ff"/>
+<text x="370" y="305.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">7</text>
+<text x="394" y="297" font-size="14.5" font-weight="600" fill="#eef1fb">Usage is recorded</text>
+<text x="394" y="316" font-size="12.5" fill="#aab4dc">tokens and costs</text>
+<rect x="344" y="368" width="250" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="370" cy="403" r="13" fill="#ff8a8a"/>
+<text x="370" y="407.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">8</text>
+<text x="394" y="399" font-size="14.5" font-weight="600" fill="#eef1fb">Tools run</text>
+<text x="394" y="418" font-size="12.5" fill="#aab4dc">rules, consent, sandbox</text>
+<polyline points="469,134 469,155" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="469,162 474.0,153.0 464.0,153.0" fill="#8b97cc"/>
+<polyline points="469,236 469,257" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="469,264 474.0,255.0 464.0,255.0" fill="#8b97cc"/>
+<polyline points="469,338 469,359" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="469,366 474.0,357.0 464.0,357.0" fill="#8b97cc"/>
+<polyline points="596,403 614,403 614,97 604,97" fill="none" stroke="#ffb43b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="597,97 606.0,102.0 606.0,92.0" fill="#ffb43b"/>
+<polyline points="286,395 306,395 306,97 334,97" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="341,97 332.0,92.0 332.0,102.0" fill="#8b97cc"/>
+<polyline points="634,199 654,199 654,89 666,89" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="673,89 664.0,84.0 664.0,94.0" fill="#8b97cc"/>
+<rect x="676" y="54" width="256" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="702" cy="89" r="13" fill="#ff8a8a"/>
+<text x="702" y="93.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">9</text>
+<text x="726" y="85" font-size="14.5" font-weight="600" fill="#eef1fb">Output is checked</text>
+<text x="726" y="104" font-size="12.5" fill="#aab4dc">keys, personal data</text>
+<rect x="676" y="156" width="256" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="702" cy="191" r="13" fill="#5fd38a"/>
+<text x="702" y="195.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">10</text>
+<text x="726" y="187" font-size="14.5" font-weight="600" fill="#eef1fb">Answer is complete</text>
+<text x="726" y="206" font-size="12.5" fill="#aab4dc">saved with its receipt</text>
+<rect x="676" y="258" width="256" height="70" rx="12" fill="#101a4a" stroke="#2c3978" stroke-width="1"/>
+<circle cx="702" cy="293" r="13" fill="#8ea2ff"/>
+<text x="702" y="297.5" font-size="13" font-weight="700" fill="#070d2b" text-anchor="middle">11</text>
+<text x="726" y="289" font-size="14.5" font-weight="600" fill="#eef1fb">Look back</text>
+<text x="726" y="308" font-size="12.5" fill="#aab4dc">score, lessons, skills</text>
+<polyline points="804,126 804,147" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="804,154 809.0,145.0 799.0,145.0" fill="#8b97cc"/>
+<polyline points="804,228 804,249" fill="none" stroke="#8b97cc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="804,256 809.0,247.0 799.0,247.0" fill="#8b97cc"/>
+<circle cx="684" cy="395" r="6" fill="#ff8a8a"/>
+<text x="698" y="399.5" font-size="12.5" fill="#aab4dc">a check: can stop or change the turn</text>
+<text x="480" y="480" font-size="12.5" fill="#aab4dc" text-anchor="middle">Every step is an event with the id of the run. Traces, receipts and the audit are made from these events.</text>
+</svg>

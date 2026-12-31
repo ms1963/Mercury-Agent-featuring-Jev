@@ -43,8 +43,8 @@ seine Stelle, weil die Arbeit an einem Programm besser gelingt, wenn ein Modell 
 | `gpt-6.2-sol` | 28 von 28 | 76 s | nicht gemessen |
 | `route-llm` (wählt selbst) | 22 von 28 | 84 s | je nach Wahl |
 
-`gpt-6.2-sol` wurde mit Version 6.8.1 neu gemessen: 91 % der Eingabe kamen aus dem Prompt-Cache statt 16 %. Was Abacus für solche
-Eingaben berechnet, steht nicht in den Antworten; vorher kostete das Modell etwa dreimal so viel wie `claude-sonnet-5-6`.
+Bei `gpt-6.2-sol` kamen 91 % der Eingabe aus dem Prompt-Cache. Was Abacus für solche Eingaben berechnet, steht nicht in den Antworten.
+Ohne den Cache kostete das Modell etwa dreimal so viel wie `claude-sonnet-5-6`.
 
 Ein großes Modell mit gutem Prompt-Cache lohnt sich hier. Die Zahlen gelten für diese Art Arbeit, nicht für jedes Projekt.
 
