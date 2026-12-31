@@ -1,5 +1,5 @@
 {
-    "version": "6.9.1",
+    "version": "6.9.2",
     "description": "Self-hosted AI agent with tool approvals, policies, budgets and run replay",
     "homepage": "https://github.com/ms1963/Mercury-Agent-featuring-Jev",
     "license": "MIT",
@@ -9,8 +9,8 @@
     ],
     "architecture": {
         "64bit": {
-            "url": "https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v6.9.1/mercury-agent-v6.9.1-windows-x64.zip",
-            "hash": "a30d77970b8e8013d455f16f4cb000e6099bda4e5f915ae16f3a2fb7756f3e3d"
+            "url": "https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/download/v6.9.2/mercury-agent-v6.9.2-windows-x64.zip",
+            "hash": "a0d65f52951aeb82739d26cde43a50ce1f8763fa537ba04184a51dcc40afdd35"
         }
     },
     "bin": "mercury.exe",
