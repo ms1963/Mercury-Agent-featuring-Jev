@@ -7,6 +7,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.8.0] - 2026-12-31
+
+You see what Mercury changed, it understands code through language servers, it works on build servers, and everybody chooses the model for code.
+
+### Added
+- **Changed files.** Under an answer stands how many files changed. A click shows the lines and takes back single files; `/changes` does it in every chat.
+- **Language servers** for TypeScript, JavaScript, Python, Go, Rust, Java and C/C++: definitions, uses, renaming across files, and errors right after an
+  edit. `mercury language-servers` shows which are here and installs four of them.
+- **Subagents that write get their own copy of the project.** Their changes are merged back; what two of them changed in the same place is reported.
+- **`mercury code --ci`** does one task without a person: no questions, exit codes, `--json` events, and limits for steps, minutes, tokens and money.
+- **Your own model for code**, in the cloud or on your computer: `/model code`, `mercury model --code`, or the run settings in the web interface.
+- When a limit ends the work, a note says so, with a button to go on.
+
+### Changed
+- Ollama is asked how much text a model can read. When the instructions do not fit, Mercury says which setting helps instead of losing them silently.
+- `mercury chat` and `mercury code` with a message end with exit code 1 after an error.
+
+### Fixed
+- Letters such as "ä" could break when a program wrote a lot of output.
+
 ## [6.7.0] - 2026-12-31
 
 Dictation works every time on an iPhone and iPad, and you choose the model for work on code wherever you are.

@@ -69,6 +69,37 @@ geprüft und bestanden, fehlgeschlagen oder nicht geprüft.
 sind die git-Historie, von git ignorierte Dateien, `node_modules` und Build-Ergebnisse, Dateien mit Geheimnissen,
 im Hintergrund weiterlaufende Programme sowie Ordner mit mehr als 10.000 Dateien oder 200 MB.
 
+## Sehen, was sich geändert hat
+
+Unter einer Antwort steht, wie viele Dateien sie geändert hat. Ein Klick zeigt die Zeilen, Datei für Datei, und "Zurücknehmen"
+macht eine Datei rückgängig. Im Terminal, im Editor und in Chat-Programmen listet `/changes` sie auf, `/changes <Datei>` zeigt
+die Zeilen, `/changes undo <Datei>` nimmt eine Datei zurück.
+
+## Ihr eigenes Modell für Code
+
+`/model code <Anbieter/Modell>` legt das Modell für Ihre gesamte Arbeit an Code fest, `/model code auto` geht zurück zu dem
+dieses Mercury. Im Terminal macht das `mercury model --code`, in der Weboberfläche die Lauf-Einstellungen (Zahnrad). Jeder
+Benutzer hat ein eigenes. Ein Modell, das Sie für ein einzelnes Gespräch wählen, geht vor.
+
+**Ein Modell auf dem eigenen Rechner:** Starten Sie Ollama mit genug Platz für Text, `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`,
+holen Sie ein Modell, das Werkzeuge benutzen kann, `ollama pull qwen3-coder:30b`, schalten Sie den Anbieter ein mit
+`mercury setup --provider ollama --model ollama/qwen3-coder:30b` und wählen Sie es: `mercury model --code ollama/qwen3-coder:30b`. LM Studio und
+andere Server mit OpenAI-kompatibler Adresse gehen genauso. Kleine Modelle machen mehr Fehler; unter 20 Milliarden Parametern sagt
+Mercury das bei der Wahl.
+
+## Sprachserver
+
+Mit einem Sprachserver findet Mercury Definitionen und Verwendungen genau, benennt über Dateien hinweg um und sieht Fehler
+gleich nach einer Änderung. `mercury language-servers` zeigt, welche da sind. `mercury language-servers install typescript python
+go rust` installiert diese vier; Java (jdtls) und C/C++ (clangd) werden benutzt, wenn sie installiert sind. Abschalten mit
+`tools.codeMode.languageServers.enabled false`.
+
+## Mehrere Subagenten zugleich
+
+Gibt Mercury zwei oder mehr Subagenten Aufgaben, die etwas ändern, arbeitet jeder in einer eigenen Kopie des Projekts,
+auch mit dem, was noch nicht committet ist. Danach werden die Änderungen zusammengeführt. Haben zwei dieselben Zeilen geändert, wird nichts
+überschrieben: Mercury bekommt beide Fassungen und entscheidet. Einstellungen: `tools.codeMode.ownCopies` (`enabled`, `maxFiles`, `maxMb`).
+
 ## Einstellungen
 
 Unter `tools.codeMode`: `default` (`ask`, `plan`, `auto` oder `off`), `extraTools` (zusätzliche Werkzeuge oder ganze

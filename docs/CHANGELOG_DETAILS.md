@@ -18,6 +18,9 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.8.0 (2026-12-31): changed files, language servers, own copies, CI, the own model for code (GAPS §2cv).** See §2cv below for the design, the
+open points and the tests.
+
 **v6.7.0 (2026-12-31): dictation again and again, and the choice of the model (GAPS §2cu).**
 
 | Check | How |
@@ -4214,6 +4217,23 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cv — Release v6.8.0: changed files, language servers, own copies, CI, the own model for code
+
+- **Changed files** come from the checkpoints of a conversation (`checkpoints.changes`), per run or for all of it.
+- **Language servers** run where the commands of the project run (this computer or its container), started on first use. Outside auto mode the servers for
+  Rust and Java are refused, because they execute code of the project while they read it.
+- **Own copies** are copies of the folder, not `git worktree`: a worktree shares branches, stash and settings with the project, and a container that sees only
+  its folder cannot reach the repository behind it. Merged with `git merge-file`; the same lines changed twice are reported, not written. Taking back
+  restores the content of a file, not its right to be executed.
+- **CI:** limits are shared with subagents (`agent/limits.ts`). At a limit the model gets no tools and one last answer; a run that does not end is stopped
+  a minute after its time. A price that is not known makes `--max-cost` an error, not a silent zero.
+- **The own model for code** is kept per user in the `kv` table (`coding-model:<user>`). Ollama is asked through `/api/ps` how much a loaded model can read.
+- **Open:** the editor cannot reopen a conversation after its restart (`session/load`), and shows changes as text, not as its own diff view. Push from web
+  project folders, the commit author, more Maven and Gradle checks, `repo_map` beyond names for Go, Rust, Java and C, and the few cache hits of
+  gpt-6.2-sol through Abacus.
+- **Tests:** `tests/changes.test.ts`, `tests/language-servers.test.ts`, `tests/own-copies.test.ts`, `tests/ci-run.test.ts`, `tests/coding-model.test.ts`. The next free
+  anchor is §2cw.
 
 ### §2cu — Release v6.7.0: dictation again and again, and the choice of the model
 

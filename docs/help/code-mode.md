@@ -68,6 +68,36 @@ it is told to run the checks first. Under the answer you see the result: checked
 files git ignores, `node_modules` and build results, files with secrets, programs that keep running in the background,
 and folders with more than 10,000 files or 200 MB.
 
+## Seeing what changed
+
+Under an answer stands how many files it changed. A click shows the lines, file by file, and "Take back" undoes one file. In
+the terminal, in an editor and in chat apps `/changes` lists them, `/changes <file>` shows the lines and
+`/changes undo <file>` takes a file back.
+
+## Your own model for code
+
+`/model code <provider/model>` sets the model for all your work on code, `/model code auto` goes back to the one of this
+Mercury. `mercury model --code` does the same in the terminal, and the run settings (the gear) in the web interface. Every
+user has an own one. A model chosen for one conversation still wins.
+
+**A model on your own computer:** start Ollama with enough room for text, `OLLAMA_CONTEXT_LENGTH=32768 ollama serve`, get a
+model that can use tools, `ollama pull qwen3-coder:30b`, switch the provider on with `mercury setup --provider ollama --model ollama/qwen3-coder:30b`,
+and choose it: `mercury model --code ollama/qwen3-coder:30b`. LM Studio and other servers with an OpenAI-compatible address work the same way. Small
+models make more mistakes; Mercury says so when you choose one below 20 billion parameters.
+
+## Language servers
+
+With a language server Mercury finds definitions and uses exactly, renames across files, and sees errors right after an
+edit. `mercury language-servers` shows which ones are here. `mercury language-servers install typescript python go rust`
+installs these four; Java (jdtls) and C/C++ (clangd) are used when they are installed. Off with
+`tools.codeMode.languageServers.enabled false`.
+
+## Several subagents at once
+
+When Mercury gives writing tasks to two or more subagents, each works in its own copy of the project, your unsaved commits
+included. Afterwards the changes are merged. Where two of them changed the same lines, nothing is overwritten: Mercury gets
+both versions and decides. Settings: `tools.codeMode.ownCopies` (`enabled`, `maxFiles`, `maxMb`).
+
 ## Settings
 
 Under `tools.codeMode`: `default` (`ask`, `plan`, `auto` or `off`), `extraTools` (tools or whole toolsets to add, for
