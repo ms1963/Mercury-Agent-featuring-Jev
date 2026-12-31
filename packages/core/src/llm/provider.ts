@@ -105,8 +105,16 @@ let patient: object | undefined;
 async function patience(timeoutMs: number): Promise<object> {
   if (timeoutMs < NODE_LIMIT_MS) return {};
   if (!patient) await fetch('data:,'); // the class is there after the first use of fetch
-  const own = (globalThis as Record<symbol, unknown>)[Symbol.for('undici.globalDispatcher.1')] as { constructor: new (o: object) => object } | undefined;
-  if (own && !patient) patient = new own.constructor({ headersTimeout: 0, bodyTimeout: 0 });
+  if (!patient) {
+    const all = globalThis as Record<symbol, unknown>;
+    // Since Node 26 the class has a new name, and the old name holds something else.
+    const own = (all[Symbol.for('undici.globalDispatcher.2')] ?? all[Symbol.for('undici.globalDispatcher.1')]) as { constructor: new (o: object) => object } | undefined;
+    try {
+      if (own) patient = new own.constructor({ headersTimeout: 0, bodyTimeout: 0 });
+    } catch {
+      // This Node builds its connections in another way: its own limit stays.
+    }
+  }
   return patient ? { dispatcher: patient } : {};
 }
 
