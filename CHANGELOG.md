@@ -7,6 +7,21 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+- **The documentation has one home for each subject.** Five guides: installation, use, administration, integration with other programs, development.
+  They replace nine manuals that told the same things differently. Start at [docs/README.md](docs/README.md).
+- **A reference made from the code** lists every setting, address of the HTTP API, tool, variable, table, event and source file. Tests stop the build when
+  something has no explanation, or when a document names something that does not exist.
+- New help topic `proactive`, in English and German.
+
+### Added
+- `server.maxConcurrentAgents` sets how many answers the server works on at the same time. The limit of 8 could not be changed before.
+
+### Fixed
+- The example of `mercury addin scaffold` forbade a group of tools that does not exist (`shell` instead of `terminal`), so its limit had no effect.
+- Statements in the documentation that were wrong: names of commands, the scopes of tokens, an answer without a language model, events for hooks that
+  nothing calls.
+
 ## [6.8.1] - 2026-12-31
 
 A security release: please update. A review of the work on code in the running program found two serious faults in 6.8.0 and many smaller ones.

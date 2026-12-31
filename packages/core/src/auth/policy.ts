@@ -89,7 +89,7 @@ export type Action =
   | 'debug';
 
 /** Which token scope grants which action. */
-const SCOPE_FOR: Record<Action, string> = {
+export const ACTION_SCOPES: Record<Action, string> = {
   chat: 'chat',
   'agent.run': 'agent',
   'workflow.run': 'workflow',
@@ -111,7 +111,8 @@ const SCOPE_FOR: Record<Action, string> = {
   debug: 'agent',
 };
 
-const ADMIN_ONLY = new Set<Action>(['tools.manage', 'config.manage', 'users.manage', 'budgets.manage', 'gateway.manage', 'audit.read', 'teams.manage']);
+/** Actions that need the role `admin`. */
+export const ADMIN_ACTIONS: readonly Action[] = ['tools.manage', 'config.manage', 'users.manage', 'budgets.manage', 'gateway.manage', 'audit.read', 'teams.manage'];
 const RISK_ORDER = { safe: 0, moderate: 1, dangerous: 2 } as const;
 
 /** Glob match supporting `*` wildcards (e.g. "mcp_github_*"). */
@@ -153,11 +154,11 @@ export class PolicyEngine {
   check(p: Principal, action: Action, res: ResourceContext = {}): string | null {
     if (p.kind === 'system') return null;
     // Scope check (API tokens). Interactive users carry ['*'].
-    const scope = SCOPE_FOR[action];
+    const scope = ACTION_SCOPES[action];
     if (!p.scopes.includes('*') && !p.scopes.includes(scope) && !(scope === 'chat' && p.scopes.includes('agent'))) {
       return `token lacks scope "${scope}" for ${action}`;
     }
-    if (ADMIN_ONLY.has(action) && p.role !== 'admin') return `${action} requires the admin role`;
+    if (ADMIN_ACTIONS.includes(action) && p.role !== 'admin') return `${action} requires the admin role`;
     if (p.role === 'admin') return null;
 
     // Effective policy = user policy ∩ agent/personality profile (if any). The profile can

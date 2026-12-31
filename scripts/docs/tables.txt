@@ -1,0 +1,52 @@
+# Text of the database part of docs/reference/DATA.md: "table: what it holds".
+# The columns come from packages/core/src/db/migrations.ts. A table without a line fails tests/docs-complete.test.ts.
+users: Accounts. `password_hash` is made with scrypt, `policy` holds the limits of the user as JSON, `token_version` makes earlier sign-ins invalid when it rises.
+api_tokens: API tokens. Only a hash of each token is stored.
+identities: Which chat account belongs to which user.
+pairing_codes: Codes that strangers got on a chat platform, open and answered.
+sessions: Conversations. `meta` holds project folder, mode and other choices as JSON.
+messages: Messages of the conversations in their order. `untrusted` marks text from outside.
+messages_fts: Full-text index of `messages`.
+facts: Remembered facts, with vector and namespace.
+facts_fts: Full-text index of `facts`.
+user_profile: Preferences Mercury observed.
+blackboard: Notes that the agents of one run share.
+usage: Tokens and cost of each model call.
+budgets: Budget rules made with `mercury budget` or in the web interface. Rules in the configuration are not in here.
+skill_stats: How often each skill was used and with what success.
+reflections: What Mercury noted when it looked back at a run.
+decisions: Decisions of the policy; `outcome` says afterwards whether they were right.
+runs: Runs of agents, with parent run for subagents. `notes` holds what stands under the answer.
+events: Everything that happened in the runs (see Events below).
+schedules: Schedules.
+schedule_runs: Runs of the schedules.
+attachments: Uploaded and offered files. The files themselves are in the folder `attachments`.
+audit: Audit log. Each row holds the hash of the row before; triggers forbid changes and deletion.
+review_queue: Messages from chat platforms that wait for a person.
+kv: Single values, for example which conversation a chat uses, own model for code, state of adapters.
+rate_limits: Counters of the rate limit.
+verifications: Results of checks.
+escalations: Cases handed to a person.
+recordings: Recorded runs for playing again.
+proactive_events: Events and suggestions of the proactive work.
+learning_route_stats: Success and cost per kind of task and model.
+learning_playbooks: Which remedy helped against which error.
+distilled_skills: Skills made from runs, with versions and state.
+run_traces: What replay needs, with the origin of forks.
+eval_suites: Test suites.
+eval_cases: Their cases.
+eval_scores: Their results.
+tune_history: Changes made by automatic tuning, with the state before.
+installed_bundles: Installed bundles; `pending_contents` holds the parts that wait for approval.
+memory_audit: Accesses to the memory while `memory.governance.mode` is on.
+knowledge: Documents of the knowledge base in pieces, with vector and origin.
+knowledge_fts: Full-text index of `knowledge`.
+teams: Teams.
+team_runs: Runs of teams.
+receipts: Receipts of runs, signed, with their place in the audit log.
+autonomy_track: Track record and level of each tool.
+memory_provider_links: Which fact has which id at an external memory service, so that deleting reaches it.
+capability_gaps: Tools that were missing.
+capability_gap_runs: In which runs they were missing.
+learning_state: How far the search through earlier runs got.
+learning_tool_errors: Frequent errors of tools and what helped.

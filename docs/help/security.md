@@ -20,8 +20,8 @@ The `terminal`/`process_start` tools and `execute_code` run in a Docker containe
 - Images (`tools.terminal.dockerImage`, `tools.executeCode.pythonImage`/`nodeImage`) are pulled once on first use;
   a failed pull returns a clear error.
 - `mercury doctor` shows the effective backends and Docker reachability and warns when commands run on the host.
-- `mercury setup --execution isolated|host` writes the choice explicitly. To restore the pre-5.14 behaviour (host
-  execution): `mercury setup --execution host`, or set `tools.terminal.backend: local` and
+- `mercury setup --execution isolated|host` writes the choice explicitly. For execution on the host:
+  `mercury setup --execution host`, or set `tools.terminal.backend: local` and
   `tools.executeCode.backend: host`.
 - Not covered by this default: the opt-in `exec` toolset (`run_python`, `run_shell_script`, `run_application`;
   off by default, every call approval-gated) runs on the host by design, and polyglot tools keep their own

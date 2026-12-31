@@ -50,9 +50,9 @@ mercury chat "hello"          # one-shot
 mercury chat                  # interactive REPL
 mercury serve --port 3000     # web UI + REST API + gateway + MCP endpoint
 ```
-Without API keys Mercury uses the built-in **mock** provider (`mock/echo`), which echoes
-messages and can call tools with `call:<tool> {json}` — handy for testing offline.
+Mercury needs a language model before it can answer: a service with a key, or a program such as Ollama on your own
+computer. `mercury setup` asks for it. All ways are in the installation guide, `docs/INSTALL_GUIDE.md`.
 
-Set a real provider with environment variables (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
+You can also set one with environment variables (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
 `OPENROUTER_API_KEY`, `OLLAMA_HOST`) or `mercury config set llm.defaultModel openai/gpt-4o-mini`.
 Data lives in `~/.mercury` (override with `MERCURY_HOME`).

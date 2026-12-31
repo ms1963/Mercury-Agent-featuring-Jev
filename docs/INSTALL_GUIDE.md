@@ -1,550 +1,370 @@
-# Getting Started with Mercury
+# Installation guide
 
-![Mercury Agent](../assets/mercury_agent.png)
+This is the one place that describes how Mercury Agent is installed, set up for the first time, kept running, updated, moved and removed. It covers macOS, Windows, Linux, Docker and the source code.
 
-*The friendly, no-jargon installation guide — for people who just want it to work.*
+What comes afterwards: the [user guide](USER_GUIDE.md) for working with Mercury, the [administration guide](ADMIN_GUIDE.md) for running it for several people, and the [integration guide](INTEGRATION_GUIDE.md) for connecting it with other programs.
 
----
+## In short
 
-## Hello! 👋 Let's get you up and running
+1. Install the program: [macOS](#macos), [Windows](#windows), [Debian or Ubuntu](#debian-and-ubuntu), [Fedora or Red Hat](#fedora-and-red-hat), [openSUSE](#opensuse), [any system with Node.js](#any-system-with-nodejs-npm), [Docker](#docker) or [the source code](#source-code).
+2. Set it up: `mercury setup` creates your user and asks for a language model.
+3. Start it: `mercury serve`, then open <http://localhost:3000>.
+4. Check it: `mercury doctor` names everything that is missing.
 
-So you've heard about **Mercury**, your own private AI assistant that lives on *your* computer, and
-you'd like to actually use it. Wonderful. You've come to the right page.
+The [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/) shows only the commands for your system, with a button to copy them.
 
-Here's the honest truth up front: **you do not need to be a programmer or an "IT person" to do this.**
-If you can install an app, copy-and-paste a line of text, and follow a recipe, you can set up Mercury.
-We'll go slowly, explain *why* at each step, and crack the occasional joke so it doesn't feel like
-reading a tax form. 🧾
+You type all commands into a terminal. On a Mac press Cmd and the space bar and type `Terminal`. On Windows open the start menu and type `PowerShell`.
 
-### What you're about to do (the whole journey on one page)
+## Which way suits you
 
-Think of it like adopting a very clever parrot 🦜 that can run errands:
+| Way | Good for | Brings Node.js along | Update |
+|---|---|---|---|
+| Package manager | almost everybody | yes | with one command |
+| npm | computers that already have Node.js | no | `mercury update` |
+| Docker | servers, and when nothing should be installed on the computer | yes | `git pull` and build again |
+| Setup script | installing, setting up and starting in one go | no | `mercury update` |
+| Source code | people who change Mercury | no | `mercury update` or `git pull` |
 
-1. **Build the cage** — install Mercury (a one-time thing).
-2. **Give it a brain** — connect it to an AI service (**ChatLLM** or **Ollama**). Mercury is smart about
-   *how* to think, but the actual "thinking power" comes from an AI you plug in. No brain, no answers.
-3. **(Optional) Give it good judgment** — connect **Jev**, a little decision-helper that makes Mercury
-   smarter about *which* model to use and *when* to ask your permission. Totally optional.
-4. **Talk to it** — and enjoy your new assistant.
+## What you need
 
-That's it. Four steps. Grab a coffee ☕ and let's go.
+| What | When | Notes |
+|---|---|---|
+| Node.js 22.5 or newer | npm, setup script, source code | `node -v` shows your version. Package managers and Docker bring it along |
+| Git | setup script, source code | also for skills and plugins from the internet |
+| about 500 MB of disk space | always | a local language model needs several gigabytes more |
+| a language model | before the first answer | from the internet with a key, or on your computer. Mercury has none of its own |
 
-> **A quick promise about your privacy:** Mercury runs on your own machine and keeps your data in a
-> hidden folder in your home directory. Nothing leaves your computer except the messages you send to
-> the AI service *you* chose. You're in charge.
+A database is not needed: Mercury keeps everything in one SQLite file in its data folder.
 
----
+These programs are optional. Without them only the named feature is missing.
 
-## Step 0 — The short way: let your computer's package manager do it ✨
+| Program | For |
+|---|---|
+| Docker | commands and programs that Mercury runs for you, separated from your computer. Without Docker they are refused, unless you allow them to run on the computer itself ([execution](#where-commands-run)) |
+| Python 3 | Python programs that Mercury writes, and tools written in Python |
+| ffmpeg | sound and video |
+| Ollama or LM Studio | a language model on your own computer |
 
-A package manager is an app store you talk to by typing. It brings Mercury and everything Mercury needs, and later it updates it too.
-Open a terminal (press `Cmd + Space` and type **Terminal** on a Mac, or type **PowerShell** in the Windows Start menu) and paste the
-lines for your computer. The [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/) has them with a Copy button.
+## Install
 
-**On a Mac** (with [Homebrew](https://brew.sh)):
+### macOS
 
-```
+You need [Homebrew](https://brew.sh).
+
+```bash
 brew tap ms1963/mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
 brew install ms1963/mercury/mercury-agent
 ```
 
-**On Windows**, in PowerShell:
+The same works on Linux with Homebrew.
 
-```
-winget install --id ms1963.MercuryAgent
-```
+### Windows
 
-If winget answers "No package found", Microsoft is still checking the package. Use [Scoop](https://scoop.sh) until then:
+In PowerShell, with [Scoop](https://scoop.sh):
 
-```
+```powershell
 scoop bucket add mercury https://github.com/ms1963/Mercury-Agent-featuring-Jev
 scoop install mercury/mercury-agent
 ```
 
-**On Linux:** open the [install page](https://ms1963.github.io/Mercury-Agent-featuring-Jev/#linux), choose your distribution and copy the commands.
+Or with winget:
 
-Then close the terminal and open a new one. Type `mercury --version`; if you see a number, Mercury is installed.
-
-✅ That worked? Then skip Step 1 and go straight to **Step 2**.
-
----
-
-## Step 1 — The long way: from the source code
-
-Only if you don't want to use a package manager, or if you want to change Mercury itself.
-
-### First, check Node.js (2 minutes)
-
-This way Mercury runs on a free, widely-used program called **Node.js**. It's the engine under the hood. You
-need version **22.5 or newer**. Let's check if you already have it.
-
-**Open a terminal.** Don't panic — a terminal is just a text box where you type commands:
-
-- **Windows:** press the Start button, type **PowerShell**, and open it.
-- **Mac:** press `Cmd + Space`, type **Terminal**, and hit Enter.
-- **Linux:** you already know where your terminal is. 😎
-
-Now type this and press Enter:
-
-```
-node -v
+```powershell
+winget install --id ms1963.MercuryAgent
 ```
 
-- If you see something like **`v22.5.0`** or higher → 🎉 you're ready, go on with the next part.
-- If you see an error, or a *smaller* number (like `v18.x`) → pop over to **https://nodejs.org**,
-  download the big green **"LTS"** button, install it (Next → Next → Finish, like any app), then
-  run `node -v` again to confirm.
+Microsoft checks every new package before winget offers it. As long as winget answers "No package found", use Scoop.
 
-### Then install Mercury (one time only)
+Both work without administrator rights and need Windows on x64. Open a new terminal afterwards. The files are not signed: in a terminal `mercury` starts at once, after a double click Windows asks whether you trust the file. The zip file is also part of every [release](https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/latest).
 
-First, make sure you have the Mercury folder on your computer (the one you downloaded or unzipped).
-In your terminal, "walk into" that folder and run three lines, **one at a time**, pressing Enter after
-each. Some take a minute — that's normal, go sip the coffee.
+### Debian and Ubuntu
 
+For Debian 12, Ubuntu 22.04 and newer, on x86-64 and ARM64:
+
+```bash
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL -o /etc/apt/keyrings/mercury-agent.asc https://ms1963.github.io/Mercury-Agent-featuring-Jev/mercury-agent.asc
+echo "deb [signed-by=/etc/apt/keyrings/mercury-agent.asc] https://ms1963.github.io/Mercury-Agent-featuring-Jev/apt stable main" | sudo tee /etc/apt/sources.list.d/mercury-agent.list
+sudo apt update
+sudo apt install mercury-agent
 ```
-cd mercury
+
+### Fedora and Red Hat
+
+For current Fedora, and Red Hat Enterprise Linux, Rocky Linux and AlmaLinux 9 and newer:
+
+```bash
+sudo curl -fsSL -o /etc/yum.repos.d/mercury-agent.repo https://ms1963.github.io/Mercury-Agent-featuring-Jev/rpm/mercury-agent.repo
+sudo dnf install mercury-agent
+```
+
+### openSUSE
+
+```bash
+sudo zypper addrepo https://ms1963.github.io/Mercury-Agent-featuring-Jev/rpm/mercury-agent.repo
+sudo zypper install mercury-agent
+```
+
+The Linux packages are signed. The fingerprint of the key is on the install page.
+
+### Any system with Node.js: npm
+
+```bash
+npm install -g mercury-agent-jev
+```
+
+To try Mercury without installing it: `npx mercury-agent-jev serve`.
+
+When npm answers `EACCES`, its folder belongs to the administrator. Move it to your own folder once, then install again:
+
+```bash
+npm config set prefix ~/.npm-global
+export PATH="$HOME/.npm-global/bin:$PATH"      # put this line into ~/.zshrc or ~/.bashrc as well
+```
+
+**A computer without internet access.** The npm package is attached to every release as a file. Download it elsewhere, copy it over and run `npm install -g ./mercury-agent-jev-<version>.tgz`. The packages it depends on must be in the npm cache or in a mirror that the computer can reach.
+
+### Docker
+
+You need the folder with the source code, because the image is built from it:
+
+```bash
+git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury && cd mercury
+echo 'OPENROUTER_API_KEY=<your key>' > .env
+docker compose up -d
+```
+
+Open <http://localhost:3000>. The first account you register becomes the administrator.
+
+| What | How |
+|---|---|
+| Keys | `docker-compose.yml` passes on `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and `OPENROUTER_API_KEY`. Add others below `environment` |
+| Data | in the volume `mercury-data`, in the container the folder `/data`. It stays when the container is replaced |
+| Address | only this computer can reach it (`127.0.0.1:3000`). For others put a [reverse proxy](ADMIN_GUIDE.md#https-and-reverse-proxy) in front |
+| Commands | `docker compose exec mercury node packages/cli/dist/bin.js doctor` |
+| See what happens | `docker compose logs -f` |
+| Stop | `docker compose down` |
+| Execution | commands of the agent run inside this container, because it is already separated from your computer |
+| Voice without the internet | `docker compose --profile voice up -d --build mercury-voice` builds a larger image with ffmpeg, Whisper and Piper |
+| Other base image | `docker build --build-arg NODE_IMAGE=<image> .` |
+
+### Setup script
+
+The script asks for the language model, the decision engine, voice and the administrator, builds Mercury in `~/mercury` and starts it with your computer:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/scripts/mercury-setup.sh
+bash mercury-setup.sh
+```
+
+On Windows it is `scripts/mercury-setup.ps1`, with the options `-Provider`, `-Model`, `-Jev`, `-NoJev`, `-Voice`, `-NoVoice`, `-AdminUser`, `-AdminPass`, `-Dir`, `-NoDeploy` and `-Yes`.
+
+| Option | Variable | Meaning |
+|---|---|---|
+| `--provider openrouter\|ollama` | `MERCURY_PROVIDER` | where the language model comes from |
+| `--model <name>` | `MERCURY_MODEL` | language model |
+| `--jev`, `--no-jev` | `MERCURY_JEV` | decision engine |
+| `--voice`, `--no-voice` | `MERCURY_VOICE` | speech recognition and voice on this computer |
+| `--admin-user <name>`, `--admin-pass <password>` | `MERCURY_ADMIN_USER`, `MERCURY_ADMIN_PASS` | administrator |
+| `--dir <folder>` | `MERCURY_DIR` | where the source code goes |
+| `--no-deploy` | — | do not start it with the computer |
+| `--system` | — | Linux: a service of the system instead of your user |
+| `--yes` | — | ask nothing |
+
+The key comes from `OPENROUTER_API_KEY`, the address of Ollama from `MERCURY_OLLAMA_BASE`, another copy of the source code from `MERCURY_REPO`.
+
+### Source code
+
+```bash
+git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury && cd mercury
 npm install
 npm run build
+npm link                    # makes the command mercury available everywhere
 ```
 
-What just happened, in plain English:
+Without `npm link` write `node packages/cli/dist/bin.js` instead of `mercury`. In one line, into the folder `~/.mercury-src`:
 
-| Command | What it does | Mental picture |
-| --- | --- | --- |
-| `cd mercury` | Steps into the Mercury folder | Walking into the workshop 🚪 |
-| `npm install` | Downloads the parts Mercury needs | Delivery truck drops off supplies 📦 |
-| `npm run build` | Assembles those parts, ready to run | Snapping the LEGO together 🧱 |
-
-> 💡 You might see a yellow **warning** about "SQLite is experimental" (and, on older npm, one about
-> "esbuild"). **Ignore it.** Warnings are not errors — they're the computer clearing its throat, not
-> refusing to work.
-
-**Make `mercury` a magic word (optional but nice).** Run this so you can type just `mercury` anywhere:
-
-```
-./install.sh
+```bash
+curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
 ```
 
-If that throws a permissions grumble, no stress — everywhere this guide says `mercury`, you can instead
-type `node packages/cli/dist/bin.js`. It does the exact same thing, just wordier. (For brevity we'll
-write `mercury` from here on.)
+How to work on Mercury itself is in the [developer guide](DEVELOPER_GUIDE.md).
 
-✅ **Done with installation!** You never have to do Step 0 or Step 1 again.
+## First setup
 
----
-
-## Step 2 — Give Mercury a brain 🧠
-
-Mercury is like a brilliant assistant who speaks every language but needs a phone line to "the smart
-part." That phone line is an **AI service**. You connect **one**, once.
-
-You have two great starting options, and we'll cover **both**:
-
-- 🌩️ **ChatLLM** (from Abacus.AI) — a cloud service. Easiest, nothing to install, great models.
-  Needs an internet connection and a key (a free-to-get password-like code).
-- 🏠 **Ollama** — runs AI **entirely on your own computer**. Totally free, totally private, works
-  offline. Needs a one-time app install and a reasonably modern computer.
-
-Not sure which? **Pick ChatLLM if you want the easiest path and don't mind a cloud service. Pick
-Ollama if you want everything private and free on your own machine.** You can always switch later.
-
-The friendly way to connect either one is the **setup wizard**, which asks simple questions:
-
-```
+```bash
 mercury setup
 ```
 
-It will first ask you to **create a login** (pick a username and password — the first account you make
-becomes the admin, i.e. the boss 👑). Then it asks which AI service to use. Below are the details for
-each of our two options.
+It asks for three things: your user, the language model, and where commands run. You can start it again at any time to change them.
 
----
+Without questions, for scripts:
 
-### Option A — Connect ChatLLM (the easy cloud option) 🌩️
-
-**1. Get your key.** Log into your Abacus.AI / ChatLLM account and copy your API key. It looks like a
-long code, e.g. `s2-xxxxxxxxxxxx`. Think of it as a hotel key-card 🏨 — it proves you're allowed in.
-
-**2. Tell Mercury about it.** Easiest is to let the setup wizard ask for it. If you'd rather do it by
-hand, just paste your key into Mercury's private settings with this one line (replace the `s2-...` part
-with your real key):
-
-```
-echo 'CHATLLM_API_KEY=s2-your-real-key-here' >> ~/.mercury/.env
+```bash
+mercury setup --username admin --password '<password>' --provider ollama --model ollama/llama3.1 --execution isolated
 ```
 
-> That `~/.mercury/.env` file is Mercury's private vault for secrets. It stays on your computer. Keys
-> live *there*, never in the main settings file. 🔐
+You can also leave out the setup, start `mercury serve` and register in the browser. The first account becomes the administrator. Administrators choose the language model in the panel **LLM**.
 
-**3. Pick a model.** ChatLLM has a clever "RouteLLM" option that automatically picks the best model
-for each question — a great default:
+### Choose a language model
 
+| Provider | What you need | Command |
+|---|---|---|
+| OpenRouter | key from <https://openrouter.ai/keys>, many models with one key | `mercury model openrouter/openai/gpt-4o-mini` |
+| Abacus.AI ChatLLM | key from your ChatLLM account | `mercury model chatllm/route-llm` |
+| OpenAI | key | `mercury model openai/gpt-4o-mini` |
+| Anthropic | key | `mercury model anthropic/claude-sonnet-4-5` |
+| Ollama | the program [Ollama](https://ollama.com), no key, stays on your computer | see below |
+| LM Studio | the program [LM Studio](https://lmstudio.ai), no key, stays on your computer | see below |
+| Another service | address and key | [integration guide](INTEGRATION_GUIDE.md#language-models) |
+
+**With a key.** The setup does not ask for it. Put it into the file `.env` in the data folder, one line for each provider:
+
+```bash
+echo 'OPENROUTER_API_KEY=<your key>' >> ~/.mercury/.env
 ```
-mercury model chatllm/route-llm
-```
 
-Prefer a specific model? You can name one instead, e.g. `mercury model chatllm/gpt-4o-mini`.
+The names are `OPENROUTER_API_KEY`, `CHATLLM_API_KEY` (or `ABACUS_API_KEY`), `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`. Mercury switches a provider on as soon as it finds its key. A key never belongs into `config.yaml`.
 
-**That's it — ChatLLM is connected.** 🎉 (Fun fact: Mercury auto-enables ChatLLM the moment it sees
-your key, so there's nothing else to switch on.) Jump to **Step 4** to start chatting — or peek at the
-optional **Step 3** first.
+A key for OpenRouter also switches on Jev, a small model for decisions such as "is this message a trick?". Mercury works without it. More in the [administration guide](ADMIN_GUIDE.md#decision-engine).
 
----
+**On your computer, with Ollama:**
 
-### Option B — Connect Ollama (free & private, on your computer) 🏠
-
-Ollama lets Mercury think using AI models running **right on your own machine** — no key, no cloud, no
-bill, works on an airplane. ✈️ The trade-off: the first-time setup is a touch more involved, and bigger
-models want a decent computer.
-
-**1. Install Ollama.** Go to **https://ollama.com**, download it for your system, and install it like
-any normal app. Once installed, it quietly runs in the background.
-
-**2. Download a model (its "brain").** In your terminal, pull one. `llama3.1` is a solid all-rounder:
-
-```
+```bash
 ollama pull llama3.1
-```
-
-This downloads a few gigabytes once (go refill the coffee ☕). You only do this per model.
-
-**3. Tell Mercury to use Ollama:**
-
-```
 mercury config set llm.providers.ollama '{"type":"ollama","enabled":true}'
 mercury model ollama/llama3.1
 ```
 
-The first line flips Ollama "on" inside Mercury; the second says "use the llama3.1 brain."
+**On your computer, with LM Studio.** Load a model there and start its server, then:
 
-**That's it — Ollama is connected,** and it all runs on your computer. 🎉 (If you ever run Ollama on a
-*different* machine, you can point Mercury at it, but for most people the default local setup just works.)
-
-> 🧊 **LM Studio** is another "runs-on-your-computer" option that works the same way — install the app,
-> start its local server, then `mercury config set llm.providers.lmstudio '{"type":"lmstudio","enabled":true}'`.
-
----
-
-## Step 3 — (Optional) Give Mercury good judgment with Jev 🧭
-
-**You can completely skip this step** and Mercury works great. But if you're curious, here's what Jev
-does and how to switch it on.
-
-**What is Jev?** Mercury constantly makes little behind-the-scenes decisions: *Which AI model is best
-for this question? Is this message trying to trick me? Should I ask the human before deleting that
-file? Should I try again or give up?* **Jev** is a specialized "decision-helper"
-that makes those judgment calls sharper and safer. Think of it as hiring a wise,
-level-headed advisor 🧓 who sits next to your assistant and whispers good advice.
-
-**What happens if you don't use it?** Nothing bad at all — Mercury simply uses your main AI (or a
-safe built-in rule of thumb) to make those same decisions. Jev is a *nice-to-have*, not a must-have.
-
-**How to turn it on.** Jev runs through **OpenRouter**, so you just need an OpenRouter key:
-
-```
-echo 'OPENROUTER_API_KEY=sk-or-your-real-key-here' >> ~/.mercury/.env
+```bash
+mercury config set llm.providers.lmstudio '{"type":"lmstudio","enabled":true}'
+mercury model lmstudio/<name of the model in LM Studio>
 ```
 
-Get that key for free-to-start at **https://openrouter.ai**. The moment Mercury sees this key, Jev
-becomes available automatically. By default (`decision.provider: auto`), Mercury will *use Jev when
-it's available and sensible,* and quietly fall back to your main AI otherwise. You don't have to do
-anything else.
+### Where commands run
 
-Want to be explicit about it? You can set the behavior:
+Mercury can run commands and programs for you. The setup asks where:
 
-| If you want… | Run this |
-| --- | --- |
-| Mercury to decide automatically (recommended) | *(do nothing — this is the default)* |
-| Always use Jev | `mercury config set decision.provider jev` |
-| Never use Jev, just use my main AI | `mercury config set decision.provider llm` |
+| Choice | What it means |
+|---|---|
+| `isolated` (usual) | in a Docker container that sees only the working folder. While Docker is not running, Mercury refuses to run commands |
+| `host` | directly on your computer, with your rights |
 
-With "Always use Jev", your main AI does not step in when Jev can't be reached. Mercury then holds back web
-pages and other outside content, because nobody could check them for hidden instructions. The automatic
-setting avoids that.
+Change it later with `mercury setup --execution host` or `--execution isolated`.
 
-> 💡 Jev and your main AI are separate hats. Your main AI (Step 2) writes the answers; Jev (this step)
-> just helps Mercury make smart choices. You can have one, both, or just the first.
+## Start and check
 
----
-
-## Step 4 — Use Mercury! 🚀
-
-The fun part. There are two ways to talk to Mercury — pick whichever feels nicer.
-
-### Way 1 — The web page (feels like any chat app, recommended) 💬
-
-Start Mercury:
-
-```
-mercury serve
+```bash
+mercury serve               # web interface, API, schedules and chat platforms, on port 3000
+mercury serve --port 8080   # when port 3000 is taken
 ```
 
-Then open your web browser and go to:
+Open <http://localhost:3000> and sign in. Ctrl+C ends the server. For the terminal alone you need no server: `mercury chat "Hello"`.
 
-```
-http://localhost:3000
-```
-
-Log in with the username and password you created in Step 2, and start chatting like you would with any
-AI chat app. 
-
-- Keep that terminal window **open** while you use Mercury — that's the engine running.
-- To **stop** Mercury, click the terminal and press **Ctrl + C**.
-- Next time, you only need `mercury serve` again — setup is already done. 🙌
-
-> On a busy computer you might see "port already in use." Easy fix: `mercury serve --port 8080`, then
-> open `http://localhost:8080` instead.
-
-### Way 2 — Straight from the terminal (great for quick questions) ⌨️
-
-Ask a one-off question:
-
-```
-mercury chat "What's a good recipe for banana bread?"
+```bash
+mercury doctor              # checks Node.js, data folder, users, language model, Docker, Python, ffmpeg, Git
+mercury decisions check     # asks the language model and the decision engine for real
 ```
 
-Or start a back-and-forth conversation (type `exit` when you're done):
+To see whether the program itself works, without any language model: `MERCURY_ENABLE_MOCK=1 mercury chat "hello"` answers `Echo: hello`. This variable is for tests only.
 
-```
-mercury chat
-```
+## Start with the computer
 
-### What makes Mercury special: it's an *agent* 🤖
+| Installed with | Command | Restart | Output |
+|---|---|---|---|
+| Homebrew | `brew services start mercury-agent` | `brew services restart mercury-agent` | `log/mercury-agent.log` in the folder that `brew --prefix` names plus `/var` |
+| apt, dnf, zypper | `systemctl --user enable --now mercury-agent` | `systemctl --user restart mercury-agent` | `journalctl --user -u mercury-agent -f` |
+| Setup script on a Mac | done by the script | `launchctl kickstart -k gui/$(id -u)/com.mercury.agent` | `~/.mercury/logs` |
+| Setup script on Linux | done by the script | `systemctl --user restart mercury` | `journalctl --user -u mercury -f` |
+| Setup script on Windows | done by the script, as a scheduled task | end the task and start it again | — |
+| Docker | `docker compose up -d` | `docker compose restart` | `docker compose logs -f` |
 
-Here's the magic — **you don't launch a separate "agent."** Every chat already *is* one. Ask Mercury to
-do something multi-step, and it will reason, use tools, check its work, and keep going until it's
-finished. Try this:
+On Linux `loginctl enable-linger` lets it run while you are not signed in.
 
-```
-mercury chat "Find the 3 newest files in my Downloads folder and summarize each one"
-```
+With npm, winget or Scoop you start `mercury serve` yourself, or let the task scheduler of your system do it at sign-in.
 
-Watch it pick the right tools and work through the steps by itself. That's a complete agent run — no
-extra setup needed.
+For a server that others use, run Mercury as a user of its own with a service of the system. How to do this, with HTTPS and a hardened service file, is in the [administration guide](ADMIN_GUIDE.md#run-mercury-on-a-server).
 
-> 🛡️ **Safety tip:** Mercury can use "tools" (like running commands or editing files). By default it's
-> cautious and will *ask your permission* before anything sensitive. You can review this with
-> `mercury tools list` and adjust with `mercury config set tools.approvals.mode smart`.
+## Where everything is
 
----
+Settings, keys, conversations and memory are in one folder, the data folder:
 
-## Doing more: prompts, agents & settings 🛠️
+| System | Folder |
+|---|---|
+| macOS, Linux | `~/.mercury` |
+| Windows | `%USERPROFILE%\.mercury` |
+| Docker | `/data` in the container, volume `mercury-data` |
 
-Once Mercury is answering you, here's how to get real work out of it. Everything below works from the
-terminal; the web page has buttons for most of it too. (Remember: wherever you see `mercury`, you can
-type `node packages/cli/dist/bin.js` instead if the shortcut didn't install.)
+`MERCURY_HOME` names another folder. The most important files are `config.yaml` (settings), `.env` (keys) and `mercury.db` (everything else). All files are listed in the [data reference](reference/DATA.md). Updating and removing the program never touches this folder.
 
-### A. Sending prompts (the many ways to ask) 💬
+## Update
 
-**One quick question** — Mercury answers and exits:
+`mercury update` works for every installation. It updates Homebrew, npm and source code by itself and shows the right command for the others. Afterwards restart a running server. In the web interface the same is under **Settings**, **Updates**; there Mercury also restarts itself.
 
-```
-mercury chat "Summarize the plot of Hamlet in 3 sentences"
-```
+| Installed with | Update |
+|---|---|
+| Homebrew, npm, source code | `mercury update` |
+| winget | `winget upgrade --id ms1963.MercuryAgent` |
+| Scoop | `scoop update mercury-agent` |
+| apt | `sudo apt update && sudo apt install --only-upgrade mercury-agent` |
+| dnf | `sudo dnf upgrade --refresh mercury-agent` |
+| zypper | `sudo zypper refresh && sudo zypper update mercury-agent` |
+| Docker | `git pull && docker compose up -d --build` |
 
-**A back-and-forth conversation** — keeps context until you type `exit`:
+`mercury update --check` only looks whether there is something newer. The database is brought up to date at the next start. A backup before the update costs one command: `mercury backup`.
 
-```
-mercury chat
-```
+Every detail, going back to an older version, the restart in each case and what to do when an update fails: [updating Mercury](help/updates.md).
 
-**Keep a conversation for later.** Give it a *session* name and reuse it tomorrow — Mercury remembers
-what you talked about:
+## Move to another computer
 
-```
-mercury chat --session trip-planning "Help me plan a 5-day trip to Lisbon"
-# ...later...
-mercury chat --session trip-planning "Add a day trip to Sintra"
-```
+1. On the old computer: `mercury backup --include-secrets --out mercury.mbak`. The file contains your keys, so treat it like a password.
+2. Install Mercury on the new computer and copy the file over.
+3. `mercury import mercury.mbak`. If Mercury was already set up there, add `--force`; the data that is there is saved first.
 
-**Ask a specific AI model** for one answer (handy if you connected more than one):
+More in the [backup topic](help/backup.md). From Hermes Agent, `mercury import-agent ~/.hermes` takes over memories, profile and skills.
 
-```
-mercury chat --model ollama/llama3.1 "Explain how a rainbow forms"
-```
+## Remove
 
-**Change *how* Mercury thinks** with `--pattern`. A pattern is a thinking style. The useful ones:
+| Installed with | Remove the program |
+|---|---|
+| Homebrew | `brew services stop mercury-agent`, then `brew uninstall mercury-agent` |
+| winget | `winget uninstall --id ms1963.MercuryAgent` |
+| Scoop | `scoop uninstall mercury-agent` |
+| apt | `sudo apt remove mercury-agent` |
+| dnf | `sudo dnf remove mercury-agent` |
+| zypper | `sudo zypper remove mercury-agent` |
+| npm | `npm uninstall -g mercury-agent-jev` |
+| Docker | `docker compose down`; with `-v` the data is deleted as well |
+| Setup script | `scripts/mercury-teardown.sh`, on Windows `scripts/mercury-teardown.ps1` |
 
-| Pattern | Best for | Try it |
-| --- | --- | --- |
-| `react` | Everyday tasks (the default) | `mercury chat --pattern react "..."` |
-| `cot` | Step-by-step reasoning, puzzles | `mercury chat --pattern cot "If a train..."` |
-| `plan-execute` | Bigger multi-step jobs | `mercury chat --pattern plan-execute "Research and outline a blog post about bees"` |
-| `reflexion` | When you want it to double-check itself | `mercury chat --pattern reflexion "Proofread this paragraph: ..."` |
+Your data stays in the data folder. Delete that folder to remove it as well. Three scripts in the source code do this for you; `--backup` saves the data first:
 
-> 💡 You rarely *need* to pick a pattern — leave it out and Mercury chooses a sensible one. It's there
-> for when you want more care or more planning.
+| Script | What it deletes |
+|---|---|
+| `scripts/mercury-uninstall.sh` | program and data of a normal installation, after asking |
+| `scripts/mercury-teardown.sh` | service, source code, npm package, data, profiles, and **backup files** named `mercury-*.mbak`. Move backups you want to keep elsewhere first |
+| `scripts/mercury-wipe-all.sh` | every trace of Mercury it can find. It only lists them until you add `--run` |
 
-**From the web page**, you just type in the chat box — model, session and pattern are pickable in the
-interface, no flags needed.
+## When something does not work
 
-### B. Creating agents 🤖
+Start with `mercury doctor`.
 
-In Mercury, an "agent" isn't a separate program you launch — **every chat is already an agent** that can
-plan and use tools. "Creating an agent" really means *shaping* one. Three practical ways:
+| What you see | Reason | What to do |
+|---|---|---|
+| `mercury: command not found` | the terminal was open before the installation, or npm's folder is not in the path | open a new terminal; for npm see [above](#any-system-with-nodejs-npm) |
+| a message about `node:sqlite` | Node.js is too old | install Node.js 22.5 or newer, or use a package manager |
+| "SQLite is an experimental feature" | a note of Node.js | nothing, it does no harm |
+| the port is in use | another program, or Mercury runs already | `mercury serve --port 8080` |
+| no answer, or "no provider" | no language model is set up | [choose one](#choose-a-language-model), then restart |
+| `401` or `403` from the provider | the key is missing, wrong or without credit | check the line in `~/.mercury/.env`, then restart; the file is read only at the start |
+| model not found | the name is wrong | `mercury model` lists the models Mercury knows; names are written `provider/model` |
+| a command was refused because Docker is not running | [execution](#where-commands-run) is `isolated` | start Docker, or `mercury setup --execution host` |
+| Ollama does not answer | it is not running | start Ollama; `ollama list` shows its models |
+| winget: "No package found" | Microsoft has not checked the package yet | use Scoop |
+| the web page stays empty after an update | the browser still has the old files | reload with Ctrl+Shift+R, on a Mac Cmd+Shift+R |
+| the update fails | different reasons | [updating Mercury](help/updates.md#troubleshooting) |
+| tasks run at the wrong hour | another time zone | `mercury timezone set Europe/Berlin` |
 
-**1. Give it a personality.** A personality is just a short text file describing how Mercury should act.
-Create one in your home folder under `~/.mercury/personalities/` — the **file name becomes the
-personality name**:
-
-```
-# file: ~/.mercury/personalities/coach.md
-# Coach
-You are Mercury, an upbeat personal coach. Be encouraging, ask one clarifying
-question when useful, and end each reply with a small, concrete next step.
-```
-
-Turn it on so every chat uses it:
-
-```
-mercury config set agent.personality coach
-```
-
-Mercury ships with a few to try (`default`, `concise`, `teacher`, `pirate`) — set `agent.personality
-pirate` for a laugh. 🏴‍☠️
-
-**2. Make a scheduled agent** that runs on its own, even when you're not watching. For example, a daily
-news summary at 9am:
-
-```
-mercury schedule add --when "every day at 9am" Summarize today's top AI headlines
-```
-
-Manage them easily:
-
-```
-mercury schedule list            # see all your scheduled agents
-mercury schedule run <id>        # run one right now to test it
-mercury schedule edit <id> --when "every 3 hours"   # change the time, --name or --task
-mercury schedule pause <id>      # or resume / delete
-```
-
-> To have results delivered to a chat app (once you've connected one), add `--deliver telegram:<chat-id>`.
-
-**3. Build a team of agents (a workflow).** For a job where several specialists cooperate, Mercury has
-ready-made *workflows* — like a `dev-team` (a coordinator, an engineer, a reviewer) or a `debate`:
-
-```
-mercury workflow list                               # see the available teams
-mercury workflow run research-report "The history of coffee"
-```
-
-Want your own tool, skill, or team template? Mercury scaffolds a starter file for you:
-
-```
-mercury new skill my-first-skill
-mercury new workflow my-team
-```
-
-(These land in `~/.mercury/`; tools and skills hot-reload, so they're available immediately. See
-**GUIDE.md** / **EXTENDING.md** for filling them in.)
-
-### C. Changing parameters & configuration ⚙️
-
-Mercury keeps its settings in one file at `~/.mercury/config.yaml`. You don't have to edit it by hand —
-the `config` command does it safely.
-
-**See a setting, or see everything:**
-
-```
-mercury config path              # where your config file lives
-mercury config get agent         # show all agent settings
-mercury config get llm.defaultModel
-```
-
-**Change a setting** (it's saved immediately — restart `mercury serve` to apply):
-
-```
-mercury config set llm.defaultModel ollama/llama3.1
-mercury config set agent.temperature 0.7
-```
-
-The settings you'll most likely want:
-
-| Setting | What it controls | Example |
-| --- | --- | --- |
-| `llm.defaultModel` | Which AI it uses by default | `mercury config set llm.defaultModel chatllm/route-llm` |
-| `agent.personality` | Its tone/persona | `mercury config set agent.personality concise` |
-| `agent.pattern` | Default thinking style | `mercury config set agent.pattern plan-execute` |
-| `agent.temperature` | Creativity (0 = focused, 1 = playful) | `mercury config set agent.temperature 0.5` |
-| `agent.maxIterations` | How many steps it may take on a task | `mercury config set agent.maxIterations 20` |
-| `tools.approvals.mode` | How cautious it is with tools (`manual` / `smart` / `auto` / `deny`) | `mercury config set tools.approvals.mode smart` |
-| `server.port` | The web page's port | `mercury config set server.port 8080` |
-
-> 🛡️ **About `tools.approvals.mode`:** `manual` (the default) asks before every tool (safest), `smart`
-> asks only for risky things (a good balance), `auto` never asks and just runs them (fastest, least
-> cautious), and `deny` blocks tools that would need approval. Start with the default, or `smart`.
-
-**Prefer not to touch config at all?** You can set things for a single run with environment variables —
-handy for a quick experiment:
-
-```
-MERCURY_MODEL=ollama/llama3.1 mercury chat "hello"
-```
-
-That's the whole toolkit: **ask** (prompts), **shape** (agents), **tune** (config). Mix and match as you
-go — nothing here is permanent, and `mercury config set` can always change it back.
-
----
-
-## Everyday cheat-sheet 📋
-
-You don't need to memorize these — the web page has buttons for most — but here are the handy ones:
-
-| I want to… | Type this |
-| --- | --- |
-| Start Mercury (web page) | `mercury serve` |
-| Ask a quick question | `mercury chat "your question"` |
-| Check everything is healthy | `mercury doctor` |
-| See / switch which AI it uses | `mercury model` |
-| See what tools it has | `mercury tools list` |
-| See all commands | `mercury help` |
-
----
-
-## If something doesn't work 🔧 (don't worry, we've got you)
-
-**Golden rule: run the doctor first.** It checks everything and tells you exactly what's missing:
-
-```
-mercury doctor
-```
-
-| What you see | What it means | What to do |
-| --- | --- | --- |
-| "node:sqlite not found" or a version complaint | Node.js is too old | Install the latest **LTS** from **https://nodejs.org**, then retry |
-| "no provider" / it won't answer | No AI connected yet | Re-run `mercury setup`, or start your Ollama app |
-| "port already in use" | Something's on port 3000 | `mercury serve --port 8080`, open `http://localhost:8080` |
-| "SQLite is experimental" | Totally normal | Ignore it 😌 |
-| `mercury: command not found` | The shortcut didn't install | Use `node packages/cli/dist/bin.js` instead of `mercury` |
-
-**Want to prove Mercury itself works before connecting any AI?** Run this offline test — it should
-reply `Echo: hello`:
-
-```
-MERCURY_ENABLE_MOCK=1 mercury chat "hello"
-```
-
-If you get that echo, Mercury is healthy — you just need to connect a real AI (Step 2) for real answers.
-(This "echo mode" is only for testing; it doesn't actually think.)
-
----
-
-## You're all set! 🎈
-
-Let's recap your journey:
-
-1. ✅ Installed Mercury (`npm install`, `npm run build`).
-2. ✅ Gave it a brain — **ChatLLM** (cloud) or **Ollama** (your computer).
-3. ✅ (Optional) Gave it good judgment with **Jev**.
-4. ✅ Started chatting with `mercury serve` → `http://localhost:3000`.
-
-From here, explore! Ask it to draft emails, plan a trip, summarize documents, write a to-do list, or
-tackle a multi-step project. The more you use it, the more it learns (it builds up memory and skills
-over time).
-
-**Want to go deeper?** When you're ready for the advanced stuff — connecting Mercury to chat apps like
-Telegram or Slack, adding more tools via MCP, multi-agent "teams," or deploying it for a group — open
-**GUIDE.md** for the complete manual, or **QUICK.md** for another quick tour.
-
-Enjoy your new assistant. 🦜✨
+Still stuck? `mercury logs` shows what happened lately. Problems with a server for several people are in the [administration guide](ADMIN_GUIDE.md#troubleshooting). Report an error at <https://github.com/ms1963/Mercury-Agent-featuring-Jev/issues>, with the output of `mercury doctor`.

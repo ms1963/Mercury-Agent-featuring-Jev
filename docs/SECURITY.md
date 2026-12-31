@@ -20,7 +20,7 @@ controls that exist and what they do and do **not** protect against.
   profile (under `<dataDir>/permissions/`) is merged with the base policy by **strict intersection** —
   deny-lists union, `maxToolRisk` takes the minimum, allow-lists are intersected. A profile can only
   **further-restrict**, never escalate, so binding a locked-down profile to a personality is safe even
-  if the profile is attacker-supplied. See [PERMISSIONS.md](PERMISSIONS.md).
+  if the profile is attacker-supplied. See [limits for a user or a personality](ADMIN_GUIDE.md#limits-for-a-user-or-a-personality).
 - **MCP endpoint** (`/mcp`): requires a bearer token with the `mcp` scope (checked as the policy
   action `mcp.access`) and, for every
   tool, the matching scope (`agent`, `workflow`, `memory`, `skills`, `schedule`). Built-in tools are
@@ -54,6 +54,143 @@ controls that exist and what they do and do **not** protect against.
   inert media (HTML, SVG, ...) are served as `Content-Disposition: attachment`. 5xx responses carry
   a generic message; details go to the server log. Set `server.trustProxy` only behind a proxy you
   control.
+
+## What an agent may do
+
+Every call of a tool passes the same check, wherever the request comes from.
+
+### Approvals — the human in the loop
+
+Even an allowed tool can be made to wait. `tools.approvals.mode` decides:
+
+| Mode | Behaviour |
+|---|---|
+| `manual` | **default** — every sensitive call waits for a human |
+| `smart` | the decision engine auto-approves low-risk calls above its confidence threshold |
+| `auto` | approve everything (only for fully trusted environments) |
+| `deny` | block all sensitive calls |
+
+Approve or deny from chat (`/approve <id>`, `/deny <id>`, `/approvals`), the web UI, or `/api/approvals`. **Keep approvals on `manual` whenever the agent can read untrusted content and act on it** — that is the single most important operational setting.
+
+### The tool traffic light — GREEN / YELLOW / RED
+
+Every tool carries an admin-set approval light that sits on top of the mode above:
+
+| Light | Meaning | Default for |
+|---|---|---|
+| **GREEN** | The agent may call the tool **without a prompt and without the smart gate** — the discretionary reasons (risk `dangerous`, per-argument `needsApproval`, untrusted context, a permission-mode `ask`, admin rules `ask`/`gate`, code-execution `ask`) are cleared. Exception: a call that a policy `approve` rule matches still asks a human. | every tool not listed below |
+| **YELLOW** | **Every call asks a human**, whatever `tools.approvals.mode` says (`auto`/`smart` never fast-path it). An admin `deny` rule — or one of the earlier hard denies below — still blocks it. | — |
+| **RED** | The tool can **never** be called — a hard deny before any approval routing (event `policy.denied`, rule `toolState:red`). | the `exec` toolset (`run_python`, `run_shell_script`, `run_application`) and `delete_file` |
+
+Set a light in the **Tools & MCP** panel (the three-segment control on each tool row, or "set all" per category; admin-only), with `mercury tools state <tool> green|yellow|red` (no state argument prints the current one), or with `POST /api/tools/state` (scope `tools.manage`); `GET /api/tools` reports `state` and `stateExplicit` for each tool. Only overrides are stored, in `tools.approvals.toolStates` (a `toolName → state` map, empty by default).
+
+> **🛠 For admins — GREEN is binding, but not a bypass of hard denials.** A GREEN light never overrides
+> the hard denials: capability grants, a policy-as-code `deny`, a permission-mode `deny`,
+> `tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` and an admin approval rule
+> `deny`. GREEN otherwise runs without a prompt, even after untrusted content (overrides
+> are audited as `tool.green.override`; untrusted tool output is screened by the Jev injection
+> classifier instead, and withheld when it could not be checked). A matching policy-as-code **`approve`** rule (for example the
+> payment cap) still asks a human for that one call; with nobody to answer, `tools.approvals.unattended`
+> decides and `gate` fails closed for dangerous, untrusted-derived and non-admin host calls.
+
+**The full decision order** for one tool call (from `packages/core/src/tools/executor.ts`):
+
+1. **Capability grants** — a tool that declares a capability needs a live, scoped grant when `security.grants.enabled`; otherwise → deny.
+2. **Policy-as-code `deny`** (`security.policies`) blocks outright.
+3. **RED light** → deny.
+4. **Permission mode** (`tools.approvals.permissionMode`: `plan` read-only | `default` | `auto-edit` | `yolo`): `deny` blocks (`ask` and `allow` are applied in step 11). A small set of hard-deny shell patterns (e.g. `rm -rf /`, `git push --force`, disk formatting) is blocked in every mode.
+5. **Hard denials for host access and code execution**: `tools.hostAccess.nonAdmin: deny` refuses a non-admin host-access call, and `tools.codeExecution.approval: deny` refuses the `code`, `exec` and `process` toolsets, at every light, GREEN included.
+6. **Policy-as-code `approve`** always asks a human, at every light and risk class; nothing below can pre-authorize such a call. An admin `deny` rule still blocks it.
+7. **Autonomy level 0** (mode `enforce` only) asks a human before every call, GREEN included. An admin `deny` rule still blocks it.
+8. **GREEN** runs the call (after an admin `deny` rule check) and clears the discretionary reasons (risk `dangerous`, `needsApproval`, untrusted context, admin rules `ask`/`gate`, code-execution `ask`, non-admin host gate); overrides are audited as `tool.green.override`.
+9. **Code-execution gate** (`tools.codeExecution.approval`: `ask` (default) | `allow`) for the `code`, `exec` and `process` toolsets: `allow` runs (except an untrusted-derived call), `ask` marks the call for a human.
+10. **Autonomy levels 2 and 3** (mode `enforce` only): level 3 runs the call, level 2 runs it unless the tool is `dangerous`. The prompt is kept (the call goes on to the steps below) for a non-admin host-access call, an untrusted-derived sensitive call, `tools.approvals.mode: deny` and an admin rule `deny`, `ask` or `gate`. A code-execution `ask` from step 9 does not keep it.
+11. **Collect reasons**: non-admin host access, a `dangerous` tool, per-argument `needsApproval`, untrusted-derived, code-execution `ask`, permission-mode `ask`. A permission-mode `allow` runs the call unless it is YELLOW, untrusted-derived, a non-admin host call or hit by an admin `deny` rule. **YELLOW** adds a reason so a human is always asked. No reasons left -> the call runs.
+12. **Code-execution `ask` and YELLOW** go to a human (an admin `deny` rule blocks; a non-admin host call needs an admin's answer).
+13. **Admin approval rules** (`tools.approvals.rules`, first match wins; fields `tool` glob, `toolset`, `risk`, `appliesTo` = `non-admin` (default) | `admin` | `all`, `decision` = `allow` | `deny` | `gate` | `ask`).
+14. **`tools.approvals.mode`**: `manual` / `smart` / `auto` / `deny` as in the table above.
+
+In the default autonomy mode `track` steps 7 and 10 never apply: levels are recorded and shown, and approvals behave as level 1. See the [`autonomy`](help/autonomy.md) help topic.
+
+**Levels and the traffic lights.** Levels change the decision only in mode `enforce`. A GREEN tool already runs without asking at level 1, so for GREEN only level 0 changes anything (it then asks). A YELLOW tool asks at levels 0 and 1, runs at level 2 unless the call is dangerous, and runs at level 3. RED stays blocked at every level. Out of the box every tool is GREEN except the `exec` toolset and `delete_file`, so mark a tool YELLOW if it should earn its way out of prompts.
+
+**In a chat platform** Mercury asks the person in the chat and gives a short code to answer with (`approve 7f3a`; in Discord `/ask approve 7f3a`). It does so in Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Mattermost, Teams and Messenger, not by SMS, IRC or email, where a sender can be forged.
+
+**When nobody can answer** (no interactive handler, no such chat, and the platform is not listed in `tools.approvals.apiAnswerablePlatforms`, default `['web']`), `tools.approvals.unattended` decides: `gate` (default) denies host, dangerous and untrusted-derived calls and lets the fast judgment gate decide the rest; `deny` refuses every such call; `wait` waits `noHandlerTimeoutMs` for an API answer, then denies. An answerable approval times out after `tools.approvals.timeoutMs` (default 60 s). See the [configuration reference](reference/CONFIGURATION.md) for the configuration reference.
+
+### GREEN tools and untrusted output
+
+A tool an admin marks GREEN runs with no human prompt and no smart gate, even after the turn has seen
+untrusted content. Hard denials still apply: grants, policy deny, permission-mode deny,
+`tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` and admin deny rules. Each
+such override is audited as `tool.green.override`. **Trade-off:** marking a sensitive tool GREEN removes
+the untrusted-output prompt. The defence is that untrusted tool output is screened by the Jev injection
+classifier (`security.injection.toolOutput`: `block` by default, `warn`, `off`). Keep tools YELLOW if you
+want a human in the loop.
+
+**What the screening covers.** The whole text that the model would receive is classified, in pieces of
+6,000 characters that overlap by 1,000, and the highest score counts. A refusal, a missing answer or one
+that does not fit the question is a failure of that provider, and the next provider in the chain is asked.
+If none gives a usable answer, `block` withholds the content and `warn` passes it on with a warning. Both
+are audited as `guardrail.tool_output.unverified`. With `decision.provider: jev` there is no next provider;
+use `auto` if your LLM should take over. Messages from untrusted senders are checked in the same way
+before a run starts.
+
+**Errors are screened too.** The text of a failed call can come from outside just like a normal result: a
+404 page, the message of an MCP server, the error output of a program. It is checked and marked as untrusted in the
+same way, whether the tool returned the error or threw it. If it is withheld, the agent still learns that the call
+failed and, where known, the HTTP status, the exit code or the error code. Texts that Mercury wrote itself, such as
+"No such file" or a timeout, are exempt. A plugin tool can mark such a text of its own with `untrusted: false`; the
+tools of an MCP server and tools in other languages can't.
+
+**What it does not cover.** The output of programs that the agent runs itself (`terminal`, `execute_code`,
+`run_python`, `run_shell_script`, `run_application`) is not screened. A script that prints a page it fetched
+therefore passes that text on unchecked.
+
+**Policy `approve` rules.** A policy-as-code rule with `effect: approve` is binding for GREEN
+tools too, like `deny`: the single call the rule matches is routed to a human (audit `policy.approve`,
+bus event `policy.approval` with `state: green`); calls the rule does not match still run without a
+prompt. A non-admin host-access call needs an admin's answer. With no approver available,
+`tools.approvals.unattended` applies: `deny` refuses; `gate` fails closed for host, dangerous and
+untrusted-derived calls and otherwise asks the smart gate.
+
+
+### Earned autonomy
+
+**Receipts.** At the end of a run Mercury writes a receipt: every tool call with its approval decision,
+cost and a short evidence excerpt (`autonomy.evidenceChars`, default 200 characters; the full output is
+hashed). The receipt body is hashed with SHA-256 and signed with HMAC-SHA256 using the audit key
+(`<dataDir>/audit.key` or `MERCURY_AUDIT_KEY`). A `receipt.issued` audit entry is written and the receipt
+is anchored to the audit-chain head (sequence number and hash) at the end of the run. `mercury receipt
+verify <id>` and the web card re-check the hash, the HMAC, the audit entry, the anchor and the whole audit
+chain, so an edited receipt or a rewritten audit log is detected. Without an audit key receipts are
+hashed but unsigned, and verification says so. Users see only their own receipts; another user's
+receipt id reads as "not found" (admins can read all).
+
+**Levels act only in `enforce`.** `autonomy.mode` defaults to `track`: the track record is kept and
+shown, but approvals behave exactly as before (level 1). Only in `enforce` does the effective level drive
+the decision. At every level a policy deny blocks, a policy approve asks, budgets apply and the hard
+denials stay: RED, grants, permission-mode deny, `tools.codeExecution.approval: deny` and non-admin host
+access. At level 0 every call asks, GREEN tools included. At levels 2 and 3 the YELLOW prompt is skipped
+(level 2 only for non-dangerous calls), but the prompt is kept for host-access calls by non-admins,
+calls derived from untrusted content, `tools.approvals.mode: deny` and admin deny/ask/gate rules.
+**Trade-off:** `tools.codeExecution.approval: ask` does not keep its prompt at levels 2 and 3; pin a tool
+to level 1 if it must always ask. A tool only earns a level after `promoteAfter` consecutive clean calls
+(default 10), never above `maxLevel` (default 2). A tool error lowers the level by one; an incident
+(approval rejected, policy deny hit, budget overrun in the run, run undone) drops it to 0 at once.
+Promotions and demotions are audited (`autonomy.promote`, `autonomy.demote`).
+
+**Admin-only changes.** Changing the mode, pinning a level and resetting a tool's track record need the
+`config.manage` scope and are audited (`autonomy.mode`, `autonomy.pin`, `autonomy.reset`). Undoing a run
+needs the `chat` scope; users can undo only their own runs (admins can undo any run).
+
+**Undo pre-images hold file contents.** Before a tool changes a workspace file, Mercury copies the old
+content to `<dataDir>/undo/<runId>/` (files up to 25 MB; larger files are marked not reversible, and
+files outside the workspace are not covered). These copies are plaintext and are kept for
+`autonomy.undoRetentionDays` (default 14) before they are pruned at startup. They are included in
+backups. Protect `<dataDir>/undo` and your backups like the workspace itself, and lower the retention
+if the workspace holds sensitive data. A restore refuses to overwrite a file that changed after the run
+unless you pass `force`.
 
 ## Prompt-injection defence (layered)
 
@@ -155,7 +292,7 @@ backward-compatible — new keys default to safe values).
   first use and a failed pull returns a clear error. **Network policy:** the shell container keeps
   Docker's default bridge network so package installs and git clones work; SSRF-style isolation is
   not applied to shell commands, so the command denylist, approvals and `tools.hostAccess.nonAdmin`
-  remain the controls there. `local` (the pre-5.14 default) runs as the Mercury OS user on the
+  remain the controls there. `local` runs as the Mercury OS user on the
   host. Defence in depth: run Mercury itself in Docker / under the systemd unit in
   `deploy/mercury.service` (`NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, write access
   only to `~/.mercury` and the project dir). `execute_code` follows `tools.executeCode.backend`:
@@ -267,91 +404,27 @@ latency into the **real** tool-execution path to prove graceful degradation. It 
 it only ever perturbs tools you deliberately name — never enable it against production credentials or a
 live gateway. Treat it as a staging/CI tool.
 
-## Deployment checklist
+## Before others use it
 
-- Put Mercury behind TLS (reverse proxy) when it is reachable from a network.
-- Register the admin first, then disable registration.
-- Keep `$MERCURY_HOME` (database, `secret.key`, attachments) readable only by the Mercury user.
-- Prefer scoped, expiring API tokens over admin JWTs for integrations.
-- Run under Docker or the provided systemd unit, not as root.
-- Keep Docker available so `terminal`/`execute_code` stay isolated; check with `mercury doctor`.
-- Leave tool approvals on `manual` unless the agent only sees trusted input.
-- Before switching `autonomy.mode` to `enforce`, keep `maxLevel` at 2 or lower, pin tools that must always ask
-  to level 1, and protect `<dataDir>/undo` like the workspace (see Earned autonomy below).
+The steps for a new server are in the [administration guide](ADMIN_GUIDE.md#checklist-for-a-new-server).
 
 ## Reporting vulnerabilities
 
 Please report security issues privately to the maintainers rather than in a public issue.
 
-## GREEN tools and untrusted output
+## Tools that Mercury makes itself
 
-A tool an admin marks GREEN runs with no human prompt and no smart gate, even after the turn has seen
-untrusted content. Hard denials still apply: grants, policy deny, permission-mode deny,
-`tools.hostAccess.nonAdmin: deny`, `tools.codeExecution.approval: deny` and admin deny rules. Each
-such override is audited as `tool.green.override`. **Trade-off:** marking a sensitive tool GREEN removes
-the untrusted-output prompt. The defence is that untrusted tool output is screened by the Jev injection
-classifier (`security.injection.toolOutput`: `block` by default, `warn`, `off`). Keep tools YELLOW if you
-want a human in the loop.
+Mercury can write a new tool when it lacks one. This is the most dangerous part and therefore off. How it works is in the topic [selfextend](help/selfextend.md). The dangers, and what is done about each:
 
-**What the screening covers.** The whole text that the model would receive is classified, in pieces of
-6,000 characters that overlap by 1,000, and the highest score counts. A refusal, a missing answer or one
-that does not fit the question is a failure of that provider, and the next provider in the chain is asked.
-If none gives a usable answer, `block` withholds the content and `warn` passes it on with a warning. Both
-are audited as `guardrail.tool_output.unverified`. With `decision.provider: jev` there is no next provider;
-use `auto` if your LLM should take over. Messages from untrusted senders are checked in the same way
-before a run starts.
+Each threat and the mitigation that addresses it:
 
-**Errors are screened too.** The text of a failed call can come from outside just like a normal result: a
-404 page, the message of an MCP server, the error output of a program. It is checked and marked as untrusted in the
-same way, whether the tool returned the error or threw it. If it is withheld, the agent still learns that the call
-failed and, where known, the HTTP status, the exit code or the error code. Texts that Mercury wrote itself, such as
-"No such file" or a timeout, are exempt. A plugin tool can mark such a text of its own with `untrusted: false`; the
-tools of an MCP server and tools in other languages can't.
-
-**What it does not cover.** The output of programs that the agent runs itself (`terminal`, `execute_code`,
-`run_python`, `run_shell_script`, `run_application`) is not screened. A script that prints a page it fetched
-therefore passes that text on unchecked.
-
-**Policy `approve` rules.** A policy-as-code rule with `effect: approve` is binding for GREEN
-tools too, like `deny`: the single call the rule matches is routed to a human (audit `policy.approve`,
-bus event `policy.approval` with `state: green`); calls the rule does not match still run without a
-prompt. A non-admin host-access call needs an admin's answer. With no approver available,
-`tools.approvals.unattended` applies: `deny` refuses; `gate` fails closed for host, dangerous and
-untrusted-derived calls and otherwise asks the smart gate.
-
-## Earned autonomy
-
-**Receipts.** At the end of a run Mercury writes a receipt: every tool call with its approval decision,
-cost and a short evidence excerpt (`autonomy.evidenceChars`, default 200 characters; the full output is
-hashed). The receipt body is hashed with SHA-256 and signed with HMAC-SHA256 using the audit key
-(`<dataDir>/audit.key` or `MERCURY_AUDIT_KEY`). A `receipt.issued` audit entry is written and the receipt
-is anchored to the audit-chain head (sequence number and hash) at the end of the run. `mercury receipt
-verify <id>` and the web card re-check the hash, the HMAC, the audit entry, the anchor and the whole audit
-chain, so an edited receipt or a rewritten audit log is detected. Without an audit key receipts are
-hashed but unsigned, and verification says so. Users see only their own receipts; another user's
-receipt id reads as "not found" (admins can read all).
-
-**Levels act only in `enforce`.** `autonomy.mode` defaults to `track`: the track record is kept and
-shown, but approvals behave exactly as before (level 1). Only in `enforce` does the effective level drive
-the decision. At every level a policy deny blocks, a policy approve asks, budgets apply and the hard
-denials stay: RED, grants, permission-mode deny, `tools.codeExecution.approval: deny` and non-admin host
-access. At level 0 every call asks, GREEN tools included. At levels 2 and 3 the YELLOW prompt is skipped
-(level 2 only for non-dangerous calls), but the prompt is kept for host-access calls by non-admins,
-calls derived from untrusted content, `tools.approvals.mode: deny` and admin deny/ask/gate rules.
-**Trade-off:** `tools.codeExecution.approval: ask` does not keep its prompt at levels 2 and 3; pin a tool
-to level 1 if it must always ask. A tool only earns a level after `promoteAfter` consecutive clean calls
-(default 10), never above `maxLevel` (default 2). A tool error lowers the level by one; an incident
-(approval rejected, policy deny hit, budget overrun in the run, run undone) drops it to 0 at once.
-Promotions and demotions are audited (`autonomy.promote`, `autonomy.demote`).
-
-**Admin-only changes.** Changing the mode, pinning a level and resetting a tool's track record need the
-`config.manage` scope and are audited (`autonomy.mode`, `autonomy.pin`, `autonomy.reset`). Undoing a run
-needs the `chat` scope; users can undo only their own runs (admins can undo any run).
-
-**Undo pre-images hold file contents.** Before a tool changes a workspace file, Mercury copies the old
-content to `<dataDir>/undo/<runId>/` (files up to 25 MB; larger files are marked not reversible, and
-files outside the workspace are not covered). These copies are plaintext and are kept for
-`autonomy.undoRetentionDays` (default 14) before they are pruned at startup. They are included in
-backups. Protect `<dataDir>/undo` and your backups like the workspace itself, and lower the retention
-if the workspace holds sensitive data. A restore refuses to overwrite a file that changed after the run
-unless you pass `force`.
+| Threat | Mitigation |
+|--------|-----------|
+| The feature is abused, or generates code unexpectedly | **Disabled by default**; master `enabled:false` kill-switch; a hard, localized no-op on every surface while off |
+| A generated tool grants itself more privilege than it needs | **Deny-by-default capability manifest** — every requested capability (filesystem / network / host / shell) must be explicitly granted in config; over-privileged drafts are **refused**, never auto-widened |
+| Generated code exfiltrates secrets | **No ambient secrets** — the execution environment is scrubbed (reuses `safeEnv()`); a draft that asks for a host outside the allow-list is refused. Only the Docker backend also blocks the network while the tool runs; on the host backend the check is made on the draft |
+| A malicious or broken tool runs unchecked | **Validation + generated-test gate before registration** (compile + unit test, out-of-process) and **mandatory approval before first run** |
+| Text from outside talks Mercury into building something | Runs whose request came from outside are ignored, and the model that looks for gaps never sees the content of web pages, mails or files. Unasked builds come only from an administrator's own runs. A tool with file or command access that was derived from runs which read outside content waits for approval, even with `autoApprove` |
+| Generated code is injected into the main runtime | **Out-of-process execution** behind the existing polyglot sandbox boundary — the implementation is **never `eval`'d** in the runtime |
+| A tool consumes unbounded resources | **Time, output, and runtime limits** (`timeoutMs`, `maxOutputChars`, allowed `runtimes`) with process-group kill on timeout |
+| No accountability for what was generated or run | **Full audit trail + provenance** — every author/validate/approve/deny/run is recorded, and each tool folder keeps a `.synth.json` (capability, prompt digest, manifest, validation result, approver) |

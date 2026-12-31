@@ -62,5 +62,5 @@ auf (z. B. ein ungültiger `--by`-Wert oder ein nicht parsebares `--since`/`--un
   `(unattributed)` gebündelt.
 - Die `session`-Gruppierung beruht auf der Verknüpfung `run_id → runs.session_id`; Zeilen, deren Lauf
   keine Sitzung (oder keine Lauf-id) hat, werden als `(no session)` gebündelt.
-- Dieser Befehl ändert nicht, wie Nutzung aufgezeichnet wird — siehe `mercury budgets` für die
+- Dieser Befehl ändert nicht, wie Nutzung aufgezeichnet wird — siehe `mercury budget` für die
   Live-Budget-/Limit-Seite desselben Ledgers.

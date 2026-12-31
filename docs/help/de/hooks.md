@@ -17,7 +17,7 @@ Ein Hook bindet sich an einen der echten Abfangpunkte (auflisten mit `mercury ho
 - `run_start`, `run_end` — ein Agenten-Lauf beginnt / endet
 - `before_llm_call`, `after_llm_call` — rund um jeden Modellaufruf
 - `before_tool_call`, `after_tool_call` — rund um jeden Tool-Aufruf
-- `message_received`, `message_sent` — Gateway-Verkehr
+- `message_received`, `message_sent` — vorgesehene Namen; noch ruft sie nichts auf
 - `output` — endgültige Ausgabe erzeugt
 - `memory_write` — ein Speicherelement wird geschrieben
 - `attachment_scan` — ein Anhang wird geprüft
@@ -53,6 +53,20 @@ mercury hooks run <name> [--json]
 - `run <name>` — einen Hook jetzt zum Testen auslösen (weiterhin freigabepflichtig). Gibt das Ergebnis
   plus etwaige stdout/stderr aus; beendet mit Code ungleich null, wenn der Hook abgelehnt wird,
   fehlschlägt oder einen Fehler wirft.
+
+## Andere Arten
+
+Außer `shell` kann ein Eintrag von `hooks` in der Konfiguration die Art `log` haben, die eine Zeile ins Protokoll
+schreibt, oder `webhook`, die das Ereignis als JSON an eine Adresse sendet:
+
+```yaml
+hooks:
+  - { event: run_end, type: webhook, url: https://example.com/mercury }
+  - { event: before_tool_call, type: log }
+```
+
+Beide brauchen einen Neustart von Mercury. Hooks als Code stehen im Entwicklerhandbuch,
+`docs/DEVELOPER_GUIDE.md`, Abschnitt „Hooks“.
 
 ## Sicherheit
 

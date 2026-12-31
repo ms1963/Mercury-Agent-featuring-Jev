@@ -24,8 +24,8 @@ Die Tools `terminal`/`process_start` und `execute_code` laufen standardmäßig i
   einmal gezogen; ein fehlgeschlagener Pull liefert eine klare Fehlermeldung.
 - `mercury doctor` zeigt die wirksamen Backends und die Erreichbarkeit von Docker und warnt, wenn Befehle auf dem
   Host laufen.
-- `mercury setup --execution isolated|host` schreibt die Wahl ausdrücklich in die Konfiguration. Das Verhalten vor
-  5.14 (Ausführung auf dem Host) stellst du mit `mercury setup --execution host` wieder her, oder mit
+- `mercury setup --execution isolated|host` schreibt die Wahl ausdrücklich in die Konfiguration. Für die
+  Ausführung auf dem Host nimmst du `mercury setup --execution host`, oder
   `tools.terminal.backend: local` und `tools.executeCode.backend: host`.
 - Nicht von diesem Standard erfasst: Das optionale `exec`-Toolset (`run_python`, `run_shell_script`,
   `run_application`; standardmäßig aus, jeder Aufruf freigabepflichtig) läuft bewusst auf dem Host, und

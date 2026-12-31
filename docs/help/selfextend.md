@@ -117,7 +117,7 @@ runs which read outside content waits for approval, even with `autoApprove`.
 
 ## Safety / threat model
 
-See the dedicated threat-model section in `docs/HANDBOOK.md` and `docs/CHANGELOG_DETAILS.md` (§2b). In short, the
+See the dedicated threat-model section in `docs/USER_GUIDE.md` and `docs/CHANGELOG_DETAILS.md` (§2b). In short, the
 mitigations are: **disabled by default (kill-switch)**, **deny-by-default capability manifest**,
 **no ambient secrets** passed to generated code, **mandatory approval before first run**, a
 **validation + generated-test gate before registration**, **out-of-process sandboxed execution**

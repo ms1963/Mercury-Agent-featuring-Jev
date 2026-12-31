@@ -52,7 +52,7 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
   // Session-scoped background agent orchestrator (§2bb): decouples the generation from the SSE
   // connection so switching sessions no longer aborts an in-flight turn. Config-tunable, sane defaults.
   const orchestrator = new AgentOrchestrator(m.bus, {
-    maxConcurrent: (m.config.server as { maxConcurrentAgents?: number }).maxConcurrentAgents ?? 8,
+    maxConcurrent: m.config.server.maxConcurrentAgents,
     errorMapper: (err) => publicError(err, 'the request failed; see server logs'),
   });
 

@@ -1,0 +1,107 @@
+# Text of the event part of docs/reference/DATA.md: "event: when it happens".
+# The fields come from the source. An event without a line fails tests/docs-complete.test.ts.
+agent.status: Short text on what an agent is doing at the moment, for the status line.
+approval.request: A call waits for a yes or no.
+approval.resolved: It was answered, or the time was over.
+autonomy.allow: A call ran without a question because of the level of the tool.
+autonomy.ask: A call asked because of the level of the tool.
+autonomy.demote: A tool lost its level after a failure.
+autonomy.promote: A tool reached the next level.
+bundle.approved: Parts of a bundle were approved.
+bundle.exported: A bundle was made.
+bundle.installed: A bundle was installed.
+bundle.rejected: A bundle was refused.
+bundle.unchanged: The same bundle was installed before; nothing changed.
+chaos.injected: An artificial fault was set off.
+context.compressed: Older messages were summarised.
+debug.paused: A run stands at a breakpoint.
+debug.resumed: It goes on.
+decision: The policy decided something.
+decision.fallback: The policy could not be reached; the next one took over.
+eval.case.promoted: A run became a test case.
+eval.suite.scored: A test suite was run.
+eval.tune.applied: A tuned change is in use.
+eval.tune.proposed: Changes were tried.
+eval.tune.reverted: A tuned change was taken back.
+finish.check: The model wanted to finish with untested changes and was reminded.
+gap.blocked: A missing tool cannot be written because something it needs is not allowed.
+gap.built: A missing tool was written and is in use.
+gap.draft: A missing tool was written and waits for approval.
+gap.failed: Writing a missing tool failed.
+gap.found: A missing tool was noticed.
+gateway.inbound: A message came in from a chat platform.
+gateway.outbound: A message went out to one.
+grant.denied: A sensitive action had no permission.
+grant.issued: A permission for a limited time was given.
+grant.revoked: It was withdrawn.
+grant.used: It was used.
+guardrail: A text was checked for attacks or secrets.
+llm.circuit: The state of the circuit breaker of a model changed.
+llm.circuit_open: A model was left out because of it.
+llm.delta: A piece of the answer. Never stored in the database.
+llm.error: A model call failed.
+llm.params_ignored: The model does not know a parameter; it was left out.
+llm.request: A model call begins.
+llm.response: It is finished.
+llm.retry: It is repeated.
+llm.route: A model was chosen.
+memory.provider.error: The external memory service failed.
+memory.recall: Something was looked up in memory.
+memory.write: Something was remembered.
+pattern: The way of working was chosen.
+policy.approval: A policy demands approval.
+policy.denied: A policy forbade a call.
+proactive.ack: Someone answered a suggestion.
+proactive.daemon: The background work ran.
+proactive.digest: The digest was sent.
+proactive.event: An event arrived and was judged.
+receipt.issued: The receipt of a run is ready.
+recording.created: A run was recorded.
+reflection: Mercury looked back at a run.
+run.end: A run ended.
+run.start: A run began.
+run.undo: A run was undone.
+schedule.run: A schedule ran.
+skill.approved: A distilled skill was approved.
+skill.deleted: One was deleted.
+skill.distilled: One was made.
+skill.edited: One was changed.
+skill.retired: One was taken out of use.
+skill.versioned: One got a new version.
+span.end: A measured section ended.
+span.start: A measured section began.
+subagent.spawn: A subagent was started.
+taint.mark: Text from outside came into the conversation.
+task.budget.exceeded: A task reached its limit.
+team.define: A team was saved.
+team.run: A team finished a run.
+thought: What the model thought before it acted.
+tool.call: A tool is called.
+tool.deleted: A tool was deleted.
+tool.denied: A call was refused.
+tool.gate.cache: The answer of the policy to an equal call was used again.
+tool.green.override: A call ran because the light of the tool is green, although another rule would have asked.
+tool.miss: The model called a tool that does not exist.
+tool.result: A tool returned.
+tool.runaway: A tool did not end after its time limit.
+verification.escalated: A result was handed to a person.
+verification.result: A result was checked.
+workflow.end: A workflow ended.
+workflow.start: A workflow began.
+workflow.step: An agent of a workflow begins its part.
+ask_user: The agent asks the person something.
+critic.review: The pattern `critic` judged a draft.
+gap.progress: What Mercury is doing while it writes a missing tool.
+plan: The pattern `plan-execute` made a plan.
+plan.step: It finished a step of it.
+reflexion.attempt: The pattern `reflexion` rated an attempt.
+reflexion.retry: It decided whether to try again.
+self_consistency: The pattern `self-consistency` compared several answers.
+skill.created: The agent wrote a skill.
+skill.updated: The agent changed a skill.
+tot.branches: The pattern `tot` rated several ways to go.
+wiki.context: Wiki pages were added to a message.
+wiki.ingest: A source was worked into the wiki.
+workflow.plan: A workflow made a plan.
+workflow.replan: It made a new plan after a failed step.
+workflow.routed: It gave the task to one of its agents.

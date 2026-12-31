@@ -61,4 +61,4 @@ ablehnt, fehlt oder nicht zur Frage passt.
 Bei `decision.provider: jev` stellen Sie auf `auto` um, damit Ihr LLM einspringt, wenn Jev nicht
 erreichbar ist.
 
-Siehe auch: `docs/PROVIDERS.md`, `/help models`, `/help security`.
+Siehe auch: `docs/INSTALL_GUIDE.md`, `/help models`, `/help security`.

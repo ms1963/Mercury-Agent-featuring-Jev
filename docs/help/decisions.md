@@ -54,4 +54,4 @@ does not fit the question.
 decision layer has a problem. Run `mercury decisions check` to see it. With `decision.provider: jev`,
 switch to `auto` so that your LLM takes over when Jev is not available.
 
-See also: `docs/PROVIDERS.md`, `/help models`, `/help security`.
+See also: `docs/INSTALL_GUIDE.md`, `/help models`, `/help security`.

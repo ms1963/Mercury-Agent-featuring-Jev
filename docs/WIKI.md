@@ -194,7 +194,7 @@ deterministic part of `lint` do not.
 The `explore` role of `delegate_task` may use `wiki_query`. It cannot write to the wiki.
 
 They are part of the `wiki` toolset and are listed in
-[docs/TOOLS.md](TOOLS.md) (auto-generated). All LLM work goes through the existing
+[docs/reference/TOOLS.md](reference/TOOLS.md) (auto-generated). All LLM work goes through the existing
 `LLMService`, so wiki calls inherit its circuit-breaker + retry/backoff.
 
 ## Status: tested vs. untested

@@ -275,73 +275,12 @@ node packages/cli/dist/bin.js setup            # interactive: admin user + LLM p
 node packages/cli/dist/bin.js serve            # web UI + API on http://localhost:3000
 ```
 
-## Requirements: an LLM provider
+## What you need
 
-Mercury requires a **real LLM provider** — there is no built-in model. Point it at any of:
-**OpenRouter**, **Ollama**, **LM Studio**, any **OpenAI-compatible** API, or **Anthropic**
-(local or remote). Configuration/usage of the **Jev** decision engine is entirely **optional**.
-See [docs/PROVIDERS.md](docs/PROVIDERS.md) for one-line setups.
-
-> The deterministic mock provider used by the automated test suite is disabled in normal
-> operation; it is only enabled when `MERCURY_ENABLE_MOCK=1` is set.
-
-## More install options
-
-For a **guided cross-platform install + configure + deploy** (Linux/macOS: `scripts/mercury-setup.sh`;
-Windows: `scripts/mercury-setup.ps1`) that prompts for the LLM provider (OpenRouter/Ollama), model, Jev
-and voice, then deploys an auto-starting service (systemd/launchd/Scheduled Task) — and a matching
-teardown (`scripts/mercury-teardown.{sh,ps1}`) that stops and completely erases it — see those scripts
-under `scripts/`.
-
-The one-line installer clones into `~/.mercury-src`, builds, and links the `mercury` command:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/ms1963/Mercury-Agent-featuring-Jev/main/install.sh | sh
-```
-
-In a checkout run `./install.sh` instead. Or use Docker:
-
-```bash
-docker compose up -d        # data persists in the mercury-data volume
-```
-
-The default image is slim and does **not** bundle the offline voice engines. For in-container
-offline STT/TTS, build the voice-enabled image (ships `ffmpeg` + `whisper` + `piper`; larger, as
-it includes CPU PyTorch):
-
-```bash
-docker compose --profile voice up -d --build mercury-voice   # or: docker build -f Dockerfile.voice -t mercury-agent:voice .
-```
-
-Open the web UI. **The first account you register becomes admin.** Before Mercury can answer,
-configure **one** LLM provider (see [docs/PROVIDERS.md](docs/PROVIDERS.md)) — for example:
-
-```bash
-# Local, no API key — just run Ollama / LM Studio, then:
-mercury config set llm.providers.ollama '{"type":"ollama","enabled":true}'
-mercury model ollama/llama3.1
-
-# Or a cloud key in ~/.mercury/.env (ChatLLM / OpenRouter / OpenAI / Anthropic):
-echo 'CHATLLM_API_KEY=s2-...' >> ~/.mercury/.env       # Abacus.AI ChatLLM / RouteLLM
-mercury model chatllm/route-llm
-# …or OPENROUTER_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY — e.g.:
-# mercury model openrouter/openai/gpt-4o-mini
-```
-
-Admins can also do this in the web UI's **LLM** panel: add a model and its provider, switch the active
-model, and edit or delete the models and providers entered there: model id, provider,
-type, base URL, display name, API key env var or key. The active model cannot be deleted.
-
-Setting `OPENROUTER_API_KEY` (or adding an OpenRouter model with its key in the LLM panel) also enables the **optional** Jev decision model (`typesafe/jev-1.16`).
-Copy [`.env.example`](.env.example) to `~/.mercury/.env` and [`mercury.example.yaml`](mercury.example.yaml)
-to `~/.mercury/config.yaml` for a documented starting point.
-
-
-`mercury setup` runs an interactive first-run wizard. `mercury doctor` checks the environment.
-`mercury help <topic>` and the web **Help** panel document everything — in **complete English and
-German** (50 help topics in each language, in sync, plus full EN/DE message-catalog parity for the UI
-and CLI). German is served when the locale is `de` — set it with `MERCURY_LANG=de`, `MERCURY_LOCALE`,
-or `locale: de` in the config — and always falls back to English.
+Mercury needs a language model: a service with a key (OpenRouter, OpenAI, Anthropic, ChatLLM and others) or a program on your own
+computer (Ollama, LM Studio). `mercury setup` asks for it. The [installation guide](docs/INSTALL_GUIDE.md) covers everything from
+here on: [the choice of a model](docs/INSTALL_GUIDE.md#choose-a-language-model), [Docker](docs/INSTALL_GUIDE.md#docker), the
+[setup script](docs/INSTALL_GUIDE.md#setup-script), start with the computer, update, moving and removing.
 
 ## Feature matrix
 
@@ -354,7 +293,7 @@ or `locale: de` in the config — and always falls back to English.
 | **Memory** | Working, episodic (sessions + search), semantic facts, procedural (skills), user model, shared blackboard; `MEMORY.md` / `USER.md`; optional **external memory providers** (off by default): Mem0, Hindsight and Supermemory as bundled plugins, with outbound redaction, SSRF-guarded egress and delete propagation (`mercury memory provider ...`, `mercury help memory`) |
 | **Reflection** | Post-run lessons and user-model updates, viewable in the UI |
 | **Skills** | agentskills.io `SKILL.md` format, bundled examples, install from path/git; **self-distilling skills** — the agent writes precise procedures from its own successful (or 👍-rated) runs (inputs, steps with arguments, pitfalls, a check), governs them (review → approve, versioned, auto-promote/retire by success-rate & cost) and reuses an approved match as a "proven skill" plan hint; `GET /api/distilled-skills`, **Distilled Skills** panel; **on by default** under `skills.distill`, and nothing is reused before someone approved it |
-| **Tools** | 127 built-ins in 25 toolsets (files, shell, web, code, memory, scheduling, data, media, utility…) — including on-the-fly document/spreadsheet generation (PDF, Word, Excel, PowerPoint), **document read/write** (`document_read`/`document_write` for .docx/.md/.txt/.pdf/.html), **local media** (`open_image`/`open_audio`/`open_video`), **execution tools** (`run_python`/`run_shell_script`/`run_application` — security-sensitive, approval-gated, **disabled by default**), text-to-speech, and `offer_download` (returns agent-produced files/folders as real, clickable download links — a directory is zipped automatically) — see [docs/TOOLS.md](docs/TOOLS.md); **per-category _and_ per-tool enable/disable** (config `tools.enabled`/`tools.disabled`, `mercury tools enable`/`disable <tool>`, or the Web UI Tools panel); **polyglot tools** in any language via `tool.json` |
+| **Tools** | 127 built-ins in 25 toolsets (files, shell, web, code, memory, scheduling, data, media, utility…) — including on-the-fly document/spreadsheet generation (PDF, Word, Excel, PowerPoint), **document read/write** (`document_read`/`document_write` for .docx/.md/.txt/.pdf/.html), **local media** (`open_image`/`open_audio`/`open_video`), **execution tools** (`run_python`/`run_shell_script`/`run_application` — security-sensitive, approval-gated, **disabled by default**), text-to-speech, and `offer_download` (returns agent-produced files/folders as real, clickable download links — a directory is zipped automatically) — see [docs/reference/TOOLS.md](docs/reference/TOOLS.md); **per-category _and_ per-tool enable/disable** (config `tools.enabled`/`tools.disabled`, `mercury tools enable`/`disable <tool>`, or the Web UI Tools panel); **polyglot tools** in any language via `tool.json` |
 | **Personalities** | One built-in persona (`default`) plus drop-in `*.md` persona files; bundled examples in [`personalities/`](personalities); add your own in `~/.mercury/personalities/` |
 | **MCP** | Client (stdio/HTTP servers become tools) and server (`/mcp` streamable HTTP with scoped tokens, or `mercury mcp serve` over stdio) |
 | **Workflows** | YAML templates: single, pipeline, round-robin, coordinator-worker, tree, map-reduce, router, blackboard, debate, **planner-executor** (decompose → execute with configurable min/target/max steps + re-plan-on-failure, so runs go deeper instead of terminating too early) |
@@ -363,7 +302,7 @@ or `locale: de` in the config — and always falls back to English.
 | **Voice** | Works with every language model: OpenAI or OpenRouter when there is a key, otherwise Mercury's own offline voice (`mercury voice install`); also local whisper / edge-tts / piper, or any command; mic recording and playback in the web UI; Piper TTS and Whisper STT live-verified on 2026-12-16 |
 | **Security** | scrypt + JWT, scoped API tokens, RBAC, layered prompt-injection guardrails, approvals, path jail, SSRF guard, secret redaction, hash-chained audit log; see [docs/SECURITY.md](docs/SECURITY.md) |
 | **Isolated execution (safe code execution)** | The shell tools (`terminal`, `process_start`) and `execute_code` run in a **Docker container by default**: `auto` backends probe the daemon and **fail closed** (actionable error, never a silent host fallback) when Docker is missing. Shell containers mount only the per-user workspace at `/workspace`, run non-root with all capabilities dropped, `no-new-privileges` and memory/CPU/pids limits; `execute_code` has no network. `mercury doctor` shows the effective backends; `mercury setup --execution host` (or `tools.terminal.backend: local` + `tools.executeCode.backend: host`) restores host execution; see [docs/SECURITY.md](docs/SECURITY.md) |
-| **Governance & security** | Least-privilege **per-task credential grants** (scoped, time-limited, no standing keys; ephemeral credentials minted in-memory and never persisted); **policy-as-code** (declarative `allow`/`deny`/`approve` rules — e.g. "no payments over €100 without approval", "never email external domains") enforced before sensitive tool actions; prompt-injection **taint tracking** that marks and propagates untrusted tool output and can gate actions on it; a **replayable audit trail** (`GET /api/runs/:id/trace`) and a dedicated **Governance** panel; see [docs/SECURITY.md](docs/SECURITY.md) and [docs/PERMISSIONS.md](docs/PERMISSIONS.md) |
+| **Governance & security** | Least-privilege **per-task credential grants** (scoped, time-limited, no standing keys; ephemeral credentials minted in-memory and never persisted); **policy-as-code** (declarative `allow`/`deny`/`approve` rules — e.g. "no payments over €100 without approval", "never email external domains") enforced before sensitive tool actions; prompt-injection **taint tracking** that marks and propagates untrusted tool output and can gate actions on it; a **replayable audit trail** (`GET /api/runs/:id/trace`) and a dedicated **Governance** panel; see [docs/SECURITY.md](docs/SECURITY.md) and [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) |
 | **Verification** | Evidence-based completion checks — `test` (real shell command), `schema` (JSON-schema), `assertion` (substring/regex/predicate) and `critic` (decision engine as LLM judge) — combined into a 0..1 **confidence** score; checks run when requested (`POST /api/verify`, CLI) and results below `verification.confidenceThreshold` are **escalated for human review** instead of silently passing (agent runs are verified automatically only with `verification.autoVerify: true`); `GET/POST /api/verif…`, `/api/escalations`, dedicated **Verification** panel |
 | **Reliability engineering** | **Record/replay** real runs as regression tests (diff status/tools/output), **chaos** fault injection into the real tool path (failures/timeouts/latency, seedable, tool-glob gated, **off by default**), and per-agent **SLOs** (success rate, intervention/escalation rate, cost-per-task vs targets); `mercury reliability …`, `GET /api/slo\|chaos\|recordings`, **Reliability** panel; configure under `reliability` |
 | **Proactive (not annoying)** | Event-trigger framework — sources (**email** via the gateway, generic **webhook/CI**) → declarative rules → actions; an **interrupt-vs-defer priority model** so urgent events notify immediately and low-priority ones are **batched into a periodic digest** (via the scheduler); `mercury proactive …`, `GET /api/proactive`, `POST /api/proactive/events\|digest/flush\|poll`, **Proactive** panel; **disabled by default**, configure under `proactive` |
@@ -377,44 +316,15 @@ or `locale: de` in the config — and always falls back to English.
 | **Sharable Agent Bundles** | Export skills + workflows + personality + policy + MCP presets into one **versioned, signed artifact** ("Mercury pack") and install it into another instance in one command/endpoint; install **verifies the signature** (tamper detection), checks **version/compatibility**, is **idempotent**, and routes policy/MCP presets through the **governance/approval** path; `mercury.bundles` facade, `mercury bundle export\|inspect\|install`, `GET/POST /api/bundles/*`, **Agent Bundles** panel; **on by default** under `bundles` |
 | **Self-extending tools (dynamic tool synthesis)** | Mercury recognises in current and past requests **which tools it lacks** and can **build them itself**, during the answer if you ask for one — **high-risk, so DISABLED BY DEFAULT** behind `selfExtension.enabled`. Every step is gated: **gap recognition** (asked for, or seen in `missThreshold` runs, default 3) → **LLM authoring** (name + schema + implementation + a **generated unit test** + a least-privilege **capability manifest**) → **validation before registration** (manifest deny-by-default → compile → the generated test, out-of-process, never `eval`; a failed draft is repaired up to `maxRepairs` times) → **mandatory approval** before first run (unless `autoApprove`) → **sandboxed out-of-process execution** as a persisted polyglot tool folder (scrubbed env, time/output caps, network blocked with Docker unless declared) → **provenance + audit** → **persistence** across sessions; `mercury selfextend ...`, `GET/POST /api/selfextend/*`, **Self-Extend** admin panel; **off by default** under `selfExtension` (threat model: [docs/HANDBOOK.md](docs/HANDBOOK.md) §10.8) |
 | **Web UI** | Dependency-free, no-build SPA with **grouped, collapsible navigation** (Workspace / Build / Operate / Insights / Admin), a mobile hamburger **drawer**, and **lazy-loaded** panels. Chat has streaming, inline approvals, attachments, an in-place **conversation switcher**, per-message actions (**copy / regenerate / edit & resend**), copy-code buttons, richer markdown (tables), a collapsible **Activity** trace, and a Run-settings popover. All dialogs are **accessible, focus-trapped modals** (no native prompt/confirm) with typed-confirm for high-risk deletes and **schema-driven tool-run forms**; toast success/error/info + Undo; loading skeletons, empty states and running/queued/failed status badges. Accessibility (skip link, focus management, landmarks, WCAG-AA contrast, reduced-motion) and a **density toggle**. Panels: sessions, runs, workflows, memory, skills, tools/MCP, scheduler, integrations, models/budgets (cost-vs-value), governance, verification, reliability, distilled skills, run replay, evaluations & auto-tune, agent bundles, proactive, users, debug, reflections, help, unified **Settings**; dark/light; English/German |
-| **Add-Ins** | Drop-in tools, personalities and permission profiles under `<dataDir>/addins/` — no source edits; `mercury addin list\|scaffold`; see [docs/ADDINS.md](docs/ADDINS.md) |
-| **Permission profiles** | Per-agent/personality policies that can only further-restrict (strict intersection), `mercury perms list\|show`; see [docs/PERMISSIONS.md](docs/PERMISSIONS.md) |
+| **Add-Ins** | Drop-in tools, personalities and permission profiles under `<dataDir>/addins/` — no source edits; `mercury addin list\|scaffold`; see [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
+| **Permission profiles** | Per-agent/personality policies that can only further-restrict (strict intersection), `mercury perms list\|show`; see [docs/ADMIN_GUIDE.md](docs/ADMIN_GUIDE.md) |
 | **LLM Wiki** | Ingestion-time knowledge synthesis (Karpathy's pattern): immutable `raw/` sources + LLM-authored cross-linked pages, with ingest / query / lint via `wiki_*` tools and `mercury wiki ...`; matching pages are added to every answer by themselves; see [docs/WIKI.md](docs/WIKI.md) |
 | **Reliability** | Circuit breaker, saga/compensation, retry + exponential backoff, TTL cache and single-flight coalescing; see [docs/RELIABILITY.md](docs/RELIABILITY.md) |
-| **Extensibility** | Plugins (tools, hooks, providers, patterns, templates, adapters), scaffolding via `mercury new …`; see [docs/EXTENDING.md](docs/EXTENDING.md) |
+| **Extensibility** | Plugins (tools, hooks, providers, patterns, templates, adapters), scaffolding via `mercury new …`; see [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
 
-## What makes Mercury superior
+## Compared with Hermes Agent
 
-Mercury is built to be a **superior open-source alternative** to closed agents like OpenClaw and
-Hermes Agent. On top of a broad, familiar agent toolset it adds a coherent, **deterministically
-tested** (offline, mock-provider) set of differentiators:
-
-- **Jev decision engine** — a typed decision layer that routes models by task class / cost /
-  capability, judges risk to drive "smart" tool approvals, triages gateway messages and triggers
-  reflection, with a safe heuristic fallback when unconfigured.
-- **Self-evaluation harness** — `mercury eval [--tag <t>] [--json]` runs a built-in deterministic
-  benchmark against the agent (round-trip answers, explicit + natural-language tool dispatch,
-  tool-result grounding, memory writes) and reports pass/score so regressions are caught in CI.
-- **Resilient provider calls** — retryable errors retry with **exponential backoff + bounded jitter**
-  (configurable `llm.retryBackoffMs` / `llm.retryJitter`), non-retryable errors fail fast, a
-  per-model **circuit breaker** skips a model that keeps failing until it cools down, and a
-  cross-model fallback chain is attempted; every retry emits a structured `llm.retry` event. These
-  and the other reliability/efficiency primitives (saga/compensation, TTL cache, single-flight
-  coalescing) are documented in [docs/RELIABILITY.md](docs/RELIABILITY.md).
-- **Token + cost accounting** — per-call token counts and estimated cost (from per-1M-token model
-  rates) recorded to the usage ledger, emitted as events, and surfaced per-run by `mercury eval`.
-- **Live agentic status + traffic light** — instead of a static "Working", both the CLI and the Web UI
-  show a continuously-updating status derived from real bus transitions (current action, running
-  elapsed time, optional result/ETA), plus a traffic-light signal (all three states pulse): **🔴 red =
-  busy / actively processing, 🟡 yellow = not done but needs your input, 🟢 green = all activities
-  complete, ready for a new instruction**. The CLI renders a live single-line spinner (degrading to
-  plain lines on a non-TTY and honouring `NO_COLOR`); the Web UI shows an accessible status strip whose
-  text and dot pulse in every colour over the existing stream (disabled under reduced-motion). ETAs are
-  shown only when genuinely derivable — never fabricated. Dependency-free.
-
-See **[docs/COMPARISON.md](docs/COMPARISON.md)** for the full, honestly-scoped feature-by-feature
-table, **[docs/GAPS.md](docs/GAPS.md)** for the command-level gap analysis vs Hermes plus a
-prioritized roadmap, and [STATUS.md](STATUS.md) for what is tested vs not yet run against real services.
+What Mercury adds, and what it still lacks, is in the [comparison](docs/COMPARISON.md) and the [list of gaps](docs/GAPS.md).
 
 ## Architecture
 
@@ -468,7 +378,7 @@ tests and commit the result.
 - **Web chat:** choose **Project** next to the message box and enter the address of a git repository. Commands run in a container that sees
   only this folder.
 - **Terminal:** `cd my-project`, then `mercury code "Run the tests and fix what fails"`.
-- **Editor:** Mercury works in the folder the editor has open, see the next section.
+- **Editor:** Mercury works in the folder the editor has open, see [Editors](docs/INTEGRATION_GUIDE.md#editors).
 
 You decide how much Mercury may do on its own: **Plan** only reads and answers with a plan, **Ask** shows every change first, **Auto** works alone
 and asks for risky commands and before anything leaves the folder. More: `mercury help code-mode` ([page](docs/help/code-mode.md)).
@@ -478,134 +388,42 @@ and asks for risky commands and before anything leaves the folder. More: `mercur
 It needs Docker. Mercury commits, but does not push. More: `mercury help project-folders`
 ([page](docs/help/project-folders.md)).
 
-## Using Mercury with Zed / ACP editors
+## Connect other programs and services
 
-Mercury can act as a coding agent for editors that speak the [Agent Client
-Protocol](https://agentclientprotocol.com) (ACP, by Zed Industries) — the editor is the *client*,
-Mercury is the agent subprocess. Point Zed at the `mercury acp serve` command in your
-`settings.json`:
+The [integration guide](docs/INTEGRATION_GUIDE.md) shows for each one how to set it up and says what was tried with the real service.
 
-```jsonc
-{
-  "agent_servers": {
-    "Mercury": {
-      "type": "custom",
-      "command": "mercury",
-      "args": ["acp", "serve"]
-    }
-  }
-}
-```
-
-Then open Zed's agent panel, press **+** and choose **Mercury**. Two menus below the message box show the mode (Plan, Ask, Auto or Chat) and the model; choose another one there at any time. Zed remembers your choice for new threads.
-The line `"type": "custom"` matters: without it Zed forgets the command as soon as you choose a mode or a model, and the next start fails with "not registered".
-(Any ACP-capable client can use Mercury; it only has to start `mercury acp serve`. Tried in Zed 1.33.0.)
-
-![Mercury in the editor Zed: the steps with their files, the lines that would change, and the choices Allow once, Allow all file changes and Reject](docs/screenshots/code-mode-zed.png)
-
-**Stdio contract.** ACP is JSON-RPC 2.0 as **newline-delimited JSON** (one message per line) over
-the subprocess's stdin/stdout — *not* LSP `Content-Length` framing. `stdin`/`stdout` are reserved
-for the protocol (Mercury logs to stderr); the command is non-interactive. Request ids are always a
-string or integer (never `null`), and each message is handled individually (no JSON-RPC batching).
-
-**Implemented methods / capabilities.**
-
-- `initialize` — negotiates the integer protocol version and exchanges capabilities. Mercury
-  advertises `loadSession=true` and `authMethods: []` (no auth — Mercury brings its own LLM
-  config), and captures the client's `fs` / `terminal` capabilities.
-- `session/new` → `sessionId`, `session/load`, `session/list` — new and earlier conversations, isolated per-session history + working dir. The mode and the
-  model of a session are menus of the editor (`configOptions`, `session/set_config_option`).
-- `session/prompt` — drives Mercury's agent loop and **streams** `session/update` notifications:
-  `agent_message_chunk` as the assistant text is produced, plus a `tool_call` (status
-  `in_progress`) and a `tool_call_update` (`completed` / `failed`) for each tool it runs, then
-  answers with a `stopReason` (`end_turn` / `cancelled` / ...).
-- `session/cancel` (notification) — **aborts the in-flight turn** (model generation + running tool
-  calls) and concludes it with `stopReason: "cancelled"`.
-- **Agent→client requests** (used when the client advertises the matching capability):
-  `session/request_permission` routes Mercury's permission-engine ASK decisions to the editor and
-  honors the reply; `fs/read_text_file` / `fs/write_text_file` let the editor serve unsaved buffer
-  contents (Mercury falls back to its own disk file tools when no `fs` capability is advertised).
-- Vendor extensions `_mercury/tools/list` / `_mercury/tools/call` reach Mercury's full tool surface
-  (ACP reserves the `_` prefix). `mercury acp info|methods` print the protocol surface (`--json`).
-
-**Limitations (deferred).** There is no
-`auth/*` (no auth advertised); `terminal/*` client methods are not used — terminal work falls back
-to Mercury's own terminal tool; and image/audio prompt blocks degrade to text.  Long-lived
-streams reconnect rather than assume a fixed ceiling.
-
-## External memory providers
-
-Mercury can mirror its facts to one external memory service and merge its results into recall. Each
-provider is a bundled plugin that is **off until you select it**; secrets are always removed from what it
-receives, and deleting a local fact also deletes the provider copy.
-
-```
-mercury plugins install memory-<name>    # 1. install the bundled plugin (mem0, hindsight or supermemory)
-# 2. put its variables into ~/.mercury/.env (table below)
-mercury memory provider use <name>       # 3. select it, then restart Mercury
-mercury memory provider status           # 4. expect ACTIVE and "Health: OK"
-mercury memory remember "My favourite city is Lisbon"
-mercury memory recall "Which city do I like?"   # 5. local fact plus provider hits
-mercury memory provider off              # stop all traffic (restart afterwards)
-```
-
-| Provider | Plugin | Runs | Variables | Help |
-|---|---|---|---|---|
-| Mem0 | `memory-mem0` | self-hosted server (port 8888) or Mem0 Platform | `MEM0_MODE`, `MEM0_BASE_URL`, `MEM0_API_KEY`, `MEM0_AGENT_ID`, `MEM0_INFER` | `mercury help memory-mem0` |
-| Hindsight | `memory-hindsight` | Docker (port 8888) or Hindsight Cloud; adds the `hindsight_reflect` tool (asks for approval) | `HINDSIGHT_BASE_URL`, `HINDSIGHT_API_KEY`, `HINDSIGHT_BANK_TEMPLATE`, `HINDSIGHT_BUDGET` | `mercury help memory-hindsight` |
-| Supermemory | `memory-supermemory` | Supermemory cloud or a local server (`npx supermemory local`, port 6767); adds the read-only `supermemory_profile` tool | `SUPERMEMORY_BASE_URL`, `SUPERMEMORY_API_KEY`, `SUPERMEMORY_NAMESPACE`, `SUPERMEMORY_SEARCH_MODE` | `mercury help memory-supermemory` |
-
-A provider on localhost or the LAN needs `memory.external.allowPrivateNetworks: true`. Mem0's server and
-Hindsight both default to port 8888: to run both, move one (for example Hindsight with `-p 8889:8888`).
-Writes wait for the provider's LLM, so raise `memory.external.timeoutMs` (30000 for Mem0, 60000 for
-Hindsight and Supermemory). Turn sync (`memory.external.syncTurns`) is off by default. The Web UI shows the
-active provider in the Memory panel (card "External memory provider"), with a **Check health** button.
-
-All three passed a live test with self-hosted servers and OpenRouter on 2026-12-19; the cloud variants are
-not live-tested yet. Known issue: forget by text fails on a local Supermemory server 0.0.9 (HTTP 500), so
-forget Supermemory facts by id. Step-by-step setups: `mercury help memory` and the provider help topics,
-[docs/HANDBOOK.md](docs/HANDBOOK.md) §5.10 and [STATUS.md](STATUS.md).
+| You want to use | Section |
+| --- | --- |
+| a language model from another service or on your computer | [Language models](docs/INTEGRATION_GUIDE.md#language-models) |
+| Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Teams and others | [Chat platforms](docs/INTEGRATION_GUIDE.md#chat-platforms) |
+| mail, calendars, Home Assistant | [Email](docs/INTEGRATION_GUIDE.md#email), [Calendars](docs/INTEGRATION_GUIDE.md#calendars), [Home Assistant](docs/INTEGRATION_GUIDE.md#home-assistant) |
+| tool servers, or Mercury as one | [MCP servers](docs/INTEGRATION_GUIDE.md#mcp-servers) |
+| GitHub and CI jobs | [Code hosting and CI](docs/INTEGRATION_GUIDE.md#code-hosting-and-ci) |
+| Zed and other editors with ACP | [Editors](docs/INTEGRATION_GUIDE.md#editors) |
+| Mem0, Hindsight, Supermemory | [Memory services](docs/INTEGRATION_GUIDE.md#memory-services) |
+| your own program | [Webhooks](docs/INTEGRATION_GUIDE.md#webhooks), [HTTP](docs/INTEGRATION_GUIDE.md#your-own-programs-over-http) |
 
 ## Documentation
 
-> **Start here: [docs/README.md](docs/README.md) — the documentation index.** It groups every guide
-> and help topic by audience (**user**, **developer**, **administrator**) and by task, so you can jump
-> straight to what you need.
+Each subject has one home. The [map of the documentation](docs/README.md) leads to it by role, by question and by feature.
 
-| Guide | For whom |
+| You want to | Read |
 | --- | --- |
-| **[docs/README.md](docs/README.md)** | **Documentation index** — all guides and help topics, organized by audience and task |
-| [docs/EASY_START.md](docs/EASY_START.md) | **Absolute-beginner guide** — the gentlest path from zero to a first working chat |
-| [docs/INSTALL_GUIDE.md](docs/INSTALL_GUIDE.md) | **New / non-technical users** — friendly, step-by-step: install, connect ChatLLM or Ollama (and optionally Jev), send prompts, create agents, change settings |
-| [docs/QUICK.md](docs/QUICK.md) | A fast, plain-language quick start |
-| [docs/HANDBOOK.md](docs/HANDBOOK.md) | **The end-to-end handbook** for users, admins and developers — one narrative from install to extending, with a task finder that maps everyday jobs to sections |
-| [docs/GUIDE.md](docs/GUIDE.md) | **The complete manual** — every CLI command, config key, tool, endpoint and extension point |
-| [docs/WEB_UI.md](docs/WEB_UI.md) | **Working with the web UI instead of the CLI** — start the server, sign in, and which panel replaces which command |
-| [docs/TOOLS.md](docs/TOOLS.md) | **Complete reference of all 127 built-in tools**, grouped by toolset (auto-generated from source) |
-| [docs/PROVIDERS.md](docs/PROVIDERS.md) | One-line LLM provider setups |
-| [examples/env/](examples/env/) | Copy-paste `.env` files for 15 LLM providers (OpenAI, Anthropic, OpenRouter, ChatLLM, Groq, Mistral, DeepSeek, Gemini, Ollama, …) |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/EXTENDING.md](docs/EXTENDING.md) | Design, security model, and how to extend Mercury |
-| [docs/RELIABILITY.md](docs/RELIABILITY.md) | **Reliability & efficiency patterns** — circuit breaker, saga/compensation, retry/backoff, TTL cache, single-flight, and the `llm.circuitBreaker` config keys |
-| [docs/WIKI.md](docs/WIKI.md) | **LLM Wiki** — ingestion-time knowledge synthesis (Karpathy's pattern): the `wiki_ingest`/`wiki_query`/`wiki_lint` tools, the `mercury wiki` CLI, directory layout and config keys |
-| [docs/ADDINS.md](docs/ADDINS.md) | **Add-Ins** — add tools, personalities and permission profiles by dropping declarative files into `<dataDir>/addins/`, no source edits; manifest format, layout, the `mercury addin` CLI |
-| [docs/PERMISSIONS.md](docs/PERMISSIONS.md) | **Per-agent/personality permission profiles** — the effective-policy merge (intersection / most-restrictive) semantics with a worked example, and the `mercury perms` CLI |
-| [docs/COMPARISON.md](docs/COMPARISON.md) | **Mercury vs Hermes Agent** — what Mercury adds beyond the parity baseline, honestly marked tested-vs-untested |
-| [docs/GAPS.md](docs/GAPS.md) | **Capability gaps vs Hermes** — command-level diff (real Hermes install vs this repo) of what Mercury still lacks, with a prioritized roadmap |
-| [STATUS.md](STATUS.md) | Honest tested-vs-untested status of every subsystem in the current release |
-| [CHANGELOG.md](CHANGELOG.md) · [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) | What changed in every release: the short notes, and the detailed history with test records |
+| install, start, update or remove Mercury | [Installation guide](docs/INSTALL_GUIDE.md) |
+| work with it | [User guide](docs/USER_GUIDE.md), cheat sheets for the [web interface](docs/Mercury_WebUI_Cheatsheet.pdf) and the [command line](docs/Mercury_CLI_Cheatsheet.pdf) |
+| run it for others | [Administration guide](docs/ADMIN_GUIDE.md), [Security model](docs/SECURITY.md) |
+| connect other programs and services | [Integration guide](docs/INTEGRATION_GUIDE.md) |
+| change or extend it | [Developer guide](docs/DEVELOPER_GUIDE.md), [Architecture](docs/ARCHITECTURE.md) |
+| look up a command, setting, tool, address, table or event | [Reference](docs/README.md#look-something-up) |
+| know what was tested | [Status](STATUS.md) |
+| see what changed | [Changelog](CHANGELOG.md), with all [details](docs/CHANGELOG_DETAILS.md) |
+
+`mercury help <topic>` and the panel **Help** show one topic for each feature, in English and German.
 
 ## Development
 
-```bash
-npm run build      # tsc project references
-npm test           # vitest (offline)
-npx eslint .       # lint
-```
-
-Configuration lives in `$MERCURY_HOME/config.yaml` (default `~/.mercury`). Use
-`mercury config get|set <key>` to manage it. Deployment files: `Dockerfile`, `Dockerfile.voice` (offline voice baked in), `docker-compose.yml`,
-`deploy/mercury.service` (systemd), `install.sh`. How the packages for the package managers are built is in
-[packaging/README.md](packaging/README.md).
+`npm install && npm run build && npm test`. The [developer guide](docs/DEVELOPER_GUIDE.md) explains the code and how to extend it,
+[CONTRIBUTING](CONTRIBUTING.md) how to send a change, and [packaging](packaging/README.md) how the packages are built.
 
 ## License
 

@@ -14,8 +14,9 @@ Mercury has per-user accounts with roles, plus API tokens for programmatic and M
 ## API tokens
 
 - `mercury token create <name> --scopes chat,mcp` prints a bearer token **once** — store it safely.
-- **Scopes** limit what a token may do (e.g. `chat`, `mcp`, `skills.manage`, `tools.manage`,
-  `config.manage`). A token never has more power than its scopes.
+- **Scopes** limit what a token may do `chat`, `agent`, `workflow`, `memory`,
+  `skills`, `tools`, `schedule`, `mcp`, `admin`, `read`, or `*` for all. A token never has more power than its scopes
+  or than the role of its owner.
 - Tokens are listed, created and revoked under Web UI → **Account & tokens**; revoke a leaked token
   immediately there.
 

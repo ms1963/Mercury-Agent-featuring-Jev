@@ -70,7 +70,7 @@ cron-scheduled). It starts a subagent for each enabled skill (`teamNews`, `calen
 for the profile does not depend on the Proactive switch; `config.profile.learnFromReflection` controls it. In the
 Web UI the **Companion** panel beside the chat shows the suggestions, which can be kept, dismissed or sent into
 the main chat. CLI: `mercury user-profile show|reflect`, `mercury proactive ... daemon`; slash commands
-`/profile` and `/reflect`. See [EXTENDING.md](EXTENDING.md#proactive-agent--user-profile) and
+`/profile` and `/reflect`. See [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) and
 [user-profile.example.json](user-profile.example.json).
 
 **Calendar and morning briefing (Mercury-only).** The `calendar` skill reads a file-backed calendar.
@@ -81,7 +81,7 @@ read-only gateway adapter `calendar` (`packages/gateway/src/adapters/calendar.ts
 meeting preparation. The `morningBriefing` skill (`packages/core/src/proactive/briefing.ts`) combines the top
 priorities, today's meetings with their preparation, and the pending companion items: on demand through
 `mercury proactive briefing` or `/briefing`, and at the end of each daemon cycle in the Companion panel. See
-[EXTENDING.md](EXTENDING.md#calendar-adapter).
+[DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md).
 
 ---
 
@@ -178,7 +178,7 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
    `${SECRET:key}` (default/configured backend) references; it only ever touches `${SECRET:...}` and
    leaves the MCP preset `${ENV_VAR}` substitution untouched, so the two coexist. Resolution is wired
    into the real connect path (`packages/runtime/src/mercury.ts` expands `config.mcp.servers` before
-   `mcp.connectAll`, logging only the *count* of unresolved refs — never keys or values) and exposed as a
+   the connection to all MCP servers, logging only the *count* of unresolved refs — never keys or values) and exposed as a
    library (`secretResolverFromConfig`, `expandSecretsDeep`, `scanSecretRefs`). CLI: `backends` (configured
    backends + availability), `list` (refs in the live config with resolve status), `get <ref>` (resolve a
    single reference — **masked unless `--reveal`**), `resolve [--config <path>]` (scan a config and report
@@ -294,7 +294,7 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
     grounded-edge dropping, DOT export, timeline ordering + range/kind/limit filtering, and the empty
     cases; EN/DE help in `docs/help/memory-graph.md` + `docs/help/journey.md` (and `docs/help/de/…`).
     External memory providers (`mercury memory provider`: Mem0, Hindsight, Supermemory) are described in the
-    [Handbook, §5.10](HANDBOOK.md#510-external-memory-providers).
+    [Handbook, §5.10](USER_GUIDE.md).
 12. ✅ **Done — Shell hooks (`mercury hooks`)** — run a configured **shell command at a real lifecycle
     event**. Hooks bind to the curated HookManager interception points that already fire in the runtime
     (`run_start`/`run_end`, `before_llm_call`/`after_llm_call`, `before_tool_call`/`after_tool_call`,

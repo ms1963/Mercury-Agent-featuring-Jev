@@ -62,7 +62,7 @@ configured provider when a task calls for it. Keep only one `MERCURY_MODEL` line
 ## Model names change
 
 The `MERCURY_MODEL` value in each file is a sensible current default. Swap in any model the
-provider offers — the format is always `provider/model-name`. Run `mercury models` to see what
+provider offers — the format is always `provider/model-name`. Run `mercury model` to see what
 Mercury currently knows about.
 
 ## Security

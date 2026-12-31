@@ -122,6 +122,8 @@ export const ConfigSchema = z.object({
       /** Trust X-Forwarded-* headers (only behind a reverse proxy you control). Default off so
        *  clients cannot spoof their IP to evade the rate limiter. */
       trustProxy: z.union([z.boolean(), z.string(), z.number()]).default(false),
+      /** Agents that may answer at the same time over the web interface and the API; further messages wait. */
+      maxConcurrentAgents: z.number().int().min(1).default(8),
     })
     .prefault({}),
 

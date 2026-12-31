@@ -18,10 +18,10 @@ you add capability without touching the core.
 
 ## Managing extensions
 
-- `mercury plugin list | install <pkg> | remove <name> | update <name>` manage installed plugins.
+- `mercury plugins list | install <pkg> | remove <name> | update <name>` manage installed plugins.
 - `mercury skills install <folder|git-url>` installs skill packs (validated for AgentSkills.io
   compliance before install — non-compliant packs are rejected with a clear error).
 - Hooks let you run logic at lifecycle points (`mercury help hooks`); the self-extension subsystem can
   synthesise tools on demand (`mercury help selfextend`, off by default).
 
-See `docs/EXTENDING.md` in the repository for the full guide, interfaces and examples.
+See `docs/DEVELOPER_GUIDE.md` in the repository for the full guide, interfaces and examples.

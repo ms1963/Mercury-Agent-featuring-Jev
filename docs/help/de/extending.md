@@ -19,7 +19,7 @@ lauffähiges Grundgerüst, sodass du Funktionen hinzufügst, ohne den Kern anzuf
 
 ## Erweiterungen verwalten
 
-- `mercury plugin list | install <Paket> | remove <Name> | update <Name>` verwaltet installierte
+- `mercury plugins list | install <Paket> | remove <Name> | update <Name>` verwaltet installierte
   Plugins.
 - `mercury skills install <Ordner|git-URL>` installiert Skill-Pakete (vor der Installation auf
   AgentSkills.io-Konformität geprüft — nicht konforme Pakete werden mit einer klaren Fehlermeldung
@@ -27,5 +27,5 @@ lauffähiges Grundgerüst, sodass du Funktionen hinzufügst, ohne den Kern anzuf
 - Hooks erlauben Logik an Lebenszyklus-Punkten (`mercury help hooks`); das Self-Extension-Subsystem
   kann bei Bedarf Tools synthetisieren (`mercury help selfextend`, standardmäßig aus).
 
-Die vollständige Anleitung, Schnittstellen und Beispiele findest du in `docs/EXTENDING.md` im
+Die vollständige Anleitung, Schnittstellen und Beispiele findest du in `docs/DEVELOPER_GUIDE.md` im
 Repository.

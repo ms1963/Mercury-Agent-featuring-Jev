@@ -32,8 +32,8 @@ export function scaffoldAddin(name: string, baseDir: string): AddinScaffoldResul
       `# Polyglot tool folders (each holds a tool.json), relative to this add-in dir:\n` +
       `tools:\n  - tools/${id}_echo\n\n` +
       `# Per-personality/agent permission profiles (UserPolicy shape). A profile can only\n` +
-      `# further RESTRICT the acting user, never escalate. See docs/PERMISSIONS.md.\n` +
-      `permissions:\n  ${id}:\n    deniedToolsets: [shell]\n    maxToolRisk: safe\n`,
+      `# further RESTRICT the acting user, never escalate. See docs/ADMIN_GUIDE.md.\n` +
+      `permissions:\n  ${id}:\n    deniedToolsets: [terminal]\n    maxToolRisk: safe\n`,
     [`personalities/${id}.md`]:
       `# ${name}\n\nYou are ${name}, a focused assistant contributed by the "${name}" add-in. ` +
       `Be concise and helpful, and stay within your permitted tools.\n`,

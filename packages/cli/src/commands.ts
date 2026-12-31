@@ -384,7 +384,7 @@ export async function doctor(m: Mercury): Promise<void> {
     ['Node.js >= 22', Number(process.versions.node.split('.')[0]) >= 22, 'install Node 22+'],
     ['data dir writable', existsSync(m.config.dataDir), m.config.dataDir],
     ['users exist', m.users.count() > 0, 'run `mercury setup`'],
-    ['real LLM provider (REQUIRED)', m.providers.list().some((p) => p.id !== 'mock'), 'run `mercury setup`, or configure chatllm / openrouter / ollama / lmstudio / openai-compatible / anthropic (see docs/PROVIDERS.md)'],
+    ['real LLM provider (REQUIRED)', m.providers.list().some((p) => p.id !== 'mock'), 'run `mercury setup`, or configure chatllm / openrouter / ollama / lmstudio / openai-compatible / anthropic (see docs/INSTALL_GUIDE.md)'],
     ['Jev decisions (optional, needs an OpenRouter key)', m.decisions.chain()[0] === 'jev', `optional; current chain: ${m.decisions.chain().join(' → ')}`],
     ['python3 (execute_code, polyglot)', has('python3'), 'optional'],
     [`Docker daemon reachable${probe.version ? ` (server ${probe.version})` : ''}`, probe.reachable, `${wantsDocker ? 'REQUIRED for isolated execution' : 'optional'}: ${probe.error ?? 'not reachable'} - start Docker (Docker Desktop on macOS/Windows, \`sudo systemctl start docker\` on Linux)`],
@@ -435,7 +435,7 @@ export async function importAgent(m: Mercury, a: Args): Promise<void> {
 export async function newCmd(a: Args): Promise<void> {
   const [, kind, name] = a._;
   const r = scaffold(need(kind, 'mercury new tool|skill|workflow|adapter|plugin <name> [--lang python|js|go|cpp|java]') as ExtensionKind, need(name, 'name'), flag(a, 'dir') ?? mercuryHome(), { language: flag(a, 'lang') as never });
-  out(`Created ${r.path}\n${r.files.map((f) => `  ${f}`).join('\n')}\nSee docs/EXTENDING.md. Tools and skills hot-reload; restart for plugins/adapters.`);
+  out(`Created ${r.path}\n${r.files.map((f) => `  ${f}`).join('\n')}\nSee docs/DEVELOPER_GUIDE.md. Tools and skills hot-reload; restart for plugins/adapters.`);
 }
 
 /**
@@ -1364,7 +1364,7 @@ export async function permsCmd(m: Mercury, a: Args): Promise<void> {
     return out(
       `Permission profile "${name}":\n${JSON.stringify(profile, null, 2)}\n\n` +
         `Note: this profile only further RESTRICTS the acting user — the effective policy is the\n` +
-        `intersection of this profile and the user's own base policy (see docs/PERMISSIONS.md).`,
+        `intersection of this profile and the user's own base policy (see docs/ADMIN_GUIDE.md).`,
     );
   }
   throw new Error('usage: mercury perms [list|show <personality>]');

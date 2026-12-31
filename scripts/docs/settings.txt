@@ -1,0 +1,553 @@
+# Text of docs/reference/CONFIGURATION.md: one line per setting, "key: what it does".
+# `node scripts/gen-reference.mjs` adds type and default value, which it reads from
+# packages/core/src/config/schema.ts. A setting without a line here fails the test
+# tests/docs-complete.test.ts. "## name" begins a section, the lines up to the first key are its introduction.
+
+## General
+dataDir: Folder for the database, workspaces, skills and all other data. Empty: `~/.mercury`, or the folder in `MERCURY_HOME`. Everything else in this list that says "in the data folder" means this one.
+locale: Language of the interface and of messages that Mercury writes itself, for example `en` or `de`. Each user can choose another one.
+logLevel: How much goes into the log.
+debug: Writes more about what happens inside, and shows causes of errors to the caller. Only for finding errors.
+
+## server
+The web server behind the interface and the HTTP API.
+server.host: Address the server listens on. `127.0.0.1` allows only this computer.
+server.port: Port the server listens on.
+server.publicUrl: Address under which people reach Mercury from outside, such as `https://mercury.example.com`. Chat adapters need it to check signatures (SMS) and to print the right webhook address (Discord).
+server.rateLimit.windowMs: Length of the period in which requests are counted, in ms.
+server.rateLimit.max: Requests to `/api` one IP address may send in this period; more get the answer 429.
+server.maxBodyBytes: Largest request in bytes. Uploads in conversations must fit in here, too.
+server.trustProxy: Believe the `X-Forwarded-*` headers. Switch it on only behind a reverse proxy of your own; otherwise a client could pretend to be another address and escape the rate limit.
+server.maxConcurrentAgents: Agents that may answer at the same time over the web interface and the API, for all users together. Further messages wait in line.
+
+## auth
+auth.tokenTtlHours: How long a sign-in lasts, in hours.
+auth.allowRegistration: May people create an account themselves? The very first account can always be created, and it becomes administrator.
+auth.apiTokenMaxTtlDays: Longest life of an API token in days. Tokens made without an end get this one. `0` means no limit.
+
+## llm
+Providers and models. The integration guide lists the providers with their addresses and keys.
+llm.defaultModel: Model for everything that does not name another one, written `provider/model`. `auto` leaves the choice to the router.
+llm.providers: The providers, each under a name you choose.
+llm.providers.<name>.type: Kind of provider: `openai`, `anthropic`, `openrouter`, `chatllm`, `ollama`, `lmstudio` or `openai-compatible`. Required.
+llm.providers.<name>.baseUrl: Address of the service. Needed for `openai-compatible`; the others know theirs.
+llm.providers.<name>.apiKey: The key itself. Better use `apiKeyEnv`, so that no key is in this file.
+llm.providers.<name>.apiKeyEnv: Name of the environment variable that holds the key.
+llm.providers.<name>.headers: Further HTTP headers for each request to this provider.
+llm.providers.<name>.enabled: `false` takes the provider out of use and keeps its settings.
+llm.models: The models, one entry each. A model that is not listed can be used as well; Mercury then assumes usual values for it.
+llm.models[].id: `provider/model`, for example `openai/gpt-4o-mini`.
+llm.models[].displayName: Name shown in lists.
+llm.models[].params: Fields for each request to this model, for example `{ temperature: 0.7, top_p: 0.9 }`. `temperature: null` sends none, which some models require.
+llm.models[].tags: What the model is good at, such as `code`, `reasoning`, `fast`, `cheap`, `vision`, `private`. The router prefers models whose tags fit the task.
+llm.models[].quality: How good the model is, from 0 to 1. The router uses it.
+llm.models[].costPer1MInput: US dollars for a million input tokens. Costs, budgets and the router depend on it.
+llm.models[].costPer1MOutput: US dollars for a million output tokens.
+llm.models[].costPer1MCached: US dollars for a million input tokens that the provider took from its cache. Unset: a tenth of the input price for Claude, the full price for others.
+llm.models[].latencyMs: Usual time until the answer begins, in ms. The router uses it.
+llm.models[].contextWindow: Tokens the model can take in at once. Mercury shortens long conversations so that they fit.
+llm.models[].maxOutputTokens: Longest answer in tokens. Unset: the provider decides.
+llm.models[].tools: Can the model call tools itself? With `false`, Mercury describes the tools in the text (see `agent.textReactFallback`).
+llm.models[].vision: Can the model see images?
+llm.models[].audio: Can the model hear audio?
+llm.models[].json: Says that the model can answer in JSON. Kept as information; Mercury does not use it.
+llm.models[].lane: Place in the choice by cost: `local` for models on own hardware that cost nearly nothing, `frontier` for expensive strong ones, `default` for the rest.
+llm.models[].enabled: `false` takes the model out of use and keeps its entry.
+llm.retries: How often a request is repeated after a passing error, before another model is tried.
+llm.timeoutMs: Longest time for one request in ms. For an answer that arrives piece by piece it is the longest pause; in total the answer may take ten times as long.
+llm.retryBackoffMs: Pause before the first repetition in ms. It doubles with each further one.
+llm.retryJitter: Random share added to each pause, so that many requests do not come back at the same moment.
+llm.circuitBreaker.enabled: Leave out a model for a while when it keeps failing with passing errors (429, 5xx, network). Errors in the request itself do not count.
+llm.circuitBreaker.failureThreshold: Failures within `windowMs` after which the model is left out.
+llm.circuitBreaker.cooldownMs: How long it is left out before one trial request, in ms.
+llm.circuitBreaker.halfOpenSuccesses: Trial requests that must succeed before the model is used normally again.
+llm.circuitBreaker.windowMs: Period in which failures are counted, in ms.
+llm.fallback: Models to try in this order when the chosen one is not available: unknown model, missing or wrong key, no connection, rate limit, overload. Errors in the request itself (too long, not allowed) do not lead to another model. Command: `mercury fallback`.
+llm.fallback[].provider: Provider of this step.
+llm.fallback[].model: Model of this step.
+llm.fallback[].baseUrl: Other address for this step only.
+llm.routing: Fixed choice of a model by kind of task. The entry whose criteria all fit and that names the most of them wins. Command: `mercury route`.
+llm.routing[].provider: Provider of this entry.
+llm.routing[].model: Model of this entry.
+llm.routing[].criteria: Kinds of task: `general`, `code`, `reasoning`, `fast`, `cheap`, `vision`, `local`, `private`. An empty list or `default` fits everything.
+llm.default.provider: Other way to write `llm.defaultModel`: the provider. Counts only while `llm.defaultModel` is `auto`.
+llm.default.model: The model that belongs to it.
+llm.fallbacks: Other name for `llm.fallback`. Counts only while `llm.fallback` is empty.
+llm.fallbacks[].provider: Provider of this step.
+llm.fallbacks[].model: Model of this step.
+llm.fallbacks[].baseUrl: Other address for this step only.
+
+## router
+How Mercury chooses a model when none is named and `llm.defaultModel` is `auto`.
+router.enabled: Apply `router.rules` also when `llm.defaultModel` names a model. With `auto` the router always chooses, whatever is set here.
+router.weights.quality: Weight of `quality`.
+router.weights.cost: Weight of a low price.
+router.weights.latency: Weight of a short waiting time.
+router.rules: Fixed rules, looked at first. The first one that fits decides.
+router.rules[].match: Regular expression the task must match; upper and lower case do not matter.
+router.rules[].tags: Tags the task must have, for example `code` or `vision`.
+router.rules[].model: Model that is then used.
+router.fallback: Models to try afterwards, as `provider/model`. `llm.fallback` is the newer way.
+router.useDecisions: Let the decision policy choose among the best candidates.
+router.topK: How many candidates it gets.
+router.economics.enabled: Take the cheapest model that is good enough for the task. `false`: only the weights count.
+router.economics.localLaneMaxDifficulty: Up to this estimated difficulty (0 to 1) a task counts as simple and may go to a model of the lane `local`.
+router.economics.qualityMargin: How far `quality` of a model must lie above the estimated difficulty.
+
+## budgets
+Limits for tokens and money. Command: `mercury budget`.
+budgets.enabled: Apply the limits.
+budgets.adminBypass: Limits do not hold for administrators.
+budgets.rules: Limits per user, model and period.
+budgets.rules[].user: User id, or `*` for each user.
+budgets.rules[].model: Model id, or `*` for all models.
+budgets.rules[].period: Day or month, by UTC.
+budgets.rules[].maxTokens: Most tokens in this period.
+budgets.rules[].maxCost: Most US dollars in this period.
+budgets.perTask.enabled: Apply the limits for a single task.
+budgets.perTask.maxCost: Most US dollars one task may cost. Unset: no limit.
+budgets.perTask.maxTokens: Most tokens one task may use. Unset: no limit.
+budgets.perTask.onExceed: What happens at the limit: `halt` stops, `escalate` stops and asks a person.
+budgets.perTask.projectedSteps: Steps Mercury assumes for a task when it estimates what the task will cost.
+
+## decision
+The policy that answers small questions while an agent works: which model, which pattern, is this call safe, is this text an attack? See the help topic `decisions`.
+decision.provider: `jev` (a small model made for such questions, through OpenRouter), `llm` (the normal model) or `auto`: Jev when there is a key for OpenRouter, otherwise the normal model.
+decision.jev.model: Name of the Jev model at OpenRouter.
+decision.jev.baseUrl: Address of the service.
+decision.jev.apiKeyEnv: Variable that holds the key. When it is empty, the key of a configured OpenRouter provider is used.
+decision.jev.timeoutMs: Longest time for one decision in ms.
+decision.llmModel: Model for decisions with `llm`. `auto`: the default model.
+decision.thresholds.injection: From this probability on a text counts as an attempt to give the agent orders. The highest value of all parts of the text counts.
+decision.thresholds.toolApproval: From this probability on a call counts as harmless and runs without a question, where the approval mode allows that.
+decision.thresholds.triageReview: Below this confidence an incoming message is put aside for a person.
+decision.thresholds.retry: From this probability on the pattern `reflexion` tries once more.
+decision.thresholds.answerQuality: Below this value Mercury counts an answer as not good when it looks back.
+decision.use.routing: Use the policy to choose the model.
+decision.use.patternSelection: Use it to choose the way of working (`agent.pattern: auto`).
+decision.use.toolGate: Use it to judge calls of tools.
+decision.use.injection: Use it to find attacks in texts.
+decision.use.triage: Use it to sort incoming messages.
+decision.use.reflection: Use it to judge results.
+
+## agent
+agent.pattern: Way of working when none is named: `react` (act, look, act again), `cot` (think, then answer), `plan-execute`, `reflexion`, `critic`, `self-consistency`, `tot`, or `auto` (the decision policy chooses).
+agent.maxIterations: Most steps for one message. With a project folder, `tools.projectFolders.maxIterations` counts.
+agent.maxSubagents: Subagents one agent may have at the same time.
+agent.maxDepth: How deep subagents may start further ones.
+agent.personality: Personality when none is chosen.
+agent.temperature: How freely the model writes, from 0. A `temperature` in `params` of the model counts more.
+agent.textReactFallback: Describe tools in the text for models that cannot call them.
+agent.nudgeEvery: After this many turns of a conversation, Mercury reminds the model to consider whether something is worth remembering or worth a skill. `0`: never.
+agent.compression.threshold: Share of the context window from which older messages are summarised. It starts earlier when `maxOutputTokens` of the model needs more room.
+agent.compression.keepLast: Newest messages that are never summarised.
+agent.toolTimeoutMs: Longest time for one call of a tool in ms, unless the tool has its own limit.
+
+## memory
+What Mercury remembers about people and work. See the help topic `memory`.
+memory.memoryCharLimit: Largest size of `MEMORY.md` in characters.
+memory.userCharLimit: Largest size of `USER.md` in characters.
+memory.recallK: Remembered facts added to a message.
+memory.embeddings.provider: How texts are compared: `hash` works without a service, `openai` and `ollama` understand meaning better.
+memory.embeddings.model: Model for `openai` and `ollama`.
+memory.embeddings.dims: Length of the vectors. It must fit the model.
+memory.embeddings.baseUrl: Other address of the service.
+memory.governance.mode: `off`: no checks. `soft`: personal data is masked and each access is logged. `strict`: also rejects what the rules forbid.
+memory.governance.enforcePolicy: Ask the policies (`memory.read`, `memory.write`) for each access.
+memory.governance.pii.detect: Look for personal data (mail address, phone, card number, US social security number, IP address) in what is stored.
+memory.governance.pii.redact: Replace it by placeholders.
+memory.governance.pii.block: Reject such an entry instead. Only with `strict`.
+memory.retention.ttlDays: Delete facts after this many days. `0`: never.
+memory.retention.maxItemsPerNamespace: Most facts per user and namespace; the oldest go first. `0`: no limit.
+memory.namespaces.default: Namespace when none is named.
+memory.namespaces.allowed: Namespaces that may be used with `strict`. Empty: all.
+memory.knowledge.enabled: Use the knowledge base: documents you add, from which Mercury quotes.
+memory.knowledge.chunkChars: Size of the pieces a document is cut into, in characters.
+memory.knowledge.chunkOverlap: Characters that neighbouring pieces share.
+memory.knowledge.recallK: Pieces added to a message.
+memory.knowledge.maxIngestBytes: Largest document in bytes.
+memory.knowledge.ingestDir: Folder on the server from which documents may be added over HTTP by their path. Empty: not at all. The command line is not restricted.
+memory.external.provider: External memory service: `none`, `mem0`, `hindsight`, `supermemory` or the name of a plugin. Only one at a time.
+memory.external.redactPii: Mask personal data in what goes there. Keys and passwords are always removed.
+memory.external.maxRecall: Most entries of the service added to a message.
+memory.external.timeoutMs: Longest time for one request to it in ms, at least 100.
+memory.external.prefetch: Ask the service before each answer.
+memory.external.syncTurns: Send each finished turn there, if the service supports it.
+memory.external.retryQueueMax: Failed writes that wait for a second attempt.
+memory.external.retryDelayMs: Pause before this attempt in ms.
+memory.external.allowPrivateNetworks: Allow a service on this computer or in the local network.
+memory.external.allowedHosts: Hosts the service may use, such as `api.mem0.ai` or `*.example.com`. Empty: every public host. With a list, redirects are not followed.
+
+## skills
+Written instructions for kinds of tasks. See the help topics `skills` and `distilling`.
+skills.dirs: Further folders with skills.
+skills.autoCreate: Write a skill by itself after a successful longer task. Only in runs of administrators, because skills hold for everybody.
+skills.minToolCallsForSkill: Calls of tools a task must have had for that.
+skills.distill.enabled: Make skills with parameters from the steps of successful runs, and use approved ones again.
+skills.distill.autoApprove: Use such skills without approval.
+skills.distill.minToolCalls: Calls of tools a run must have had.
+skills.distill.matchMinSimilarity: How similar a task must be to use such a skill, from 0 to 1.
+skills.distill.dedupMinSimilarity: From this similarity on a new one counts as a new version of an existing one.
+skills.distill.minRunsBeforeRetire: Uses before one can be taken out of use automatically.
+skills.distill.retireBelowSuccessRate: Below this share of success it is taken out of use.
+skills.distill.maxSkills: Most of them kept; the oldest unused ones go first.
+
+## reflection
+reflection.enabled: Look back at each finished run.
+reflection.lessons: Write down what was learned.
+reflection.userModel: Write down preferences of the user.
+
+## tools
+What an agent may use and when it must ask. See the help topics `tools` and `security`.
+tools.disabled: Tools that are off, by name. Counts more than everything else.
+tools.enabled: Tools that are on although their toolset is off.
+tools.toolsets: Toolsets on or off, for example `browser: false`.
+tools.platforms: Settings for single platforms, by name (`telegram`, `web`, `cli` …).
+tools.platforms.<name>.disabledToolsets: Toolsets that are off on this platform.
+tools.approvals.mode: Who decides about calls that need approval: `manual` asks the person, `smart` lets the decision policy pass harmless ones, `auto` allows them, `deny` refuses them.
+tools.approvals.permissionMode: Coarse rule before all others: `plan` only reads, `default` changes nothing, `auto-edit` changes files without a question, `yolo` allows everything except the commands that are always forbidden (see the administrator guide).
+tools.approvals.timeoutMs: How long a question waits for an answer in ms.
+tools.approvals.noHandlerTimeoutMs: The same where nobody can answer and `unattended` is `wait`.
+tools.approvals.unattended: When nobody can answer: `gate` lets the decision policy pass harmless calls and refuses the rest, `deny` refuses all, `wait` waits for an answer over the API.
+tools.approvals.apiAnswerablePlatforms: Platforms whose questions are answered over the HTTP API, as the web interface does. Chat platforms where a person can answer need no entry.
+tools.approvals.toolStates: Traffic light per tool: `green` always runs, `yellow` always asks, `red` never runs. Without an entry the tools of the toolset `exec` and `delete_file` are red and all others green.
+tools.approvals.rules: Rules for calls that need approval, looked at from top to bottom; the first one that fits decides.
+tools.approvals.rules[].tool: Name of the tool; `*` stands for any characters.
+tools.approvals.rules[].toolset: Toolset of the tool.
+tools.approvals.rules[].risk: Risk level of the tool.
+tools.approvals.rules[].appliesTo: For whom the rule holds.
+tools.approvals.rules[].decision: `allow` runs, `deny` refuses, `gate` asks the decision policy, `ask` asks a person.
+tools.codeExecution.approval: Tools that run code (`execute_code`, `run_python`, `run_shell_script`, `terminal`, `process_start`): `ask` a person, `allow` or `deny`.
+tools.codeExecution.timeoutMs: How long this question waits in ms.
+tools.hostAccess.nonAdmin: Tools that reach the computer itself, used by people who are not administrators: `approve` needs the yes of an administrator, `deny` refuses, `allow` treats them like any other tool.
+tools.jail.roots: Folders in which file tools may work. Empty: the workspace of the user, on the command line the current folder. Project folders on this computer must lie inside, too.
+tools.jail.allowOutside: Allow all other folders as well.
+tools.projectFolders.image: Container image for project folders. `auto` builds one with git, Node.js, Python, a C compiler and ripgrep on first use, which takes a few minutes.
+tools.projectFolders.memory: Memory of such a container.
+tools.projectFolders.cpus: Processors of such a container.
+tools.projectFolders.maxIterations: Most steps for one message in a conversation with a project folder.
+tools.projectFolders.model: Model for conversations with a project folder. Empty: the default model. A model chosen by the user counts more.
+tools.codeMode.default: Mode of a new conversation with a project folder: `plan` reads and writes a plan, `ask` asks before it changes something, `auto` works alone, `off` is a normal conversation.
+tools.codeMode.extraTools: Tools or toolsets offered in addition to those for work on code, for example `browser`.
+tools.codeMode.finishCheck: Remind the model when it wants to finish without having tested changed files.
+tools.codeMode.approvalTimeoutMs: How long a question to the user waits in ms.
+tools.codeMode.shellUndo.enabled: Make changes that shell commands made to files reversible.
+tools.codeMode.shellUndo.maxFiles: Only for projects with at most this many files.
+tools.codeMode.shellUndo.maxMb: Only for projects of at most this size in MB.
+tools.codeMode.ownCopies.enabled: Give each subagent that changes files its own copy of the project, when several work at once.
+tools.codeMode.ownCopies.maxFiles: Only for projects with at most this many files; larger ones share one folder.
+tools.codeMode.ownCopies.maxMb: Only for projects of at most this size in MB.
+tools.codeMode.languageServers.enabled: Use language servers: find definitions and uses, rename, show errors right after a change.
+tools.codeMode.languageServers.afterEdit: Add the errors a change brought to its result.
+tools.codeMode.languageServers.trust: On the own computer, also start servers that run build scripts of the project (Rust, Java) in the modes `plan` and `ask`.
+tools.codeMode.languageServers.idleMinutes: Stop a server after this many minutes without a question.
+tools.codeMode.languageServers.maxRunning: Servers running at the same time, for all users together.
+tools.codeMode.languageServers.servers: Other command for a known language, or a further language.
+tools.codeMode.languageServers.servers.<name>.command: Command and arguments as a list, for example `["phpactor", "language-server"]`.
+tools.codeMode.languageServers.servers.<name>.extensions: File name endings that belong to it, for example `["php"]`.
+tools.codeMode.languageServers.servers.<name>.enabled: `false` switches this language off.
+tools.terminal.backend: Where shell commands run: `docker` in a container, `local` on this computer, `ssh` on another one, `auto` in a container when Docker answers and otherwise not at all. Plugins can add names.
+tools.terminal.dockerImage: Container image for shell commands.
+tools.terminal.ssh.host: Computer for `ssh`.
+tools.terminal.ssh.user: User name there.
+tools.terminal.ssh.keyPath: File with the private key.
+tools.terminal.timeoutMs: Longest time for a command in ms. The model may ask for up to 10 minutes.
+tools.terminal.envPassthrough: Names of environment variables that commands may see. Usually they see none that could hold a key. `["*"]` passes all; not recommended.
+tools.web.searchProvider: Service for web search. `searxng` needs `searxngUrl`, `brave` needs the variable `BRAVE_API_KEY`.
+tools.web.searxngUrl: Address of a SearXNG server.
+tools.web.braveUrl: Address of the Brave Search API. Change it for a service that speaks the same API.
+tools.web.allowPrivateNetworks: Allow web tools to open addresses in the local network. Off, so that a web page cannot send the agent there.
+tools.web.maxBytes: Most bytes read from a page.
+tools.web.render: `web_read` opens pages in a real browser, so that pages built by JavaScript are complete. The model can ask for it in a single call.
+tools.browser.backend: `playwright` starts its own browser, `cdp` uses a running Chrome, `fetch` only loads pages without a browser, `auto` tries `playwright` and then `fetch`.
+tools.browser.cdpUrl: Address of the running Chrome for `cdp`, for example `http://127.0.0.1:9222`.
+tools.image.provider: Service that makes images. `openai` is the only one and needs `OPENAI_API_KEY`.
+tools.image.model: Model for images.
+tools.executeCode.timeoutMs: Longest time for code the model runs, in ms.
+tools.executeCode.maxToolCalls: Calls of tools such code may make.
+tools.executeCode.backend: Where such code runs: `docker` (without network), `host`, or `auto`: with Docker if it answers. Without Docker it is refused, unless `tools.terminal.backend` is `local` or `ssh`.
+tools.executeCode.pythonImage: Container image for Python.
+tools.executeCode.nodeImage: Container image for JavaScript.
+tools.polyglotDirs: Folders with own tools in any language (see the developer guide).
+tools.polyglotBackend: Where such tools run: `host`, `docker` (without network, needs an image), or `auto`: with Docker when shell commands run there and an image is known, otherwise on the host.
+
+## mcp
+Connections to MCP servers, and Mercury as one. See the integration guide.
+mcp.servers: Servers Mercury connects to, each under a name you choose.
+mcp.servers.<name>.transport: `stdio` starts a program, `http` and `sse` call an address.
+mcp.servers.<name>.command: Program for `stdio`.
+mcp.servers.<name>.args: Its arguments.
+mcp.servers.<name>.env: Its environment variables. `${SECRET:name}` takes the value from a secret store.
+mcp.servers.<name>.url: Address for `http` and `sse`.
+mcp.servers.<name>.headers: HTTP headers for each request, for example `Authorization`.
+mcp.servers.<name>.include: Only these tools of the server. Empty: all.
+mcp.servers.<name>.exclude: Not these tools.
+mcp.servers.<name>.trust: What a server with `untrusted` returns is checked for hidden orders like a web page. `trusted` skips that.
+mcp.servers.<name>.allowSampling: May the server ask the model something through Mercury? You pay for it.
+mcp.servers.<name>.timeoutMs: Longest time for a call in ms. Unset: `agent.toolTimeoutMs`.
+mcp.servers.<name>.enabled: `false` keeps the entry and does not connect.
+mcp.server.enabled: Offer Mercury itself as MCP server over HTTP.
+mcp.server.path: Path of this server.
+
+## gateway
+Chat platforms, mail, SMS and webhooks. The integration guide describes each adapter with its settings.
+gateway.enabled: Switch the gateway on.
+gateway.continuity: `per-user`: a person continues the same conversation on each platform. `per-chat`: each chat has its own.
+gateway.pairing: Strangers get a code and can talk to Mercury only after it was approved. Never switch this off for a bot that others can find.
+gateway.triage: Let the decision policy sort incoming messages and put unclear ones aside.
+gateway.adapters: Settings of the adapters, each under its name. `enabled: true` switches one on.
+
+## scheduler
+scheduler.enabled: Run schedules.
+scheduler.tickMs: How often Mercury looks for work that is due, in ms.
+scheduler.maxRetries: Repetitions after a failed run.
+scheduler.timezone: Time zone of the schedules, for example `Europe/Berlin`. Unset: that of the computer. Command: `mercury timezone`.
+
+## attachments
+attachments.maxBytes: Largest attachment in bytes. `server.maxBodyBytes` must be larger.
+attachments.allowedKinds: Kinds of files that are accepted.
+attachments.scanCommand: Program that checks each upload, for example `clamdscan --no-summary`. The path is added; an exit code other than 0 rejects the file.
+
+## voice
+Speaking and listening. See the help topic `voice`.
+voice.stt.provider: Who writes down speech: `auto`, `local` (Mercury's own voice), `openai`, `openai-compatible`, `openrouter`, `whisper` or `command` (a program). `auto` takes OpenAI or OpenRouter when there is a key, otherwise the own voice.
+voice.stt.command: Program for `whisper` and `command`.
+voice.stt.model: Model of the service.
+voice.stt.baseUrl: Address of a service that speaks the API of OpenAI, for example an own server.
+voice.stt.apiKeyEnv: Variable that holds the key.
+voice.stt.format: Format of the answer the service is asked for (`json`, `text`).
+voice.tts.provider: Who speaks: `auto`, `local`, `openai`, `openai-compatible`, `openrouter`, `piper`, `edge-tts` or `command`.
+voice.tts.command: Program for `piper`, `edge-tts` and `command`.
+voice.tts.voice: Voice.
+voice.tts.baseUrl: Address of a service that speaks the API of OpenAI.
+voice.tts.apiKeyEnv: Variable that holds the key.
+voice.tts.model: Model of the service.
+voice.tts.format: Sound format the service is asked for (`mp3`, `wav`, `opus`).
+voice.wakeWord.command: Program that prints a line each time it hears a wake word. For own code that uses the voice service (`startWakeWord`); no part of Mercury itself starts it.
+
+## security
+See [Security](../SECURITY.md) and the administrator guide.
+security.injection.enabled: Look for texts that try to give the agent orders.
+security.injection.blockInput: Refuse such a message of a user. `false` only marks it.
+security.injection.toolOutput: Results of tools from outside (web pages, mail, untrusted MCP servers) in which orders are found, or that could not be checked: `block` keeps them from the model, `warn` passes them on with a warning, `off` does not check.
+security.redactSecrets: Remove keys and passwords from what is shown and logged.
+security.redactPiiInOutput: Remove personal data from answers.
+security.audit: Write the audit log, whose entries are chained by hashes.
+security.grants.enabled: Sensitive actions need a permission that was given for this task and ends by itself.
+security.grants.defaultTtlMs: How long such a permission lasts in ms.
+security.grants.maxTtlMs: Longest time that can be asked for, in ms.
+security.policies.enabled: Check calls against the policies before they run.
+security.policies.builtins: Use the built-in policies: payments above a limit and mail to other domains need approval.
+security.policies.paymentApprovalThreshold: Payments up to this amount need no approval.
+security.policies.currency: Currency of this amount.
+security.policies.allowedEmailDomains: Domains to which mail may go without approval.
+security.policies.rules: Own policies. The first `allow` that fits ends the check; otherwise `deny` counts before `approve`.
+security.policies.rules[].id: Name of the policy.
+security.policies.rules[].description: What it is for; shown when it applies.
+security.policies.rules[].tool: Tools it holds for; `*` stands for any characters.
+security.policies.rules[].effect: `allow`, `deny`, or `approve` (ask a person).
+security.policies.rules[].maxAmountField: Argument that holds an amount.
+security.policies.rules[].maxAmount: The policy applies when the amount is larger.
+security.policies.rules[].field: Argument whose value is checked.
+security.policies.rules[].allowedValues: The policy applies when the value is not in this list; `*` stands for any characters.
+security.policies.rules[].whenTainted: Apply only when the conversation contains text from outside.
+
+## verification
+Checks that show whether a task is really done.
+verification.enabled: Allow checks.
+verification.confidenceThreshold: Below this confidence a result does not count as done.
+verification.escalate: Then hand the case to a person.
+verification.checks: Kinds of checks that are carried out.
+verification.autoVerify: Let a model check each finished run. This costs one more request per run.
+
+## reliability
+Recordings, artificial faults and service level goals.
+reliability.record: Record finished runs, so that they can be played again as tests.
+reliability.chaos.enabled: Make calls fail on purpose, to test how the agent copes. Never in normal operation.
+reliability.chaos.failureProbability: Share of calls that fail.
+reliability.chaos.timeoutProbability: Share of calls that hang.
+reliability.chaos.latencyMs: How long these hang in ms.
+reliability.chaos.tools: Only these tools. Empty: all.
+reliability.chaos.seed: Fixed start value, so that a test can be repeated.
+reliability.slo.targetSuccessRate: Goal for the share of successful runs.
+reliability.slo.maxInterventionRate: Goal for the share of runs that needed a person.
+reliability.slo.maxCostPerTask: Goal for the average cost of a run in US dollars.
+reliability.slo.windowDays: Days that are counted.
+
+## profile
+The structured user profile. See the help topic `profile`.
+profile.enabled: Use the profile.
+profile.path: File of the profile. Empty: `user-profile.json` in the data folder.
+profile.learnFromReflection: Add observations from finished runs.
+
+## proactive
+Work Mercury does without being asked: background tasks, events, digest. See the administrator guide.
+proactive.enabled: Switch everything in this section on.
+proactive.interruptThreshold: From this priority on an event is reported at once; below it goes into the digest.
+proactive.digestCron: When the digest is sent, as a cron expression.
+proactive.daemon.enabled: Work in the background on the proactive skills.
+proactive.daemon.intervalMinutes: How often, in minutes.
+proactive.daemon.cron: Instead of the interval, a cron expression. Counts only when it differs from the default.
+proactive.daemon.maxPerRun: Skills carried out each time.
+proactive.dedup.enabled: Do not report the same thing twice.
+proactive.dedup.rerunHours: Shortest time between two runs of a skill on the same subject. A skill can set its own with `metadata.rerunHours`.
+proactive.dedup.windowDays: How long Mercury remembers what it reported.
+proactive.skills: Proactive skills on or off, by name. A skill without an entry is on.
+proactive.calendar.file: JSON file with appointments. Empty: `calendar.json` in the data folder. For real calendars see the integration guide.
+proactive.delivery.platform: Where reports go: `web` or the name of an adapter.
+proactive.delivery.target: Chat, channel or address there.
+proactive.rules: Rules that turn an event into a task.
+proactive.rules[].id: Name of the rule.
+proactive.rules[].description: What it is for.
+proactive.rules[].source: Source of the event, for example `email` or `ci`; `*` stands for any characters.
+proactive.rules[].kind: Kind of event, for example `build.failed`.
+proactive.rules[].contains: Text that must occur in title or body.
+proactive.rules[].action: Task for the agent. `{{title}}` and `{{body}}` are replaced.
+proactive.rules[].priority: Priority from 0 to 1.
+proactive.rules[].route: Always report at once (`interrupt`) or always in the digest (`digest`). Unset: by priority.
+
+## observability
+observability.recordEvents: Store all events in the database. The Runs panel and the debugger need them.
+observability.otlpEndpoint: Address of an OpenTelemetry collector, for example `http://localhost:4318`. Traces go to `/v1/traces` below it.
+observability.metrics: Offer `/metrics` for Prometheus.
+observability.metricsToken: Token for `/metrics`. Without it only this computer and administrators can read them.
+
+## replay
+Go back in a finished run and continue from there. See the help topic `replay`.
+replay.enabled: Keep what is needed for that.
+replay.retainTraces: Runs that are kept.
+replay.persistDeltas: Also store the state after each step. Needs more space and is faster.
+
+## wiki
+The LLM Wiki: pages that Mercury writes and keeps in order. See the help topic `wiki`.
+wiki.enabled: Offer the wiki.
+wiki.dir: Folder of the wiki. Empty: `wiki` in the data folder.
+wiki.scope: One wiki for all users (`shared`) or one each (`user`).
+wiki.schemaFile: File in the wiki with its own rules.
+wiki.stubMinChars: The check reports pages shorter than this.
+wiki.autoContext: Add pages that fit a message to the answer. Never for messages from strangers.
+wiki.autoContextPages: Most pages for that.
+wiki.autoContextChars: Most characters for that.
+
+## addins
+Own tools, personalities and permission profiles as folders. See the developer guide.
+addins.enabled: Load add-ins.
+addins.dir: Folder with add-ins. Empty: `addins` in the data folder.
+
+## permissions
+permissions.dir: Folder with permission profiles for agents and personalities. Empty: `permissions` in the data folder.
+
+## learning
+Learning from finished runs without a model call. See the help topic `learning`.
+learning.enabled: Learn from finished runs.
+learning.hints.enabled: Add a hint from the most similar successful run.
+learning.hints.maxExamples: Runs summarised in the hint.
+learning.hints.minSimilarity: How similar a run must be, from 0 to 1.
+learning.hints.lookback: Newest runs that are searched.
+learning.routing.enabled: Prefer models that did well on similar tasks.
+learning.routing.minSamples: Runs needed before that counts.
+learning.routing.minSuccessRate: Share of success a model needs for it.
+learning.playbooks.enabled: Remember which remedy helped against which error.
+learning.playbooks.minOccurrences: How often an error must have occurred.
+learning.playbooks.minSimilarity: How similar a task must be, from 0 to 1.
+
+## composition
+Skills that call other skills and tools (`skill_compose`).
+composition.enabled: Allow that.
+composition.maxDepth: How deep skills may call each other.
+composition.maxSteps: Most steps in total.
+composition.cache.enabled: Reuse results of equal steps.
+composition.cache.ttlMs: For how long, in ms.
+composition.cache.maxSize: Most stored results.
+
+## workflows
+workflows.planner.enabled: Reserved for choosing the workflow template `planner-executor` automatically. By name it can always be used.
+workflows.planner.minSteps: Fewest steps of a plan.
+workflows.planner.targetSteps: Steps the planner aims at.
+workflows.planner.maxSteps: Most steps.
+workflows.planner.replanOnFailure: Make a new plan for the rest after a failed step, instead of stopping.
+
+## evals
+Test suites for agents and automatic tuning. See the help topic `evals`.
+evals.enabled: Offer test suites.
+evals.retainScores: Results kept per suite.
+evals.weights.passRate: Weight of passed cases in the overall score.
+evals.weights.cost: Weight of low cost.
+evals.weights.intervention: Weight of few interventions by people.
+evals.weights.similarity: Weight of similarity to the expected answer.
+evals.costCeiling: US dollars per task that count as the worst value for cost; tuning may not exceed it.
+evals.autotune.enabled: Allow Mercury to try changes to its own settings against a suite.
+evals.autotune.minImprovement: Improvement of the score a change must bring.
+evals.autotune.maxProposals: Changes tried per request.
+evals.autotune.autoApply: Use a successful change without approval.
+
+## bundles
+Skills, workflows, a personality, policies and MCP servers in one file, to pass on. See the help topic `bundles`.
+bundles.enabled: Allow export and installation.
+bundles.dir: Folder for bundles. Empty: `bundles` in the data folder.
+bundles.signingSecret: Secret with which bundles are signed. The default is public: it shows damage, not who made the bundle. Set your own, the same on all computers that exchange bundles.
+bundles.requireSignature: Refuse bundles without a valid signature.
+bundles.autoApprovePolicy: Use policies from a bundle without approval.
+bundles.autoApproveMcp: Use MCP servers from a bundle without approval.
+
+## teams
+Several agents with roles for one task. See the help topic `teams`.
+teams.enabled: Offer teams.
+teams.maxMembers: Most members of a team.
+teams.defaultStrategy: How a team works when it does not say: `coordinator` distributes the work, `pipeline` passes it on from one to the next, `debate` compares opinions.
+teams.budget: Most US dollars for one run of a team. `0`: no limit.
+teams.requireApproval: Each run of a team needs approval.
+
+## moa
+Ask several models the same and combine the answers. See the help topic `moa`.
+moa.proposers: Models that are asked. Empty: the default model.
+moa.aggregator: Model that writes the final answer.
+moa.strategy: `synthesize` writes one answer from all, `vote` takes the most frequent one.
+
+## selfExtension
+Mercury writes missing tools itself. Off by default. See the help topic `selfextend`.
+selfExtension.enabled: Allow that.
+selfExtension.missThreshold: Runs in which a tool must have been missing before Mercury writes it unasked. A tool that was asked for is written at once.
+selfExtension.autoApprove: Use tested tools without approval. Not recommended.
+selfExtension.allowFilesystem: Such tools may use files.
+selfExtension.allowNetwork: Such tools may use the network.
+selfExtension.allowedHosts: Hosts they may reach: exact names or `*.example.com`.
+selfExtension.allowShell: Such tools may run shell commands. Not recommended.
+selfExtension.runtimes: Languages they may be written in.
+selfExtension.timeoutMs: Longest time for one run in ms.
+selfExtension.maxOutputChars: Most characters of a result.
+selfExtension.dir: Folder for them. Empty: `synth-tools` in the data folder.
+selfExtension.reflect: Look for missing tools after each run and in earlier runs.
+selfExtension.autoBuild: Write a recognised missing tool unasked. `false` only lists it.
+selfExtension.maxBuildsPerDay: Most tools written unasked in 24 hours.
+selfExtension.maxRepairs: How often a draft that failed its tests goes back to the model.
+selfExtension.lookBackHours: How often earlier runs are searched, in hours. `0`: only on request.
+
+## secrets
+Values such as `${SECRET:bitwarden:name}` in the configuration come from a secret store. See the help topic `secrets`.
+secrets.defaultBackend: Store for `${SECRET:name}` without a store: `env` (environment variables), `bitwarden` or `onepassword`.
+secrets.bitwarden.enabled: Use Bitwarden through its program.
+secrets.bitwarden.command: Name or path of this program.
+secrets.onepassword.enabled: Use 1Password through its program.
+secrets.onepassword.command: Name or path of this program.
+
+## autonomy
+Receipts, undo and levels of independence per tool. See the help topic `autonomy`.
+autonomy.mode: `off`: no track record; receipts and undo still work. `track`: keep and show it; approvals stay as they are. `enforce`: the level decides whether a call asks.
+autonomy.defaultLevel: Level of a tool without a track record: 0 always asks, 1 follows the normal rules, 2 asks only for dangerous calls, 3 does not ask.
+autonomy.maxLevel: Highest level a tool can reach or be set to.
+autonomy.promoteAfter: Calls in a row without a problem for the next level.
+autonomy.pins: Fixed levels by name of the tool.
+autonomy.undoRetentionDays: Days for which work can be undone.
+autonomy.evidenceChars: Characters of each result kept in the receipt; the whole result is hashed.
+
+## plugins and hooks
+plugins: Plugins to load: folders, files or npm packages. See the help topic `plugins`.
+hooks: Actions on events. See the help topic `hooks`.
+hooks[].event: Event, for example `run_end` (list: `mercury hooks events`).
+hooks[].type: Write to the log, call an address, or run a shell command.
+hooks[].url: Address for `webhook`.
+hooks[].name: Name of a shell hook.
+hooks[].command: Command of a shell hook.
+hooks[].enabled: `false` keeps a shell hook and does not run it.
+hooks[].requiresApproval: A shell hook runs only after approval.

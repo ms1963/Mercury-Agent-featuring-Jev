@@ -1,30 +1,109 @@
-# Extending Mercury
+# Developer guide
 
-Mercury loads extensions from the repository (bundled) and from `$MERCURY_HOME` (default `~/.mercury`).
-Scaffold any of them with `mercury new <tool|skill|workflow|adapter|plugin> <name>`.
+For people who change Mercury, extend it, or build it into their own program. If you only want to call a running Mercury from another program, the [integration guide](INTEGRATION_GUIDE.md#your-own-programs-over-http) is enough.
 
-| Extension | Location | Format |
+| I want to | Go to |
+|---|---|
+| build and test the code | [Build and test](#build-and-test) |
+| find the right file | [How the code is organized](#how-the-code-is-organized) |
+| add a tool, skill, workflow or personality | [Extend Mercury](#extend-mercury) |
+| add a chat platform | [Gateway adapters](#gateway-adapters) |
+| add a memory service | [Writing a memory provider](#writing-a-memory-provider) |
+| run something at an event | [Hooks](#hooks) |
+| start Mercury inside my program | [Use Mercury inside your own program](#use-mercury-inside-your-own-program) |
+| change a document | [Documentation](#documentation) |
+
+## Build and test
+
+You need Node.js 22.5 or newer and npm.
+
+```bash
+git clone https://github.com/ms1963/Mercury-Agent-featuring-Jev.git mercury
+cd mercury
+npm install
+npm run build                              # all seven packages
+npm test                                   # all tests, without network and without a key
+npx vitest run tests/agent.test.ts         # one file
+npx eslint .
+node packages/cli/dist/bin.js serve        # start what you built
+```
+
+Tests use a language model that only plays its part. It exists only while `MERCURY_ENABLE_MOCK=1` is set, which the tests do themselves; a normal Mercury never uses it. To try something without touching your own data, set another data folder: `MERCURY_HOME=/tmp/mercury-test`.
+
+`scripts/gateway-livetest/` starts real servers for IRC, Matrix and mail on your computer to try adapters.
+
+How to send a change, the rules for commits and the steps of a release are in [CONTRIBUTING](../CONTRIBUTING.md). What was tested with real services and what was not is in [STATUS](../STATUS.md).
+
+## How the code is organized
+
+| Package | What it holds | May use |
 |---|---|---|
-| Polyglot tool | `tools/<name>/`, `$MERCURY_HOME/tools/<name>/`, `tools.polyglotDirs` | `tool.json` + any executable |
-| Skill | `skills/<name>/`, `$MERCURY_HOME/skills/<name>/`, `skills.dirs` | `SKILL.md` (agentskills.io frontmatter) |
-| Workflow | `workflows/*.yaml`, `$MERCURY_HOME/workflows/*.yaml` | YAML naming a template `type` |
-| Personality | `personalities/*.md` | Markdown system-prompt overlay |
-| Add-In | `$MERCURY_HOME/addins/<name>/` | declarative bundle of tools / personalities / permission profiles (no source edits) |
-| Permission profile | `$MERCURY_HOME/permissions/` | declarative per-agent/personality policy (single policy or name→policy map) |
-| Plugin | `$MERCURY_HOME/plugins/<name>.mjs` or `<name>/index.js`, `plugins: [...]` in config | ES module exporting a `Plugin` |
-| Gateway adapter | via plugin `registerAdapter()`, or in-repo `packages/gateway/src/adapters/` + `registry.ts` | class extending `BaseAdapter` / implementing `Adapter` |
-| MCP server tools | `mcp.servers` in config / `mercury mcp` | any MCP server (stdio / HTTP) |
+| `core` | agent, models, tools framework, memory, skills, workflows, security, database | only `zod`, `yaml` and Node.js itself. No web server |
+| `tools` | built-in tools, containers, language servers | `core` |
+| `mcp` | tool servers, both directions | `core` |
+| `gateway` | chat platforms | `core` |
+| `runtime` | puts everything together: `createMercury()` | all above |
+| `server` | HTTP API and web interface (`public/`, plain JavaScript without a build) | `runtime` |
+| `cli` | the program `mercury` | `runtime`, `server` |
 
-## Polyglot tools (any language)
+The direction is a rule: a package never uses one that stands below it in this table.
 
-A tool is a folder with a `tool.json` manifest. Mercury writes the JSON arguments to the process's
-**stdin** and returns its **stdout** as the tool result (a non-zero exit code is reported as an error).
+| Document | What it tells |
+|---|---|
+| [Architecture](ARCHITECTURE.md) | how a message becomes an answer, and how each part works |
+| [Source map](reference/SOURCE_MAP.md) | every source file with one sentence |
+| [Data and events](reference/DATA.md) | every table and every event |
+| [HTTP API](reference/HTTP_API.md) | every address |
+| [Configuration](reference/CONFIGURATION.md) | every setting |
+| [Reliability patterns](RELIABILITY.md) | circuit breaker, saga, cache, retry for your code |
+
+**Where to change what**
+
+| Change | Place |
+|---|---|
+| a setting | `packages/core/src/config/schema.ts`, and its explanation in `scripts/docs/settings.txt` |
+| a table | a new step in `packages/core/src/db/migrations.ts`, never an old one, and `scripts/docs/tables.txt` |
+| a built-in tool | `packages/tools/src/`, registered in its `index.ts` |
+| an address of the API | `packages/server/src/routes/`, and `scripts/docs/http-api.txt` |
+| a slash command | `packages/core/src/agent/commands.ts` |
+| a command of `mercury` | `packages/cli/src/bin.ts` and `commands.ts` |
+| a panel | `packages/server/public/js/panel-registry.js` and `nav-groups.js` |
+| a text of the interface | `locales/en.json` and `locales/de.json`, always both |
+| a help topic | `docs/help/` and `docs/help/de/`, always both |
+
+## Extend Mercury
+
+Everything here is added without changing the source. Files go into the data folder (`~/.mercury`), and this command writes a working beginning:
+
+```bash
+mercury new tool my_tool --lang python     # or js, go, cpp, java
+mercury new skill my-skill
+mercury new workflow my-flow
+mercury new plugin my-plugin
+mercury new adapter my-platform
+```
+
+| Kind | Choose it for | Folder | Format |
+|---|---|---|---|
+| Tool | something Mercury should be able to do, in any language | `tools/<name>/` | `tool.json` and a program |
+| Skill | instructions for a kind of task | `skills/<name>/` | `SKILL.md` |
+| Workflow | a fixed cooperation of several agents | `workflows/` | YAML |
+| Personality | tone and role | `personalities/` | Markdown |
+| Permission profile | limits for a personality | `permissions/` | YAML, see the [administration guide](ADMIN_GUIDE.md#limits-for-a-user-or-a-personality) |
+| Add-in | tools, personalities and profiles in one folder | `addins/<name>/` | `addin.yaml` |
+| Plugin | everything else: model providers, hooks, memory, ways of working, adapters | `plugins/<name>/index.js` or `index.mjs`, or the list `plugins` in the configuration | JavaScript module |
+| MCP server | a tool server that already exists | `mcp.json` | see the [integration guide](INTEGRATION_GUIDE.md#mcp-servers) |
+
+Tools and skills are read again when their files change. Plugins, adapters and add-ins need a restart.
+
+### Tools in any language
+
+A tool is a folder with `tool.json` and a program. Mercury writes the arguments as JSON to the standard input of the program and reads the result from its standard output. The result is plain text or `{"content": "...", "isError": false, "data": {}}`. An exit code other than 0 is an error.
 
 ```json
 {
   "name": "slugify",
   "description": "Turn a title into a URL-friendly slug.",
-  "toolset": "polyglot",
   "risk": "safe",
   "parameters": { "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] },
   "command": ["node", "main.mjs"],
@@ -32,11 +111,22 @@ A tool is a folder with a `tool.json` manifest. Mercury writes the JSON argument
 }
 ```
 
-- `risk`: `safe` runs freely; riskier levels go through approval gating (see [SECURITY.md](SECURITY.md)).
-- `requires`: binaries that must exist on `PATH`; the tool is hidden when they are missing.
-- Examples: `tools/word_count_py` (Python), `tools/slugify_js` (JavaScript), `tools/hash_go` (Go).
+| Field | Usual | Meaning |
+|---|---|---|
+| `name`, `description`, `command` | needed | letters, digits, `_` and `-`; the description tells the model when to use the tool |
+| `parameters` | none | JSON schema of the arguments |
+| `toolset` | `polyglot` | group of tools it belongs to |
+| `risk` | `moderate` | `safe`, `moderate` or `dangerous`; limits such as `maxToolRisk` use it |
+| `requires` | none | programs that must exist; without them the tool is hidden |
+| `build` | none | command that builds the program at its first use |
+| `timeoutMs` | 30 seconds | longest run |
+| `maxOutputChars` | general limit | longest result |
+| `untrustedOutput` | `false` | set it to `true` when the result contains text from outside |
+| `image`, `network`, `workdir` | from the language, `false`, `ro` | for a run in a container: image, access to the network, how the working folder is attached (`none`, `ro`, `rw`) |
 
-## Skills
+`tools.polyglotBackend` says whether these tools run in a container. Examples are in the folder `tools` of the repository: Python, JavaScript and Go.
+
+### Skills
 
 ```markdown
 ---
@@ -45,75 +135,58 @@ description: Review a code change for bugs and security issues. Use when the use
 metadata: { version: 1, tags: [code, quality] }
 ---
 # Code review
-1. Read the files — do not guess.
-...
+1. Read the files. Do not guess.
+2. ...
 ```
 
-The `description` is shown to the model so it can decide when to load the skill. Skills are also
-exposed as MCP prompts and `skill://` resources. Install with `mercury skills install <path|git-url>`.
+Only name and description are always known to the model, so the description must say when the skill fits. The format is the open one of agentskills.io; `license`, `compatibility` and `allowed-tools` are possible too. Install one with `mercury skills install <folder or git address>`. MCP clients see skills as prompts and as `skill://` resources.
 
-## Workflows
+### Workflows
 
 ```yaml
 name: debate
 description: Two agents argue, a judge decides.
-type: debate            # single | pipeline | round-robin | coordinator-worker | tree |
-                        # map-reduce | router | blackboard | debate
+type: debate
 agents:
   - { name: proponent, role: Argue FOR the proposition. }
-  - { name: opponent,  role: Argue AGAINST the proposition. }
-  - { name: judge,     role: Weigh both sides and give a verdict. }
+  - { name: opponent, role: Argue AGAINST the proposition. }
+  - { name: judge, role: Weigh both sides and give a verdict. }
 options: { rounds: 2 }
 budget: { maxRuns: 8 }
 ```
 
-Run with `mercury workflow run debate "Remote work is better"`, from the web UI, or via the
-`run_workflow` MCP tool. `auto` lets the decision engine pick a workflow.
+The types are in the [list of built-in parts](reference/BUILT_IN.md#kinds-of-workflow). An agent can have its own `model`, `pattern` and tool sets. In a `task`, `{input}` is the question and `{previous}` the result of the agent before. More: [workflows](help/workflows.md).
 
-## Add-Ins (declarative, no source edits)
+### Personalities
 
-An **Add-In** is a self-contained bundle under `$MERCURY_HOME/addins/<name>/` that can ship
-polyglot tools, personality `*.md` overlays and permission profiles together — end users install
-capabilities by dropping a folder in, never by editing Mercury's source. Discovery is additive and
-backward-compatible: the legacy `personalities/`, `tools/` and `plugins/` scans keep working. The
-loader skips malformed manifests and any entry that tries to escape the add-ins root (`../` paths),
-recording a warning rather than failing. Scaffold and inspect:
+A Markdown file. The first heading is the title, the rest is the instruction, the name of the file is the name of the personality.
 
-```bash
-mercury addin scaffold my_pack     # writes a starter bundle under <dataDir>/addins/my_pack
-mercury addin list                 # shows discovered add-ins and any load warnings
-```
+### Add-ins
 
-Full manifest format and layout: [ADDINS.md](ADDINS.md).
-
-## Permission profiles
-
-A permission profile is a declarative policy bound to an agent or personality, placed under
-`$MERCURY_HOME/permissions/` (a single policy, or a `name → policy` map). The effective policy for a
-run is the **strict intersection** of the base policy and the active profile — deny-lists union,
-`maxToolRisk` takes the minimum, and allow-lists are intersected — so a profile can only
-further-restrict, never escalate privileges. Inspect with `mercury perms list` and
-`mercury perms show <personality>`. Semantics and a worked example: [PERMISSIONS.md](PERMISSIONS.md).
-
-### Code-execution approval policy
-
-Code-execution tools (toolsets `code`, `exec`, `process`) are gated by a dedicated policy
-independent of a tool's `risk`:
+One folder that brings several things and can be passed on:
 
 ```yaml
-tools:
-  codeExecution:
-    approval: ask      # ask (default) | allow | deny
-    timeoutMs: 120000  # how long an approval request waits before timing out
+# ~/.mercury/addins/my-pack/addin.yaml (addin.json works too)
+name: my-pack
+version: 0.1.0
+description: What this add-in brings.
+enabled: true
+personalities: [personalities/pirate.md]
+tools: [tools/greet]
+permissions:
+  pirate:
+    deniedToolsets: [terminal]
+    maxToolRisk: safe
 ```
 
-`deny` blocks every code-execution tool outright; `allow` runs non-tainted calls straight through;
-`ask` routes each call through the approval seam, which in the web UI renders an inline Approve/Deny
-card showing the code about to run. For the human-in-the-loop answer to work, the requesting platform
-must be in `security.apiAnswerablePlatforms` (defaults to `['web']`). An admin `deny` permission rule
-still wins over `allow`.
+```bash
+mercury addin scaffold my-pack     # a complete example to change
+mercury addin list                 # what was found, and warnings
+```
 
-## Plugins
+A damaged add-in is left out with a warning and never stops Mercury. Paths outside its folder are refused. When two have the same name, the first counts. Settings: `addins.enabled`, `addins.dir`.
+
+### Plugins
 
 ```js
 // ~/.mercury/plugins/hello.mjs
@@ -155,6 +228,63 @@ async execute(args) {
 
 An HTTP status in `data.status` or an exit code in `data.exitCode` still reaches the model when the
 error text itself is withheld.
+
+What `api` offers:
+
+| Call | Adds |
+|---|---|
+| `registerTool(tool)` | a tool |
+| `registerHook(event, handler, priority)` | a [hook](#hooks); a lower number runs first |
+| `registerLLMProvider(provider)` | a language model service: `id`, `type`, `capabilities()`, `listModels()`, `chat()` |
+| `registerDecisionProvider(provider)` | a decision engine: `name`, `available()`, `decide()`. `packages/core/src/decision/jev.ts` is a short example |
+| `registerPattern(pattern)` | a way of working: `name`, `description`, `run(ctx)` |
+| `registerWorkflowTemplate(template)` | a kind of workflow: `type`, `description`, `run(ctx)` |
+| `registerMemoryProvider(provider)` | a [memory service](#writing-a-memory-provider) |
+| `registerContextEngine(engine)` | text for the system prompt: `name`, `contribute()` |
+| `registerAdapter(type, factory)` | a [chat platform](#gateway-adapters) |
+| `config`, `logger`, `safeFetch`, `createHttpClient`, `redactOutbound` | settings, log, protected access to the network, removal of secrets |
+
+Often you need no plugin for a model service: every service with the interface of OpenAI works with a few settings, see the [integration guide](INTEGRATION_GUIDE.md).
+
+#### Presentation (.pptx) generation tool
+
+The built-in `generate_pptx` tool (`packages/tools/src/builtin/presentations.ts`) renders a structured
+outline into a valid PowerPoint deck via python-pptx and validates it by re-parsing the output. It
+pairs with the `skills/pptx-deck/` skill (`SKILL.md` + standalone `gen_pptx.py`), which is the model to
+follow for any tool that shells out to a language runtime and then verifies its own artifact.
+
+
+## Hooks
+
+A hook runs something of yours at an event of a run.
+
+**In the configuration**, without code:
+
+```yaml
+hooks:
+  - { event: run_end, type: webhook, url: https://example.com/mercury }     # sends the event as JSON
+  - { event: before_tool_call, type: log }                                  # writes a line into the log
+  - { event: error, type: shell, name: alarm, command: "notify-send Mercury" }
+```
+
+`*` stands for all events. Shell hooks need a permission before each run unless `requiresApproval` is `false`; the command gets the details as variables. See [hooks](help/hooks.md).
+
+**In a plugin**, with `api.registerHook`. The function gets the data and may return changes:
+
+| Event | Data | What you can return |
+|---|---|---|
+| `run_start` | `runId`, `sessionId`, `principal`, `input`, `platform` | |
+| `before_llm_call` | `model`, `messages`, `runId` | `messages`: other messages |
+| `after_llm_call` | `model`, `response`, `runId` | |
+| `before_tool_call` | `tool`, `args`, `principal`, `runId` | `block`: reason to refuse; `args`: other arguments, which are checked again |
+| `after_tool_call` | `tool`, `args`, `result`, `runId` | `result`: another result |
+| `memory_write` | `userId`, `content`, `opts` | `block`: reason to refuse |
+| `attachment_scan` | `attachment` | `block`: reason to refuse |
+| `output` | `runId`, `output`, `principal` | `output`: another answer |
+| `run_end` | `runId`, `status`, `output` | |
+| `error` | `runId`, `error` | |
+
+`message_received` and `message_sent` can be named, but nothing calls them yet. When a hook for `before_tool_call` or `attachment_scan` fails, the action is refused. Failures of all others are only written to the log.
 
 ## Writing a memory provider
 
@@ -660,135 +790,9 @@ documentation example and is not shipped; copy it into the repo if you want to t
 - Let errors in `poll(fn)` propagate — `BaseAdapter` logs them and backs off; swallowing them hides
   outages from `status()`.
 
-### See also
+## Proactive skills
 
-- [Plugins](#plugins) — the `registerAdapter` entry point and the full `PluginAPI`.
-- **MCP server tools** (`mcp.servers` in config / `mercury mcp`) — exposing tools/prompts over the
-  Model Context Protocol is a different integration surface from gateway adapters; see the MCP section
-  of [HANDBOOK.md](HANDBOOK.md).
-- The gateway user guide in [HANDBOOK.md](HANDBOOK.md) covers per-platform config keys and pairing.
-
-## LLM and decision providers
-
-An `LLMProvider` implements `chat()` / streaming for a `provider/model` id; a `DecisionProvider`
-answers typed questions (`choice`, `boolean`, `score` …) with confidences. Register both from a plugin.
-The built-in Jev provider (`packages/core/src/decision/jev.ts`) is a compact reference.
-
-### Configuring LLM models at runtime
-
-Models and providers can be listed, added and selected without editing `config.yaml` by hand, from the
-LLM panel or the API:
-
-- `GET /api/llm/models` — the active/default model, the configured providers, and every known model
-  profile (the data the LLM panel renders).
-- `POST /api/llm/models` (auth `config.manage`) — register a provider (if new) and a model profile,
-  persist both to `config.yaml`, and register them live so the model is immediately selectable. Body:
-  `{ provider, model, type?, baseUrl?, apiKeyEnv?, apiKey?, displayName?, params?, tags?, contextWindow?, maxOutputTokens?, vision?, tools? }`.
-  `params` (`temperature`, `top_p`, `seed`, ...) and `maxOutputTokens` are sent with every request to the
-  model. Fields that Mercury sets itself, such as `messages` or `stream`, are refused (400).
-  Prefer `apiKeyEnv` so no secret is written to disk; a raw `apiKey`, if supplied, is persisted with
-  the config file locked to `0600`. An invalid provider type/baseUrl is rejected before anything is
-  persisted.
-- `PUT` / `DELETE /api/llm/models/<id>` and `PUT` / `DELETE /api/llm/providers/<id>` (auth
-  `config.manage`): edit or delete the models and providers a user entered (`llm.models`,
-  `llm.providers`); built-in and environment entries are read-only (400). The active model, the
-  configured default and fallback/routing models cannot be deleted (409), nor can a provider in use.
-  A raw `apiKey` is write-only (blank keeps it, `clearApiKey: true` removes it).
-- `POST /api/llm/active` — set the active model live; pass `{ persist: true }` to also write it to
-  `config.yaml` so it survives a restart.
-
-Per session, `POST /api/chat` accepts a `model` so a new chat runs on a chosen model, falling back to
-the default/fallback chain when it is unavailable.
-
-### Presentation (.pptx) generation tool
-
-The built-in `generate_pptx` tool (`packages/tools/src/builtin/presentations.ts`) renders a structured
-outline into a valid PowerPoint deck via python-pptx and validates it by re-parsing the output. It
-pairs with the `skills/pptx-deck/` skill (`SKILL.md` + standalone `gen_pptx.py`), which is the model to
-follow for any tool that shells out to a language runtime and then verifies its own artifact.
-
-## Proactive agent & user profile
-
-Mercury has a proactive "companion" agent: a background daemon that reads a user-owned
-profile, runs profile-driven skills on a schedule, and surfaces suggestions/digests in the Web UI
-(the "Duet" side panel in chat) and over configured notification channels. This section documents the
-profile file, its sensitivity, the Proactive toggle behaviour, the shipped skills, and how to add one.
-
-### The user profile file
-
-Path: `<dataDir>/user-profile.json` (default `~/.mercury/user-profile.json`, or `config.profile.path`
-if set). A copy of the template is in [user-profile.example.json](user-profile.example.json). The
-schema (`packages/core/src/profile/schema.ts`, zod-validated) has three parts:
-
-- `expectations` (string[]) - free-form statements of what you want Mercury to do proactively, e.g.
-  "Tell me about new FC Bayern results" or "Warn me about urgent mail". USER-AUTHORED.
-- `preferences` (object) - structured settings the skills read: `favouriteTeams`, `interests`,
-  `movieGenres`, `watchedProducts`, plus `locale`, `timezone` and a `notify` target
-  (`{platform, target}`). Unknown keys are preserved (passthrough). USER-AUTHORED.
-- `learned` (array) - facts Mercury appends from session reflection, each with `category`
-  (interest/like/dislike/team/product/person/topic/preference/other), `value`, `provenance`,
-  `timestamp` and a 0..1 `confidence`. MERCURY-OWNED (append-only).
-
-Ownership rule enforced by the store (`packages/core/src/profile/store.ts`): the user edits
-`expectations` and `preferences` by hand; Mercury ONLY appends/extends `learned` and never clobbers
-user-authored fields.
-
-### Sensitivity and permissions
-
-The profile is treated as highly sensitive:
-
-- The file is written with mode `0600` (owner read/write only); the store re-asserts this on every save.
-- Logs and the Web UI receive only a REDACTED view (`store.redact()`): expectation/learned counts and
-  preference KEY names, never the values. No profile contents are ever logged.
-- The Duet/companion surfaces show a content-free profile summary line (counts), not raw facts.
-
-### How learning works (reflection)
-
-After a session, the reflector (`packages/core/src/reflection/reflector.ts`) can extract observations
-about the user; the `ProfileLearner` (`packages/core/src/profile/learner.ts`) categorises them and
-appends de-duplicated items to `learned` (a repeated observation reinforces confidence rather than
-adding a duplicate). Trigger it manually with `mercury user-profile reflect` or the `/reflect` slash
-command; inspect the profile with `mercury user-profile show` or `/profile`.
-
-IMPORTANT: learning runs regardless of the Proactive toggle. `config.profile.learnFromReflection`
-(default true) gates learning; `config.proactive.enabled` gates only the proactive ACTIONS. Turning the
-companion off does not stop Mercury from learning about you (and vice versa).
-
-### The Proactive toggle and the companion daemon
-
-Two independent switches, both configurable in the Web UI (Operate > Proactive) and in config:
-
-- `config.proactive.enabled` (default FALSE) - master switch. OFF = the daemon takes no proactive
-  actions at all (no skills run, no notifications sent). Event rules/digests are unaffected.
-- `config.proactive.daemon.enabled` (default FALSE) - runs the companion on a schedule
-  (`daemon.cron`, default every 4 hours; `daemon.maxPerRun`, default 4 skills per cycle). With the
-  master switch ON but the daemon OFF, you can still run a cycle on demand ("Run now" / the daemon
-  command).
-
-The daemon (`packages/core/src/proactive/daemon.ts`) reads the profile + connected adapters and spawns
-a subagent per enabled skill; results flow to the pending/digest surface and to `config.proactive.delivery`
-(or a skill/profile `notify` override). The Web UI "Duet" side panel in chat is the user-facing
-presentation of this output: suggestions can be kept, dismissed, or sent into the main chat.
-
-### The shipped profile-driven skills
-
-Each is independently toggleable under `config.proactive.skills.*` (all default true):
-
-- `teamNews` - results/fixtures for `preferences.favouriteTeams`.
-- `calendar` - today's meetings with deterministic prep (backed by the calendar
-  adapter).
-- `movies` - recommendations matching `preferences.movieGenres`.
-- `productOffers` - price/offer drops for `preferences.watchedProducts`.
-- `mail` - urgent/important unread mail (needs a mail adapter).
-- `interestNews` - news digests for `preferences.interests`.
-- `morningBriefing` - a daily digest aggregating top priorities, today's meetings and
-  pending companion items; see "Morning briefing" below.
-
-Graceful degradation: if a skill's required adapter or credential is not configured, the skill SKIPS
-with a clear log line - it never crashes the daemon or the cycle. (Mercury's own gateway adapters are
-used; there is deliberately no synthetic data.)
-
-### Proactive (companion) skills
+What the proactive work does and how to switch it on is in the topic [proactive](help/proactive.md). This part is for writing a skill for it.
 
 Proactive skills are not code. They are the same text-based AgentSkills.io SKILL.md skills as the Skills panel, so there is a single skill model across the product. A proactive
 skill is an ordinary SKILL.md whose `metadata` carries the proactive behaviour. Because they are
@@ -834,8 +838,7 @@ To add a proactive skill:
    proactive metadata.
 3. Per-skill enablement lives in `config.proactive.skills` keyed by the skill slug; legacy camelCase
    keys migrate automatically on config load.
-4. Add bilingual strings for any built-in slug to `locales/en.json` and `locales/de.json` under
-   `proactive.skill.*`.
+4. Give a built-in skill its texts in `locales/en.json` and `locales/de.json`, in the group for proactive skills.
 5. Add offline tests in `tests/proactive-daemon.test.ts` (loadProactiveSkills + buildPlans +
    derivation).
 
@@ -901,66 +904,37 @@ Configuration (`proactive.dedup` in `config.yaml`):
 The digest of deferred low-priority events (`proactive.digestCron`) lists the same title and lead
 headline once with a count, for example `(x3)`. Offline tests: `tests/proactive-dedup.test.ts`.
 
-### Calendar adapter
+## Use Mercury inside your own program
 
-The `calendar` proactive skill and the morning briefing read real meetings from a file-backed
-calendar. There are two pieces:
+`@mercury/runtime` starts a complete Mercury in your own Node.js program. It is not on npm by itself, so your code must live in a copy of the repository or link to one.
 
-- **Core provider** (`packages/core/src/proactive/calendar.ts`). `FileCalendarProvider` implements the
-  `CalendarProvider` contract (`listEvents(opts?)`), reading events from a JSON file. The file is
-  either a bare array or a `{ "events": [...] }` wrapper; each event has `id`, `title` (or `summary`),
-  `start` (ISO-8601; `startsAt`/`when` also accepted), and optional `end`, `location`, `attendees`,
-  `notes`, `context`. Entries without a usable title or a parseable start are skipped. A missing or
-  malformed file yields an empty calendar (it never throws). Helpers `parseCalendarEvents`,
-  `eventsOnDay`, `upcomingEvents`, `formatEventWhen` and `buildMeetingPrep` are exported; meeting prep
-  is a deterministic checklist derived only from the event fields (no LLM, no network).
-- **Gateway adapter** (`packages/gateway/src/adapters/calendar.ts`). `CalendarAdapter` (type
-  `calendar`) wraps `FileCalendarProvider`. It is read-only: `send()` is a no-op (there is no outbound
-  channel to a calendar). It exposes `listEvents(opts?)` and `meetingPrep(day?)`, and is registered in
-  the adapter registry (bringing the built-in count to 20).
+```ts
+import { createMercury } from '@mercury/runtime';
 
-Configuration. The file path comes from `config.proactive.calendar.file`, or env
-`MERCURY_CALENDAR_FILE`, defaulting to `<dataDir>/calendar.json`. Example events file:
+const m = await createMercury({ startServices: false });
+const r = await m.commands.handle({ principal: m.principalFor(), input: 'Hello', platform: 'cli' });
+console.log(r.output, r.sessionId);
+await m.shutdown();
+```
 
-    {
-      "events": [
-        {
-          "id": "standup-2026-06-15",
-          "title": "Team standup",
-          "start": "2026-06-15T09:00:00.000Z",
-          "end": "2026-06-15T09:15:00.000Z",
-          "attendees": ["Alice", "Bob"],
-          "location": "Room 4",
-          "context": "PRD-12"
-        }
-      ]
-    }
+| Option | Meaning |
+|---|---|
+| `configFile` | another configuration file |
+| `overrides` | settings that win over all others |
+| `isolated` | ignore configuration files and environment |
+| `startServices` | `false`: no schedules, chat platforms and tool servers |
+| `logger`, `transport` | your own log, your own HTTP client for the adapters |
 
-The daemon reads the provider directly: when a calendar is wired, the `calendar` skill is fulfilled
-deterministically from it (instead of spawning a subagent), so it always produces real meeting prep.
+`m.principalFor()` is the first administrator, `m.principalFor('anna')` another user. The rights and limits of this user hold here too.
 
-### Morning briefing
+## Documentation
 
-`buildMorningBriefing` (`packages/core/src/proactive/briefing.ts`) is a pure function that composes one
-daily digest as short Markdown. It lists up to three top priorities (headline, subject and source, ranked by
-the stored priority score, ties broken by recency), today's meetings from the calendar provider with
-prep, the pending items that are not among the priorities, and the look-ups that brought nothing. An
-earlier briefing is never an item. A look-up without a result (`isLookupWithoutResult` in `dedup.ts`) is
-never ranked. The function draws expectations from the profile when there is nothing to report. It is
-deterministic (locale-independent date label) and never performs I/O itself.
+Each subject has one home; other documents link to it. The map is [docs/README](README.md).
 
-Learned interests are sentences written by session reflection. `interestTopic`
-(`packages/core/src/profile/interest-topic.ts`) extracts the subject from them, and
-`UserProfileStore.forSkills` passes only subjects on to the skills. A sentence about how the user works
-has no subject and starts no search.
+| Document | How it is made |
+|---|---|
+| `docs/reference/`, except `COMMANDS.md` | written by `node scripts/gen-reference.mjs` from the code and the explanations in `scripts/docs/`. Never change these files by hand |
+| `docs/reference/COMMANDS.md` and the guides | by hand |
+| `docs/help/` and `docs/help/de/` | by hand, in both languages; `mercury help` and the web interface show them |
 
-The daemon exposes `generateBriefing(now?)` (build on demand) and `runBriefing(now?)` (build and ingest
-as a companion event). `runOnce()` produces the briefing at the END of each cycle, AFTER the normal
-skills, and ingests it as a Duet item; it does not spawn a subagent and is excluded from the
-`maxPerRun` cap and the `ran` count. Surfaces:
-
-- CLI: `mercury proactive briefing` prints the briefing body.
-- Chat: the `/briefing` slash command (wired through the runtime, consistent with `/profile` and
-  `/reflect`).
-- Config: `config.proactive.skills.morningBriefing` (default true) toggles the scheduled Duet item;
-  the CLI and slash command generate on demand regardless of the toggle.
+`tests/docs-complete.test.ts` fails when a setting, address, table, event, variable or command has no explanation, and when a document names one that does not exist or links to a missing heading. Documents describe the current version only; older ones belong into the two change logs.

@@ -1,11 +1,11 @@
 # Modelle, Router & Budgets
 
 Modell-IDs haben die Form `provider/model` (z. B. `openai/gpt-4o-mini`, `anthropic/claude-sonnet-4`,
-`ollama/llama3.1`, `mock/echo`). Provider werden aktiv, sobald ihr API-Schlüssel gesetzt ist.
+`ollama/llama3.1`). Provider werden aktiv, sobald ihr API-Schlüssel gesetzt ist.
 
 - **Router**: wählt pro Aufgabe ein Modell anhand der Schwierigkeit (Jev-Urteil oder Heuristiken) und der Stufen in `router`.
 - **Budgets**: tägliche/monatliche Kosten- und Token-Grenzen pro Benutzer oder global (`budgets.manage`). Bei Budgetüberschreitung → Ausweichmodell oder Ablehnung.
-- **Jev** (`typesafe/jev-1.16` via OpenRouter): das Entscheidungsmodell, das für Routing, Injection-Prüfungen, Freigaben, Gateway-Triage und Reflexion verwendet wird. Aktiv, sobald Mercury einen OpenRouter-Schlüssel hat (`decision.provider: auto`): entweder `OPENROUTER_API_KEY` oder den Schlüssel eines im LLM-Panel eingetragenen OpenRouter-Providers (ohne Neustart); andernfalls greift Mercury auf das konfigurierte LLM zurück und schließlich auf einen Mock-Richter.
+- **Jev** (`typesafe/jev-1.16` via OpenRouter): das Entscheidungsmodell, das für Routing, Injection-Prüfungen, Freigaben, Gateway-Triage und Reflexion verwendet wird. Aktiv, sobald Mercury einen OpenRouter-Schlüssel hat (`decision.provider: auto`): entweder `OPENROUTER_API_KEY` oder den Schlüssel eines im LLM-Panel eingetragenen OpenRouter-Providers (ohne Neustart); andernfalls nimmt Mercury dafür das konfigurierte LLM.
 
 ## Modelle in der Weboberfläche hinzufügen, bearbeiten und löschen
 

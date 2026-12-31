@@ -15,7 +15,7 @@ A hook binds to one of the real interception points (list them with `mercury hoo
 - `run_start`, `run_end` — an agent run begins / ends
 - `before_llm_call`, `after_llm_call` — around each model call
 - `before_tool_call`, `after_tool_call` — around each tool call
-- `message_received`, `message_sent` — gateway traffic
+- `message_received`, `message_sent` — reserved names; nothing calls them yet
 - `output` — final output produced
 - `memory_write` — a memory item is written
 - `attachment_scan` — an attachment is scanned
@@ -48,6 +48,19 @@ mercury hooks run <name> [--json]
 - `remove <name>` — delete a hook; requires `--force`.
 - `run <name>` — fire a hook now for testing (still approval-gated). Prints the result plus any
   stdout/stderr; exits non-zero when the hook is denied, fails, or errors.
+
+## Other types
+
+Besides `shell`, an entry of `hooks` in the configuration can have the type `log`, which writes a line into the log, or
+`webhook`, which sends the event as JSON to an address:
+
+```yaml
+hooks:
+  - { event: run_end, type: webhook, url: https://example.com/mercury }
+  - { event: before_tool_call, type: log }
+```
+
+Both need a restart of Mercury. Hooks written as code are in the developer guide, `docs/DEVELOPER_GUIDE.md`, "Hooks".
 
 ## Safety
 

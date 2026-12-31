@@ -1,3 +1,4 @@
+/** The number of the installed release, for everything that names it. */
 import { readFileSync } from 'node:fs';
 
 /**

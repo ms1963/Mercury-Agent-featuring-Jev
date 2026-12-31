@@ -4220,6 +4220,23 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2cx — One home for each subject in the documentation
+
+**Findings.** Installation was described in eight places, and `GUIDE.md` and `HANDBOOK.md` were both complete manuals on the same subjects. The
+reference of the HTTP API lacked 111 of 222 addresses, the one of the configuration 71 of 454 settings.
+
+**Change.** `INSTALL_GUIDE`, `USER_GUIDE`, `ADMIN_GUIDE`, `INTEGRATION_GUIDE` and `DEVELOPER_GUIDE` replace `GUIDE`, `EASY_START`, `QUICK`,
+`SETUP_GUIDE`, `PROVIDERS`, `ADDINS`, `PERMISSIONS`, `WEB_UI`, `EXTENDING` and `TOOLS`. `HANDBOOK` leads to them, because other pages link to it.
+`docs/reference/` is written by `scripts/gen-reference.mjs` from the code and `scripts/docs/`, except `COMMANDS.md`.
+
+**Tests.** `tests/docs-complete.test.ts` compares the reference with the code and checks names of commands, settings, addresses, variables and links in
+all documents.
+
+**In the program.** `server.maxConcurrentAgents` (8) was read but not in the schema, so it could not be set. The add-in scaffold used the tool set
+`shell`, now `terminal`.
+
+**Open.** `COMPARISON` and `GAPS` stay two documents. `ARCHITECTURE` and `WIKI` were corrected, not rewritten. The guides exist in English only.
+
 ### §2cw — Release v6.8.1: review of the work on code
 
 - **Why:** modes, questions, checks and undo of v6.6.0 to v6.8.0 were gone through once more in the running program, rule by rule.
@@ -4256,7 +4273,7 @@ cache token → `v5.11.1`.
 - **Open:** the few cache hits of gpt-6.2-sol through Abacus. A push goes only to github.com.
 - **Tests:** `tests/changes.test.ts`, `tests/language-servers.test.ts`, `tests/own-copies.test.ts`, `tests/ci-run.test.ts`, `tests/coding-model.test.ts`,
   `tests/editor-connection.test.ts`. The next free
-  anchor is §2cw.
+  anchor is §2cy.
 
 ### §2cu — Release v6.7.0: dictation again and again, and the choice of the model
 

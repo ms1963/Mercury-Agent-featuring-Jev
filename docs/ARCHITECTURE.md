@@ -6,7 +6,7 @@ multi-agent workflows, multi-agent teams/orchestration, a governed long-term mem
 layer, a typed decision engine (Jev), RBAC, token budgets and an MCP server.
 
 This document explains *how the system is put together*. For security details see
-[SECURITY.md](SECURITY.md); for writing extensions see [EXTENDING.md](EXTENDING.md).
+[SECURITY.md](SECURITY.md); for writing extensions see [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md).
 
 Subsystems that are easy to overlook:
 
@@ -23,7 +23,7 @@ Subsystems that are easy to overlook:
   download link, served through the `AttachmentStore` and `GET /api/attachments/:id`.
 - **Web UI**: grouped collapsible navigation with a mobile drawer, accessible focus-trapped modals,
   tool-run forms generated from each tool's parameter schema, lazy-loaded panel modules and a
-  client-side catalog cache. See [WEB_UI.md](WEB_UI.md).
+  client-side catalog cache. See [USER_GUIDE.md](USER_GUIDE.md).
 
 This document describes the current release. What changed when is in [CHANGELOG.md](../CHANGELOG.md)
 and, in more detail, in [CHANGELOG_DETAILS.md](CHANGELOG_DETAILS.md).
@@ -406,7 +406,7 @@ half-open), a `Saga`/`runSaga` compensation orchestrator (forward steps with LIF
 failure), a `TtlCache` (lazy-expiring, size-bounded), `SingleFlight` (coalesces concurrent calls
 for the same key into one in-flight promise), and `retry`/`backoffDelay` (exponential backoff with
 bounded jitter; the backoff logic is shared with `core/src/llm/backoff.ts`). The LLM layer wires the
-circuit breaker and retry/backoff into provider calls (`llm.circuitBreaker.*`, `llm.retry*`). See
+circuit breaker and retry/backoff into provider calls (`llm.circuitBreaker.*`, `llm.retries`). See
 [RELIABILITY.md](RELIABILITY.md).
 
 ### 5.11 LLM Wiki (`core/src/wiki`)
@@ -426,8 +426,8 @@ backward-compatible with the legacy `personalities/`, `tools/` and `plugins/` sc
 manifests and path-escaping entries are skipped with warnings. `effectivePolicy()` merges a base
 policy with a per-agent/personality profile by **strict intersection** (deny = union, max tool-risk =
 min, allow-lists intersected) so a profile can only further-restrict, never escalate. CLI:
-`mercury addin list|scaffold`, `mercury perms list|show`. See [ADDINS.md](ADDINS.md) and
-[PERMISSIONS.md](PERMISSIONS.md).
+`mercury addin list|scaffold`, `mercury perms list|show`. See [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) and
+[ADMIN_GUIDE.md](ADMIN_GUIDE.md).
 
 ### 5.13 Governance & security (`core/src/auth/grants.ts`, `core/src/security/{policy-code,taint}.ts`, `core/src/events/replay.ts`)
 Four governance layers in front of sensitive actions, all config-driven and backward-compatible:

@@ -57,5 +57,5 @@ exits `0`. A non-zero exit happens only on real errors (e.g. an invalid `--by` v
 - `agent` grouping keys on the ledger's `user_id`; rows without one are bucketed as `(unattributed)`.
 - `session` grouping relies on the `run_id → runs.session_id` join; rows whose run has no session (or no
   run id) are bucketed as `(no session)`.
-- This command does not change how usage is recorded — see `mercury budgets` for the live budget/limit
+- This command does not change how usage is recorded — see `mercury budget` for the live budget/limit
   side of the same ledger.

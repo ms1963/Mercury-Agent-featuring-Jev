@@ -18,8 +18,9 @@ MCP-Zugriff.
 
 - `mercury token create <Name> --scopes chat,mcp` gibt ein Bearer-Token **einmalig** aus — sicher
   aufbewahren.
-- **Scopes** begrenzen, was ein Token darf (z. B. `chat`, `mcp`, `skills.manage`, `tools.manage`,
-  `config.manage`). Ein Token hat nie mehr Rechte als seine Scopes.
+- **Scopes** begrenzen, was ein Token darf `chat`, `agent`, `workflow`, `memory`, `skills`,
+  `tools`, `schedule`, `mcp`, `admin`, `read` oder `*` für alles. Ein Token hat nie mehr Rechte als seine Scopes
+  und nie mehr als die Rolle seines Besitzers.
 - Tokens werden unter Web-UI → **Account & Tokens** aufgelistet, erstellt und widerrufen; ein
   geleaktes Token dort sofort widerrufen.
 

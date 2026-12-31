@@ -128,7 +128,7 @@ Werkzeug mit Datei- oder Befehlszugriff, das aus Läufen mit Inhalten von außen
 
 ## Sicherheit / Bedrohungsmodell
 
-Siehe den eigenen Abschnitt zum Bedrohungsmodell in `docs/HANDBOOK.md` und `docs/CHANGELOG_DETAILS.md` (§2b). Kurz gesagt
+Siehe den eigenen Abschnitt zum Bedrohungsmodell in `docs/USER_GUIDE.md` und `docs/CHANGELOG_DETAILS.md` (§2b). Kurz gesagt
 sind die Gegenmaßnahmen: **standardmäßig deaktiviert (Not-Aus)**, **Fähigkeitsmanifest nach
 Deny-by-default**, **keine impliziten Geheimnisse** an generierten Code, **verpflichtende Freigabe vor
 dem ersten Lauf**, ein **Validierungs- + generierter-Test-Gate vor der Registrierung**,

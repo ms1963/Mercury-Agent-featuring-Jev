@@ -89,7 +89,7 @@ provider the same accounting reports real token counts and the estimated cost fr
 - Mock agent quality is intentionally simple (echo + explicit/NL tool triggers); real agent quality
   depends on the configured model.
 - See [STATUS.md](../STATUS.md) for the full tested-vs-untested matrix and
-  [docs/GUIDE.md](GUIDE.md) for the complete reference.
+  [docs/README.md](README.md) for the complete reference.
 
 ---
 

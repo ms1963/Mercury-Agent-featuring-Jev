@@ -20,7 +20,7 @@ npm test           # vitest, runs offline
 
 Mercury is a monorepo of seven packages under `packages/` (`core`, `tools`, `mcp`, `gateway`,
 `runtime`, `server`, `cli`). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layout and
-[docs/EXTENDING.md](docs/EXTENDING.md) for extension points (tools, providers, patterns, adapters,
+[docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) for extension points (tools, providers, patterns, adapters,
 plugins).
 
 ## Development workflow
