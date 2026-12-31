@@ -14,6 +14,7 @@ import type { Blackboard } from '../memory/blackboard.js';
 import { MercuryError, NotFoundError, errorMessage, newId, nowIso, type Principal } from '../types/common.js';
 import type { Spawner, ParentInfo } from './spawner.js';
 import type { CodeRun } from '../agent/code-mode.js';
+import type { RootRun } from '../tools/types.js';
 import type { RunFolder } from '../workspace/project-folders.js';
 import { blackboardTemplate, debateTemplate } from './templates/collaborative.js';
 import { coordinatorWorkerTemplate, mapReduceTemplate, routerTemplate, treeTemplate } from './templates/hierarchical.js';
@@ -35,6 +36,8 @@ export interface WorkflowRunOptions {
   workdir?: string;
   /** The code mode of that run. */
   code?: CodeRun;
+  /** The run a person started, when a tool of it started the workflow. */
+  root?: RootRun;
 }
 
 export class WorkflowEngine {
@@ -150,7 +153,7 @@ export class WorkflowEngine {
     const controller = new AbortController();
     opts.signal?.addEventListener('abort', () => controller.abort(), { once: true });
     const depth = opts.depth ?? 0;
-    const parent: ParentInfo = { principal: opts.principal, runId, depth, platform: opts.platform ?? 'web', signal: controller.signal, folder: opts.folder, workdir: opts.workdir, code: opts.code, maxSubagents: spec.budget?.maxSubagents, maxDepth: spec.budget?.maxDepth !== undefined ? depth + spec.budget.maxDepth : undefined, maxRuns: spec.budget?.maxRuns ?? 30, taskType: spec.name };
+    const parent: ParentInfo = { principal: opts.principal, runId, depth, platform: opts.platform ?? 'web', signal: controller.signal, folder: opts.folder, workdir: opts.workdir, code: opts.code, root: opts.root, maxSubagents: spec.budget?.maxSubagents, maxDepth: spec.budget?.maxDepth !== undefined ? depth + spec.budget.maxDepth : undefined, maxRuns: spec.budget?.maxRuns ?? 30, taskType: spec.name };
     this.db.run('INSERT INTO runs (id, user_id, parent_run_id, kind, status, input, workflow, depth, started_at) VALUES (?,?,?,?,?,?,?,?,?)', runId, opts.principal.userId, opts.parentRunId, 'workflow', 'running', input.slice(0, 10_000), spec.name, depth, nowIso());
     this.bus.emit({ type: 'workflow.start', runId, userId: opts.principal.userId, data: { workflow: spec.name, type: spec.type, agents: spec.agents.map((a) => a.name) } });
 

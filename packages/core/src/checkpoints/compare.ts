@@ -1,5 +1,5 @@
-/** What a change of a file looks like for the person who has to allow it (v6.6.0). */
-import type { ChangePreview } from '@mercury/core';
+/** What a change of a file looks like for the person who has to allow it, or who looks at it afterwards. */
+import type { ChangePreview } from '../tools/types.js';
 
 const CONTEXT = 3;
 /** Lines of one file that are shown. */
@@ -35,9 +35,11 @@ const linesOf = (text: string): string[] => {
   return lines.map((l) => l.replace(/\r$/, ''));
 };
 
+const isBinary = (text: string | undefined): boolean => (text ?? '').slice(0, 8000).includes('\0');
+
 /** Compare two versions of a file. `undefined` stands for a file that does not exist. */
 export function previewChange(path: string, before: string | undefined, after: string | undefined): ChangePreview {
-  if ((before ?? '').slice(0, 8000).includes('\0') || (after ?? '').slice(0, 8000).includes('\0')) return { path, lines: [] };
+  if (isBinary(before) || isBinary(after)) return { path, lines: [], added: 0, removed: 0 };
   const a = linesOf(before ?? '');
   const b = linesOf(after ?? '');
   let head = 0;
@@ -63,5 +65,6 @@ export function previewChange(path: string, before: string | undefined, after: s
     } else gap = true;
     if (sign !== '-') at++;
   }
-  return { path, lines: lines.slice(0, MAX_LINES), ...(lines.length > MAX_LINES ? { more: lines.length - MAX_LINES } : {}) };
+  const count = (sign: string): number => all.reduce((n, [s]) => (s === sign ? n + 1 : n), 0);
+  return { path, lines: lines.slice(0, MAX_LINES), added: count('+'), removed: count('-'), ...(lines.length > MAX_LINES ? { more: lines.length - MAX_LINES } : {}) };
 }

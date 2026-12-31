@@ -843,8 +843,33 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 .diff-line.gap, .diff-more { padding-left: 8px; color: var(--muted); font-size: 11px; }
 .diff-more { padding-bottom: 6px; }
 
-/* Under an answer: whether the changes were checked */
-.check-note { --tone: var(--warn); display: inline-block; margin: var(--space-2) 0 0; padding: 3px var(--space-3); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--tone) 14%, transparent); font-weight: 600; overflow-wrap: anywhere; }
+/* Changed files of a conversation: the list behind the line under an answer */
+.changes-tabs { display: flex; gap: var(--space-1); margin-bottom: var(--space-3); }
+.changes-tab { border-radius: var(--radius-pill); padding: 4px var(--space-3); }
+.changes-tab[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+.changes-body { display: flex; flex-direction: column; gap: var(--space-2); min-height: 80px; max-height: min(62vh, 640px); overflow: auto; }
+.changes-body > * { flex: none; }
+.changes-sum, .changes-none { margin: 0; }
+.changes-file > summary { align-items: center; cursor: pointer; list-style: none; border-bottom: 0; }
+.changes-file > summary::-webkit-details-marker { display: none; }
+.changes-file[open] > summary { border-bottom: 1px solid var(--border); }
+.changes-file > summary:hover { background: var(--accent-soft); }
+.changes-file .diff-path { flex: 1; min-width: 0; }
+.changes-file .diff-path .muted { font-weight: 400; }
+.changes-file > .diff-more { padding: 6px var(--space-3); }
+.changes-kind { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-sm); font-weight: 700; --kind: var(--accent); color: var(--kind); background: color-mix(in srgb, var(--kind) 15%, transparent); }
+.changes-kind.added { --kind: var(--ok); }
+.changes-kind.deleted { --kind: var(--danger); }
+.changes-undo { flex: none; padding: 3px var(--space-2); font-size: var(--fs-1); }
+.folder-changes { width: 100%; margin-top: var(--space-3); font-weight: 600; }
+.folder-changes + .folder-new { margin-top: var(--space-2); }
+
+/* Under an answer: what was changed, and whether that was checked */
+.work-notes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.changes-note { display: inline-flex; align-items: center; gap: 5px; padding: 3px var(--space-3); border: 1px solid var(--accent); border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--text); font-size: var(--fs-1); font-weight: 600; }
+.changes-note:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.changes-ico { color: var(--accent); }
+.check-note { --tone: var(--warn); display: inline-block; margin: 0; padding: 3px var(--space-3); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--tone) 14%, transparent); font-weight: 600; overflow-wrap: anywhere; }
 .check-note.ok { --tone: var(--ok); }
 .check-note.bad { --tone: var(--danger); }
 .check-note > span { color: var(--tone); }

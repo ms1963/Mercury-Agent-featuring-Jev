@@ -32,6 +32,7 @@ export * from './budgets/budgets.js';
 export * from './budgets/attribution.js';
 export * from './budgets/task-budgets.js';
 export * from './checkpoints/checkpoints.js';
+export * from './checkpoints/compare.js';
 export * from './config/load.js';
 export * from './config/schema.js';
 export * from './db/db.js';

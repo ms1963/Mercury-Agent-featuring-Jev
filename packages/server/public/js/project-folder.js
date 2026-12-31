@@ -59,9 +59,10 @@ function newFolderDialog() {
  * @param sessionId  the conversation on screen, or undefined before its first message
  * @param popover    { toggle, close, position } of the chat panel
  * @param mode       what Mercury may do in the folder (code-mode.js): it goes with the folder
+ * @param showChanges  shows what the conversation changed in the folder
  * @param onChange   called after another folder was chosen or shown
  */
-export function createFolderPicker({ sessionId, popover, mode, onChange }) {
+export function createFolderPicker({ sessionId, popover, mode, showChanges, onChange }) {
   let current = null;
   let folders = [];
   let timer = null;
@@ -69,10 +70,13 @@ export function createFolderPicker({ sessionId, popover, mode, onChange }) {
   const label = h('span.folder-name');
   const button = h('button.folder-button', { type: 'button', 'aria-haspopup': 'dialog' }, h('span.folder-ico', { 'aria-hidden': 'true' }, '📁'), label);
   const list = h('div.switcher-list');
+  const changes = h('button.ghost.folder-changes.hidden', { type: 'button', onclick: safe(async () => { popover.close(pop); await showChanges(); }) },
+    h('span', { 'aria-hidden': 'true' }, '✎'), ' ', t('changes.ofThis', 'What this conversation changed'));
   const pop = h('div.popover.switcher.folder-popover.hidden', { role: 'dialog', 'data-align': 'start', 'aria-label': t('folder.title', 'Project folder') },
     h('div.popover-head', {}, h('strong', {}, t('folder.title', 'Project folder')),
       h('div.small.muted', {}, t('folder.what', 'Files, commands, checks and git of this conversation work in one folder.'))),
     list,
+    changes,
     h('button.folder-new', { type: 'button', onclick: safe(() => add()) }, `+ ${t('folder.new', 'New project folder')}`));
 
   const info = () => folders.find((f) => f.name === current);
@@ -131,6 +135,7 @@ export function createFolderPicker({ sessionId, popover, mode, onChange }) {
       current ? null : tick());
     if (!current) none.classList.add('active');
     list.replaceChildren(h('div.switch-row', {}, none), ...folders.map(row));
+    changes.classList.toggle('hidden', !current || !sessionId());
     paint();
   };
 

@@ -6,7 +6,7 @@
  */
 import { createInterface } from 'node:readline/promises';
 import {
-  CODE_MODES, checkLine, cutOffNote, isCodeMode, localRunFolder, looksLikeProject,
+  CODE_MODES, changesLine, checkLine, cutOffNote, isCodeMode, localRunFolder, looksLikeProject,
   type AgentStatus, type ApprovalAnswer, type ChangePreview, type CodeMode, type PendingApproval, type Principal, type RunFolder, type TurnOutput,
 } from '@mercury/core';
 import type { Mercury } from '@mercury/runtime';
@@ -57,6 +57,10 @@ export function previewText(files: ChangePreview[]): string {
   const colour = (line: string): string => (line[0] === '+' ? c.green(line) : line[0] === '-' ? c.red(line) : c.dim(line[0] === '@' ? '...' : line));
   return files.map((f) => [c.bold(f.path), ...f.lines.map(colour), ...(f.more ? [c.dim(`... ${f.more} more lines`)] : [])].join('\n')).join('\n\n');
 }
+
+/** The answer of `/changes` in colour: the lines of a file as in {@link previewText}, its name bold. */
+export const changesText = (text: string): string =>
+  text.split('\n').map((l) => (/^[AMD] /.test(l) ? c.bold(l) : l[0] === '+' ? c.green(l) : l[0] === '-' ? c.red(l) : l)).join('\n');
 
 /** What the question offers besides yes and no. */
 function alwaysText(req: PendingApproval): string | undefined {
@@ -114,11 +118,12 @@ export async function chatOnce(m: Mercury, principal: Principal, input: string, 
       },
     });
     status.stop();
-    if (!streamed || r.command) process.stdout.write(r.output);
+    if (!streamed || r.command) process.stdout.write(r.command === 'changes' ? changesText(r.output) : r.output);
     process.stdout.write('\n');
     const cut = cutOffNote(r.run?.cutOff);
     if (cut) process.stderr.write(c.yellow(`  ${cut}\n`));
     if (r.run) process.stderr.write(c.dim(`  [${r.run.model ?? ''} · ${r.run.pattern} · ${r.run.usage.inputTokens + r.run.usage.outputTokens} tokens]\n`));
+    if (r.run?.changes) process.stderr.write(c.cyan(`  ${changesLine(r.run.changes)}`) + c.dim('  /changes shows them\n'));
     const check = r.run?.check;
     if (check) process.stderr.write((check.state === 'passed' ? c.green : check.state === 'failed' ? c.red : c.yellow)(`  ${checkLine(check)}\n`));
     return r;

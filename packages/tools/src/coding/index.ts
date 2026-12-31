@@ -6,7 +6,6 @@
  *  - output-limit (§0.3) head+tail output cap, ANSI strip, \r collapse
  *  - result-format(§0.7) OK / PARTIAL / ERROR status conventions
  *  - edit-helpers       edit_file line-number stripping, match finding, miss diagnosis, diff snippet
- *  - change-preview     what a change would look like, for the person who allows it
  *  - folder-snapshot    which files a shell command changed, with their earlier content
  */
 export { PathPolicyError, assertAllowed, denyPatterns, toWorkspaceRelative } from '@mercury/core';
@@ -14,7 +13,6 @@ export * from './file-state.js';
 export * from './output-limit.js';
 export * from './result-format.js';
 export * from './edit-helpers.js';
-export * from './change-preview.js';
 export * from './folder-snapshot.js';
 export * from './patch.js';
 export * from './diagnostics-helper.js';

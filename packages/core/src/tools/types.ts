@@ -42,6 +42,9 @@ export interface ChangePreview {
   path: string;
   /** Lines with a sign in front: `+` added, `-` removed, a blank for context, `@` for a gap. */
   lines: string[];
+  /** All added and removed lines, also those left out. */
+  added: number;
+  removed: number;
   /** Lines left out at the end. */
   more?: number;
 }
@@ -67,6 +70,12 @@ export interface ApprovalRequest {
   remember?: Remember;
 }
 
+/** Where the changes of a run belong: subagents have a run and a conversation of their own that nobody sees. */
+export interface RootRun {
+  runId: string;
+  sessionId: string;
+}
+
 export interface ToolContext {
   principal: Principal;
   runId?: string;
@@ -82,6 +91,8 @@ export interface ToolContext {
   folder?: RunFolder;
   /** Set when the conversation is in code mode (v6.6.0): what may happen without asking. */
   code?: CodeRun;
+  /** The run a person started and its conversation; for a subagent those of the run at the top (v6.8.0). */
+  root?: RootRun;
   /** Subagent depth (0 = top-level agent). */
   depth: number;
   /** Toolsets this agent may use (subagents get restricted sets). Undefined = all enabled. */

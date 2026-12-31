@@ -294,6 +294,24 @@
       "check": "Prüfungen"
     }
   },
+  "changes": {
+    "title": "Geänderte Dateien",
+    "one": "1 Datei geändert",
+    "many": "{n} Dateien geändert",
+    "show": "Zeigen, was geändert wurde",
+    "ofThis": "Was diese Unterhaltung geändert hat",
+    "thisAnswer": "Diese Antwort",
+    "whole": "Ganze Unterhaltung",
+    "new": "neu",
+    "changed": "geändert",
+    "deleted": "gelöscht",
+    "none": "Im Ordner ist nichts anders als vorher.",
+    "noLines": "Kein Text zum Vergleichen (ein Bild, ein Archiv oder eine sehr große Datei).",
+    "more": "{n} weitere Dateien",
+    "undo": "Zurück",
+    "undoHint": "Diese Datei wieder so herstellen, wie sie vor dieser Unterhaltung war",
+    "undone": "{file} ist wieder so wie vor dieser Unterhaltung."
+  },
   "activity": {
     "read": "Gelesen:",
     "list": "Aufgelistet:",

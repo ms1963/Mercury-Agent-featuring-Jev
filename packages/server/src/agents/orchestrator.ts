@@ -64,6 +64,7 @@ function donePayload(r: TurnOutput): Record<string, unknown> {
     cutOff: r.run?.cutOff,
     codeMode: r.run?.codeMode,
     check: r.run?.check,
+    changes: r.run?.changes,
   };
 }
 

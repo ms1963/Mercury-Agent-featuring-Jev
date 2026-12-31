@@ -9,12 +9,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import {
   AnthropicProvider, CODE_PROMPT, ConfigSchema, MODE_PROMPT, OpenAICompatibleProvider, WorkLog, actsOutside, checkLine, checkOf, classifyCodeCall, commandAllowed, commandKey, costOf, createAcpState, deletesOnlyInside, handleAcpMessage, isCodeTool, isReadOnly, localRunFolder, namesOutside, readShell,
   storedCode, systemPrompt, withCode, type CodeMode, type PendingApproval, type RunResult,
-  readArguments,
+  previewChange, readArguments,
 } from '@mercury/core';
 import { approvalReply } from '@mercury/gateway';
 import { acpCall, createAcpAgent, requestPermissionFromClient, type Mercury } from '@mercury/runtime';
 import { createServer } from '@mercury/server';
-import { discoverChecks, previewChange, watchFolder } from '@mercury/tools';
+import { discoverChecks, watchFolder } from '@mercury/tools';
 import { askInTerminal, codeOptions } from '../packages/cli/src/repl.js';
 import { parseArgs } from '../packages/cli/src/args.js';
 import { StandInModel, type Answer, type SentBody } from './helpers/stand-in-model.js';
@@ -678,7 +678,7 @@ describe('code mode in the front-ends', () => {
       model.next = (b) => (!b.tools?.length ? 'title' : b.messages.filter((x) => x.role === 'tool').length > 1 ? 'done' : [{ name: 'write_file', args: { path: 'b.js', content: 'let b = 1;' } }]);
       const { run } = (await call('POST', '/api/chat', { message: 'more', sessionId })).body;
       expect(run.check).toEqual({ state: 'unchecked', checks: [], files: 1 });
-      expect((await call('GET', `/api/sessions/${sessionId}`)).body.notes).toEqual({ [run.runId]: { check: run.check } });
+      expect((await call('GET', `/api/sessions/${sessionId}`)).body.notes[run.runId]).toEqual({ check: run.check, changes: { files: 1, added: 1, removed: 0 } });
 
       // `/folder` brings the usual mode along, and without a folder there is none.
       const other = (await call('POST', '/api/chat', { message: '/folder app' })).body;

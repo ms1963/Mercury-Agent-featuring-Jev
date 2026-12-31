@@ -6,6 +6,7 @@ import { createRecognitionListener, createServerVoice, createSpeaker, createVoic
 import { canOpenMicrophone, createRecorder } from './recorder.js';
 import { settings } from './settings.js';
 import { buildCompanionAside, isCompanionCollapsed, setCompanionCollapsed } from './companion.js';
+import { changesNote, openChanges } from './changes.js';
 import { changesView, checkNote, createModePicker, rememberText } from './code-mode.js';
 import { FOLDER_PROMPT_KEYS, createFolderPicker } from './project-folder.js';
 import {
@@ -78,10 +79,14 @@ function showCutOff(b, cut) {
     t('chat.cutOffHelp', 'Write "continue" to get the rest, or raise "Maximum output tokens" for this model under Operate, LLM.')));
 }
 
-/** Whether what the answer reports was checked: tests, linter, types. Only for conversations in code mode. */
-function showCheck(b, check) {
-  const note = checkNote(check);
-  if (note) b.meta.before(note);
+/**
+ * Under an answer about a project: the files it changed, and whether that was checked (tests, linter, types).
+ * The check is only there for conversations in code mode.
+ */
+function showWork(b, { changes, check } = {}, runId) {
+  const sessionId = chat.sessionId;
+  const notes = [changesNote(changes, () => openChanges({ sessionId, runId })), checkNote(check)].filter(Boolean);
+  if (notes.length) b.meta.before(h('div.work-notes', {}, ...notes));
 }
 
 function setSession(id) {
@@ -148,7 +153,7 @@ async function downloadAttachment(link) {
 }
 
 /** Render a control-command output (help/tools/queue/…): monospace card or formatted help markdown. */
-const renderCommand = (text) => renderCommandOutput(text, t('chat.copyCode'));
+const renderCommand = (text, command) => renderCommandOutput(text, t('chat.copyCode'), command);
 
 /** Copy text to the clipboard with a legacy execCommand fallback (no dependencies). */
 async function copyText(text) {
@@ -673,10 +678,10 @@ async function send(ui, text) {
         // Control-command outputs (help/tools/queue/…) have NO run → d.runId is undefined; render them
         // in the alignment-preserving command card. /retry and /<skill> set d.runId → normal markdown.
         const isCmd = !!d.command && !d.runId;
-        b.body.innerHTML = isCmd ? renderCommand(b.raw) : renderBody(b.raw);
+        b.body.innerHTML = isCmd ? renderCommand(b.raw, d.command) : renderBody(b.raw);
         hydrateAttachments(b.body);
         showCutOff(b, d.cutOff);
-        showCheck(b, d.check);
+        showWork(b, d, d.runId);
         if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));
         if (d.receipt) attachReceipt(b, d.receipt);
@@ -768,10 +773,10 @@ function attachToSession(ui, sessionId) {
           const bb = ensureBubble();
           bb.raw = d.output || out;
           const isCmd = !!d.command && !d.runId;
-          bb.body.innerHTML = isCmd ? renderCommand(bb.raw) : renderBody(bb.raw);
+          bb.body.innerHTML = isCmd ? renderCommand(bb.raw, d.command) : renderBody(bb.raw);
           hydrateAttachments(bb.body);
           showCutOff(bb, d.cutOff);
-          showCheck(bb, d.check);
+          showWork(bb, d, d.runId);
           if (d.usage) bb.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
           if (d.runId) bb.meta.append(...feedbackButtons(d.runId));
           if (d.receipt) attachReceipt(bb, d.receipt);
@@ -827,7 +832,7 @@ async function loadHistory(ui) {
     if (m.role === 'assistant') {
       if (m.run_id && lastOfRun.get(m.run_id) === i) {
         showCutOff(b, notes[m.run_id]?.cutOff);
-        showCheck(b, notes[m.run_id]?.check);
+        showWork(b, notes[m.run_id], m.run_id);
         if (receipts[m.run_id]) attachReceipt(b, receipts[m.run_id]);
       }
       fillAssistantActions(b, ui);
@@ -1083,6 +1088,7 @@ export async function renderChat(view) {
     sessionId: () => chat.sessionId,
     popover,
     mode: ui.mode,
+    showChanges: () => openChanges({ sessionId: chat.sessionId }),
     onChange: () => { updatePill(); if (ui.messages.querySelector('.empty-state')) ui.showEmpty(); },
   });
 

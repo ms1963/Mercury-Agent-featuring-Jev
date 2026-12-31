@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { createContext, Script } from 'node:vm';
-import { defineTool, MercuryError, type AnyTool, type FsBridge, type ToolContext } from '@mercury/core';
+import { defineTool, MercuryError, previewChange, type AnyTool, type FsBridge, type ToolContext } from '@mercury/core';
 import { runArgv } from '../terminal/backends.js';
 import { bool, num, params, resolvePath, snapshot, str } from '../util.js';
 import {
@@ -30,7 +30,6 @@ import {
   findMatches,
   diagnoseMiss,
   unifiedDiffSnippet,
-  previewChange,
 } from '../coding/index.js';
 
 /** Human message for an error thrown by the path jail or the deny-list policy. */
@@ -521,7 +520,7 @@ export const moveFile = defineTool<{ from: string; to: string }>({
   async preview(a, ctx) {
     const from = confine(ctx, a.from, true);
     if (!existsSync(from.abs)) throw new Error(`no such file: ${from.rel}`);
-    return [{ path: `${from.rel} → ${confine(ctx, a.to, true).rel}`, lines: [] }];
+    return [{ path: `${from.rel} → ${confine(ctx, a.to, true).rel}`, lines: [], added: 0, removed: 0 }];
   },
   async execute(a, ctx) {
     // Under a new name a protected file could be read, so both names count.

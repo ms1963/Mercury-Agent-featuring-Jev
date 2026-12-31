@@ -17,6 +17,7 @@ const parentOf = (ctx: ToolContext) => ({
   folder: ctx.folder,
   workdir: ctx.workdir,
   code: ctx.code,
+  root: ctx.root,
 });
 
 /** A delegated task as accepted by the tool (role/tools/workdir/budget are resolved by expandTask). */
@@ -142,7 +143,7 @@ export const runWorkflow = defineTool<{ workflow: string; input: string }>({
   async execute(a, ctx) {
     const wf = ctx.services.workflows;
     if (!wf) return { content: 'Workflows are not available.', isError: true };
-    const r = await wf.run(a.workflow, a.input, { principal: ctx.principal, platform: ctx.platform, signal: ctx.signal, parentRunId: ctx.runId, depth: ctx.depth, folder: ctx.folder, workdir: ctx.workdir, code: ctx.code });
+    const r = await wf.run(a.workflow, a.input, { principal: ctx.principal, platform: ctx.platform, signal: ctx.signal, parentRunId: ctx.runId, depth: ctx.depth, folder: ctx.folder, workdir: ctx.workdir, code: ctx.code, root: ctx.root });
     return { content: `[workflow ${r.workflow}, ${r.steps.length} steps]\n${r.output}`, data: { runId: r.runId } };
   },
 });

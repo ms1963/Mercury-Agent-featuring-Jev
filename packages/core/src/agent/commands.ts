@@ -3,13 +3,13 @@
  * `CommandProcessor.handle()` is the single entry point for a user turn: it executes
  * a slash command, invokes a skill via `/<skill-name> [args]`, or runs the agent.
  */
-import type { CheckpointManager } from '../checkpoints/checkpoints.js';
+import { changesLine, countChanges, type ChangedFile, type CheckpointManager } from '../checkpoints/checkpoints.js';
 import type { HelpSystem } from '../help/help.js';
 import type { UserProfileStore } from '../profile/store.js';
 import type { Reflector } from '../reflection/reflector.js';
 import type { ApprovalService } from '../tools/approvals.js';
 import { CODE_MODES, isCodeMode, storedCode, withCode } from './code-mode.js';
-import type { ProjectFolderInfo, ProjectFolderService } from '../workspace/project-folders.js';
+import { requireProjectFolder, type ProjectFolderInfo, type ProjectFolderService } from '../workspace/project-folders.js';
 import type { Agent, RunOptions, RunResult } from './agent.js';
 import { formatInsights, formatUsage, insights, sessionUsage } from './insights.js';
 import { SessionQueue } from './session-queue.js';
@@ -280,6 +280,22 @@ export class CommandProcessor {
       const list = d.skills.list();
       return list.length ? list.map((s) => `  /${s.meta.name.padEnd(24)} ${s.meta.description.slice(0, 80)} (used ${s.stats.uses}×)`).join('\n') : 'No skills installed.';
     });
+    add('changes', '/changes [file|all|undo <file>|undo all]', 'Show what this conversation changed in the project folder, or take it back', async (args, o) => {
+      const name = mem.getSession(o.sessionId)?.meta.folder;
+      const dir = o.folder?.dir ?? (typeof name === 'string' ? requireProjectFolder(d.config.dataDir, o.principal.username, name).dir : undefined);
+      if (!dir) return 'This shows the changes in a project folder. Choose one first: /folder';
+      const files = this.checkpoints.changes(o.sessionId, { within: dir });
+      if (!files.length) return 'This conversation changed no files here.';
+      if (!args) return `${changesLine(countChanges(files))}\n${changeList(files)}\n/changes <file> shows the lines, /changes all shows them for every file, /changes undo <file> takes the changes of a file back.`;
+      const [, undo, wanted = ''] = /^(undo\s+)?([\s\S]*)$/.exec(args)!;
+      const chosen = wanted === 'all' ? files : files.filter((f) => f.path === wanted || f.path.endsWith(`/${wanted}`));
+      if (!chosen.length) return `"${wanted}" is not among the changed files:\n${changeList(files)}`;
+      if (!undo) return chosen.map((f) => changeText(f)).join('\n\n');
+      if (wanted !== 'all' && chosen.length > 1) return `More than one file ends with "${wanted}". Give the whole path:\n${changeList(chosen)}`;
+      if (a.activeRuns().some((r) => r.sessionId === o.sessionId)) return 'Mercury is working in this conversation. Wait until it is done, or stop it with /stop.';
+      const done = chosen.filter((f) => a.undoFile(o.sessionId, f.file, f.path));
+      return done.length ? `As before this conversation:\n${done.map((f) => `  ${f.path}`).join('\n')}\n/rollback brings the last one back.` : 'Nothing could be taken back: the folder of the file was moved or replaced.';
+    });
     add('rollback', '/rollback [checkpoint-id]', 'Undo file changes made by the agent', async (args, o) => {
       if (args === 'list') return this.checkpoints.list(o.sessionId).map((c) => `${c.id}  ${c.createdAt}  ${c.entries.length} file(s)  ${c.label}`).join('\n') || 'No checkpoints.';
       const r = this.checkpoints.rollback(args || undefined, o.sessionId);
@@ -344,6 +360,18 @@ export class CommandProcessor {
       return this.briefing();
     });
   }
+}
+
+const KIND_SIGN: Record<ChangedFile['kind'], string> = { added: 'A', changed: 'M', deleted: 'D' };
+
+const changeList = (files: ChangedFile[]): string => files.map((f) => `  ${KIND_SIGN[f.kind]} ${f.path}  +${f.added} -${f.removed}`).join('\n');
+
+/** One file with its lines. A terminal gives them colours, see `changesText` of the command line. */
+function changeText(f: ChangedFile): string {
+  const lines = f.lines.map((l) => (l[0] === '@' ? `... line ${l.slice(1).trim()}` : l));
+  if (f.more) lines.push(`... ${f.more} more lines`);
+  if (!lines.length) lines.push('(no text to compare)');
+  return `${KIND_SIGN[f.kind]} ${f.path}  +${f.added} -${f.removed}\n${lines.join('\n')}`;
 }
 
 function folderList(folders: ProjectFolderInfo[], current: string | undefined): string {

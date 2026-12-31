@@ -23,7 +23,8 @@ import type { ApprovalService } from '../tools/approvals.js';
 import type { ToolExecutor } from '../tools/executor.js';
 import type { ToolRegistry } from '../tools/registry.js';
 import type { ToolServices } from '../tools/services.js';
-import type { ToolContext } from '../tools/types.js';
+import type { RootRun, ToolContext } from '../tools/types.js';
+import type { ChangeCount } from '../checkpoints/checkpoints.js';
 import type { AttachmentStore } from '../attachments/store.js';
 import { BudgetExceededError, MercuryError, errorMessage, extractJson, newId, nowIso, type Principal } from '../types/common.js';
 import type { ReceiptBrief, ReceiptService } from '../autonomy/receipts.js';
@@ -114,6 +115,8 @@ export interface RunOptions {
   codeMode?: CodeMode | null;
   /** The code mode of the run that started this one. */
   code?: CodeRun;
+  /** The run at the top of the run that started this one: changes of files belong to its conversation. */
+  root?: RootRun;
   /**
    * Per-run additions merged into `ToolServices.extra` for this run only (never mutates shared services).
    * Front-ends use it to inject a run-scoped capability — e.g. the ACP server supplies a client-mediated
@@ -134,6 +137,8 @@ export interface RunNotes {
   cutOff?: CutOff;
   /** Whether the changed files were checked. Only in code mode, and only when files changed. */
   check?: CheckSummary;
+  /** Files of the folder this run changed, its subagents included. */
+  changes?: ChangeCount;
 }
 
 export interface RunResult extends RunNotes {
@@ -232,6 +237,7 @@ export class Agent {
       session.meta = folderName ? { ...meta, folder: folderName } : meta;
       d.memory.episodic.updateSession(sessionId, { meta: session.meta });
     }
+    const undone = this.takeUndone(session);
     const code = opts.code ?? this.codeFor(opts, session, place);
     const model = this.modelFor(opts, session.model, place);
 
@@ -258,6 +264,7 @@ export class Agent {
       personality: opts.personality ?? d.config.agent.personality,
       folder: place.folder,
       code,
+      root: opts.root ?? { runId, sessionId },
       services: servicesFor(d.services, place.jail, opts.servicesExtra),
       emit: (type, data) => d.bus.emit({ type, runId, sessionId, userId: opts.principal.userId, data }),
       requestApproval: (req) => d.approvals.ask(req, { runId, userId: opts.principal.userId, platform }),
@@ -287,7 +294,7 @@ export class Agent {
       // ---- prompt ----------------------------------------------------------------------
       const history = opts.ephemeral ? [] : this.history(run, session.meta, !!place.folder);
       const wiki = opts.trust === 'untrusted' ? '' : wikiContext(d, toolCtx, security, opts.input, history);
-      const system = await this.systemPrompt(opts, run, place, history.length, wiki);
+      const system = await this.systemPrompt(opts, run, place, history.length, wiki, undone);
       const messages: ChatMessage[] = [{ role: 'system', content: system.text, stable: system.stable }, ...history, userMsg];
 
       // ---- pattern -----------------------------------------------------------------------
@@ -338,7 +345,7 @@ export class Agent {
     const { code } = run.toolCtx;
     const check = code && run.depth === 0 ? code.work.summary() : undefined;
     // Kept with the run, so that it is still there when the conversation is opened again.
-    const notes: RunNotes = { ...(run.cutOff && r.status === 'completed' ? { cutOff: run.cutOff } : {}), ...(check ? { check } : {}) };
+    const notes: RunNotes = { ...(run.cutOff && r.status === 'completed' ? { cutOff: run.cutOff } : {}), ...(check ? { check } : {}), ...this.changesOf(run) };
     d.db.run('UPDATE runs SET status=?, output=?, model=?, pattern=?, ended_at=?, notes=? WHERE id=?', r.status, r.output.slice(0, 20_000), run.lastModel ?? run.model, r.pattern, nowIso(), Object.keys(notes).length ? toJson(notes) : null, run.runId);
     d.bus.emit({ type: 'run.end', runId: run.runId, sessionId: run.sessionId, userId: run.principal.userId, data: { status: r.status, output: r.output.slice(0, 2000), usage: run.usage, toolCalls: run.toolCalls, pattern: r.pattern, error: r.error } });
     await d.hooks.run('run_end', { runId: run.runId, status: r.status, output: r.output });
@@ -376,6 +383,36 @@ export class Agent {
       result.reflection = p;
     }
     return result;
+  }
+
+  /** The files of its folder a run changed. A folder that cannot be read says nothing, but breaks no run. */
+  private changesOf(run: RunState): Pick<RunNotes, 'changes'> {
+    if (run.depth > 0 || !run.toolCtx.folder) return {};
+    try {
+      const changes = this.deps.services.checkpoints?.changeCount(run.sessionId, { runId: run.runId, within: run.toolCtx.folder.dir });
+      return changes ? { changes } : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /** Take back the changes of one file of a conversation. The next answer is told, for its history says otherwise. */
+  undoFile(sessionId: string, file: string, name = file): boolean {
+    if (!this.deps.services.checkpoints.undoFile(sessionId, file)) return false;
+    const { episodic } = this.deps.memory;
+    const session = episodic.getSession(sessionId);
+    if (session) episodic.updateSession(sessionId, { meta: { ...session.meta, undone: [...new Set([...undoneOf(session.meta), name.replace(/\p{Cc}/gu, ' ')])].slice(-50) } });
+    return true;
+  }
+
+  /** What the person took back since the last answer, as a text for the prompt. Said once. */
+  private takeUndone(session: { id: string; meta: Record<string, unknown> }): string {
+    const names = undoneOf(session.meta);
+    if (!names.length) return '';
+    const { undone: _said, ...meta } = session.meta;
+    session.meta = meta;
+    this.deps.memory.episodic.updateSession(session.id, { meta });
+    return `## Taken back by the user\nSince your last answer the user undid your changes of these files. They are as they were before this conversation; read them again before you work on them, and do not repeat the change unless asked:\n${names.map((n) => `- ${n}`).join('\n')}`;
   }
 
   /** The code mode of a run: the one asked for, or that of the conversation. It needs a folder to work on. */
@@ -444,7 +481,7 @@ export class Agent {
     if (session) this.deps.memory.episodic.updateSession(run.sessionId, { meta: { ...session.meta, compaction: { upTo: upTo.id, seq: upTo.seq, summary: run.compaction.summary } } });
   }
 
-  private async systemPrompt(opts: RunOptions, run: RunState, place: RunPlace, historyLength: number, wiki: string | Promise<string>): Promise<SystemPrompt> {
+  private async systemPrompt(opts: RunOptions, run: RunState, place: RunPlace, historyLength: number, wiki: string | Promise<string>, undone: string): Promise<SystemPrompt> {
     const d = this.deps;
     const code = run.toolCtx.code?.mode;
     // Subagents that work on code follow the instructions of the project as well.
@@ -490,7 +527,7 @@ export class Agent {
       skillsIndex: d.skills.index(run.platform),
       memory,
       wiki: await wiki,
-      extra: [opts.systemExtra, learnedHint, skillHint, nudge].filter(Boolean).join('\n\n'),
+      extra: [opts.systemExtra, undone, learnedHint, skillHint, nudge].filter(Boolean).join('\n\n'),
       depth: run.depth,
       code,
       textOnlyPlatform: !['cli', 'web'].includes(run.platform),
@@ -607,3 +644,5 @@ function answered(messages: ChatMessage[]): ChatMessage[] {
   }
   return out;
 }
+
+const undoneOf = (meta: Record<string, unknown>): string[] => (Array.isArray(meta.undone) ? meta.undone.filter((n): n is string => typeof n === 'string') : []);

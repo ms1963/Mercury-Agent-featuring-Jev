@@ -14,7 +14,7 @@ function* listed(dir: string, max: number): Generator<string> {
 export async function undoable<T>(ctx: ToolContext, label: string, work: () => Promise<T>): Promise<{ result: T; fileChanges?: FileChange[] }> {
   const { config, checkpoints } = ctx.services;
   const { enabled, ...limits } = config.tools.codeMode.shellUndo;
-  const { runId, folder, sessionId } = ctx;
+  const { runId, folder, sessionId, root } = ctx;
   const changed = enabled && folder && runId ? await watchFolder(config.dataDir, folder.dir, listed, limits).catch(() => undefined) : undefined;
   if (!changed || !runId) return { result: await work() };
   let fileChanges: FileChange[] = [];
@@ -23,7 +23,7 @@ export async function undoable<T>(ctx: ToolContext, label: string, work: () => P
     result = await work();
   } finally {
     fileChanges = await changed().catch(() => []);
-    if (fileChanges.length) checkpoints.keep(runId, fileChanges, label, sessionId);
+    if (fileChanges.length) checkpoints.keep(runId, fileChanges, label, sessionId, root);
   }
   return { result, ...(fileChanges.length ? { fileChanges } : {}) };
 }

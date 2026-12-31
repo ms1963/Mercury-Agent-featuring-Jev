@@ -2,7 +2,7 @@
 import { copyFileSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { CODE_MODES, SCOPES, audioFormat, ensureUserWorkspace, fromJson, isCodeMode, listUserWorkspace, newId, requireProjectFolder, storedCode, withCode, type Attachment, type CodeMode, type RunNotes } from '@mercury/core';
+import { CODE_MODES, SCOPES, audioFormat, countChanges, ensureUserWorkspace, fromJson, isCodeMode, listUserWorkspace, newId, projectFolder, requireProjectFolder, storedCode, withCode, type Attachment, type ChangedFile, type CodeMode, type RunNotes } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { defaultRepoDir, detectServerInstall, getVersionStatus, isUpdateRunning, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, settleProgress, startUpdate, type VersionStatus } from '../self-update.js';
 import { AgentOrchestrator, OrchestratorBusyError } from '../agents/orchestrator.js';
@@ -41,6 +41,9 @@ const versionStatus = (refresh = false): Promise<VersionStatus> => {
 const RELEASES_URL = 'https://github.com/ms1963/Mercury-Agent-featuring-Jev/releases/latest';
 /** `?refresh=1`: the person pressed "Check for updates", so do not answer from the cache. */
 const wantsRefresh = (query: unknown): boolean => (query as { refresh?: string } | undefined)?.refresh === '1';
+
+/** Changed files that are sent to the browser at once. */
+const MAX_CHANGED_FILES = 200;
 
 /** Attachment MIME types that are safe to render inline in the browser (no active content). */
 const INLINE_MIME = /^(image\/(png|jpe?g|gif|webp|bmp)|audio\/[\w.+-]+|video\/(mp4|webm|ogg)|application\/pdf)$/i;
@@ -236,7 +239,7 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     if (isControl || sessionBusy) {
       try {
         const r = await m.commands.handle({ ...opts, onDelta: (text: string) => stream.send('delta', { text }) });
-        stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued, receipt: r.run?.receipt, cutOff: r.run?.cutOff, codeMode: r.run?.codeMode, check: r.run?.check });
+        stream.send('done', { output: r.output, sessionId: r.sessionId, command: r.command, runId: r.run?.runId, status: r.run?.status, usage: r.run?.usage, model: r.run?.model, pattern: r.run?.pattern, data: r.data, queued: r.queued, receipt: r.run?.receipt, cutOff: r.run?.cutOff, codeMode: r.run?.codeMode, check: r.run?.check, changes: r.run?.changes });
       } catch (err) {
         req.log.error({ err }, 'chat stream failed');
         stream.send('error', { error: publicError(err, 'the request failed; see server logs') });
@@ -461,6 +464,31 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     if (b.title !== undefined || (folder === undefined && code === undefined && model === undefined)) m.db.run('UPDATE sessions SET title = ? WHERE id = ? AND user_id = ?', String(b.title ?? ''), id, p.userId);
     return { ok: true };
   });
+  // What the conversation changed in its project folder; `?run=` only what one answer changed (v6.8.0).
+  const changesOf = (p: { userId: string; username: string }, id: string, runId?: string): ChangedFile[] => {
+    const session = m.memory.episodic.getSession(id);
+    if (!session || session.userId !== p.userId) throw new HttpError(404, 'session not found');
+    const name = session.meta.folder;
+    const folder = typeof name === 'string' ? projectFolder(m.config.dataDir, p.username, name) : undefined;
+    return folder ? m.checkpoints.changes(id, { runId, within: folder.dir }) : [];
+  };
+  app.get('/api/sessions/:id/changes', async (req) => {
+    const run = (req.query as Body).run;
+    const files = changesOf(auth(req, 'memory.read'), (req.params as Body).id as string, typeof run === 'string' && run ? run : undefined);
+    return { ...countChanges(files), files: files.slice(0, MAX_CHANGED_FILES).map(({ file: _absolute, ...f }) => f), total: files.length };
+  });
+  app.post('/api/sessions/:id/changes/undo', async (req) => {
+    const p = auth(req, 'chat');
+    const id = (req.params as Body).id as string;
+    const path = str((req.body as Body | undefined)?.path, 'path');
+    const file = changesOf(p, id).find((f) => f.path === path);
+    if (!file) throw new HttpError(404, 'this file is not among the changed files');
+    if (sessionRunning(id).running || m.agent.activeRuns().some((r) => r.sessionId === id)) throw new HttpError(409, 'Mercury is working in this conversation: wait until it is done, or stop it');
+    if (!m.agent.undoFile(id, file.file, file.path)) throw new HttpError(409, 'the folder of this file was moved or replaced, so it was left alone');
+    m.audit.record(p.userId, 'changes.undo', path, { sessionId: id });
+    return { ok: true };
+  });
+
   // Delete every session the panel lists (v5.22.0): a user's own, or for an admin those of all users.
   // `?confirm=all` keeps a stray or malformed request from emptying the list; the Web UI only sends it
   // after the user approved. Everything below the auth check is synchronous, so no turn starts between.

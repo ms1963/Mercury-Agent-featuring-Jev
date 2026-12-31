@@ -11,6 +11,7 @@ import type { MercuryConfig } from '../config/schema.js';
 import { MercuryError, Semaphore, type Principal } from '../types/common.js';
 import type { Agent, RunResult } from '../agent/agent.js';
 import type { CodeRun } from '../agent/code-mode.js';
+import type { RootRun } from '../tools/types.js';
 import type { RunFolder } from '../workspace/project-folders.js';
 
 export interface ParentInfo {
@@ -28,6 +29,8 @@ export interface ParentInfo {
   workdir?: string;
   /** The code mode of the parent holds for its subagents too, with the same permissions (v6.6.0). */
   code?: CodeRun;
+  /** The run at the top: what subagents change belongs to its conversation (v6.8.0). */
+  root?: RootRun;
   /** Task type recorded on the subagents' run receipts (e.g. the workflow name; default "subagent"). */
   taskType?: string;
 }
@@ -91,6 +94,7 @@ export class Spawner {
         systemExtra: task.role ? `## Your role${task.name ? ` (${task.name})` : ''}\n${task.role}` : undefined,
         folder: parent.folder,
         code: parent.code,
+        root: parent.root,
         workdir: task.workdir ?? parent.workdir,
         maxIterations: task.maxIterations,
         signal: parent.signal,

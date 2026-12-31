@@ -32,7 +32,7 @@ function outsideOf(ctx: ToolContext, p: string): string {
 /** Snapshot a file before modifying it so `/rollback` can restore it. */
 export function snapshot(ctx: ToolContext, path: string, label: string): void {
   if (!ctx.runId) return;
-  ctx.services.checkpoints.snapshot(ctx.runId, path, label, ctx.sessionId);
+  ctx.services.checkpoints.snapshot(ctx.runId, path, label, ctx.sessionId, ctx.root);
 }
 
 export function truncate(text: string, max = 20_000): string {

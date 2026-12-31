@@ -87,17 +87,23 @@ export function createModePicker({ sessionId, popover }) {
 
 const LINE_CLASS = { '+': '.add', '-': '.del', '@': '.gap' };
 
-/** One changed file with its lines, as `tools.preview` describes them. */
-function changeView(p) {
-  const count = (sign) => p.lines.filter((l) => l[0] === sign).length;
+/** Added and removed lines in numbers. */
+export const changeCount = (p) => h('span.diff-count', {}, h('span.add', {}, `+${p.added ?? 0}`), ' ', h('span.del', {}, `-${p.removed ?? 0}`));
+
+/** The lines of a changed file, or nothing when there is no text to compare. */
+export function changeLines(p) {
+  if (!p.lines.length) return null;
   const lines = p.lines.map((l) => (l[0] === '@'
-    ? h('span.diff-line.gap', {}, `… ${l.slice(1).trim()}`)
+    ? h('span.diff-line.gap', {}, `... ${l.slice(1).trim()}`)
     : h(`span.diff-line${LINE_CLASS[l[0]] ?? ''}`, {}, h('span.diff-sign', { 'aria-hidden': 'true' }, l[0] === ' ' ? '' : l[0]), l.slice(1) || ' ')));
-  return h('div.diff', {},
-    h('div.diff-head', {}, h('span.diff-path', {}, p.path), h('span.diff-count', {}, h('span.add', {}, `+${count('+')}`), ' ', h('span.del', {}, `-${count('-')}`))),
-    lines.length ? h('div.diff-lines', { tabindex: '0', role: 'group', 'aria-label': p.path }, ...lines) : null,
-    p.more ? h('div.diff-more', {}, t('code.moreLines', '{n} more lines').replace('{n}', p.more)) : null);
+  return [
+    h('div.diff-lines', { tabindex: '0', role: 'group', 'aria-label': p.path }, ...lines),
+    p.more ? h('div.diff-more', {}, t('code.moreLines', '{n} more lines').replace('{n}', p.more)) : null,
+  ];
 }
+
+/** One changed file with its lines, as `tools.preview` describes them. */
+const changeView = (p) => h('div.diff', {}, h('div.diff-head', {}, h('span.diff-path', {}, p.path), changeCount(p)), changeLines(p));
 
 /** The files a call would change; nothing when the question is about something else. */
 export const changesView = (d) => (d.preview?.length ? h('div.diffs', {}, ...d.preview.map(changeView)) : null);

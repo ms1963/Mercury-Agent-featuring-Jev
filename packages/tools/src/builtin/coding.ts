@@ -14,7 +14,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { defineTool, type AnyTool, type ChangePreview, type CheckReport, type CheckStatus, type ToolContext } from '@mercury/core';
+import { defineTool, previewChange, type AnyTool, type ChangePreview, type CheckReport, type CheckStatus, type ToolContext } from '@mercury/core';
 import { prepareMargin, runInPlace } from '../terminal/place.js';
 import { arr, bool, num, params, resolvePath, snapshot, str, strEnum } from '../util.js';
 import { walk } from './files.js';
@@ -33,7 +33,6 @@ import {
   findMatches,
   diagnoseMiss,
   unifiedDiffSnippet,
-  previewChange,
   parsePatch,
   applyHunks,
   PatchParseError,
@@ -485,7 +484,7 @@ export const checkpointList = defineTool<Record<string, never>>({
   risk: 'safe',
   parameters: params({}),
   async execute(_a, ctx) {
-    const cps = ctx.services.checkpoints.list(ctx.sessionId);
+    const cps = ctx.services.checkpoints.list(ctx.root?.sessionId ?? ctx.sessionId);
     if (cps.length === 0) return ok('no checkpoints for this session');
     const body = cps
       .map((c) => {

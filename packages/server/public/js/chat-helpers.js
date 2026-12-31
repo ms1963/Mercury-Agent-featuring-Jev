@@ -42,9 +42,10 @@ export function looksLikeMarkdown(text) {
  * column-aligned command/status listings) is preserved verbatim in a monospace `.cmd-output` <pre> so
  * its alignment survives — esc() keeps both branches XSS-safe.
  */
-export function renderCommandOutput(raw, copyLabel = 'Copy') {
+export function renderCommandOutput(raw, copyLabel = 'Copy', command = '') {
   const text = String(raw ?? '');
-  if (looksLikeMarkdown(text)) return `<div class="help-topic">${wrapCodeBlocks(markdown(text), copyLabel)}</div>`;
+  // `/changes` shows lines of files: what looks like Markdown there is their content.
+  if (command !== 'changes' && looksLikeMarkdown(text)) return `<div class="help-topic">${wrapCodeBlocks(markdown(text), copyLabel)}</div>`;
   return `<div class="cmd-output"><pre>${esc(text)}</pre></div>`;
 }
 

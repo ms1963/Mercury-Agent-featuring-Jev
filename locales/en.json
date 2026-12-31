@@ -294,6 +294,24 @@
       "check": "checks"
     }
   },
+  "changes": {
+    "title": "Changed files",
+    "one": "1 file changed",
+    "many": "{n} files changed",
+    "show": "Show what was changed",
+    "ofThis": "What this conversation changed",
+    "thisAnswer": "This answer",
+    "whole": "Whole conversation",
+    "new": "new",
+    "changed": "changed",
+    "deleted": "deleted",
+    "none": "Nothing in the folder is different from before.",
+    "noLines": "No text to compare (a picture, an archive or a very large file).",
+    "more": "{n} more files",
+    "undo": "Undo",
+    "undoHint": "Put this file back to what it was before this conversation",
+    "undone": "{file} is as it was before this conversation."
+  },
   "activity": {
     "read": "Read",
     "list": "List",
