@@ -79,6 +79,18 @@ function showCutOff(b, cut) {
     t('chat.cutOffHelp', 'Write "continue" to get the rest, or raise "Maximum output tokens" for this model under Operate, LLM.')));
 }
 
+const LIMITS = { steps: ['chat.limitSteps', 'the limit of {n} steps is reached'], time: ['chat.limitTime', 'the limit of {n} minutes is reached'], tokens: ['chat.limitTokens', 'the limit of {n} tokens is reached'], cost: ['chat.limitCost', 'the limit of ${n} is reached'], repeat: ['chat.limitRepeat', 'the same step gave the same result again and again'] };
+
+/** Under an answer that is not the end of the work: which limit stopped it, and a button to go on. */
+function showLimit(ui, b, limit) {
+  if (!LIMITS[limit?.kind]) return;
+  const [key, text] = LIMITS[limit.kind];
+  const why = t(key, text).replace('{n}', Number(limit.max ?? 0).toLocaleString(state.locale));
+  b.body.after(h('div.cut-off.stopped-at', { role: 'note' },
+    h('span.small', {}, h('strong', {}, t('chat.limitTitle', 'The work is not finished:')), ' ', why, '.'),
+    h('button.small', { type: 'button', onclick: (e) => { if (chat.running) return; e.currentTarget.remove(); void send(ui, t('chat.goOnText', 'continue')); } }, `▶ ${t('chat.goOn', 'Continue')}`)));
+}
+
 /**
  * Under an answer about a project: the files it changed, and whether that was checked (tests, linter, types).
  * The check is only there for conversations in code mode.
@@ -681,6 +693,7 @@ async function send(ui, text) {
         b.body.innerHTML = isCmd ? renderCommand(b.raw, d.command) : renderBody(b.raw);
         hydrateAttachments(b.body);
         showCutOff(b, d.cutOff);
+        showLimit(ui, b, d.limit);
         showWork(b, d, d.runId);
         if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));
@@ -776,6 +789,7 @@ function attachToSession(ui, sessionId) {
           bb.body.innerHTML = isCmd ? renderCommand(bb.raw, d.command) : renderBody(bb.raw);
           hydrateAttachments(bb.body);
           showCutOff(bb, d.cutOff);
+          showLimit(ui, bb, d.limit);
           showWork(bb, d, d.runId);
           if (d.usage) bb.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
           if (d.runId) bb.meta.append(...feedbackButtons(d.runId));
@@ -832,6 +846,7 @@ async function loadHistory(ui) {
     if (m.role === 'assistant') {
       if (m.run_id && lastOfRun.get(m.run_id) === i) {
         showCutOff(b, notes[m.run_id]?.cutOff);
+        if (i === r.messages.length - 1) showLimit(ui, b, notes[m.run_id]?.limit);
         showWork(b, notes[m.run_id], m.run_id);
         if (receipts[m.run_id]) attachReceipt(b, receipts[m.run_id]);
       }

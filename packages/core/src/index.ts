@@ -10,6 +10,7 @@ export * from './agent/debug.js';
 export * from './agent/finish-check.js';
 export * from './agent/guardrails.js';
 export * from './agent/insights.js';
+export * from './agent/limits.js';
 export * from './agent/loop.js';
 export * from './agent/personalities.js';
 export * from './agent/prompt.js';

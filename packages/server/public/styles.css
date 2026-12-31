@@ -1214,3 +1214,4 @@ details.receipt-card[open] > summary { border-bottom: 1px solid var(--border); }
 /* Chat: an answer that the model's output limit ended. */
 .cut-off { margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: #fef3c7; color: #7a3b0c; overflow-wrap: anywhere; }
 [data-theme="dark"] .cut-off { background: #3a2f16; color: #fcd34d; }
+.stopped-at { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }

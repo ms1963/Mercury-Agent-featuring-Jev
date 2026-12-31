@@ -2,6 +2,7 @@
  * Per-run mutable state shared by the loop, patterns and tools: identity, abort
  * signal, tool context, security state, usage accumulator and skill usage.
  */
+import type { LimitReached, RunLimits } from './limits.js';
 import type { Principal } from '../types/common.js';
 import type { ChatMessage, DeltaHandler } from '../types/messages.js';
 import type { RunSecurityState } from '../tools/executor.js';
@@ -33,6 +34,10 @@ export class RunState {
   readonly skillsUsed = new Set<string>();
   lastModel?: string;
   cutOff?: CutOff;
+  /** The limit that ended the work before the model was done. */
+  limit?: LimitReached;
+  /** Limits of the whole task, shared with the run that started this one. */
+  limits?: RunLimits;
   /** The messages the current tool loop has made so far. Kept in the session when the run is stopped (v6.5.0). */
   unfinished?: ChatMessage[];
   /** The latest summary made in this run, and the last message it covers. */
@@ -64,6 +69,7 @@ export class RunState {
     if (res.usage.cachedTokens) this.usage.cachedTokens = (this.usage.cachedTokens ?? 0) + res.usage.cachedTokens;
     this.usage.cost += res.cost;
     this.usage.llmCalls++;
+    this.limits?.add(res.usage, res.cost);
     this.lastModel = res.modelId;
     // Always about the latest call: an earlier cut that the model worked around is no longer of interest.
     this.cutOff = res.cutOff ? { model: res.modelId, ...(res.maxTokens !== undefined ? { maxTokens: res.maxTokens } : {}), ...(res.content.trim() ? {} : { empty: true }) } : undefined;

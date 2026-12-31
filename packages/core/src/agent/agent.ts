@@ -26,6 +26,7 @@ import type { ToolServices } from '../tools/services.js';
 import type { RootRun, ToolContext } from '../tools/types.js';
 import type { ChangeCount } from '../checkpoints/checkpoints.js';
 import type { AttachmentStore } from '../attachments/store.js';
+import type { LimitReached, RunLimits } from './limits.js';
 import { BudgetExceededError, MercuryError, errorMessage, extractJson, newId, nowIso, type Principal } from '../types/common.js';
 import type { ReceiptBrief, ReceiptService } from '../autonomy/receipts.js';
 import type { Attachment, ChatMessage, DeltaHandler, TrustLevel } from '../types/messages.js';
@@ -102,6 +103,8 @@ export interface RunOptions {
   ephemeral?: boolean;
   systemExtra?: string;
   maxIterations?: number;
+  /** Limits of the whole task: money, tokens, time. Subagents share those of the run that started them. */
+  limits?: RunLimits;
   /** Working directory inside the folder of the run (see workspace/run-place.ts). */
   workdir?: string;
   /** The folder of the person's own machine this run works in (command line, editor), or that of the parent run. */
@@ -135,6 +138,8 @@ export interface RunOptions {
 export interface RunNotes {
   /** The answer ended at the output limit of the model, so it is not complete. */
   cutOff?: CutOff;
+  /** The limit that ended the work before the model was done. */
+  limit?: LimitReached;
   /** Whether the changed files were checked. Only in code mode, and only when files changed. */
   check?: CheckSummary;
   /** Files of the folder this run changed, its subagents included. */
@@ -160,7 +165,7 @@ export interface RunResult extends RunNotes {
 }
 
 export class Agent {
-  private active = new Map<string, { controller: AbortController; sessionId: string; userId: string; code?: CodeRun }>();
+  private active = new Map<string, { controller: AbortController; sessionId: string; userId: string; code?: CodeRun; limits?: RunLimits }>();
   private pendingReflections = new Set<Promise<unknown>>();
 
   constructor(readonly deps: AgentDeps) {}
@@ -241,7 +246,8 @@ export class Agent {
     const code = opts.code ?? this.codeFor(opts, session, place);
     const model = this.modelFor(opts, session.model, place);
 
-    this.active.set(runId, { controller, sessionId, userId: opts.principal.userId, code });
+    const limits = opts.limits ?? this.active.get(opts.parentRunId ?? '')?.limits;
+    this.active.set(runId, { controller, sessionId, userId: opts.principal.userId, code, limits });
     d.debug.setForRun(runId, opts.debug ?? {});
     d.db.run(
       'INSERT INTO runs (id, user_id, session_id, parent_run_id, kind, status, input, model, depth, started_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -271,6 +277,11 @@ export class Agent {
       approvalAnswerable: () => d.approvals.isAnswerable(platform, opts.principal.userId),
     };
     const run = new RunState(runId, sessionId, opts.principal, platform, depth, controller, toolCtx, security, model, opts.toolsets, opts.onDelta);
+    run.limits = limits;
+    const unwatch = opts.limits?.watch(() => {
+      run.limit = opts.limits!.reached();
+      controller.abort();
+    });
 
     let patternName = 'react';
     try {
@@ -318,6 +329,8 @@ export class Agent {
       // error only where work was going on in a folder: the messages may be what the provider could not digest.
       const done = stopped || place.folder ? answered(run.unfinished ?? []) : [];
       return this.finish(run, opts, { output, status: stopped ? 'stopped' : 'error', pattern: patternName, userMsg: { role: 'user', content: opts.input }, newMessages: done.length ? [...done, { role: 'assistant', content: output }] : undefined, error: stopped ? undefined : errorMessage(err), budgetExceeded: err instanceof BudgetExceededError || (err instanceof MercuryError && err.code === 'budget_exceeded') });
+    } finally {
+      unwatch?.();
     }
   }
 
@@ -345,7 +358,7 @@ export class Agent {
     const { code } = run.toolCtx;
     const check = code && run.depth === 0 ? code.work.summary() : undefined;
     // Kept with the run, so that it is still there when the conversation is opened again.
-    const notes: RunNotes = { ...(run.cutOff && r.status === 'completed' ? { cutOff: run.cutOff } : {}), ...(check ? { check } : {}), ...this.changesOf(run) };
+    const notes: RunNotes = { ...(run.cutOff && r.status === 'completed' ? { cutOff: run.cutOff } : {}), ...(run.limit && run.depth === 0 ? { limit: run.limit } : {}), ...(check ? { check } : {}), ...this.changesOf(run) };
     d.db.run('UPDATE runs SET status=?, output=?, model=?, pattern=?, ended_at=?, notes=? WHERE id=?', r.status, r.output.slice(0, 20_000), run.lastModel ?? run.model, r.pattern, nowIso(), Object.keys(notes).length ? toJson(notes) : null, run.runId);
     d.bus.emit({ type: 'run.end', runId: run.runId, sessionId: run.sessionId, userId: run.principal.userId, data: { status: r.status, output: r.output.slice(0, 2000), usage: run.usage, toolCalls: run.toolCalls, pattern: r.pattern, error: r.error } });
     await d.hooks.run('run_end', { runId: run.runId, status: r.status, output: r.output });

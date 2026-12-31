@@ -709,7 +709,7 @@ export class Mercury {
       attachments: this.attachments, voice: this.voice, judgment: this.judgment, transport: opts.transport,
       handleTurn: async (principal, text, ctx) => {
         const r = await this.commands.handle({ principal, input: text, platform: ctx.platform, chatId: ctx.chatId, sessionId: ctx.sessionId, attachments: ctx.attachments, trust: 'user' });
-        return { output: r.output, sessionId: r.sessionId, ...(r.run?.receipt ? { receipt: r.run.receipt } : {}), ...(r.run?.cutOff ? { cutOff: r.run.cutOff } : {}) };
+        return { output: r.output, sessionId: r.sessionId, ...(r.run?.receipt ? { receipt: r.run.receipt } : {}), ...(r.run?.cutOff ? { cutOff: r.run.cutOff } : {}), ...(r.run?.limit ? { limit: r.run.limit } : {}) };
       },
       receipts: this.receipts,
     });

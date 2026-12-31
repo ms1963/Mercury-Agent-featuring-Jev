@@ -193,7 +193,15 @@
     "denied": "abgelehnt",
     "cutOff": "Die Antwort endet hier, weil {model} die Grenze von {n} Ausgabe-Token erreicht hat.",
     "cutOffPlain": "Die Antwort endet hier, weil {model} die Ausgabegrenze erreicht hat.",
-    "cutOffHelp": "Schreiben Sie \"weiter\" für den Rest oder erhöhen Sie \"Maximale Ausgabe-Token\" dieses Modells unter Betrieb, LLM."
+    "cutOffHelp": "Schreiben Sie \"weiter\" für den Rest oder erhöhen Sie \"Maximale Ausgabe-Token\" dieses Modells unter Betrieb, LLM.",
+    "limitTitle": "Die Arbeit ist nicht fertig:",
+    "limitSteps": "Die Grenze von {n} Schritten ist erreicht",
+    "limitTime": "Die Grenze von {n} Minuten ist erreicht",
+    "limitTokens": "Die Grenze von {n} Token ist erreicht",
+    "limitCost": "Die Grenze von {n} $ ist erreicht",
+    "limitRepeat": "Derselbe Schritt brachte immer wieder dasselbe Ergebnis",
+    "goOn": "Weiter",
+    "goOnText": "weiter"
   },
   "common": {
     "refresh": "Aktualisieren",

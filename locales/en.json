@@ -193,7 +193,15 @@
     "denied": "denied",
     "cutOff": "The answer ends here because {model} reached its limit of {n} output tokens.",
     "cutOffPlain": "The answer ends here because {model} reached its output limit.",
-    "cutOffHelp": "Write \"continue\" to get the rest, or raise \"Maximum output tokens\" for this model under Operate, LLM."
+    "cutOffHelp": "Write \"continue\" to get the rest, or raise \"Maximum output tokens\" for this model under Operate, LLM.",
+    "limitTitle": "The work is not finished:",
+    "limitSteps": "the limit of {n} steps is reached",
+    "limitTime": "the limit of {n} minutes is reached",
+    "limitTokens": "the limit of {n} tokens is reached",
+    "limitCost": "the limit of ${n} is reached",
+    "limitRepeat": "the same step gave the same result again and again",
+    "goOn": "Continue",
+    "goOnText": "continue"
   },
   "common": {
     "refresh": "Refresh",

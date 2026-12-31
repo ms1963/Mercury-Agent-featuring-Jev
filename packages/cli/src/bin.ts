@@ -10,6 +10,7 @@ import { startServer } from '@mercury/server';
 import { serveStdio } from '@mercury/mcp';
 import { serveAcpStdio, serveLspStdio } from '@mercury/core';
 import { flag, parseArgs, type Args } from './args.js';
+import { ciInTerminal } from './ci.js';
 import { answerInTerminal, chatFolder, chatOnce, codeOptions, repl } from './repl.js';
 import { languageServersCmd } from './language-servers.js';
 import * as cmd from './commands.js';
@@ -26,6 +27,12 @@ Usage: mercury <command> [options]
                             --ask    shows every change and command first and asks (default)
                             --auto   works on its own, asks only for risky commands and before
                                      anything leaves the folder. Same options as chat
+                            --ci     one task without a person, for build servers: never asks, and the exit
+                                     code tells the result (0 done, 1 error, 2 checks failed or missing,
+                                     3 a limit was reached). Works like --auto unless --plan is given
+                                     --json (one line per step) --task-file <file> --stdin
+                                     --max-steps N --max-minutes N --max-tokens N --max-cost USD
+                                     --allow-unchecked   (help: ci)
   language-servers [list|install <language>...]
                             What lets the agent look up definitions, uses and errors in your code: which are
                             here, and install typescript, python, go or rust   (--json)
@@ -240,12 +247,20 @@ async function main(argv: string[]): Promise<void> {
     switch (command) {
       case 'code':
       case 'chat': {
-        const place = command === 'code' ? codeOptions(m, a.flags) : { folder: chatFolder(m, a.flags) };
+        if (a.flags.ci && command !== 'code') throw new Error('--ci belongs to mercury code');
         const principal = flag(a, 'user') ? m.principalFor(flag(a, 'user')) : await m.localPrincipal();
-        const opts = { model: flag(a, 'model'), sessionId: flag(a, 'session'), pattern: flag(a, 'pattern'), ...place };
+        const about = { model: flag(a, 'model'), sessionId: flag(a, 'session'), pattern: flag(a, 'pattern') };
+        if (a.flags.ci) {
+          process.exitCode = await ciInTerminal(m, principal, a, about);
+          return;
+        }
+        const opts = { ...about, ...(command === 'code' ? codeOptions(m, a.flags) : { folder: chatFolder(m, a.flags) }) };
         const message = a._.slice(1).join(' ');
         if (message && command === 'code') answerInTerminal(m);
-        if (message) await chatOnce(m, principal, message, opts);
+        if (message) {
+          const r = await chatOnce(m, principal, message, opts);
+          if (r.run && ['error', 'blocked'].includes(r.run.status)) process.exitCode = 1; // for scripts
+        }
         else await repl(m, principal, opts);
         await m.agent.idle();
         return;

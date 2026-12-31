@@ -6,7 +6,7 @@
  */
 import { createInterface } from 'node:readline/promises';
 import {
-  CODE_MODES, changesLine, checkLine, cutOffNote, isCodeMode, localRunFolder, looksLikeProject,
+  CODE_MODES, changesLine, checkLine, cutOffNote, isCodeMode, limitNote, localRunFolder, looksLikeProject,
   type AgentStatus, type ApprovalAnswer, type ChangePreview, type CodeMode, type PendingApproval, type Principal, type RunFolder, type TurnOutput,
 } from '@mercury/core';
 import { missingServers, type Mercury } from '@mercury/runtime';
@@ -41,7 +41,7 @@ export function chatFolder(m: Mercury, flags: Record<string, string | boolean>, 
 }
 
 /** What `mercury code` was asked for: the folder, which need not look like a project, and the mode. */
-export function codeOptions(m: Mercury, flags: Record<string, string | boolean>, cwd = process.cwd()): { folder: RunFolder; codeMode: CodeMode } {
+export function codeOptions(m: Mercury, flags: Record<string, string | boolean>, cwd = process.cwd(), standard?: CodeMode): { folder: RunFolder; codeMode: CodeMode } {
   const named = typeof flags.mode === 'string' ? flags.mode.toLowerCase() : undefined;
   if (flags.mode && !isCodeMode(named)) throw new Error(`--mode needs one of ${CODE_MODES.join(', ')}`);
   const short = CODE_MODES.filter((mode) => flags[mode] === true);
@@ -49,7 +49,7 @@ export function codeOptions(m: Mercury, flags: Record<string, string | boolean>,
   if (flags['no-folder']) throw new Error('mercury code works on a folder. For a conversation without one use mercury chat --no-folder');
   const folder = chatFolder(m, { ...flags, folder: flags.folder ?? cwd }, cwd)!;
   const usual = m.config.tools.codeMode.default;
-  return { folder, codeMode: (named as CodeMode | undefined) ?? short[0] ?? (usual === 'off' ? 'ask' : usual) };
+  return { folder, codeMode: (named as CodeMode | undefined) ?? short[0] ?? standard ?? (usual === 'off' ? 'ask' : usual) };
 }
 
 /** A change as it is shown before the question: removed lines red, added ones green. */
@@ -122,6 +122,7 @@ export async function chatOnce(m: Mercury, principal: Principal, input: string, 
     process.stdout.write('\n');
     const cut = cutOffNote(r.run?.cutOff);
     if (cut) process.stderr.write(c.yellow(`  ${cut}\n`));
+    if (r.run?.limit) process.stderr.write(c.yellow(`  ${limitNote(r.run.limit)}\n`));
     if (r.run) process.stderr.write(c.dim(`  [${r.run.model ?? ''} · ${r.run.pattern} · ${r.run.usage.inputTokens + r.run.usage.outputTokens} tokens]\n`));
     if (r.run?.changes) process.stderr.write(c.cyan(`  ${changesLine(r.run.changes)}`) + c.dim('  /changes shows them\n'));
     const check = r.run?.check;

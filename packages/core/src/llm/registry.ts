@@ -93,6 +93,12 @@ export class ProviderRegistry {
     return normalizeProfile({ id: modelId, tools: caps.tools, vision: caps.vision, contextWindow: caps.contextWindow });
   }
 
+  /** Whether Mercury knows what a model costs. Without a price every call counts as free. */
+  hasPrice(modelId: string): boolean {
+    const p = this.profile(modelId);
+    return p.costPer1MInput > 0 || p.costPer1MOutput > 0;
+  }
+
   profilesList(): ModelProfile[] {
     return [...this.profiles.values()];
   }

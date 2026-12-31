@@ -11,6 +11,7 @@
  *   limit reached, or the same call with the same result again and again
  *         → one last call without tools asking for the best final answer
  */
+import { limitText, type LimitReached } from './limits.js';
 import type { MercuryConfig } from '../config/schema.js';
 import type { LLMService } from '../llm/service.js';
 import type { ExecutedTool, ToolExecutor } from '../tools/executor.js';
@@ -134,8 +135,10 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
   let specs = offered();
 
   let i = 0;
+  let over: LimitReached | undefined;
   for (; i < max && !stuck; i++) {
     if (run.signal.aborted) throw new RunStoppedError();
+    if ((over = run.limits?.reached())) break;
     // A tool built or installed during this run is usable in the next step, not only in the next run.
     if (deps.tools.version !== toolsVersion) {
       toolsVersion = deps.tools.version;
@@ -226,12 +229,13 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
     }
   }
 
-  // Iteration budget exhausted, or no progress: ask for the best answer with what we have.
+  // A limit is reached, or there is no progress: ask for the best answer with what we have.
+  run.limit = over ?? (stuck ? { kind: 'repeat' } : { kind: 'steps', max });
   const closing: ChatMessage = {
     role: 'user',
     content: stuck
       ? `You repeated the same call ${SAME_CALL_STOP} times with the same result, so Mercury stops here. Give your best final answer now: what is done, what you could not do and why, and what you need to go on.`
-      : 'You have reached the step limit. Give your best final answer now based on the information gathered, and say what remains undone. If work remains, tell the user that a message such as "continue" lets you go on from here.',
+      : `You cannot take another step, because ${limitText(run.limit)}. Give your best final answer now based on the information gathered, and say what remains undone. If work remains, tell the user that a message such as "continue" lets you go on from here.`,
   };
   messages = await maybeCompress(deps, run, messages, []);
   const res = await deps.llm.chat({ principal: run.principal, messages: [...messages, closing], model: run.model, onDelta: run.onDelta, signal: run.signal, runId: run.runId, sessionId: run.sessionId });
