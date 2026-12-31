@@ -735,6 +735,8 @@ kbd {
         <tr><td><kbd>/</kbd> at start</td><td>Open slash-command palette (see Section 8)</td></tr>
         <tr><td>Status light</td><td>Shows whether Mercury is Ready, Waiting for you, or Busy</td></tr>
         <tr><td>Name of the model</td><td>Above the conversation: the model that answers. Click it to choose another one. With a project folder this can be a different model than in other chats, and your own choice always counts</td></tr>
+        <tr><td>Model for code</td><td>In the list that opens there: your own model for all conversations with a project folder, from the cloud or on your own computer</td></tr>
+        <tr><td>Files changed</td><td>Below an answer in a project folder. Click it to see the lines; Take back undoes one file</td></tr>
         <tr><td>Companion toggle</td><td>Opens the proactive side panel "Your proactive chief of staff": morning briefing and updates, each with Send to chat, Keep and Dismiss</td></tr>
         <tr><td>Conversation switcher</td><td>Jump to a recent session without leaving the chat view</td></tr>
         <tr><td>New session</td><td>Start a fresh conversation (preserves history of the old session)</td></tr>
@@ -777,7 +779,8 @@ kbd {
       <div class="slash-item"><span class="slash-cmd">/undo</span><span class="slash-desc">Remove the last exchange from the session</span></div>
       <div class="slash-item"><span class="slash-cmd">/stop</span><span class="slash-desc">Stop the running turn in this session</span></div>
       <div class="slash-item"><span class="slash-cmd">/queue [list|cancel &lt;id&gt;]</span><span class="slash-desc">List or cancel queued turns</span></div>
-      <div class="slash-item"><span class="slash-cmd">/folder [name|new &lt;name or address&gt;|none]</span><span class="slash-desc">List, choose, create or leave a project folder</span></div>
+      <div class="slash-item"><span class="slash-cmd">/folder [name|new &lt;name or address&gt;|author &lt;name and e-mail&gt;|none]</span><span class="slash-desc">List, choose, create or leave a project folder</span></div>
+      <div class="slash-item"><span class="slash-cmd">/changes [file|undo &lt;file&gt;]</span><span class="slash-desc">Show what was changed, or take one file back</span></div>
       <div class="slash-item"><span class="slash-cmd">/code [plan|ask|auto|off]</span><span class="slash-desc">Decide what Mercury may do in the project folder without asking</span></div>
       <div class="slash-item"><span class="slash-cmd">/compress</span><span class="slash-desc">Summarise older messages to free context</span></div>
       <div class="slash-item"><span class="slash-cmd">/usage</span><span class="slash-desc">Token usage and cost of this session</span></div>

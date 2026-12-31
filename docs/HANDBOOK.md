@@ -2114,6 +2114,8 @@ The line `"type": "custom"` matters: without it Zed forgets the command as soon 
 
 ![The menu for the model in Zed, next to the mode](screenshots/model-menu-zed.png)
 
+![A finished repair in Zed: the change in the editor's own comparison view, the task list, and the list of changed files](screenshots/code-mode-zed-diff.png)
+
 The session runs as the local admin user unless you add `"--user", "<name>"` to `args` — ACP advertises no auth methods, so identity is fixed at launch. During a turn Mercury streams the answer (`agent_message_chunk`) and each tool call (`tool_call` / `tool_call_update`), asks the editor for permission via `session/request_permission` whenever Mercury's approval rules would ask (fail-closed), and reads or writes files through the editor when it advertises `fs` support (so unsaved buffers are seen). `session/cancel` really aborts the turn. A changed file appears in the comparison view of the editor, the task list as its plan, and `/` offers commands such as `/changes` and `/undo`. Earlier conversations can be opened again (`session/load`). `mercury acp info` and `mercury acp methods` (both accept `--json`) show the negotiated surface.
 
 ### VS Code, Neovim — LSP

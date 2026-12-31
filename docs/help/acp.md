@@ -124,5 +124,6 @@ by `tests/acp.test.ts` against injected stubs (55 tests). `tests/editor-connecti
 routing and fs-bridge selection are covered through its unit-tested pure helpers (`permissionDecision`,
 `requestPermissionFromClient`, `clientFsBridge`). `tests/code-mode.test.ts` and `tests/model-choice.test.ts` run the
 full adapter with a real Mercury instance and a stand-in model. In a real editor it was tried by hand in Zed 1.33.0 on
-Linux: questions, refusals and Stop with a stand-in model, a repair with two real models, and both menus. Other editors
+Linux: questions, refusals and Stop with a stand-in model, a repair with two real models, both menus, the comparison view, the task list, the commands, and a conversation
+opened again after a restart of Zed. Other editors
 were not tried.

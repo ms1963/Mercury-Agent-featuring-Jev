@@ -205,7 +205,7 @@ describe('editor and terminal', () => {
       log.mockRestore();
       write.mockRestore();
     }
-    expect(lines.join('\n')).toContain('Model: acme/m. /model shows and changes it.');
+    expect(lines.join('\n')).toContain('Model: acme/m. /model shows and changes it, /model code <provider/model> sets yours for all work on code.');
     expect(used).toEqual(['m', 'm', 'coder']);
   });
 });
