@@ -47,6 +47,8 @@ export interface SubagentTask {
   workdir?: string;
   /** Hard cap on the subagent's tool-loop iterations (a coarse task budget). */
   maxIterations?: number;
+  /** Called when it is the turn of this task: another place to work in, for example a copy of the project. */
+  prepare?: () => Promise<{ parent?: Partial<ParentInfo>; task?: Partial<SubagentTask> } | undefined>;
 }
 
 export class Spawner {
@@ -65,7 +67,8 @@ export class Spawner {
     return parent.depth + 1 <= this.limits(parent).maxDepth;
   }
 
-  async spawn(parent: ParentInfo, task: SubagentTask): Promise<RunResult> {
+  async spawn(from: ParentInfo, wanted: SubagentTask): Promise<RunResult> {
+    let [parent, task] = [from, wanted];
     const lim = this.limits(parent);
     if (parent.depth + 1 > lim.maxDepth) throw new MercuryError(`Subagent depth limit reached (max ${lim.maxDepth})`, 'depth_limit', 'multi-agent');
     const count = (this.runCounts.get(parent.runId) ?? 0) + 1;
@@ -76,6 +79,8 @@ export class Spawner {
     if (!sem) this.semaphores.set(parent.runId, (sem = new Semaphore(lim.maxSubagents)));
     const release = await sem.acquire();
     try {
+      const other = await task.prepare?.();
+      if (other) [parent, task] = [{ ...parent, ...other.parent }, { ...task, ...other.task }];
       // Subagents may only delegate further when depth allows; otherwise strip the agents toolset.
       const canDelegate = parent.depth + 2 <= lim.maxDepth;
       const toolsets = task.toolsets ?? (canDelegate ? undefined : this.nonDelegatingToolsets());

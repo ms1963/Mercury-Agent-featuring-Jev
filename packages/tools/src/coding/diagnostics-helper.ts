@@ -99,6 +99,11 @@ export async function collectTsDiagnostics(opts: CollectOptions): Promise<Diagno
 
   const r = await run([tsc, '--noEmit', '--pretty', 'false'], { cwd: tsconfigDir, timeoutMs: opts.timeoutMs ?? 120_000 });
   let diagnostics = parseTscOutput(`${r.stdout}\n${r.stderr}`);
+  // A compiler that did not get to check anything must not look like a project without errors.
+  if (r.timedOut || (r.exitCode !== 0 && !diagnostics.length)) {
+    const said = `${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-5).join(' | ').slice(-500);
+    return { ran: false, note: r.timedOut ? 'tsc took too long' : `tsc ended with ${r.exitCode ?? 'an error'}${said ? `: ${said}` : ''}`, diagnostics: [] };
+  }
 
   // Resolve diagnostic file paths (relative to the tsconfig dir) to absolute for filtering.
   const abs = (f: string): string => (isAbsolute(f) ? f : join(tsconfigDir, f));

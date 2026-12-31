@@ -6,18 +6,20 @@
  *  - multi_edit        several exact-string edits to ONE file, applied atomically (all-or-nothing).
  *  - apply_patch       multi-file create/update/delete/rename via the Codex patch envelope, atomic.
  *  - run_checks        discover + run the project's verification commands with normalised output.
- *  - diagnostics       fast scoped TypeScript diagnostics (drives the project's own tsc).
+ *  - diagnostics       errors of files: the project's own tsc, or the language server of the file.
  *  - checkpoint_list   list this session's filesystem checkpoints.
  *  - checkpoint_restore  non-destructively restore files from a checkpoint (itself checkpointed first).
  *
  * Dependency-free: Node built-ins plus shelling out to the project's own toolchain (git/tsc/eslint/…).
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineTool, previewChange, type AnyTool, type ChangePreview, type CheckReport, type CheckStatus, type ToolContext } from '@mercury/core';
 import { prepareMargin, runInPlace } from '../terminal/place.js';
 import { arr, bool, num, params, resolvePath, snapshot, str, strEnum } from '../util.js';
-import { walk } from './files.js';
+import { confine, errMsg, readText, removeFile, writeText } from './file-access.js';
+import { walk } from './walk.js';
+import { problemsOf, watchErrors } from './language.js';
 import { undoable } from './shell-undo.js';
 import {
   assertAllowed,
@@ -45,17 +47,6 @@ import {
   renderRepoMap,
   type FileSignatures,
 } from '../coding/index.js';
-
-function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
-/** Resolve through the path jail + coding deny-list; returns absolute + workspace-relative paths. */
-function confine(ctx: ToolContext, path: string | undefined, write = false): { abs: string; rel: string } {
-  const abs = resolvePath(ctx, path);
-  assertAllowed(abs, { write });
-  return { abs, rel: toWorkspaceRelative(ctx.workdir, abs) };
-}
 
 // ---------------------------------------------------------------------------
 // multi_edit — atomic multi-edit of a single file
@@ -118,7 +109,7 @@ export const multiEdit = defineTool<{ path: string; edits: SingleEdit[] }>({
     const { abs, rel } = confine(ctx, a.path, true);
     if (!existsSync(abs)) throw new Error(`file not found: ${rel}`);
     assertReadBeforeWrite(ctx, abs);
-    const text = readFileSync(abs, 'utf8');
+    const text = await readText(ctx, abs);
     const r = applyEdits(text, Array.isArray(a.edits) ? a.edits : [], rel);
     if ('error' in r) throw new Error(r.error);
     return [previewChange(rel, text, r.text)];
@@ -138,13 +129,14 @@ export const multiEdit = defineTool<{ path: string; edits: SingleEdit[] }>({
       return errorResult(`${errMsg(e)} (${loc.rel})`);
     }
 
-    const r = applyEdits(readFileSync(loc.abs, 'utf8'), a.edits, loc.rel);
+    const r = applyEdits(await readText(ctx, loc.abs), a.edits, loc.rel);
     if ('error' in r) return errorResult(r.error);
     // Every edit validated in memory — write once.
     snapshot(ctx, loc.abs, `multi_edit ${a.path}`);
-    writeFileSync(loc.abs, r.text);
+    const errors = watchErrors(ctx, [loc.abs]);
+    await writeText(ctx, loc.abs, r.text);
     recordWrite(ctx, loc.abs);
-    return ok(`applied ${a.edits.length} edit(s), ${r.total} replacement(s) in ${loc.rel}`, r.diffs.join('\n---\n'));
+    return ok(`applied ${a.edits.length} edit(s), ${r.total} replacement(s) in ${loc.rel}`, r.diffs.join('\n---\n') + (await errors()));
   },
 });
 
@@ -161,7 +153,7 @@ interface PlannedWrite {
 }
 
 /** The operations of a patch, checked against the files as they are; nothing is written. */
-function planPatch(ctx: ToolContext, patch: string): { planned: PlannedWrite[]; warnings: string[] } | { error: string } {
+async function planPatch(ctx: ToolContext, patch: string): Promise<{ planned: PlannedWrite[]; warnings: string[] } | { error: string }> {
   let ops;
   try {
     ops = parsePatch(patch);
@@ -183,12 +175,13 @@ function planPatch(ctx: ToolContext, patch: string): { planned: PlannedWrite[]; 
         const loc = confine(ctx, op.path, true);
         if (!existsSync(loc.abs)) return { error: `cannot Delete File ${loc.rel}: not found` };
         assertReadBeforeWrite(ctx, loc.abs);
-        planned.push({ status: `D ${loc.rel}`, delete: loc.abs, snapshot: [loc.abs], preview: () => previewChange(loc.rel, readFileSync(loc.abs, 'utf8'), undefined) });
+        const before = await readText(ctx, loc.abs);
+        planned.push({ status: `D ${loc.rel}`, delete: loc.abs, snapshot: [loc.abs], preview: () => previewChange(loc.rel, before, undefined) });
       } else if (op.kind === 'update') {
         const loc = confine(ctx, op.path, true);
         if (!existsSync(loc.abs)) return { error: `cannot Update File ${loc.rel}: not found (use Add File to create it)` };
         assertReadBeforeWrite(ctx, loc.abs);
-        const before = readFileSync(loc.abs, 'utf8');
+        const before = await readText(ctx, loc.abs);
         const res = applyHunks(before, op.hunks, loc.rel);
         warnings.push(...res.warnings);
         planned.push({ status: `M ${loc.rel} (+${res.added} -${res.removed})`, write: { abs: loc.abs, content: res.content }, snapshot: [loc.abs], preview: () => previewChange(loc.rel, before, res.content) });
@@ -199,7 +192,7 @@ function planPatch(ctx: ToolContext, patch: string): { planned: PlannedWrite[]; 
         if (!existsSync(from.abs)) return { error: `cannot Move File ${from.rel}: source not found` };
         if (existsSync(to.abs)) return { error: `cannot Move File to ${to.rel}: destination already exists` };
         assertReadBeforeWrite(ctx, from.abs);
-        const before = readFileSync(from.abs, 'utf8');
+        const before = await readText(ctx, from.abs);
         let content = before;
         let counts = '';
         if (op.hunks.length) {
@@ -228,33 +221,27 @@ export const applyPatch = defineTool<{ patch: string }>({
   sensitive: true,
   parameters: params({ patch: str('The patch text (Codex envelope)') }, ['patch']),
   async preview(a, ctx) {
-    const plan = planPatch(ctx, a.patch);
+    const plan = await planPatch(ctx, a.patch);
     if ('error' in plan) throw new Error(plan.error);
     return plan.planned.map((p) => p.preview());
   },
   async execute(a, ctx) {
-    const plan = planPatch(ctx, a.patch);
+    const plan = await planPatch(ctx, a.patch);
     if ('error' in plan) return errorResult(plan.error);
     const { planned, warnings } = plan;
 
     // All ops validated — snapshot every affected path, then apply.
     for (const p of planned) for (const s of p.snapshot) snapshot(ctx, s, `apply_patch ${toWorkspaceRelative(ctx.workdir, s)}`);
+    const errors = watchErrors(ctx, planned.flatMap((p) => p.write?.abs ?? []));
     for (const p of planned) {
       if (p.write) {
-        mkdirSync(dirname(p.write.abs), { recursive: true });
-        writeFileSync(p.write.abs, p.write.content);
+        await writeText(ctx, p.write.abs, p.write.content);
         recordWrite(ctx, p.write.abs);
       }
-      if (p.delete) {
-        try {
-          unlinkSync(p.delete);
-        } catch {
-          /* already gone (e.g. moved) */
-        }
-      }
+      if (p.delete) removeFile(p.delete);
     }
 
-    const summary = planned.map((p) => p.status).join('\n');
+    const summary = planned.map((p) => p.status).join('\n') + (await errors());
     const detail = `${planned.length} file(s) changed`;
     return warnings.length ? partial(`${detail}; ${warnings.length} warning(s)`, `${summary}\n\nWarnings:\n${warnings.join('\n')}`) : ok(detail, summary);
   },
@@ -280,7 +267,7 @@ function readJson(path: string): Record<string, unknown> | undefined {
   }
 }
 
-function readText(path: string): string {
+function textOf(path: string): string {
   try {
     return readFileSync(path, 'utf8');
   } catch {
@@ -337,7 +324,7 @@ export function discoverChecks(workdir: string): DiscoveredCheck[] {
   }
   const has = (...names: string[]): boolean => names.some((n) => existsSync(join(workdir, n)));
   if (has('pyproject.toml', 'setup.cfg')) {
-    const text = ['pyproject.toml', 'setup.cfg'].map((n) => readText(join(workdir, n))).join('\n');
+    const text = ['pyproject.toml', 'setup.cfg'].map((n) => textOf(join(workdir, n))).join('\n');
     add('test', 'pytest -q', 'pyproject');
     // A tool the project does not use would report hundreds of things nobody asked about.
     if (/\bruff\b/.test(text) || has('ruff.toml', '.ruff.toml')) add('lint', 'ruff check .', 'pyproject');
@@ -356,7 +343,7 @@ export function discoverChecks(workdir: string): DiscoveredCheck[] {
   }
   if (has('pom.xml')) add('test', `${has('mvnw') ? './mvnw' : 'mvn'} -q test`, 'pom.xml');
   if (has('build.gradle', 'build.gradle.kts')) add('test', `${has('gradlew') ? './gradlew' : 'gradle'} test`, 'build.gradle');
-  const make = readText(join(workdir, 'Makefile'));
+  const make = textOf(join(workdir, 'Makefile'));
   for (const [kind, target] of [['test', 'test'], ['test', 'check'], ['lint', 'lint']] as Array<[CheckKind, string]>) if (new RegExp(`^${target}\\s*:(?!=)`, 'm').test(make)) add(kind, `make ${target}`, 'Makefile');
   return checks;
 }
@@ -440,36 +427,63 @@ const TYPES_MS = 300_000;
 export const diagnostics = defineTool<{ paths?: string[]; severity?: 'error' | 'warning' | 'info' }>({
   name: 'diagnostics',
   description:
-    'Type errors of the given TypeScript files, from the project\'s own tsc --noEmit, as "file:line:col severity code message". Use it after an edit to catch type errors fast.',
+    'Errors of the given files without running a test, as "file:line:col severity code message". TypeScript is checked with the project\'s own tsc; Python, JavaScript, Go, Rust, C, C++ and Java by their language server, where there is one. Without paths: the whole TypeScript project, or else the files this conversation changed.',
   toolset: 'files',
   risk: 'moderate',
   sensitive: true,
   hostAccess: true,
   parameters: params(
-    { paths: arr(str('path'), 'Files to scope diagnostics to (default: whole project)'), severity: strEnum(['error', 'warning', 'info'], 'Only show this severity') },
+    { paths: arr(str('path'), 'Files to look at (default: whole project)'), severity: strEnum(['error', 'warning', 'info'], 'Only show this severity') },
     [],
   ),
   timeoutFor: (_a, ctx) => TYPES_MS + 15_000 + prepareMargin(ctx),
   maxOutputChars: 32_000,
   async execute(a, ctx) {
     const workdir = resolvePath(ctx, '.');
-    let absPaths: string[] | undefined;
-    if (a.paths?.length) {
-      absPaths = [];
-      for (const p of a.paths) {
-        try {
-          absPaths.push(confine(ctx, p).abs);
-        } catch (e) {
-          return errorResult(errMsg(e));
-        }
+    let paths: string[] = [];
+    for (const p of a.paths ?? []) {
+      try {
+        paths.push(confine(ctx, p).abs);
+      } catch (e) {
+        return errorResult(errMsg(e));
       }
     }
-    const res = await collectTsDiagnostics({ workdir, paths: absPaths, severity: a.severity, timeoutMs: TYPES_MS, run: (argv, o) => runInPlace(ctx, argv, { ...o, runsCode: true }) });
-    if (!res.ran) return ok(res.note ?? 'diagnostics not available');
-    const errors = res.diagnostics.filter((d) => d.severity === 'error').length;
-    const data: { checks: CheckReport[] } = { checks: [{ kind: 'types', command: 'tsc --noEmit', status: errors ? 'failed' : 'passed' }] };
-    if (res.diagnostics.length === 0) return { ...ok(`no ${a.severity ?? ''} diagnostics${absPaths ? ' for the given paths' : ''}`.replace(/\s+/g, ' ').trim()), data };
-    return { ...partial(`${res.diagnostics.length} diagnostic(s), ${errors} error(s)`, limitOutput(formatDiagnostics(res.diagnostics, workdir))), data };
+    const lines: string[] = [];
+    const notes: string[] = [];
+    let errors = 0;
+    let looked = 0;
+    const checks: CheckReport[] = [];
+
+    // The project's own compiler is exact and knows its settings; it is the first choice for TypeScript.
+    const typescript = paths.filter((p) => languageOf(p) === 'ts');
+    if (!paths.length || typescript.length) {
+      const res = await collectTsDiagnostics({ workdir, paths: paths.length ? typescript : undefined, severity: a.severity, timeoutMs: TYPES_MS, run: (argv, o) => runInPlace(ctx, argv, { ...o, runsCode: true }) });
+      if (res.ran) {
+        errors = res.diagnostics.filter((d) => d.severity === 'error').length;
+        checks.push({ kind: 'types', command: 'tsc --noEmit', status: errors ? 'failed' : 'passed' });
+        if (res.diagnostics.length) lines.push(formatDiagnostics(res.diagnostics, workdir));
+        looked = typescript.length || 1;
+        paths = paths.filter((p) => !typescript.includes(p));
+      } else if (!paths.length) {
+        const changed = ctx.sessionId ? ctx.services.checkpoints.changes(ctx.root?.sessionId ?? ctx.sessionId, { within: ctx.workdir }) : [];
+        paths = changed.filter((f) => f.kind !== 'deleted').map((f) => join(ctx.workdir, f.path)).slice(0, 30);
+        if (!paths.length) return partial(`nothing was checked: ${res.note ?? 'no compiler'}. Name the files to have a language server look at them`);
+      }
+    }
+    if (paths.length) {
+      const r = await problemsOf(ctx, paths);
+      const wanted = r.lines.filter((p) => !a.severity || p.severity === a.severity);
+      errors += wanted.filter((p) => p.severity === 'error').length;
+      lines.push(...wanted.map((p) => p.text));
+      looked += r.looked;
+      notes.push(...r.notes);
+    }
+    const data = checks.length ? { data: { checks } } : {};
+    const rest = notes.length ? `\n\nNot looked at:\n${notes.slice(0, 20).join('\n')}` : '';
+    if (!looked) return errorResult(`nothing could be checked.${rest}`);
+    if (!lines.length) return { ...ok(`no ${a.severity ?? ''} diagnostics${a.paths?.length ? ' for the given paths' : ''}`.replace(/\s+/g, ' ').trim(), rest.trim()), ...data };
+    const count = lines.join('\n').split('\n').length;
+    return { ...partial(`${count} diagnostic(s), ${errors} error(s)`, limitOutput(lines.join('\n')) + rest), ...data };
   },
 });
 

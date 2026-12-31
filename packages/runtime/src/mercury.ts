@@ -142,7 +142,7 @@ import {
   createProviderHttpClientFactory,
   redactOutbound,
 } from '@mercury/core';
-import { registerBuiltinTools, registerPolyglotTools, makeProtocolRunner, makeSynthRunners, describeToolEnvironment, discoverChecks, gitText, type ProcessManager } from '@mercury/tools';
+import { registerBuiltinTools, registerPolyglotTools, makeProtocolRunner, makeSynthRunners, describeToolEnvironment, discoverChecks, gitText, LanguageServers, ProcessManager, setEnvPassthrough } from '@mercury/tools';
 import { ProjectFolders } from './folders.js';
 import { McpClientManager } from '@mercury/mcp';
 import { Gateway, registerAdapterType, type Adapter, type HttpTransport } from '@mercury/gateway';
@@ -734,6 +734,10 @@ export class Mercury {
     this.proactive.register(new WebhookSource());
     this.services.extra.platforms = () => this.gateway.platforms();
     this.services.extra.git = gitText;
+    // Made here, not by the first tool that needs them: a run from an editor has a copy of `extra` of its own.
+    setEnvPassthrough(this.config.tools.terminal.envPassthrough ?? []);
+    this.services.extra.processes = new ProcessManager();
+    this.services.extra.languageServers = new LanguageServers();
     this.services.extra.projectFolders = this.folders;
     // Whether a project has checks that a run in code mode can be asked to use before it ends.
     this.services.extra.projectChecks = async (ctx: { workdir: string }) => discoverChecks(ctx.workdir).length > 0;
@@ -1390,6 +1394,7 @@ export class Mercury {
     this.scheduler.stop();
     // Servers the agent started in the background: a container would go on without Mercury (v6.5.0).
     (this.services.extra.processes as ProcessManager | undefined)?.killAll();
+    (this.services.extra.languageServers as LanguageServers | undefined)?.stop();
     await this.verificationIdle();
     await this.gateway.stop();
     await this.mcp.closeAll().catch(() => undefined);

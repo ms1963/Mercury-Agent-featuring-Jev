@@ -11,6 +11,7 @@ import { serveStdio } from '@mercury/mcp';
 import { serveAcpStdio, serveLspStdio } from '@mercury/core';
 import { flag, parseArgs, type Args } from './args.js';
 import { answerInTerminal, chatFolder, chatOnce, codeOptions, repl } from './repl.js';
+import { languageServersCmd } from './language-servers.js';
 import * as cmd from './commands.js';
 
 const HELP = `Mercury — agentic AI platform
@@ -25,6 +26,9 @@ Usage: mercury <command> [options]
                             --ask    shows every change and command first and asks (default)
                             --auto   works on its own, asks only for risky commands and before
                                      anything leaves the folder. Same options as chat
+  language-servers [list|install <language>...]
+                            What lets the agent look up definitions, uses and errors in your code: which are
+                            here, and install typescript, python, go or rust   (--json)
   serve [--port 3000]       Start the HTTP API + web UI (+ scheduler, gateway, MCP endpoint)
   setup                     First-run wizard (admin user, LLM provider, execution isolated|host)
                             non-interactive: --username --password --provider --model --execution
@@ -257,6 +261,8 @@ async function main(argv: string[]): Promise<void> {
         });
         return;
       }
+      case 'language-servers':
+        return await languageServersCmd(m, a);
       case 'setup':
         return await setup(m, a);
       case 'model':

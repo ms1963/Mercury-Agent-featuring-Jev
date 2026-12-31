@@ -9,7 +9,7 @@ import {
   CODE_MODES, changesLine, checkLine, cutOffNote, isCodeMode, localRunFolder, looksLikeProject,
   type AgentStatus, type ApprovalAnswer, type ChangePreview, type CodeMode, type PendingApproval, type Principal, type RunFolder, type TurnOutput,
 } from '@mercury/core';
-import type { Mercury } from '@mercury/runtime';
+import { missingServers, type Mercury } from '@mercury/runtime';
 import { createStatusRenderer, shouldReleaseLine } from './status-line.js';
 
 const paint = (code: number) => (s: string) => (process.stdout.isTTY && !process.env.NO_COLOR ? `\x1b[${code}m${s}\x1b[0m` : s);
@@ -141,6 +141,11 @@ export async function repl(m: Mercury, principal: Principal, opts: ChatOptions, 
   let { sessionId, codeMode, model } = opts;
   if (opts.folder) console.log(c.dim(`Model: ${m.agent.modelInUse(model ?? (sessionId ? m.memory.episodic.getSession(sessionId)?.model : undefined), true)}. /model shows and changes it.`));
   if (codeMode) console.log(c.dim(`Code mode: ${codeMode}. /code plan, /code ask or /code auto changes it.`));
+  if (codeMode && opts.folder) {
+    const { enabled, servers } = m.config.tools.codeMode.languageServers;
+    const missing = enabled ? missingServers(opts.folder.dir, m.config.dataDir, servers) : [];
+    for (const s of missing) console.log(c.dim(`No language server for ${s.name} is here; with one, definitions, uses and errors are found at once: ${s.install.how}`));
+  }
   let current: AbortController | undefined;
   rl.on('SIGINT', () => {
     if (current) current.abort();

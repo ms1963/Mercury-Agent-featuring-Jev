@@ -85,6 +85,7 @@ export const OPERATOR_COMMANDS: CompletionCommand[] = [
   { name: 'eval', desc: 'Self-evaluation suite', subs: [] },
   { name: 'completion', desc: 'Print a shell-completion script', subs: ['bash', 'zsh', 'fish'] },
   { name: 'logs', desc: 'View recent activity', subs: [] },
+  { name: 'language-servers', desc: 'Language servers for work on code', subs: ['list', 'install'] },
   { name: 'prompt-size', desc: 'Estimate assembled prompt size', subs: [] },
   { name: 'migrate', desc: 'Database migrations', subs: ['status', 'up'] },
   { name: 'console', desc: 'Operator REPL', subs: [] },

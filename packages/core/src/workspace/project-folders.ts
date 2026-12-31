@@ -26,6 +26,8 @@ export interface RunFolder {
   name?: string;
   /** A folder that keeps what tools install for this project (npm cache, Python packages), project folders only. */
   home?: string;
+  /** The folder this is a copy of, made for one subagent (v6.8.0). */
+  copyOf?: string;
 }
 
 export interface ProjectFolderInfo {

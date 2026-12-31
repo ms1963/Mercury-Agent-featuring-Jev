@@ -19,7 +19,7 @@ import type { EventBus } from '../events/bus.js';
 import { generationSettings } from '../llm/generation.js';
 import { MercuryError, estimateTokens } from '../types/common.js';
 import type { ChatMessage, ToolCall, ToolSpec } from '../types/messages.js';
-import { MODE_PROMPT, isCodeTool, type CodeMode } from './code-mode.js';
+import { MODE_PROMPT, isChatTool, isCodeTool, type CodeMode } from './code-mode.js';
 import { clearOldToolOutputs, compressMessages, compressionLimit, countTokens, shortenLong } from './compression.js';
 import type { DebugController } from './debug.js';
 import type { ProjectChecks } from './finish-check.js';
@@ -69,7 +69,7 @@ const POLLING = new Set(['process_output', 'process_list']);
  * the calls before it saw any result. They run at the same time, and the results keep the order of the calls.
  */
 const PARALLEL = new Set([
-  'read_file', 'list_dir', 'find_files', 'search_files', 'file_info', 'repo_map', 'view_image', 'git_status', 'git_diff', 'git_log', 'git_blame', 'pr_view', 'pr_comments', 'ci_status', 'ci_logs', 'issue_view',
+  'read_file', 'list_dir', 'find_files', 'search_files', 'file_info', 'repo_map', 'code_lookup', 'view_image', 'git_status', 'git_diff', 'git_log', 'git_blame', 'pr_view', 'pr_comments', 'ci_status', 'ci_logs', 'issue_view',
   'web_search', 'web_fetch', 'skill_view', 'wiki_query', 'memory_recall',
 ]);
 const PARALLEL_CALLS = 8;
@@ -130,7 +130,7 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
   let toolsVersion = deps.tools.version;
   const { code } = run.toolCtx;
   let mode = code?.mode;
-  const offered = (): ToolSpec[] => (opts.tools === false ? [] : deps.tools.specs(run.platform, run.allowedToolsets, mode && ((t) => isCodeTool(t, mode!, deps.config))));
+  const offered = (): ToolSpec[] => (opts.tools === false ? [] : deps.tools.specs(run.platform, run.allowedToolsets, mode ? (t) => isCodeTool(t, mode!, deps.config) : isChatTool));
   let specs = offered();
 
   let i = 0;
@@ -275,10 +275,13 @@ function inBatches(deps: LoopDeps, run: RunState, calls: ToolCall[]): ToolCall[]
   return out;
 }
 
-/** What is left to do before a run in code mode may end. Subagents leave this to the run that started them. */
+/**
+ * What is left to do before a run in code mode may end. Subagents leave this to the run that started them,
+ * unless they work in a copy of their own: there nobody else can check it.
+ */
 async function finishReminder(deps: LoopDeps, run: RunState): Promise<string | undefined> {
   const { code, services } = run.toolCtx;
-  if (!code || code.mode === 'plan' || run.depth > 0 || run.cutOff || !deps.config.tools.codeMode.finishCheck) return undefined;
+  if (!code || code.mode === 'plan' || (run.depth > 0 && !run.toolCtx.folder?.copyOf) || run.cutOff || !deps.config.tools.codeMode.finishCheck) return undefined;
   const hasChecks = services.extra.projectChecks as ((ctx: RunState['toolCtx']) => ReturnType<ProjectChecks>) | undefined;
   return code.work.reminder(hasChecks && (() => hasChecks(run.toolCtx)));
 }

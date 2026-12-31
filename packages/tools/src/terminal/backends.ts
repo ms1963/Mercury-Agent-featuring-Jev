@@ -31,6 +31,8 @@ export interface RunCommandOptions {
   stdin?: string;
   /** Container backends: the per-user workspace, the only host directory mounted (v5.14.0). */
   workspace?: string;
+  /** Characters that are kept of the output; of more, the end. */
+  maxOutput?: number;
 }
 
 export interface TerminalBackend {
@@ -53,6 +55,8 @@ const BASE_ENV = [
   'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
   'SSH_AUTH_SOCK', 'DOCKER_HOST', 'DOCKER_CONFIG', 'DOCKER_CONTEXT',
   'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'XDG_RUNTIME_DIR', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME',
+  // Where compilers and package managers are, when they are not in their usual place.
+  'JAVA_HOME', 'MAVEN_HOME', 'GRADLE_USER_HOME', 'GOPATH', 'GOROOT', 'GOMODCACHE', 'GOCACHE', 'CARGO_HOME', 'RUSTUP_HOME', 'PYENV_ROOT', 'VIRTUAL_ENV', 'CONDA_PREFIX', 'DOTNET_ROOT', 'ANDROID_HOME', 'NVM_DIR', 'PNPM_HOME', 'COREPACK_HOME',
 ];
 let passthrough: string[] = [];
 
@@ -97,8 +101,10 @@ export function runArgv(argv: string[], opts: RunCommandOptions & { spawnCwd?: s
     let stdout = '';
     let stderr = '';
     let timedOut = false;
-    child.stdout.on('data', (d: Buffer) => (stdout = (stdout + d.toString()).slice(-MAX_OUTPUT)));
-    child.stderr.on('data', (d: Buffer) => (stderr = (stderr + d.toString()).slice(-MAX_OUTPUT)));
+    const max = opts.maxOutput ?? MAX_OUTPUT;
+    // A character of several bytes can lie on the border of two parts.
+    child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout = (stdout + d).slice(-max)));
+    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr = (stderr + d).slice(-max)));
     const timer = setTimeout(() => {
       timedOut = true;
       kill();

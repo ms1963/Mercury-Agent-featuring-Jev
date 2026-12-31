@@ -5,6 +5,7 @@
 import type { AnyTool, ToolRegistry } from '@mercury/core';
 import { fileTools } from './builtin/files.js';
 import { codingTools } from './builtin/coding.js';
+import { languageTools } from './builtin/language.js';
 import { terminalTools } from './builtin/terminal.js';
 import { webTools } from './builtin/web.js';
 import { browserTools } from './builtin/browser.js';
@@ -31,6 +32,7 @@ import { extendTools } from './builtin/extend.js';
 export const BUILTIN_TOOLS: AnyTool[] = [
   ...fileTools,
   ...codingTools,
+  ...languageTools,
   ...terminalTools,
   ...webTools,
   ...browserTools,
@@ -71,7 +73,8 @@ export * from './sandbox/execute-code.js';
 export * from './sandbox/docker.js';
 export * from './polyglot/runner.js';
 export * from './synthesis/runners.js';
-export { walk, globToRegExp } from './builtin/files.js';
+export { globToRegExp } from './builtin/files.js';
+export { walk } from './builtin/walk.js';
 export { discoverChecks } from './builtin/coding.js';
 export { parseBlamePorcelain } from './builtin/git-tools.js';
 export { parseRepoSlug, chooseForgeBackend, forgeToken } from './builtin/forge.js';
@@ -104,4 +107,7 @@ export { mediaBlock, youtubeId, youtubeEmbedUrl, pubchemImageUrl, pubchemCidUrl,
 export type { MediaRef, GptImageSize } from './builtin/media.js';
 export { terminalOf, processesOf } from './builtin/terminal.js';
 export { ProcessManager } from './terminal/processes.js';
+export { LanguageServers, kitOf } from './lsp/pool.js';
+export { installServer, missingServers, serverStates, type ServerState } from './lsp/installed.js';
+export { findProgram, languageServers, NPM_SERVERS, searchPath, type LanguageServer } from './lsp/languages.js';
 export { generatePptx, parseSlides } from './builtin/presentations.js';

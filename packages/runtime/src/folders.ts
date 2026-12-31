@@ -7,7 +7,7 @@ import {
   beginProjectFolder, createProjectFolder, deleteProjectFolder, dropProjectFolder, errorMessage, finishProjectFolder, folderNameOfGitUrl, listProjectFolders,
   MercuryError, projectFolder, projectFolderName, type Principal, type ProjectFolderInfo, type ProjectFolderService,
 } from '@mercury/core';
-import { copyRepository, ensureProjectImage, probeDocker, repositoryUrl, terminalOf } from '@mercury/tools';
+import { copyRepository, ensureProjectImage, probeDocker, repositoryUrl, terminalOf, type LanguageServers } from '@mercury/tools';
 import { directToolContext } from './backend.js';
 import type { Mercury } from './mercury.js';
 
@@ -55,7 +55,9 @@ export class ProjectFolders implements ProjectFolderService {
   remove(principal: Principal, name: string): void {
     const key = `${principal.username}/${name}`;
     if (this.copies.get(key)?.state === 'failed') this.copies.delete(key);
-    if (projectFolder(this.m.config.dataDir, principal.username, name) || !this.copies.has(key)) deleteProjectFolder(this.m.config.dataDir, principal.username, name);
+    const folder = projectFolder(this.m.config.dataDir, principal.username, name);
+    if (folder) (this.m.services.extra.languageServers as LanguageServers).stop(folder.dir);
+    if (folder || !this.copies.has(key)) deleteProjectFolder(this.m.config.dataDir, principal.username, name);
   }
 
   private info(principal: Principal, name: string): ProjectFolderInfo {

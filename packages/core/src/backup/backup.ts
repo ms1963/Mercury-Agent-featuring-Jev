@@ -27,7 +27,7 @@
  * backup is safe to hand to a colleague or store off-box. Pass `includeSecrets: true` for a true
  * disaster-recovery snapshot (e.g. the pre-restore safety backup), which still excludes volatile junk
  * (`*.log`, `*.mbak`, sockets, pids, temp files, `node_modules/`, `.git/`) and Mercury's own voice
- * (`voice/`, 327 MB of public files that `mercury voice install` fetches again).
+ * (`voice/`) and language servers (`language-servers/`): public files that Mercury can fetch again.
  *
  * The module is split into PURE functions (no fs — fully unit-testable) and a thin layer of fs helpers.
  */
@@ -278,7 +278,7 @@ function isExcluded(relPosix: string, includeSecrets: boolean): boolean {
   const segments = relPosix.split('/');
   const base = segments[segments.length - 1] ?? '';
   if (segments.some((s) => EXCLUDED_SEGMENTS.has(s))) return true;
-  if (segments[0] === 'voice' && segments.length > 1) return true; // <dataDir>/voice: a download, no user data
+  if (segments.length > 1 && ['voice', 'language-servers', 'copies', 'folder-snapshots'].includes(segments[0]!)) return true; // downloads and temporary copies in <dataDir>, no user data
   if (/\.(log|mbak|sock|pid|tmp)$/.test(base)) return true;
   if (!includeSecrets && SECRET_BASENAMES.has(base)) return true;
   return false;

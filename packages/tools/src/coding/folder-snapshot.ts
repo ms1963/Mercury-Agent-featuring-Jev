@@ -92,11 +92,20 @@ function storeOf(dataDir: string, folder: string): Store {
   return s;
 }
 
-async function eachOf<T>(items: T[], work: (item: T) => Promise<void>): Promise<void> {
+/** Work on many files, some at a time. */
+export async function eachOf<T>(items: T[], work: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, async () => {
     while (next < items.length) await work(items[next++]!);
   }));
+}
+
+/** The folder is gone. */
+export function dropSnapshots(folder: string): void {
+  const s = stores.get(folder);
+  if (!s) return;
+  stores.delete(folder);
+  rmSync(s.dir, { recursive: true, force: true });
 }
 
 interface Seen {

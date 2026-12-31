@@ -1,7 +1,7 @@
 /** Makes the changes a command does to the files of a folder part of the checkpoint and the undo data of the run. */
 import type { FileChange, ToolContext } from '@mercury/core';
 import { watchFolder } from '../coding/index.js';
-import { isProtected, walk } from './files.js';
+import { isProtected, walk } from './walk.js';
 
 function* listed(dir: string, max: number): Generator<string> {
   for (const f of walk(dir, max)) if (!isProtected(f)) yield f;

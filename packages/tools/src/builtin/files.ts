@@ -2,23 +2,22 @@
  * File tools (toolset "files"). All paths go through the path jail; every write is
  * snapshotted first so `/rollback` can undo agent edits.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, extname, join, relative, sep } from 'node:path';
+import { basename, dirname, extname, join, relative } from 'node:path';
 import { createContext, Script } from 'node:vm';
-import { defineTool, MercuryError, previewChange, type AnyTool, type FsBridge, type ToolContext } from '@mercury/core';
+import { defineTool, MercuryError, previewChange, type AnyTool, type ToolContext } from '@mercury/core';
 import { runArgv } from '../terminal/backends.js';
-import { bool, num, params, resolvePath, snapshot, str } from '../util.js';
+import { bool, num, params, snapshot, str } from '../util.js';
+import { confine, errMsg, fsBridgeOf, readText, writeText } from './file-access.js';
+import { startReading, watchErrors } from './language.js';
+import { isProtected, MAX_FILES, walk, type WalkOptions } from './walk.js';
 import {
-  assertAllowed,
   toWorkspaceRelative,
   recordRead,
   recordWrite,
   handOver,
   globSource,
-  isIgnored,
-  readIgnore,
-  type IgnoreFile,
   assertReadBeforeWrite,
   limitOutput,
   DEFAULT_OUTPUT_CAP,
@@ -31,42 +30,6 @@ import {
   diagnoseMiss,
   unifiedDiffSnippet,
 } from '../coding/index.js';
-
-/** Human message for an error thrown by the path jail or the deny-list policy. */
-function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
-
-/** Front-end mediated filesystem for this run (ACP client fs), if one is injected; else undefined. */
-function fsBridgeOf(ctx: ToolContext): FsBridge | undefined {
-  const b = ctx.services.extra?.fsBridge;
-  return b && typeof b === 'object' ? (b as FsBridge) : undefined;
-}
-
-/** Read a text file through the front-end fs bridge when present, else from local disk. */
-async function readText(ctx: ToolContext, abs: string): Promise<string> {
-  const bridge = fsBridgeOf(ctx);
-  if (bridge?.readText) return bridge.readText(abs);
-  return readFileSync(abs, 'utf8');
-}
-
-/** Write a text file through the front-end fs bridge when present, else to local disk. */
-async function writeText(ctx: ToolContext, abs: string, content: string): Promise<void> {
-  const bridge = fsBridgeOf(ctx);
-  if (bridge?.writeText) return void (await bridge.writeText(abs, content));
-  writeFileSync(abs, content);
-}
-
-/**
- * Resolve a tool path through the realpath path jail (confinement) and the coding deny-list
- * (secret/credential stores; git internals on writes). Returns the absolute path and a
- * workspace-relative path for compact output. Throws on violation (callers return an ERROR result).
- */
-function confine(ctx: ToolContext, path: string | undefined, write = false): { abs: string; rel: string } {
-  const abs = resolvePath(ctx, path);
-  assertAllowed(abs, { write });
-  return { abs, rel: toWorkspaceRelative(ctx.workdir, abs) };
-}
 
 /**
  * Extension → MIME for files handed to the user as downloads. Mirrors the store's EXT_MIME but
@@ -88,77 +51,6 @@ function mimeFor(name: string): string | undefined {
   return DOWNLOAD_MIME[extname(name).toLowerCase()];
 }
 
-const IGNORED = new Set(['node_modules', '.git', 'dist', '.venv', '__pycache__']);
-
-/** Files a search or a list looks at before it says that it stopped. */
-const MAX_FILES = 50_000;
-
-export interface WalkOptions {
-  /** Leave out what `.gitignore` files list (default true). */
-  ignore?: boolean;
-  /** Set when the limit was reached before the end. */
-  full?: boolean;
-}
-
-/**
- * Recursively walk a directory, yielding file paths in alphabetical order. Heavy folders and what the
- * `.gitignore` files list are left out. A link to a folder is not followed, a link to a file only when it
- * stays below `dir`: a command could otherwise open the whole machine with one link.
- */
-export function* walk(dir: string, maxFiles = MAX_FILES, options: WalkOptions = {}): Generator<string> {
-  let count = 0;
-  const useIgnore = options.ignore !== false;
-  const stack = [{ dir, ignore: useIgnore ? ignoredAbove(dir) : [] }];
-  while (stack.length) {
-    const at = stack.pop()!;
-    let entries;
-    try {
-      entries = readdirSync(at.dir, { withFileTypes: true }).sort((x, y) => (x.name < y.name ? -1 : 1));
-    } catch {
-      continue;
-    }
-    const own = useIgnore ? readIgnore(at.dir) : undefined;
-    const ignore = own ? [...at.ignore, own] : at.ignore;
-    const folders: typeof stack = [];
-    for (const e of entries) {
-      if (IGNORED.has(e.name)) continue;
-      const full = join(at.dir, e.name);
-      if (ignore.length && isIgnored(ignore, full, e.isDirectory())) continue;
-      if (e.isDirectory()) folders.push({ dir: full, ignore });
-      else if (e.isFile() || (e.isSymbolicLink() && linksToFileBelow(dir, full))) {
-        if (count++ >= maxFiles) {
-          options.full = true;
-          return;
-        }
-        yield full;
-      }
-    }
-    stack.push(...folders.reverse());
-  }
-}
-
-/** The `.gitignore` files between the root of the git repository and `dir`, unless they leave out `dir` itself. */
-function ignoredAbove(dir: string): IgnoreFile[] {
-  const files: IgnoreFile[] = [];
-  for (let d = dir; !existsSync(join(d, '.git')); ) {
-    const parent = dirname(d);
-    if (parent === d) return []; // no repository around it
-    d = parent;
-    const f = readIgnore(d);
-    if (f) files.unshift(f);
-  }
-  return isIgnored(files, dir, true) ? [] : files;
-}
-
-function linksToFileBelow(root: string, link: string): boolean {
-  try {
-    const target = realpathSync(link);
-    return target.startsWith(realpathSync(root) + sep) && statSync(target).isFile();
-  } catch {
-    return false;
-  }
-}
-
 /** Convert a glob (`**`, `*`, `?`, `[a-z]`, `{a,b}`) to a RegExp. A pattern that cannot be read matches literally. */
 export function globToRegExp(glob: string): RegExp {
   const g = glob.replace(/^\.?\//, '');
@@ -169,15 +61,6 @@ export function globToRegExp(glob: string): RegExp {
 function globFilter(ctx: ToolContext, root: string, glob: string): (file: string) => boolean {
   const re = globToRegExp(glob);
   return (f) => re.test(toWorkspaceRelative(root, f)) || re.test(toWorkspaceRelative(ctx.workdir, f)) || re.test(basename(f));
-}
-
-export function isProtected(abs: string): boolean {
-  try {
-    assertAllowed(abs);
-    return false;
-  } catch {
-    return true;
-  }
 }
 
 const LEFT_OUT = 'node_modules, dist, .venv and what .gitignore lists were left out; include_ignored=true looks there too';
@@ -207,6 +90,7 @@ export const readFile = defineTool<{ path: string; offset?: number; limit?: numb
     }
     // Record the read so a later edit/overwrite in this session passes the read-before-write guard.
     recordRead(ctx, loc.abs);
+    startReading(ctx, loc.abs);
     const lines = raw.split('\n');
     const total = lines.length;
     const start = Math.max(0, (a.offset ?? 1) - 1);
@@ -262,12 +146,12 @@ export const writeFile = defineTool<{ path: string; content: string; append?: bo
       }
     }
     snapshot(ctx, loc.abs, `write_file ${a.path}`);
-    mkdirSync(dirname(loc.abs), { recursive: true });
+    const errors = watchErrors(ctx, [loc.abs]);
     const content = a.append && exists ? (await readText(ctx, loc.abs)) + a.content : a.content;
     await writeText(ctx, loc.abs, content);
     recordWrite(ctx, loc.abs);
     const verb = a.append && exists ? 'appended to' : exists ? 'overwrote' : 'created';
-    return ok(`${verb} ${loc.rel} (${content.length} chars)`);
+    return ok(`${verb} ${loc.rel} (${content.length} chars)`, (await errors()).trimStart());
   },
 });
 
@@ -329,9 +213,10 @@ export const editFile = defineTool<{ path: string; old_text: string; new_text: s
     const r = replaceIn(text, a, loc.rel);
     if ('error' in r) return errorResult(r.error);
     snapshot(ctx, loc.abs, `edit_file ${a.path}`);
+    const errors = watchErrors(ctx, [loc.abs]);
     await writeText(ctx, loc.abs, r.text);
     recordWrite(ctx, loc.abs);
-    return ok(`replaced ${r.count} occurrence(s) in ${loc.rel}`, r.diff);
+    return ok(`replaced ${r.count} occurrence(s) in ${loc.rel}`, r.diff + (await errors()));
   },
 });
 

@@ -30,9 +30,9 @@ export class ProcessManager {
   start(userId: string, argv: string[], cwd: string, command: string, folder?: string): ManagedProcess {
     const child = spawn(argv[0]!, argv.slice(1), { cwd, env: safeEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: false });
     const p: ManagedProcess = { id: newId('proc'), userId, command, startedAt: new Date().toISOString(), exitCode: null, running: true, output: '', child, folder, container: argv[0] === 'docker' ? argv[argv.indexOf('--name') + 1] : undefined };
-    const append = (d: Buffer) => (p.output = (p.output + d.toString()).slice(-MAX_BUFFER));
-    child.stdout?.on('data', append);
-    child.stderr?.on('data', append);
+    const append = (d: string) => (p.output = (p.output + d).slice(-MAX_BUFFER));
+    child.stdout?.setEncoding('utf8').on('data', append);
+    child.stderr?.setEncoding('utf8').on('data', append);
     child.on('close', (code) => {
       p.running = false;
       p.exitCode = code;
@@ -62,8 +62,9 @@ export class ProcessManager {
     return true;
   }
 
-  killAll(): void {
-    for (const p of this.procs.values()) if (p.running) this.end(p);
+  /** All of them, or those that were started for a folder. */
+  killAll(folder?: string): void {
+    for (const p of this.procs.values()) if (p.running && (!folder || p.folder === folder)) this.end(p);
   }
 
   /** A killed docker program leaves its container running. */

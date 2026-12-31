@@ -17,6 +17,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { userWorkspaceDir, type MercuryConfig, type RunFolder, type ToolContext } from '@mercury/core';
+import { IMAGE_KIT, NPM_SERVERS } from '../lsp/languages.js';
 import { containerUser, docker, dockerCpus, ensureImage, imageKnown, rememberImage } from '../sandbox/docker.js';
 import { CONTAINER_WORKSPACE, containerWorkdir, runArgv, safeEnv, type CommandResult, type RunCommandOptions, type TerminalBackend } from './backends.js';
 
@@ -27,6 +28,8 @@ RUN apt-get update \\
     python3 python3-pip python3-venv ripgrep jq zip unzip patch procps less \\
  && rm -rf /var/lib/apt/lists/*
 RUN corepack enable || true
+RUN npm install --prefix ${IMAGE_KIT} --no-audit --no-fund --loglevel=error ${Object.values(NPM_SERVERS).join(' ')} \\
+ && npm cache clean --force
 `;
 
 export const PROJECT_IMAGE = `mercury-project:${createHash('sha256').update(PROJECT_DOCKERFILE).digest('hex').slice(0, 12)}`;
@@ -144,7 +147,7 @@ export class FolderContainer implements TerminalBackend {
   }
 }
 
-const containerName = (): string => `mercury-${randomBytes(6).toString('hex')}`;
+export const containerName = (): string => `mercury-${randomBytes(6).toString('hex')}`;
 
 /** Stopping the docker program does not stop the container: it has to be removed by name. */
 export function removeContainer(name: string): void {

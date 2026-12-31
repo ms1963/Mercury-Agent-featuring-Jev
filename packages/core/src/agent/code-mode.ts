@@ -60,7 +60,7 @@ export function withCode(meta: Record<string, unknown>, code: StoredCode | undef
 // ---------------------------------------------------------------------------------------------------
 
 /** Tools that change files of the project. */
-const EDIT = new Set(['write_file', 'edit_file', 'multi_edit', 'apply_patch', 'move_file', 'make_dir', 'delete_file', 'notebook_edit', 'document_write', 'checkpoint_restore']);
+const EDIT = new Set(['write_file', 'edit_file', 'multi_edit', 'apply_patch', 'move_file', 'make_dir', 'delete_file', 'code_rename', 'notebook_edit', 'document_write', 'checkpoint_restore']);
 /** Tools that change the repository, but nothing outside it. */
 const REPOSITORY = new Set(['git_commit', 'git_branch', 'git_worktree']);
 /** Tools that start programs of the project without changing its files. */
@@ -74,13 +74,15 @@ const LOOKUP = new Set(['docs_lookup', 'package_info']);
 
 /** What a conversation in code mode is offered. Everything else costs room in every single step. */
 const TOOLS = new Set([
-  'read_file', 'list_dir', 'find_files', 'search_files', 'repo_map', 'view_image', 'write_file', 'edit_file', 'multi_edit', 'apply_patch', 'move_file', 'delete_file',
+  'read_file', 'list_dir', 'find_files', 'search_files', 'repo_map', 'code_lookup', 'view_image', 'write_file', 'edit_file', 'multi_edit', 'apply_patch', 'code_rename', 'move_file', 'delete_file',
   'run_checks', 'diagnostics', 'checkpoint_list', 'checkpoint_restore', 'offer_download',
   'terminal', 'process_start', 'process_output', 'process_list', 'process_kill',
   'git_status', 'git_diff', 'git_log', 'git_blame', 'git_commit', 'git_branch',
   'pr_create', 'pr_view', 'pr_comments', 'pr_reply', 'ci_status', 'ci_logs', 'issue_view',
   'docs_lookup', 'package_info', 'web_search', 'web_fetch', 'delegate_task', 'ask_user', 'todo', 'skill_view', 'memory',
 ]);
+/** Offered only here: in a chat about something else their descriptions would cost room for nothing. */
+const ONLY_CODE = new Set(['code_lookup', 'code_rename']);
 /** Of these, what is of no use while nothing may be changed. */
 const NOT_IN_PLAN = new Set([...EDIT, ...REPOSITORY, 'process_start', 'process_kill', 'process_output', 'process_list', 'pr_create', 'pr_reply', 'memory']);
 
@@ -91,6 +93,9 @@ interface ToolInfo {
   hostAccess?: boolean;
   defaultState?: 'green' | 'yellow' | 'red';
 }
+
+/** Whether a tool is offered in a conversation that is not in code mode. */
+export const isChatTool = (tool: { name: string }): boolean => !ONLY_CODE.has(tool.name);
 
 /** Whether a tool is offered in this mode. `tools.codeMode.extraTools` adds tools or whole toolsets. */
 export function isCodeTool(tool: ToolInfo, mode: CodeMode, config: MercuryConfig): boolean {
@@ -192,9 +197,10 @@ function classifyRun(code: Pick<CodeRun, 'mode' | 'allowed'>, tool: ToolInfo, ar
 /** How to work on a project. The same in every mode, so that providers can reuse it from their cache. */
 export const CODE_PROMPT = [
   '## How to work on this project',
-  '- Understand before you change. Find the places with search_files, find_files or repo_map and read them. Call several reading tools in one step when they do not depend on each other: they run at the same time.',
+  '- Understand before you change. Find the places with search_files, find_files, repo_map or code_lookup (definition, uses and callers of a name) and read them. Call several reading tools in one step when they do not depend on each other: they run at the same time.',
   '- Do what was asked, completely, with the smallest change that does it. Follow the style, structure and libraries of the project. No other clean-ups, no new dependency without need, no comments that repeat the code.',
-  '- Change files with edit_file, multi_edit or apply_patch, not with shell commands. Write a whole file only when it is new.',
+  '- Change files with edit_file, multi_edit or apply_patch, not with shell commands. Rename things that are used in several places with code_rename. Write a whole file only when it is new.',
+  '- A change can come back with a part "[language server]": errors it brought. Repair them before you go on, unless the next change does.',
   '- After a change run the checks of the project: run_checks, or first the one test that matters with the terminal. Repair what you broke. Never weaken, skip or delete a test to make it pass. Say so when a check fails for a reason that is not yours.',
   '- Add or adapt a test when the project has tests and the behaviour changes.',
   '- Commit, push or open a pull request only when the user asked for it.',

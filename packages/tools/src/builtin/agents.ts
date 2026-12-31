@@ -5,8 +5,12 @@
  * - schedule_*: cron / natural-language jobs with delivery
  * - send_message: deliver text to a gateway platform (Telegram, Slack, ...)
  */
-import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
-import { arr, anyObj, num, params, str, strEnum } from '../util.js';
+import { checkLine, defineTool, WorkLog, type AnyTool, type RunResult, type ToolContext } from '@mercury/core';
+import { makeOwnCopy, removeOwnCopy, takeOver, type OwnCopy, type TakenOver } from '../coding/own-copy.js';
+import { errMsg } from './file-access.js';
+import { watchErrors } from './language.js';
+import { undoable } from './shell-undo.js';
+import { arr, anyObj, bool, num, params, str, strEnum } from '../util.js';
 
 const parentOf = (ctx: ToolContext) => ({
   principal: ctx.principal,
@@ -40,6 +44,7 @@ interface DelegateArgs {
   workdir?: string;
   budget?: number;
   tasks?: TaskSpec[];
+  own_copy?: boolean;
 }
 
 /**
@@ -98,10 +103,68 @@ export function expandTask(t: TaskSpec): {
   return { goal: t.goal, context: t.context, toolsets, role, name: preset ? t.role : undefined, workdir: t.workdir, maxIterations: budget };
 }
 
+/** Roles that only read. */
+const READERS = new Set(['explore', 'review']);
+
+/** Whether the subagents that change files work in a copy of the project each. */
+function wantsCopies(a: DelegateArgs, specs: TaskSpec[], ctx: ToolContext): boolean {
+  if (!ctx.folder || ctx.code?.mode === 'plan' || a.own_copy === false) return false;
+  if (a.own_copy) return true;
+  return !!ctx.code && ctx.services.config.tools.codeMode.ownCopies.enabled && specs.filter((t) => !READERS.has(t.role ?? '')).length > 1;
+}
+
+type Spawner = NonNullable<ToolContext['services']['spawner']>;
+
+/** Run one task in a copy of the project and merge what it changed. `turn` lets one after the other touch the project. */
+async function inOwnCopy(ctx: ToolContext, spawner: Spawner, t: TaskSpec, turn: <T>(work: () => Promise<T>) => Promise<T>): Promise<{ r: RunResult; note: string; done?: TakenOver }> {
+  const parent = parentOf(ctx);
+  const task = expandTask(t);
+  const work = new WorkLog();
+  let copy: OwnCopy | string = 'it did not start';
+  const [here, extra] = [ctx.folder!.dir, ctx.services.extra as { processes?: { killAll(folder: string): void }; languageServers?: { stop(folder: string): void } }];
+  try {
+    const r = await spawner.spawn(parent, {
+      ...task,
+      prepare: async () => {
+        const made = (copy = await turn(() => makeOwnCopy(ctx)));
+        if (typeof made === 'string') return undefined;
+        const there = (text: string): string => text.replaceAll(here, made.folder.dir);
+        return {
+          // Its own log of changes and checks, and no conversation: files that are gone again are nothing to undo.
+          parent: { folder: made.folder, workdir: made.workdir, root: undefined, ...(ctx.code ? { code: Object.create(ctx.code, { work: { value: work } }) as typeof ctx.code } : {}) },
+          task: {
+            goal: there(t.goal),
+            workdir: t.workdir && there(t.workdir),
+            context: `${t.context ? `${there(t.context)}\n\n` : ''}You work in a copy of the project that only you have. Other subagents work in theirs at the same time. What you change is merged into the project when you end, so change only what your task is about. Build results are not in the copy; build first when the tests need them. There is no need to commit.`,
+          },
+        };
+      },
+    });
+    if (typeof copy === 'string') return { r, note: `It worked in the project itself, not in a copy: ${copy}.` };
+    const made: OwnCopy = copy;
+    const said = (text: string): string => text.replaceAll(made.folder.dir, here);
+    extra.processes?.killAll(made.folder.dir);
+    if (r.status === 'stopped') return { r: { ...r, output: said(r.output) }, note: 'It was stopped. Its changes were not merged into the project.' };
+    const done = await turn(() => takeOver(ctx, made)).catch((e: unknown): TakenOver => ({ files: [], paths: [], left: [errMsg(e)] }));
+    const check = ctx.code && checkLine(work.summary());
+    const note = [
+      done.files.length ? `Merged into the project:\n${done.files.join('\n')}` : done.left.length ? '' : 'It changed no files.',
+      done.left.length ? `NOT merged, do this yourself:\n${done.left.join('\n\n')}` : '',
+      check ? `In its copy: ${check}` : '',
+    ];
+    return { r: { ...r, output: said(r.output) }, note: note.filter(Boolean).join('\n'), done };
+  } finally {
+    if (typeof copy !== 'string') {
+      extra.languageServers?.stop((copy as OwnCopy).folder.dir);
+      removeOwnCopy(ctx, copy);
+    }
+  }
+}
+
 export const delegateTask = defineTool<DelegateArgs>({
   name: 'delegate_task',
   description:
-    'Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel. role explore, implement, review or test-triage sets a role prompt and default toolsets ("explore" and "review" are read-oriented); any other text is used as guidance. A subagent knows only what you give it and returns only its final summary: give each goal full context.',
+    'Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel. role explore, implement, review or test-triage sets a role prompt and default toolsets ("explore" and "review" are read-oriented); any other text is used as guidance. A subagent knows only what you give it and returns only its final summary: give each goal full context. In code mode, several subagents that change files work in a copy of the project each, and their changes are merged when they end; run the checks afterwards.',
   toolset: 'agents',
   risk: 'moderate',
   parameters: params({
@@ -112,6 +175,7 @@ export const delegateTask = defineTool<DelegateArgs>({
     tools: arr(str('toolset'), 'Alias for toolsets'),
     workdir: str('Working directory for the subagent (within the workspace)'),
     budget: num('Max tool-loop iterations for the subagent'),
+    own_copy: bool('Whether each subagent that changes files gets a copy of the project of its own. Default: only in code mode, for several of them'),
     tasks: arr(anyObj('{goal, context?, role?, toolsets?, tools?, workdir?, budget?}'), 'Multiple tasks run in parallel'),
   }),
   async execute(a, ctx) {
@@ -126,11 +190,27 @@ export const delegateTask = defineTool<DelegateArgs>({
     const parent = parentOf(ctx);
     if (!spawner.canSpawn(parent)) return { content: `Maximum delegation depth reached; do the task yourself.`, isError: true };
     ctx.emit('subagent.spawn', { count: specs.length });
-    const results = await spawner.spawnMany(parent, specs.map(expandTask));
-    return {
-      content: results.map((r, i) => `### Subagent ${i + 1} (${r.status}${r.error ? `: ${r.error}` : ''})\n${r.output}`).join('\n\n'),
-      data: results.map((r) => ({ runId: r.runId, status: r.status })),
+    const answer = (results: Array<{ r: RunResult; note?: string }>) => ({
+      content: results.map(({ r, note }, i) => `### Subagent ${i + 1} (${r.status}${r.error ? `: ${r.error}` : ''})\n${r.output}${note ? `\n\n[Mercury] ${note}` : ''}`).join('\n\n'),
+      data: results.map(({ r }) => ({ runId: r.runId, status: r.status })),
+    });
+    if (!wantsCopies(a, specs, ctx)) return answer((await spawner.spawnMany(parent, specs.map(expandTask))).map((r) => ({ r })));
+
+    let last: Promise<unknown> = Promise.resolve();
+    const turn = <T>(work: () => Promise<T>): Promise<T> => {
+      const mine = last.then(work, work);
+      last = mine.catch(() => undefined);
+      return mine;
     };
+    const { result: results, fileChanges } = await undoable(ctx, 'delegate_task', () =>
+      Promise.all(specs.map(async (t) => (READERS.has(t.role ?? '') ? { r: await spawner.spawn(parent, expandTask(t)) } : inOwnCopy(ctx, spawner, t, turn)))),
+    );
+    const paths = [...new Set(results.flatMap((x) => ('done' in x && x.done ? x.done.paths : [])))];
+    // Each part was right on its own; whether they fit together shows only now.
+    ctx.code?.work.note('delegate_task', {}, { content: '', fileChanges: paths.map((path) => ({ path })) });
+    const errors = paths.length > 1 ? await watchErrors(ctx, paths)() : '';
+    const out = answer(results);
+    return { ...out, content: out.content + errors, ...(fileChanges ? { fileChanges } : {}) };
   },
 });
 

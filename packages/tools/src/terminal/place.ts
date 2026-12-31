@@ -40,6 +40,7 @@ export interface PlaceOptions {
   cwd: string;
   timeoutMs: number;
   stdin?: string;
+  maxOutput?: number;
   /** Values handed over by name only, so that they appear in no command line. */
   secrets?: Record<string, string>;
   /** Runs code of the project (a check): without a container it is refused, not run on the server. */
@@ -49,11 +50,11 @@ export interface PlaceOptions {
 /** Run a program where the files of the run are. Ends with the run: a stop reaches the program. */
 export async function runInPlace(ctx: ToolContext, argv: string[], o: PlaceOptions): Promise<CommandResult> {
   const container = await containerFor(ctx, o.cwd, o.runsCode);
-  if (container) return container.exec(argv, { cwd: o.cwd, timeoutMs: o.timeoutMs, stdin: o.stdin, signal: ctx.signal, secrets: o.secrets });
-  return runArgv(argv, { cwd: o.cwd, timeoutMs: o.timeoutMs, stdin: o.stdin, signal: ctx.signal, env: o.secrets });
+  if (container) return container.exec(argv, { cwd: o.cwd, timeoutMs: o.timeoutMs, stdin: o.stdin, maxOutput: o.maxOutput, signal: ctx.signal, secrets: o.secrets });
+  return runArgv(argv, { cwd: o.cwd, timeoutMs: o.timeoutMs, stdin: o.stdin, maxOutput: o.maxOutput, signal: ctx.signal, env: o.secrets });
 }
 
-async function containerFor(ctx: ToolContext, cwd: string, runsCode = false): Promise<FolderContainer | undefined> {
+export async function containerFor(ctx: ToolContext, cwd: string, runsCode = false): Promise<FolderContainer | undefined> {
   const folder = containedFolder(ctx, cwd);
   if (!folder) return undefined;
   const backend = terminalOf(ctx).name;

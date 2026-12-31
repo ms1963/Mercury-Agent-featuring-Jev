@@ -646,6 +646,24 @@ export const ConfigSchema = z.object({
           approvalTimeoutMs: z.number().int().positive().default(900_000),
           /** Make changes of files by shell commands reversible. Limits for the copy of the folder it needs. */
           shellUndo: z.object({ enabled: z.boolean().default(true), maxFiles: z.number().int().positive().default(10_000), maxMb: z.number().positive().default(200) }).prefault({}),
+          /** Several subagents that change files get a copy of the project each (v6.8.0). A larger project has one folder for all. */
+          ownCopies: z.object({ enabled: z.boolean().default(true), maxFiles: z.number().int().positive().default(50_000), maxMb: z.number().positive().default(1_000) }).prefault({}),
+          /** Programs that understand a language (v6.8.0): code_lookup, code_rename, errors right after a change. */
+          languageServers: z
+            .object({
+              enabled: z.boolean().default(true),
+              /** Add the errors a change brought to the answer of the tool that made it. */
+              afterEdit: z.boolean().default(true),
+              /** On this computer: start servers that run build scripts of the project (Rust, Java) in plan and ask mode too. */
+              trust: z.boolean().default(false),
+              /** A server nobody asks any more is stopped after this time. */
+              idleMinutes: z.number().positive().default(10),
+              /** How many run at the same time, for all users together. */
+              maxRunning: z.number().int().positive().default(4),
+              /** Another command for a known language, or a further one: {"php": {"command": ["phpactor", "language-server"], "extensions": ["php"]}}. */
+              servers: z.record(z.string(), z.object({ command: z.array(z.string()).optional(), extensions: z.array(z.string()).optional(), enabled: z.boolean().optional() })).default({}),
+            })
+            .prefault({}),
         })
         .prefault({}),
       terminal: z
