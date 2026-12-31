@@ -74,7 +74,7 @@ Everything in this handbook hangs off one story. Mercury is not a chatbot you ty
 1. **Give it a home** *(Install)* — one Node process and one SQLite file on your machine.
 2. **Give it a brain** *(LLM providers)* — Mercury ships with no model; you point it at one.
 3. **Give it a voice** *(Chats, Sessions, Runs)* — you talk; it answers; every exchange is recorded.
-4. **Give it hands** *(Tools)* — 124 built-in tools let it read files, run code, search the web, act.
+4. **Give it hands** *(Tools)* — 127 built-in tools let it read files, run code, search the web, act.
 5. **Give it a memory and teach it** *(Memory, Skills, Reflection, Lessons)* — it remembers you, distils reusable skills, and learns a lesson from every run.
 6. **Let it work on its own** *(Scheduler, Workflows)* — scheduled agents and multi-agent teams.
 7. **Connect it to the world** *(Integrations & MCP)* — chat platforms, email, and the Model Context Protocol as both client and server.
@@ -125,7 +125,7 @@ What you get, at a glance:
 | **20 gateway adapters** | Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix, Teams, Email, SMS, ... — 19 chat/messaging channels plus a read-only calendar adapter |
 | **Multi-agent workflows** | Nine templates — pipeline, debate, map-reduce, coordinator-worker, … |
 | **Persistent memory** | Six kinds, from working scratch to curated long-term facts |
-| **124 built-in tools** in 25 toolsets | Files, shell, web, code, git, data, media, scheduling, memory, … |
+| **127 built-in tools** in 25 toolsets | Files, shell, web, code, git, data, media, scheduling, memory, … |
 | **Self-extending tools** | Mercury recognises in current and past requests which tools it lacks, and can write, test and, after approval, use them (§10.8) |
 | **MCP client *and* server** | Consume external tool servers; expose Mercury's own tools to others |
 | A typed **decision engine (Jev)** | Optional; routes models, judges risk, triages, drives reflection |
@@ -835,7 +835,7 @@ A conversation can work in one **project folder**. File tools, commands, checks 
 **Three steps in the web chat:** choose **Project** next to the message box, choose **New project folder**, enter the https address of a repository. When the copy is ready, write for example "Run the tests and fix what fails". The conversation keeps its folder until you choose another one.
 
 - One message may take up to 100 steps. When a conversation fills the window of the model, Mercury shortens older parts and keeps the task. After a stop, "continue" goes on from there.
-- Mercury commits in the folder, but does not push. Ask for a download to get the folder as a zip file.
+- Mercury commits in the folder. `/folder author Ann Lee <ann@example.org>` sets whom your commits name. An admin can also ask it to push to GitHub; Mercury asks first, and never overwrites the work of others. Ask for a download to get the folder as a zip file.
 - Files such as `.env` stay closed for reading, searching, renaming and downloading.
 
 ### How much Mercury may do on its own
@@ -861,7 +861,13 @@ You can choose the model yourself, and your choice always counts. The name above
 
 ![After the work: the decisions, the list of steps with their files and commands, and the answer](screenshots/code-mode-steps.png)
 
-`/rollback` takes back changes, also those made by a shell command.
+`/rollback` takes back changes, also those made by a shell command. Under an answer stands how many files changed; a click shows the lines, and "Take back" undoes one file.
+
+**Your own model for code.** `/model code <provider/model>` sets the model for all your work on code, in the cloud or on your own computer. In the web interface it is in the run settings, on the command line `mercury model --code`. The whole way to a model on your computer: [`help/code-mode.md`](help/code-mode.md).
+
+**Language servers** find definitions and uses exactly, rename across files and show errors right after an edit. `mercury language-servers` lists those on this computer and installs four of them; the container for project folders in the web interface brings its own.
+
+**Without a person.** `mercury code --ci "fix the failing test" --max-cost 1` does one task on a build server, with exit codes and limits: [`help/ci.md`](help/ci.md).
 
 > **🛠 For admins.** The container needs Docker. Its image is built once on first use (about 900 MB, access to Docker Hub and the Debian package servers). Memory, processors, steps, an image of your own and the usual model are set under `tools.projectFolders`. For private repositories the server needs `GH_TOKEN`; only an admin may copy those.
 
@@ -869,7 +875,7 @@ You can choose the model yourself, and your choice always counts. The name above
 
 # Part 4 — The hands: tools (the fourth movement: doing, not just talking)
 
-A chatbot talks. An **agent** acts. Tools are the hands that turn Mercury from a text generator into something that reads your files, runs commands, searches the web, generates images and edits code. Mercury ships **124 built-in tools** organised into **25 toolsets** — including `offer_download`, which returns an agent-produced file (or a whole folder, zipped automatically) as a real, clickable download link.
+A chatbot talks. An **agent** acts. Tools are the hands that turn Mercury from a text generator into something that reads your files, runs commands, searches the web, generates images and edits code. Mercury ships **127 built-in tools** organised into **25 toolsets** — including `offer_download`, which returns an agent-produced file (or a whole folder, zipped automatically) as a real, clickable download link.
 
 ## 4.1 The safety idea you need first: risk levels & "untrusted"
 
@@ -898,7 +904,7 @@ mercury tools state <tool> <green|yellow|red>   # set it (admin override in tool
 
 You can also disable tools globally with `tools.disabled[]`, toggle whole toolsets with `tools.toolsets{}`, and disable toolsets **per platform** (e.g. forbid the `terminal` toolset on `telegram` only) with `tools.platforms.<name>.disabledToolsets`. In chat, `/tools` shows what's available right now. Over HTTP: `GET /api/tools` (each tool carries `state` and `stateExplicit`), `POST /api/tools/:name/run`, `POST /api/tools/toggle`, `POST /api/tools/state` (`tools.manage`). In the Web UI the **Tools & MCP** panel shows a three-segment red/yellow/green control on every tool row (admin-only; read-only for others) plus a per-category "set all". The generated, always-current list of every tool with its toolset, risk and description is [`docs/TOOLS.md`](./TOOLS.md) (`node scripts/gen-tools-doc.mjs`).
 
-## 4.3 The complete catalogue (124 tools in 25 toolsets)
+## 4.3 The complete catalogue (127 tools in 25 toolsets)
 
 Counted from the registered built-ins (`BUILTIN_TOOLS` in `@mercury/tools`): **82 safe, 36 moderate, 6 dangerous**. The default approval light is GREEN for every tool except the `exec` toolset and `delete_file` (RED). [`docs/TOOLS.md`](./TOOLS.md) is generated from the same registry and adds each tool's description; `mercury tools list` shows the live state of your install, including MCP and self-extended tools.
 
@@ -913,8 +919,8 @@ Counted from the registered built-ins (`BUILTIN_TOOLS` in `@mercury/tools`): **8
 | **docs** (2) | `docs_lookup` (safe), `package_info` (safe) |
 | **documents** (2) | `document_read` (safe), `document_write` (moderate) |
 | **exec** (3) | `run_python`, `run_shell_script`, `run_application` (all dangerous) |
-| **files** (18) | `read_file` (safe), `write_file` (moderate), `edit_file` (moderate), `list_dir` (safe), `search_files` (safe), `find_files` (safe), `file_info` (safe), `delete_file` (dangerous), `move_file` (moderate), `make_dir` (safe), `offer_download` (safe), `multi_edit` (moderate), `apply_patch` (moderate), `run_checks` (moderate), `diagnostics` (moderate), `checkpoint_list` (safe), `checkpoint_restore` (moderate), `repo_map` (safe) |
-| **forge** (7) | `pr_create` (moderate), `pr_view` (safe), `pr_comments` (safe), `pr_reply` (moderate), `ci_status` (safe), `ci_logs` (safe), `issue_view` (safe) |
+| **files** (20) | `code_lookup` (safe), `code_rename` (moderate), `read_file` (safe), `write_file` (moderate), `edit_file` (moderate), `list_dir` (safe), `search_files` (safe), `find_files` (safe), `file_info` (safe), `delete_file` (dangerous), `move_file` (moderate), `make_dir` (safe), `offer_download` (safe), `multi_edit` (moderate), `apply_patch` (moderate), `run_checks` (moderate), `diagnostics` (moderate), `checkpoint_list` (safe), `checkpoint_restore` (moderate), `repo_map` (safe) |
+| **forge** (8) | `git_push` (moderate), `pr_create` (moderate), `pr_view` (safe), `pr_comments` (safe), `pr_reply` (moderate), `ci_status` (safe), `ci_logs` (safe), `issue_view` (safe) |
 | **git** (7) | `git_status` (safe), `git_diff` (safe), `git_commit` (moderate), `git_branch` (moderate), `git_worktree` (moderate), `git_log` (safe), `git_blame` (safe) |
 | **media** (13) | `view_image`, `image_generate`, `generate_image`, `text_to_speech`, `speech_to_text`, `describe_image`, `show_molecule`, `show_image`, `play_video`, `play_audio`, `open_image`, `open_audio`, `open_video` (all safe) |
 | **memory** (7) | `memory` (safe), `memory_store` (safe), `memory_recall` (safe), `memory_forget` (moderate), `knowledge_ingest` (moderate), `session_search` (safe), `user_profile` (safe) |
@@ -2108,14 +2114,14 @@ The line `"type": "custom"` matters: without it Zed forgets the command as soon 
 
 ![The menu for the model in Zed, next to the mode](screenshots/model-menu-zed.png)
 
-The session runs as the local admin user unless you add `"--user", "<name>"` to `args` — ACP advertises no auth methods, so identity is fixed at launch. During a turn Mercury streams the answer (`agent_message_chunk`) and each tool call (`tool_call` / `tool_call_update`), asks the editor for permission via `session/request_permission` whenever Mercury's approval rules would ask (fail-closed), and reads or writes files through the editor when it advertises `fs` support (so unsaved buffers are seen). `session/cancel` really aborts the turn. Sessions are not resumable across restarts (`loadSession: false`). `mercury acp info` and `mercury acp methods` (both accept `--json`) show the negotiated surface.
+The session runs as the local admin user unless you add `"--user", "<name>"` to `args` — ACP advertises no auth methods, so identity is fixed at launch. During a turn Mercury streams the answer (`agent_message_chunk`) and each tool call (`tool_call` / `tool_call_update`), asks the editor for permission via `session/request_permission` whenever Mercury's approval rules would ask (fail-closed), and reads or writes files through the editor when it advertises `fs` support (so unsaved buffers are seen). `session/cancel` really aborts the turn. A changed file appears in the comparison view of the editor, the task list as its plan, and `/` offers commands such as `/changes` and `/undo`. Earlier conversations can be opened again (`session/load`). `mercury acp info` and `mercury acp methods` (both accept `--json`) show the negotiated surface.
 
 ### VS Code, Neovim — LSP
 
 `mercury lsp serve` speaks LSP over stdio with standard `Content-Length` framing, so any editor that can launch a generic language server can reach it. It tracks opened documents (full sync) and answers `workspace/executeCommand` for three commands — `mercury.prompt` (run one agent turn; answers `{ output, stopReason }` and streams `$/progress`), `mercury.tools.list` and `mercury.tools.call` — plus the vendor extensions `_mercury/agent/prompt` and `_mercury/tools/list|call`. Point your editor's language-client configuration at the command `mercury` with the arguments `lsp serve` (add `--user <name>` to run as another user). `mercury lsp info` and `mercury lsp methods` show the surface.
 
 > **Status.** Both servers are exercised by deterministic offline tests (`tests/acp.test.ts`,
-> `tests/lsp.test.ts`) against injected stubs. ACP was also tried in Zed 1.33.0 on Linux with real models. LSP has not
+> `tests/editor-connection.test.ts`, `tests/lsp.test.ts`). ACP was also tried in Zed 1.33.0 on Linux with real models. LSP has not
 > been tried in a real VS Code or Neovim.
 
 ### Any language — the HTTP API
@@ -2325,7 +2331,7 @@ This handbook is the single entry point; these companion docs in the same `docs/
 | [`EASY_START.md`](EASY_START.md) / [`QUICK.md`](QUICK.md) | Fast first-run paths |
 | [`INSTALL_GUIDE.md`](INSTALL_GUIDE.md) | Installation in depth |
 | [`PROVIDERS.md`](PROVIDERS.md) | Every LLM provider recipe |
-| [`TOOLS.md`](TOOLS.md) | The tool catalogue (generated from the code: 124 tools, 25 toolsets) |
+| [`TOOLS.md`](TOOLS.md) | The tool catalogue (generated from the code: 127 tools, 25 toolsets) |
 | [`PERMISSIONS.md`](PERMISSIONS.md) | Permission-profile merge semantics |
 | [`SECURITY.md`](SECURITY.md) | The full threat model |
 | [`RELIABILITY.md`](RELIABILITY.md) | Retries, circuit breakers, fallback |

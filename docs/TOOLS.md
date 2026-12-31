@@ -3,7 +3,7 @@
 <!-- GENERATED FILE — do not edit by hand.
      Regenerate with: node scripts/gen-tools-doc.mjs -->
 
-Mercury ships **124 built-in tools**, registered automatically at startup
+Mercury ships **127 built-in tools**, registered automatically at startup
 (`registerBuiltinTools()` in `packages/tools/src/index.ts`). These are compiled
 TypeScript, not files on disk — the `tools/` directory at the repository root holds
 only *example* external tools (Go / JS / Python) that show how to add your own.
@@ -19,14 +19,14 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Agents & workflows | 4 |
 | Browser automation | 6 |
 | Code & sandbox | 1 |
-| Code hosting & CI | 7 |
+| Code hosting & CI | 8 |
 | Data | 9 |
 | Database | 1 |
 | Decisions & reasoning | 3 |
 | Documentation | 2 |
 | documents | 2 |
 | Execution | 3 |
-| Files | 18 |
+| Files | 20 |
 | Git | 7 |
 | Media | 13 |
 | Memory | 7 |
@@ -41,14 +41,14 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | Vector search | 2 |
 | Web | 6 |
 | Wiki | 3 |
-| **Total** | **124** |
+| **Total** | **127** |
 
 ## Agents & workflows
 
 | Tool | Description |
 | --- | --- |
 | `ask_user` | Ask the user when you are blocked by something you cannot settle from the conversation, the files or a reasonable default (a missing credential, an irreversible choice). STOP after calling this and wait for the reply in their next message; do not guess the answer. Use sparingly. |
-| `delegate_task` | Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel. role explore, implement, review or test-triage sets a role prompt and default toolsets ("explore" and "review" are read-oriented); any other text is used as guidance. A subagent knows only what you give it and returns only its final summary: give each goal full context. |
+| `delegate_task` | Delegate work to isolated subagents with fresh context. Pass one goal, or tasks=[...] to run several in parallel. role explore, implement, review or test-triage sets a role prompt and default toolsets ("explore" and "review" are read-oriented); any other text is used as guidance. A subagent knows only what you give it and returns only its final summary: give each goal full context. In code mode, several subagents that change files work in a copy of the project each, and their changes are merged when they end; run the checks afterwards. |
 | `list_workflows` | List available workflow definitions and template types. |
 | `run_workflow` | Run a multi-agent workflow (pipeline, coordinator-worker, debate, map-reduce, ...) by name, or "auto" to let the router pick one. |
 
@@ -75,6 +75,7 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | --- | --- |
 | `ci_logs` | Show the logs of a GitHub Actions run (run_id from ci_status). Without the gh CLI only a summary of the failed jobs is available. |
 | `ci_status` | Show CI status (checks / workflow runs) for a git ref or a pull request. Pass ref (branch/sha, default:  |
+| `git_push` | Push the commits of the current branch to its remote "origin". Requires approval. Never overwrites work of others. |
 | `issue_view` | Show a GitHub issue: title, state, author, labels and body. Read-only. |
 | `pr_comments` | List review and issue comments on a GitHub pull request. |
 | `pr_create` | Open a GitHub pull request from the current branch. Requires approval. Does NOT merge anything. |
@@ -138,8 +139,10 @@ for approvals, the path jail and the SSRF guard that govern tool use.
 | `apply_patch` | Apply a patch to several files, all or nothing: if any hunk does not match the current files, nothing is written and you see what was expected. Format: "*** Begin Patch" / "*** Update File: p" with @@ hunks of " "/"-"/"+" lines / "*** Add File: p" with "+" lines / "*** Delete File: p" / "*** Move File: a -> b" / "*** End Patch". |
 | `checkpoint_list` | List the filesystem checkpoints for this session (id, time, and the files each one can restore), newest first. Use with checkpoint_restore to undo edits. |
 | `checkpoint_restore` | Restore files to a checkpoint (from checkpoint_list), also uncommitted and non-git files. The current state is checkpointed first, so a restore can be undone. |
+| `code_lookup` | Ask the language server of the project about a name: "definition" (with its source), "references" (every use), "callers" (which functions call it), "implementations", "type" (signature and documentation), "symbols" (what a file defines, or where in the project something with this name is).  |
+| `code_rename` | Rename a function, class, variable, method, type or field everywhere in the project, with the help of the language server: definition and every real use, not other things with the same name. All files change together or none. Better than search and replace. Run the checks afterwards. |
 | `delete_file` | Delete a file (snapshotted, so it can be restored with /rollback). Folders are not deleted. |
-| `diagnostics` | Type errors of the given TypeScript files, from the project's own tsc --noEmit, as "file:line:col severity code message". Use it after an edit to catch type errors fast. |
+| `diagnostics` | Errors of the given files without running a test, as "file:line:col severity code message". TypeScript is checked with the project's own tsc; Python, JavaScript, Go, Rust, C, C++ and Java by their language server, where there is one. Without paths: the whole TypeScript project, or else the files this conversation changed. |
 | `edit_file` | Replace an exact text fragment in a file (patch). old_text must match exactly once unless replace_all=true. |
 | `file_info` | Get size, type and modification time of a file or folder. |
 | `find_files` | Find files by glob pattern, e.g. "**/*.md", "src/*.{ts,tsx}" or a file name. Leaves out node_modules, dist and what .gitignore lists. |

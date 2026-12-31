@@ -1526,13 +1526,14 @@ Wire surface (JSON-RPC 2.0 over stdio):
   session/new           open a session -> { sessionId }
   session/set_config_option  change the mode or the model of a session
   session/set_mode      change the mode (editors without configOptions)
-  session/list          list open sessions
+  session/load          open an earlier conversation again
+  session/list          list open and earlier conversations
   session/prompt        run one turn; streams session/update, answers { stopReason }
   session/cancel        (notification) abort the in-flight turn
   _mercury/tools/list   list Mercury tool specs (vendor extension)
   _mercury/tools/call   invoke one Mercury tool by name (vendor extension)
 
-Note: session/load and auth/* are intentionally unsupported (loadSession=false, no auth).`;
+Note: auth/* is intentionally unsupported.`;
 
 /**
  * ACP server management. The blocking 'serve' stdio loop is launched from bin.ts (like 'mcp serve');
@@ -1564,7 +1565,7 @@ export async function acpCmd(m: Mercury, a: Args): Promise<void> {
   const info = {
     protocolVersion: ACP_PROTOCOL_VERSION,
     transport: 'stdio (newline-delimited JSON-RPC 2.0)',
-    capabilities: { loadSession: false, authMethods: [], sessionCapabilities: { list: true }, promptCapabilities: { image: false, audio: false, embeddedContext: true } },
+    capabilities: { loadSession: true, authMethods: [], sessionCapabilities: { list: {} }, promptCapabilities: { image: false, audio: false, embeddedContext: true } },
     toolSurface: (m.tools.specs('mcp') ?? []).map((t) => t.name),
     methods: methods.map((x) => x.method),
     serve: 'mercury acp serve',
@@ -1575,7 +1576,7 @@ export async function acpCmd(m: Mercury, a: Args): Promise<void> {
       `Mercury ACP server (Agent Client Protocol)`,
       `  protocol version: ${info.protocolVersion}`,
       `  transport:        ${info.transport}`,
-      `  capabilities:     loadSession=false, auth=none, session/list=yes`,
+      `  capabilities:     loadSession=true, auth=none, session/list=yes`,
       `  methods:          ${info.methods.join(', ')}`,
       `  tool surface:     ${info.toolSurface.length} tool(s) reachable via _mercury/tools/*`,
       `  serve:            mercury acp serve   (launched by an ACP client over stdio)`,

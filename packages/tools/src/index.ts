@@ -66,7 +66,7 @@ export * from './coding/index.js';
 export * from './terminal/backends.js';
 export { ensureProjectImage, projectImage, PROJECT_DOCKERFILE, PROJECT_IMAGE, FolderContainer } from './terminal/project-container.js';
 export { containedFolder, runInPlace } from './terminal/place.js';
-export { copyRepository, gitText, repositoryUrl } from './terminal/project-git.js';
+export { copyRepository, gitText, pushFromServer, repositoryUrl } from './terminal/project-git.js';
 export * from './terminal/processes.js';
 export * from './browser/backends.js';
 export * from './sandbox/execute-code.js';
@@ -100,7 +100,7 @@ export { applyNotebookCellOp, toSourceLines, sourceToString } from './builtin/no
 export type { Notebook, NotebookCell, NotebookAction, CellType } from './builtin/notebook.js';
 export { isLoopbackUrl } from './builtin/web.js';
 export { expandTask, ROLE_PRESETS } from './builtin/agents.js';
-export { evaluate, convertUnit, lineDiff } from './builtin/utility.js';
+export { evaluate, convertUnit, lineDiff, todosOf } from './builtin/utility.js';
 export { jsonPath, parseCsv } from './builtin/data.js';
 export { batchOf, MAX_BATCH, parseFeed, webSearch } from './builtin/web.js';
 export { mediaBlock, youtubeId, youtubeEmbedUrl, pubchemImageUrl, pubchemCidUrl, pubchemDescriptionUrl, gptImageRequestBody, resolveOpenAiImageKey, GPT_IMAGE_SIZES, OPENAI_IMAGE_KEY_REF } from './builtin/media.js';

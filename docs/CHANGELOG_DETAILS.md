@@ -4229,10 +4229,15 @@ cache token → `v5.11.1`.
 - **CI:** limits are shared with subagents (`agent/limits.ts`). At a limit the model gets no tools and one last answer; a run that does not end is stopped
   a minute after its time. A price that is not known makes `--max-cost` an error, not a silent zero.
 - **The own model for code** is kept per user in the `kv` table (`coding-model:<user>`). Ollama is asked through `/api/ps` how much a loaded model can read.
-- **Open:** the editor cannot reopen a conversation after its restart (`session/load`), and shows changes as text, not as its own diff view. Push from web
-  project folders, the commit author, more Maven and Gradle checks, `repo_map` beyond names for Go, Rust, Java and C, and the few cache hits of
-  gpt-6.2-sol through Abacus.
-- **Tests:** `tests/changes.test.ts`, `tests/language-servers.test.ts`, `tests/own-copies.test.ts`, `tests/ci-run.test.ts`, `tests/coding-model.test.ts`. The next free
+- **Editor:** the folder of a conversation is stored with it (`meta.cwd`), so that `session/list` and `session/load` find it. The diff of a call is what
+  the file held before and after it, up to 512 KB. Commands go through the same processor as in a chat; `/new` belongs to the editor.
+- **Push:** `git_push` in a folder of the web chat runs git on the server, in an empty repository that borrows the objects of the folder. Hooks and
+  `.git/config` of the folder neither run nor see the token. Folders with borrowed objects of their own are refused.
+- **Time for local models:** the limit of `llm.timeoutMs` counted for them too, and Node ends a connection after 5 minutes of silence by itself. Both are
+  lifted to 30 minutes for addresses on the own computer or network (`providerTimeout`, `patience`).
+- **Open:** the few cache hits of gpt-6.2-sol through Abacus. A push goes only to github.com.
+- **Tests:** `tests/changes.test.ts`, `tests/language-servers.test.ts`, `tests/own-copies.test.ts`, `tests/ci-run.test.ts`, `tests/coding-model.test.ts`,
+  `tests/editor-connection.test.ts`. The next free
   anchor is §2cw.
 
 ### §2cu — Release v6.7.0: dictation again and again, and the choice of the model

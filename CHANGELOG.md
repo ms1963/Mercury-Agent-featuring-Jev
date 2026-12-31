@@ -18,6 +18,10 @@ You see what Mercury changed, it understands code through language servers, it w
 - **Subagents that write get their own copy of the project.** Their changes are merged back; what two of them changed in the same place is reported.
 - **`mercury code --ci`** does one task without a person: no questions, exit codes, `--json` events, and limits for steps, minutes, tokens and money.
 - **Your own model for code**, in the cloud or on your computer: `/model code`, `mercury model --code`, or the run settings in the web interface.
+- **The editor shows more**, for example Zed: changed files in its own comparison view, the task list, commands after "/", files you drop into the
+  message, and earlier conversations, which can be opened again.
+- **Push from project folders** of the web interface, for admins and after a question. `/folder author` sets whom your commits name.
+- The map of a project knows the definitions of Go, Rust, Java, Kotlin, C#, C/C++, PHP, Ruby and Swift. Checks are found for Maven, Gradle, .NET, PHPUnit and RSpec.
 - When a limit ends the work, a note says so, with a button to go on.
 
 ### Changed
@@ -25,6 +29,8 @@ You see what Mercury changed, it understands code through language servers, it w
 - `mercury chat` and `mercury code` with a message end with exit code 1 after an error.
 
 ### Fixed
+- A model on your own computer was cut off after two minutes, while it was still reading. It now has 30 minutes, unless `llm.timeoutMs` is set.
+- A file dropped into the message of an editor was lost.
 - Letters such as "ä" could break when a program wrote a lot of output.
 
 ## [6.7.0] - 2026-12-31

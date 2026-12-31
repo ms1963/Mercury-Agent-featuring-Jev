@@ -1,4 +1,5 @@
 /** McpBackend implementation: what external MCP clients can do with Mercury. */
+import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import {
   checkLine,
@@ -11,10 +12,14 @@ import {
   type AcpClientCaller,
   type AcpModels,
   type AcpModes,
+  type AcpPlanEntry,
   type AcpPromptOptions,
+  type AcpSessionUpdate,
   type AcpStopReason,
+  type AcpToolContent,
   type AcpToolKind,
   type ApprovalAnswer,
+  type ChatMessage,
   type DeltaHandler,
   type FsBridge,
   type LspAgent,
@@ -24,6 +29,7 @@ import {
   type ToolContext,
 } from '@mercury/core';
 import type { McpBackend } from '@mercury/mcp';
+import { todosOf } from '@mercury/tools';
 import type { Mercury } from './mercury.js';
 
 /** Build a tool context for direct tool calls (MCP, REST "try tool"). */
@@ -89,7 +95,7 @@ const CALLS: Record<string, [kind: AcpToolKind, words: string]> = {
 };
 
 /** Title, kind and file of a call for the editor, e.g. "Edit src/price.js". */
-export function acpCall(name: string, args: unknown): { title: string; kind: AcpToolKind; path?: string; command?: string } {
+export function acpCall(name: string, args: unknown): { title: string; kind: AcpToolKind; path?: string; paths?: string[]; command?: string } {
   const [kind, words] = CALLS[name] ?? ['other', name.replaceAll('_', ' ')];
   const a = (typeof args === 'string' ? safeJsonParse<Record<string, unknown>>(args) : args) as Record<string, unknown> | undefined;
   const text = (key: string): string | undefined => (typeof a?.[key] === 'string' && (a[key] as string).trim() ? (a[key] as string) : undefined);
@@ -97,9 +103,9 @@ export function acpCall(name: string, args: unknown): { title: string; kind: Acp
   const path = text('path') ?? patched[0];
   const command = kind === 'execute' ? text('command') : undefined;
   const about = command ?? (name === 'move_file' && text('from') ? `${text('from')} to ${text('to') ?? '?'}` : undefined) ?? (patched.length > 1 ? patched.join(', ') : undefined)
-    ?? text('pattern') ?? text('glob') ?? text('query') ?? text('url') ?? text('library') ?? text('name') ?? text('message') ?? text('goal') ?? path;
+    ?? text('pattern') ?? text('glob') ?? text('query') ?? text('symbol') ?? text('url') ?? text('library') ?? text('name') ?? text('message') ?? text('goal') ?? path;
   const title = [words, about?.split('\n', 1)[0]].filter(Boolean).join(' ') || name;
-  return { title: title.length > 200 ? `${title.slice(0, 197)}...` : title, kind, ...(path ? { path } : {}), ...(command ? { command } : {}) };
+  return { title: title.length > 200 ? `${title.slice(0, 197)}...` : title, kind, ...(path ? { path, paths: patched.length ? patched : [path] } : {}), ...(command ? { command } : {}) };
 }
 
 /** ACP `session/request_permission` options Mercury offers the client. "Always" says what it covers. */
@@ -181,6 +187,51 @@ export function clientFsBridge(opts: AcpPromptOptions): Record<string, unknown> 
   return { fsBridge: bridge };
 }
 
+/** Commands that make sense inside an editor. The editor itself begins and lists conversations. */
+const EDITOR_COMMANDS = new Set(['help', 'model', 'folder', 'changes', 'undo', 'rollback', 'compress', 'usage', 'skills', 'memory']);
+
+/** A call that is going on, with the files it is about as they were before. */
+interface Watched {
+  name: string;
+  before: Map<string, string | null | undefined>;
+}
+
+/** null: there is no such file. undefined: it cannot be shown. */
+function contentOf(file: string): string | null | undefined {
+  try {
+    if (statSync(file).size > 512 * 1024) return undefined;
+    const text = readFileSync(file, 'utf8');
+    return text.includes('\0') ? undefined : text;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? null : undefined;
+  }
+}
+
+function changedBy({ before }: Watched): AcpToolContent[] {
+  return [...before].flatMap(([path, oldText]) => {
+    const now = contentOf(path);
+    return oldText === undefined || now === undefined || now === oldText ? [] : [{ type: 'diff' as const, path, oldText, newText: now ?? '' }];
+  });
+}
+
+const planOf = (todos: Array<{ text: string; done: boolean }>): AcpPlanEntry[] => {
+  const next = todos.findIndex((t) => !t.done);
+  return todos.map((t, i) => ({ content: t.text, priority: 'medium', status: t.done ? 'completed' : i === next ? 'in_progress' : 'pending' }));
+};
+
+/** One stored message as the editor got it the first time. */
+function saidBefore(msg: ChatMessage): AcpSessionUpdate[] {
+  if (msg.role !== 'user' && msg.role !== 'assistant') return [];
+  const text = msg.content.trim();
+  return [
+    ...(text ? [{ sessionUpdate: msg.role === 'user' ? ('user_message_chunk' as const) : ('agent_message_chunk' as const), content: { type: 'text' as const, text } }] : []),
+    ...(msg.toolCalls ?? []).map((c) => {
+      const { title, kind } = acpCall(c.name, c.arguments);
+      return { sessionUpdate: 'tool_call' as const, toolCallId: c.id, title, kind, status: 'completed' };
+    }),
+  ];
+}
+
 /** What an editor can choose for a session: the code modes, and the normal conversation. */
 const acpModes = (m: Mercury): AcpModes => ({
   currentModeId: m.config.tools.codeMode.default === 'off' ? 'chat' : m.config.tools.codeMode.default,
@@ -222,8 +273,24 @@ export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
     modes: (cwd) => (editorFolder(m, cwd) ? acpModes(m) : undefined),
     models: (cwd) => acpModels(m, principal, !!editorFolder(m, cwd)),
     setMode: (sessionId, mode) => m.agent.setCodeMode(sessionId, isCodeMode(mode) ? mode : null),
+    commands: () => m.commands.list().filter((c) => EDITOR_COMMANDS.has(c.name)).map(({ name, usage, description }) => {
+      const hint = usage.replace(/^\/\S+\s*/, '');
+      return { name, description, ...(hint ? { input: { hint } } : {}) };
+    }),
+    storedSessions: (cwd) => m.memory.episodic.listSessions(principal.userId, 200)
+      .filter((s) => s.platform === 'acp' && typeof s.meta.cwd === 'string' && (!cwd || s.meta.cwd === cwd))
+      .map((s) => ({ sessionId: s.id, cwd: s.meta.cwd as string, title: s.title, updatedAt: s.updatedAt })),
+    history: (sessionId) => {
+      const session = m.memory.episodic.getSession(sessionId);
+      return session?.userId === principal.userId && session.platform === 'acp' ? m.memory.episodic.messages(sessionId).flatMap(saidBefore) : undefined;
+    },
     async runPrompt(input, opts) {
       const sessionId = opts.sessionId;
+      if (/^\/[\w-]+/.test(input.trim()) && m.commands.isControlCommand(input)) {
+        if (/^\/(?:new|reset)\b/.test(input.trim())) return { output: 'Begin a new conversation in the editor for that.', stopReason: 'end_turn' };
+        const { output } = await m.commands.handle({ principal, input: input.trim(), platform: 'acp', sessionId, folder: editorFolder(m, opts.cwd) });
+        return { output, stopReason: 'end_turn' };
+      }
       let streamedAny = false;
 
       // 1. Stream assistant text incrementally as agent_message_chunk.
@@ -235,21 +302,26 @@ export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
 
       // 2. Stream tool executions. tool.call carries sessionId; tool.result/denied on the failure path
       //    carry only runId, so correlate by the tool-call id captured when the call started.
-      const started = new Set<string>();
+      const started = new Map<string, Watched>();
       const offCall = m.bus.on('tool.call', (ev) => {
         if (ev.sessionId !== sessionId) return;
         const d = ev.data as { id?: string; name?: string; args?: unknown };
         if (!d.id) return;
-        started.add(d.id);
-        const { title, kind, path } = acpCall(d.name ?? 'tool', d.args);
+        const { title, kind, path, paths } = acpCall(d.name ?? 'tool', d.args);
         const root = editorFolder(m, opts.cwd)?.dir;
-        const file = path && (isAbsolute(path) ? path : root && join(root, path));
+        const full = (p: string) => (isAbsolute(p) ? p : root && join(root, p)) || undefined;
+        const file = path && full(path);
+        const watched = kind === 'edit' || kind === 'delete' ? (paths ?? []).map(full).filter((f) => f !== undefined) : [];
+        started.set(d.id, { name: d.name ?? '', before: new Map(watched.map((f) => [f, contentOf(f)])) });
         opts.onUpdate?.({ sessionUpdate: 'tool_call', toolCallId: d.id, title, kind, status: 'in_progress', ...(file ? { locations: [{ path: file }] } : {}), rawInput: d.args });
       });
       const onFinish = (ev: { data: unknown }) => {
         const d = ev.data as { id?: string; ok?: boolean };
-        if (!d.id || !started.has(d.id)) return;
-        opts.onUpdate?.({ sessionUpdate: 'tool_call_update', toolCallId: d.id, status: d.ok ? 'completed' : 'failed' });
+        const call = d.id ? started.get(d.id) : undefined;
+        if (!d.id || !call) return;
+        const content = d.ok ? changedBy(call) : [];
+        opts.onUpdate?.({ sessionUpdate: 'tool_call_update', toolCallId: d.id, status: d.ok ? 'completed' : 'failed', ...(content.length ? { content } : {}) });
+        if (d.ok && call.name === 'todo') opts.onUpdate?.({ sessionUpdate: 'plan', entries: planOf(todosOf(sessionId)) });
       };
       const offResult = m.bus.on('tool.result', onFinish);
       const offDenied = m.bus.on('tool.denied', onFinish);
@@ -282,6 +354,8 @@ export function createAcpAgent(m: Mercury, principal: Principal): AcpAgent {
           onDelta,
           ...(servicesExtra ? { servicesExtra } : {}),
         });
+        const session = m.memory.episodic.getSession(sessionId);
+        if (session && opts.cwd && session.meta.cwd !== opts.cwd) m.memory.episodic.updateSession(sessionId, { meta: { ...session.meta, cwd: opts.cwd } });
         const check = checkLine(r.check);
         if (check && streamedAny) onDelta(`\n\n${check}`);
         const stopReason: AcpStopReason = r.status === 'completed' ? 'end_turn' : r.status === 'stopped' ? 'cancelled' : 'error';

@@ -84,7 +84,7 @@ describe('extractSignatures (TypeScript/JavaScript)', () => {
   });
 
   it('returns [] for unsupported languages', () => {
-    expect(extractSignatures('main.go', 'func main() {}')).toEqual([]);
+    expect(extractSignatures('main.lua', 'func main() {}')).toEqual([]);
   });
 });
 

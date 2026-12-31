@@ -3,6 +3,10 @@
  * repository into a new project folder. It runs where the files are, like the git tools (see place.ts).
  */
 import { assertSafeUrl, MercuryError, withoutCredentials, type ToolContext } from '@mercury/core';
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { devNull, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runArgv, type CommandResult } from './backends.js';
 import { runInPlace } from './place.js';
 
 const COPY_MS = 10 * 60_000;
@@ -42,6 +46,29 @@ export async function copyRepository(ctx: ToolContext, url: string): Promise<voi
     throw new Error(`there is no public repository at ${url}. A private one can be copied by an admin when the server has a GitHub token (GH_TOKEN)`);
   }
   throw new Error(said || `git ended with ${r.exitCode}`);
+}
+
+const PUSH_MS = 2 * 60_000;
+
+/**
+ * Send a commit of a project folder to GitHub with the token of the server. git runs on the server here, in
+ * an empty repository of its own that only borrows the objects of the folder: nothing the folder says (hooks,
+ * `.git/config`) runs or sees the token. Never forced.
+ */
+export async function pushFromServer(ctx: ToolContext, o: { cwd: string; slug: string; branch: string; commit: string; token: string; server?: string }): Promise<CommandResult> {
+  const objects = join(o.cwd, '.git', 'objects');
+  if (!existsSync(objects) || realpathSync(objects) !== join(realpathSync(o.cwd), '.git', 'objects') || existsSync(join(objects, 'info', 'alternates'))) {
+    throw new Error('this folder is no plain copy of a repository');
+  }
+  const own = mkdtempSync(join(tmpdir(), 'mercury-push-'));
+  const env = { ...withToken(o.token), GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_ALTERNATE_OBJECT_DIRECTORIES: objects };
+  const git = (...args: string[]) => runArgv(['git', ...args], { cwd: own, timeoutMs: PUSH_MS, signal: ctx.signal, env });
+  try {
+    const made = await git('init', '--quiet', '--bare', own);
+    return made.exitCode === 0 ? await git('push', '--porcelain', `${o.server ?? 'https://github.com'}/${o.slug}.git`, `${o.commit}:refs/heads/${o.branch}`) : made;
+  } finally {
+    rmSync(own, { recursive: true, force: true });
+  }
 }
 
 function withToken(token: string): Record<string, string> {

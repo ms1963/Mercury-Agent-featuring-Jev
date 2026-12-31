@@ -72,7 +72,7 @@ ESM, an npm-workspaces monorepo). In one process it provides:
 - a **web UI** (a no-build single-page app) and a **REST + SSE HTTP API**,
 - **chat-platform gateways** (20 adapters: Telegram, Discord, Slack, WhatsApp, Facebook, X, LinkedIn, Signal, Matrix,
   Mattermost, Teams, IRC, Email, SMS, Home Assistant, RSS, webhook, webchat, CLI, plus a read-only calendar source),
-- **multi-agent workflows**, **persistent memory**, **skills**, **124 built-in tools** plus
+- **multi-agent workflows**, **persistent memory**, **skills**, **127 built-in tools** plus
   polyglot (any-language) tools,
 - an **MCP** client *and* server,
 - a **scheduler**, **voice** (STT/TTS), and a full **security** stack (RBAC, API tokens, budgets,
@@ -1126,7 +1126,7 @@ right only decides whether new answers are read by themselves. The gateway trans
 
 # Part VI — Tools reference
 
-Mercury ships **124 built-in tools** in **25 toolsets** (the generated catalogue is [TOOLS.md](TOOLS.md)). Every tool has a **risk** level — `safe`
+Mercury ships **127 built-in tools** in **25 toolsets** (the generated catalogue is [TOOLS.md](TOOLS.md)). Every tool has a **risk** level — `safe`
 (runs freely), `moderate` (gated by the approval policy when derived from untrusted content), or
 `dangerous` (needs approval). The traffic light of a tool decides first: a GREEN tool, the default, runs without a
 prompt at every risk level. Tools whose output comes from outside (web, files, MCP) are

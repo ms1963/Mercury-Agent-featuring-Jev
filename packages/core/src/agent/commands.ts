@@ -10,7 +10,7 @@ import type { UserProfileStore } from '../profile/store.js';
 import type { Reflector } from '../reflection/reflector.js';
 import type { ApprovalService } from '../tools/approvals.js';
 import { CODE_MODES, isCodeMode, storedCode, withCode } from './code-mode.js';
-import { requireProjectFolder, type ProjectFolderInfo, type ProjectFolderService } from '../workspace/project-folders.js';
+import { requireProjectFolder, type ProjectFolderInfo, authorParts, type ProjectFolderService } from '../workspace/project-folders.js';
 import type { Agent, RunOptions, RunResult } from './agent.js';
 import { formatInsights, formatUsage, insights, sessionUsage } from './insights.js';
 import { SessionQueue } from './session-queue.js';
@@ -201,9 +201,19 @@ export class CommandProcessor {
       mem.updateSession(o.sessionId, { pattern: args });
       return `Pattern for this session: ${args}`;
     });
-    add('folder', '/folder [name|new <name> [git-address]|none]', 'Show or choose the project folder of this conversation', async (args, o) => {
-      if (o.folder) return `This conversation works in ${o.folder.dir}.`;
+    add('folder', '/folder [name|new <name> [git-address]|author <name> <address>|none]', 'Show or choose the project folder of this conversation', async (args, o) => {
       const folders = d.services.extra.projectFolders as ProjectFolderService | undefined;
+      const author = /^author(?:\s+(.+))?$/.exec(args);
+      if (author && folders) {
+        const me = o.principal.userId;
+        if (author[1] === 'none') folders.setAuthor(me, '');
+        else if (author[1]) {
+          if (!authorParts(author[1])) return 'Give a name and an e-mail address: /folder author Ann Lee <ann@example.org>';
+          folders.setAuthor(me, author[1].trim());
+        }
+        return folders.author(me) ? `Your commits in project folders name ${folders.author(me)}.` : 'Your commits in project folders name Mercury Agent. Set yours: /folder author Ann Lee <ann@example.org>';
+      }
+      if (o.folder) return `This conversation works in ${o.folder.dir}.`;
       const session = mem.getSession(o.sessionId);
       if (!folders || !session) return 'Project folders are not available here.';
       const { folder: current, ...others } = session.meta;

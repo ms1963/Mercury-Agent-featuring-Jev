@@ -50,6 +50,15 @@ export interface ProjectFolderService {
   /** Create a folder, empty or as a copy of a git repository. The copy goes on in the background. */
   create(principal: Principal, o: { name?: string; url?: string }): Promise<ProjectFolderInfo>;
   remove(principal: Principal, name: string): void;
+  /** Who the commits of this person name, "Name <address>"; empty when nobody was given. */
+  author(userId: string): string;
+  setAuthor(userId: string, author: string): void;
+}
+
+/** "Name <address>" in its two parts; undefined when it is something else. */
+export function authorParts(text: string): { name: string; email: string } | undefined {
+  const m = /^([^<>\n]{1,100}?)\s*<([^\s<>@]+@[^\s<>@]+)>$/.exec(text.trim());
+  return m ? { name: m[1]!, email: m[2]! } : undefined;
 }
 
 const NAME = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;

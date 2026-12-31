@@ -16,7 +16,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { userWorkspaceDir, type MercuryConfig, type RunFolder, type ToolContext } from '@mercury/core';
+import { authorParts, userWorkspaceDir, type MercuryConfig, type ProjectFolderService, type RunFolder, type ToolContext } from '@mercury/core';
 import { IMAGE_KIT, NPM_SERVERS } from '../lsp/languages.js';
 import { containerUser, docker, dockerCpus, ensureImage, imageKnown, rememberImage } from '../sandbox/docker.js';
 import { CONTAINER_WORKSPACE, containerWorkdir, runArgv, safeEnv, type CommandResult, type RunCommandOptions, type TerminalBackend } from './backends.js';
@@ -68,6 +68,8 @@ export function imageMargin(image: string): number {
 }
 
 export interface FolderContainerOptions {
+  /** Whom commits name, when the person said so (`/folder author`). */
+  author?: { name: string; email: string };
   image: string;
   folder: RunFolder;
   /** Files the user attached, read-only. */
@@ -105,6 +107,7 @@ export class FolderContainer implements TerminalBackend {
             NPM_CONFIG_PREFIX: `${HOME}/.local`,
           }
         : {}),
+      ...(this.o.author ? { GIT_AUTHOR_NAME: this.o.author.name, GIT_AUTHOR_EMAIL: this.o.author.email, GIT_COMMITTER_NAME: this.o.author.name, GIT_COMMITTER_EMAIL: this.o.author.email } : {}),
       PIP_BREAK_SYSTEM_PACKAGES: '1',
       PIP_DISABLE_PIP_VERSION_CHECK: '1',
     };
@@ -172,5 +175,6 @@ export async function folderContainer(ctx: ToolContext, folder: RunFolder, joins
     // docker refuses a container that asks for more processors than there are
     cpus: Math.min(config.tools.projectFolders.cpus, (await dockerCpus()) ?? Infinity),
     joins,
+    author: authorParts((ctx.services.extra.projectFolders as ProjectFolderService | undefined)?.author?.(ctx.principal.userId) ?? ''),
   });
 }

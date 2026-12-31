@@ -16,7 +16,8 @@
  *                               streams `session/update` **notifications** back (agent message chunks,
  *                               tool calls), then answers with a `stopReason`.
  *   - `session/cancel`        — a notification that aborts the in-flight turn.
- *   - `session/list`          — list open sessions (advertised capability).
+ *   - `session/load`          — open an earlier conversation again; what was said is sent once more.
+ *   - `session/list`          — list open and earlier conversations.
  *
  * Mercury also exposes two underscore-prefixed **extension** methods (ACP reserves the `_` prefix for
  * vendor extensions) so a client can reach the full tool surface the MCP server exposes:
@@ -47,6 +48,7 @@
  * there. The FULL adapter wired to a real Mercury instance and a real external ACP client (e.g. Zed)
  * has **not** been integration-tested — only the deterministic offline tests.
  */
+import { fileURLToPath } from 'node:url';
 import type { Readable, Writable } from 'node:stream';
 import { errorMessage, newId } from '../types/common.js';
 import type { ToolSpec } from '../types/messages.js';
@@ -97,12 +99,40 @@ export interface AcpContentBlock {
 /** What a tool call does. Editors choose the icon by it. */
 export type AcpToolKind = 'read' | 'edit' | 'delete' | 'move' | 'search' | 'execute' | 'fetch' | 'think' | 'other';
 
+/** What a call shows in the editor: text, or a file before and after it. */
+export type AcpToolContent = { type: 'content'; content: AcpContentBlock } | { type: 'diff'; path: string; oldText: string | null; newText: string };
+
+/** One line of the task list. */
+export interface AcpPlanEntry {
+  content: string;
+  priority: 'high' | 'medium' | 'low';
+  status: 'pending' | 'in_progress' | 'completed';
+}
+
+/** A command the editor offers after "/". */
+export interface AcpCommand {
+  name: string;
+  description: string;
+  input?: { hint: string };
+}
+
+/** A conversation the editor can open again. */
+export interface AcpStoredSession {
+  sessionId: string;
+  cwd: string;
+  title?: string;
+  updatedAt?: string;
+}
+
 /** A `session/update` sub-notification payload the agent streams back during a turn. */
 export type AcpSessionUpdate =
   | { sessionUpdate: 'agent_message_chunk'; content: AcpContentBlock }
   | { sessionUpdate: 'agent_thought_chunk'; content: AcpContentBlock }
   | { sessionUpdate: 'tool_call'; toolCallId: string; title: string; status: string; kind?: AcpToolKind; locations?: Array<{ path: string }>; rawInput?: unknown }
-  | { sessionUpdate: 'tool_call_update'; toolCallId: string; status: string; content?: AcpContentBlock[] }
+  | { sessionUpdate: 'tool_call_update'; toolCallId: string; status: string; content?: AcpToolContent[] }
+  | { sessionUpdate: 'user_message_chunk'; content: AcpContentBlock }
+  | { sessionUpdate: 'plan'; entries: AcpPlanEntry[] }
+  | { sessionUpdate: 'available_commands_update'; availableCommands: AcpCommand[] }
   | { sessionUpdate: 'current_mode_update'; currentModeId: string };
 
 /** The modes a session offers in the editor, and the one it is in (`session/new`, `session/set_mode`). */
@@ -187,6 +217,12 @@ export interface AcpAgent {
   models?(cwd: string | undefined): AcpModels | undefined;
   /** The mode was changed, possibly in the middle of a turn. */
   setMode?(sessionId: string, mode: string): void;
+  /** The commands a person can type after "/". */
+  commands?(): AcpCommand[];
+  /** Earlier conversations of this person, the newest first; only those of `cwd` when it is given. */
+  storedSessions?(cwd?: string): AcpStoredSession[];
+  /** What was said in an earlier conversation of this person; undefined when there is none with this id. */
+  history?(sessionId: string): AcpSessionUpdate[] | undefined;
   /** List the Mercury tool specs reachable over ACP (optional extension surface). */
   toolSpecs?(): ToolSpec[];
   /** Invoke one Mercury tool by name (optional extension surface). */
@@ -311,12 +347,29 @@ export function clientResponseOf(line: string): { id: AcpId; result?: unknown; e
   return { id, result: m.result, error: m.error as { code: number; message: string; data?: unknown } | undefined };
 }
 
-/** Concatenate the text of a prompt's content blocks (ACP joins adjacent text without separators). */
+/**
+ * The text of a message. Files the person dropped in are part of it: a link names the file, an embedded one
+ * comes with its text.
+ */
 export function promptText(blocks: unknown): string {
   if (!Array.isArray(blocks)) return '';
-  return blocks
-    .map((b) => (b && typeof b === 'object' && typeof (b as AcpContentBlock).text === 'string' ? (b as AcpContentBlock).text! : ''))
-    .join('');
+  return blocks.map((b) => (b && typeof b === 'object' ? blockText(b as Record<string, unknown>) : '')).join('');
+}
+
+function blockText(b: Record<string, unknown>): string {
+  if (typeof b.text === 'string') return b.text;
+  if (b.type === 'resource_link' && typeof b.uri === 'string') return ` ${placeOf(b.uri)} `;
+  const r = b.type === 'resource' ? (b.resource as { uri?: unknown; text?: unknown } | undefined) : undefined;
+  if (typeof r?.text !== 'string') return '';
+  return `\n\n${typeof r.uri === 'string' ? `${placeOf(r.uri)}:\n` : ''}\`\`\`\n${r.text.replace(/\n$/, '')}\n\`\`\`\n\n`;
+}
+
+function placeOf(uri: string): string {
+  try {
+    return uri.startsWith('file:') ? fileURLToPath(uri.replace(/#.*$/, '')) + (/#.*$/.exec(uri)?.[0] ?? '') : uri;
+  } catch {
+    return uri;
+  }
 }
 
 // ── method dispatch ──────────────────────────────────────────────────────────
@@ -336,6 +389,14 @@ function chooseModel(session: AcpSession, value: unknown): boolean {
   session.models = { ...session.models, currentModelId: model.id };
   session.model = model.id;
   return true;
+}
+
+const menus = (o: Pick<AcpSession, 'modes' | 'models'>): Record<string, unknown> => ({ ...(o.modes ? { modes: o.modes } : {}), ...(o.modes || o.models ? { configOptions: configOptions(o) } : {}) });
+
+/** After the answer: an editor takes no news about a conversation it does not know yet. */
+function offerCommands(agent: AcpAgent, sessionId: string, emit: AcpEmit): void {
+  const availableCommands = agent.commands?.();
+  if (availableCommands?.length) setImmediate(() => emit('session/update', { sessionId, update: { sessionUpdate: 'available_commands_update', availableCommands } }));
 }
 
 /**
@@ -363,9 +424,9 @@ export async function handleAcpMessage(
         return respond(id, notification, {
           protocolVersion: state.protocolVersion,
           agentCapabilities: {
-            loadSession: false,
+            loadSession: !!agent.history,
             promptCapabilities: { image: false, audio: false, embeddedContext: true },
-            sessionCapabilities: { list: true },
+            sessionCapabilities: { list: {} },
           },
           // No auth: an empty authMethods array means auth/login must not be called.
           authMethods: [],
@@ -385,7 +446,22 @@ export async function handleAcpMessage(
         const modes = agent.modes?.(cwd);
         const models = agent.models?.(cwd);
         state.sessions.set(sid, { id: sid, cwd, turns: 0, cancelled: false, ...(modes ? { modes } : {}), ...(models ? { models } : {}) });
-        return respond(id, notification, { sessionId: sid, ...(modes ? { modes } : {}), ...(modes || models ? { configOptions: configOptions({ modes, models }) } : {}) });
+        offerCommands(agent, sid, emit);
+        return respond(id, notification, { sessionId: sid, ...menus({ modes, models }) });
+      }
+
+      case 'session/load': {
+        if (!state.initialized) return guardInit(id, notification);
+        const sid = String(params.sessionId);
+        const said = agent.history?.(sid);
+        if (!said) return respond(id, notification, undefined, acpError(id, ACP_ERROR.invalidParams, `there is no conversation "${sid}"`));
+        const cwd = typeof params.cwd === 'string' ? params.cwd : undefined;
+        const modes = agent.modes?.(cwd);
+        const models = agent.models?.(cwd);
+        state.sessions.set(sid, { id: sid, cwd, turns: 0, cancelled: false, ...(modes ? { modes } : {}), ...(models ? { models } : {}) });
+        for (const update of said) emit('session/update', { sessionId: sid, update });
+        offerCommands(agent, sid, emit);
+        return respond(id, notification, menus({ modes, models }));
       }
 
       case 'session/set_mode': {
@@ -406,12 +482,13 @@ export async function handleAcpMessage(
         return respond(id, notification, { configOptions: configOptions(session) });
       }
 
-      case 'session/load':
-        return respond(id, notification, undefined, acpError(id, ACP_ERROR.methodNotFound, 'session/load is not supported (loadSession capability is false)'));
-
       case 'session/list': {
         if (!state.initialized) return guardInit(id, notification);
-        return respond(id, notification, { sessions: [...state.sessions.values()].map((s) => ({ sessionId: s.id, cwd: s.cwd })) });
+        const cwd = typeof params.cwd === 'string' ? params.cwd : undefined;
+        const stored = agent.storedSessions?.(cwd) ?? [];
+        const known = new Set(stored.map((s) => s.sessionId));
+        const open = [...state.sessions.values()].filter((s) => !known.has(s.id) && (!cwd || s.cwd === cwd)).map((s) => ({ sessionId: s.id, cwd: s.cwd }));
+        return respond(id, notification, { sessions: [...open, ...stored] });
       }
 
       case 'session/prompt':

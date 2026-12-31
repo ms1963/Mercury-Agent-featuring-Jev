@@ -5,6 +5,7 @@
  * to the GitHub REST API via Node's built-in `fetch`, authenticated with a token from the environment
  * (GH_TOKEN or GITHUB_TOKEN). When NEITHER is available the tool returns a clear ERROR (never throws).
  *
+ *  - git_push     send the current branch to its server (requires approval; NEVER forced).
  *  - pr_create    open a pull request (requires approval; NEVER auto-merges).
  *  - pr_view      show a pull request's metadata and body.
  *  - pr_comments  list review/issue comments on a PR (optionally unresolved only).
@@ -16,10 +17,11 @@
  * Mutating actions (pr_create, pr_reply) are classified as requiring approval via needsApproval and are
  * marked sensitive + hostAccess. We NEVER merge pull requests from any tool.
  */
-import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
+import { defineTool, withoutCredentials, type AnyTool, type ToolContext } from '@mercury/core';
 import { tmpdir } from 'node:os';
 import { runArgv } from '../terminal/backends.js';
 import { containedFolder, prepareMargin, runInPlace } from '../terminal/place.js';
+import { pushFromServer } from '../terminal/project-git.js';
 import { bool, num, params, resolvePath, str } from '../util.js';
 import { limitOutput, ok, errorResult } from '../coding/index.js';
 
@@ -156,6 +158,49 @@ async function prepare(ctx: ToolContext, repoPath?: string): Promise<
   }
   return { kind: 'ok', cwd, contained, backend, token, slug };
 }
+
+// ---------------------------------------------------------------------------
+// git_push — send the current branch to its server (approval required; never forced)
+// ---------------------------------------------------------------------------
+
+export const gitPush = defineTool<{ path?: string }>({
+  name: 'git_push',
+  description: 'Push the commits of the current branch to its remote "origin". Requires approval. Never overwrites work of others.',
+  toolset: 'forge',
+  risk: 'moderate',
+  sensitive: true,
+  hostAccess: true,
+  needsApproval: () => 'push the commits of the current branch to the server',
+  parameters: params({ path: str('Repository path (default: workspace)') }),
+  ...forgeTime,
+  async execute(a, ctx) {
+    const cwd = resolvePath(ctx, a.path);
+    const branch = await branchOf(ctx, cwd);
+    if (!branch || branch === 'HEAD' || !/^[\w][\w./-]*$/.test(branch)) return errorResult('there is no branch to push: make a commit on a branch first');
+    if (!containedFolder(ctx, cwd)) {
+      const r = await runInPlace(ctx, ['git', 'push', '--set-upstream', 'origin', `HEAD:refs/heads/${branch}`], { cwd, timeoutMs: 120_000 });
+      const said = limitOutput(withoutCredentials(`${r.stdout}\n${r.stderr}`.trim()), 2000);
+      return r.exitCode === 0 ? ok(`pushed ${branch}`, said) : errorResult(`git push failed: ${said}`);
+    }
+    if (ctx.principal.role !== 'admin') return errorResult('a push from a project folder uses the GitHub account of this server, so only an admin can do it');
+    const token = forgeToken();
+    if (!token) return errorResult('this server has no GitHub token (GH_TOKEN)');
+    const slug = await repoSlug(ctx, cwd);
+    if (!slug) return errorResult('the remote "origin" is no repository on github.com');
+    const commit = (await runInPlace(ctx, ['git', 'rev-parse', 'HEAD'], { cwd, timeoutMs: 30_000 })).stdout.trim();
+    if (!/^[0-9a-f]{40,64}$/.test(commit)) return errorResult('there is no commit to push');
+    try {
+      const r = await pushFromServer(ctx, { cwd, slug: `${slug.owner}/${slug.repo}`, branch, commit, token });
+      const said = limitOutput(withoutCredentials(`${r.stdout}\n${r.stderr}`.trim()), 2000);
+      if (r.exitCode !== 0) return errorResult(`git push failed: ${said}`);
+      // So that git status in the folder knows about it.
+      await runInPlace(ctx, ['git', 'update-ref', `refs/remotes/origin/${branch}`, commit], { cwd, timeoutMs: 30_000 });
+      return ok(`pushed ${branch} to ${slug.owner}/${slug.repo}`, commit);
+    } catch (e) {
+      return errorResult(e instanceof Error ? e.message : String(e));
+    }
+  },
+});
 
 // ---------------------------------------------------------------------------
 // pr_create — open a pull request (approval required; never merges)
@@ -529,4 +574,4 @@ function formatIssue(d: Record<string, unknown>): string {
   ].join('\n');
 }
 
-export const forgeTools: AnyTool[] = [prCreate, prView, prComments, prReply, ciStatus, ciLogs, issueView];
+export const forgeTools: AnyTool[] = [gitPush, prCreate, prView, prComments, prReply, ciStatus, ciLogs, issueView];

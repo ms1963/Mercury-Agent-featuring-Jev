@@ -15,7 +15,12 @@ explains it.
 The folders lie in your own workspace on the server. Commands, checks and git run in a container that sees only
 the chosen folder and files you attached. It has git, Node.js, Python and a C compiler. Packages installed there
 stay for that folder. A private repository can be copied from GitHub by an admin when the server has a token
-(`GH_TOKEN`). Ask for a download to get the whole folder as a zip file. Mercury does not push to a remote server.
+(`GH_TOKEN`). Ask for a download to get the whole folder as a zip file.
+
+**Commits.** `/folder author Ann Lee <ann@example.org>` sets whom your commits name; without it they name Mercury Agent.
+
+**Push.** An admin can say "push this": Mercury asks, then sends the branch to GitHub with the token of the server (`GH_TOKEN`).
+The token never reaches the folder or its container, and work of others is never overwritten.
 
 ## On the command line and in an editor
 

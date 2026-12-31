@@ -13,7 +13,7 @@ below for chat apps (Telegram, Discord, Slack, ...).
 | /undo | Remove the last exchange (web chat and CLI) |
 | /stop | Abort the running agent |
 | /compress | Summarise the session to save context |
-| /folder [name], /folder new ..., /folder none | List, choose, create or leave a project folder |
+| /folder [name], /folder new ..., /folder author ..., /folder none | List, choose, create or leave a project folder |
 | /code [plan\|ask\|auto\|off] | Show or change what Mercury may do in the project folder without asking |
 | /usage | Token and cost usage |
 | /insights | Usage insights over 30 days |

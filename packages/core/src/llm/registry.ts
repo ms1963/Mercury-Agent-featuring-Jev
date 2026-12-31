@@ -4,6 +4,7 @@
 import type { MercuryConfig, ModelProfile, ProviderConfig } from '../config/schema.js';
 import { MercuryError } from '../types/common.js';
 import type { ModelCapabilities } from '../types/messages.js';
+import { isLocalUrl } from './model-hints.js';
 import type { LLMProvider } from './provider.js';
 import { AnthropicProvider } from './providers/anthropic.js';
 import { MockProvider } from './providers/mock.js';
@@ -256,12 +257,24 @@ export function openRouterKey(config: MercuryConfig, env: NodeJS.ProcessEnv = pr
   return env.OPENROUTER_API_KEY?.trim() || providerKeyFor(config, isOpenRouterUrl, 'openrouter', env)?.key;
 }
 
+/** The time limit of `llm.timeoutMs` when nobody set another one. */
+const USUAL_TIMEOUT_MS = 120_000;
+/** A model on the own computer may read long instructions for many minutes before its first word. */
+const LOCAL_TIMEOUT_MS = 30 * 60_000;
+
+/** The time limit for a provider: longer on the own computer, unless `llm.timeoutMs` was changed. */
+export function providerTimeout(pc: ProviderConfig, timeoutMs: number): number {
+  const local = isLocalUrl(pc.baseUrl ?? DEFAULT_BASE_URLS[pc.type]);
+  return local && timeoutMs === USUAL_TIMEOUT_MS ? LOCAL_TIMEOUT_MS : timeoutMs;
+}
+
 export function createProvider(
   id: string,
   pc: ProviderConfig,
   timeoutMs: number,
   capabilityOverrides?: (model: string) => Partial<ModelCapabilities> | undefined,
 ): LLMProvider {
+  timeoutMs = providerTimeout(pc, timeoutMs);
   const apiKey = resolveProviderApiKey(pc);
   switch (pc.type) {
     case 'anthropic':

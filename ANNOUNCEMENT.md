@@ -75,7 +75,7 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 >
 > What it does differently:
 >
-> - Each of its 124 tools is green, yellow or red. Yellow means the agent stops and shows you the
+> - Each of its 127 tools is green, yellow or red. Yellow means the agent stops and shows you the
 >   exact call before it runs.
 > - Rules live in config: "no code execution once untrusted web content is in context",
 >   "HTTP only to these hosts", "block refunds over 50 EUR".
@@ -118,7 +118,7 @@ each GitHub release as `mercury-agent-jev-<version>.tgz`.
 ## 4. X / Mastodon thread
 
 1. Mercury: the self-hosted AI agent you can actually govern. MIT, TypeScript, bring your own model. https://github.com/ms1963/Mercury-Agent-featuring-Jev
-2. Tool approvals: every one of the 124 tools is green, yellow or red. Yellow = the agent stops and shows you the exact call first.
+2. Tool approvals: every one of the 127 tools is green, yellow or red. Yellow = the agent stops and shows you the exact call first.
 3. Rules as config: "no code execution after reading untrusted web pages", "HTTP only to these hosts", "block refunds over 50 EUR".
 4. Budgets per user, model and period, plus a per-task cap that halts the run instead of quietly spending.
 5. Replay any run step by step: model calls, tool calls, decisions. The audit log is hash-chained, so you can prove it was not edited.

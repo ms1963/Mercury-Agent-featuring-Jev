@@ -97,6 +97,19 @@ function streamClock(host: string, timeoutMs: number): StreamClock {
   return clock;
 }
 
+/** Node gives up by itself when a server sends nothing for 5 minutes. */
+const NODE_LIMIT_MS = 300_000;
+let patient: object | undefined;
+
+/** For longer limits: a connection without the limit of Node, made from the same class as its own. */
+async function patience(timeoutMs: number): Promise<object> {
+  if (timeoutMs < NODE_LIMIT_MS) return {};
+  if (!patient) await fetch('data:,'); // the class is there after the first use of fetch
+  const own = (globalThis as Record<symbol, unknown>)[Symbol.for('undici.globalDispatcher.1')] as { constructor: new (o: object) => object } | undefined;
+  if (own && !patient) patient = new own.constructor({ headersTimeout: 0, bodyTimeout: 0 });
+  return patient ? { dispatcher: patient } : {};
+}
+
 /**
  * POST JSON with timeout; throws ProviderError with retryable flag for 429/5xx/network.
  *
@@ -109,7 +122,7 @@ export async function postJson(url: string, body: unknown, headers: Record<strin
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let res: Response;
   try {
-    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: combined });
+    res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: combined, ...(await patience(timeoutMs)) });
   } catch (err) {
     clock?.stop();
     if (signal?.aborted) throw new ProviderError('aborted', undefined, false);

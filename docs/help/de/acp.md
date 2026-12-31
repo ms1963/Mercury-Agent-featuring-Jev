@@ -34,7 +34,8 @@ Editor so, dass er `mercury acp serve` ausführt, statt es von Hand aufzurufen.
 | `session/new` | Request (Client→Agent) | Eine Konversationssitzung öffnen → `{ sessionId }`. Mercury arbeitet in dem als `cwd` angegebenen Ordner (siehe `mercury help project-folders`). Die Antwort nennt als `configOptions` auch die Modi Plan, Ask, Auto und Chat und die Modelle, die Sie benutzen dürfen; der Editor zeigt sie als Menüs. |
 | `session/set_config_option` | Request (Client→Agent) | Den Modus oder das Modell einer Sitzung ändern (siehe `mercury help code-mode`). Ein neues Modell gilt ab der nächsten Nachricht. |
 | `session/set_mode` | Request (Client→Agent) | Den Modus ändern; für Editoren, die `configOptions` nicht kennen. |
-| `session/list` | Request (Client→Agent) | Offene Sitzungen auflisten. |
+| `session/load` | Request (Client→Agent) | Ein früheres Gespräch wieder öffnen (`loadSession: true`). Was gesagt und getan wurde, kommt noch einmal als `session/update`, danach die Antwort mit den Menüs. Nur Gespräche, die in einem Editor begannen, und nur die eigenen. |
+| `session/list` | Request (Client→Agent) | Offene und frühere Gespräche auflisten, mit `cwd` nur die dieses Ordners. |
 | `session/prompt` | Request (Client→Agent) | Einen Prompt-Turn ausführen; streamt `session/update`-Benachrichtigungen und antwortet dann mit `{ stopReason }`. |
 | `session/cancel` | Benachrichtigung (Client→Agent) | Den laufenden Turn einer Sitzung abbrechen (echter Abbruch). |
 | `_mercury/tools/list` | Request (Client→Agent) | Mercury-Werkzeugspezifikationen auflisten (Hersteller-Erweiterung; ACP reserviert den `_`-Präfix). |
@@ -75,14 +76,14 @@ Zed merkt sich Ihre Wahl für neue Threads.
 
 Die Zeile `"type": "custom"` ist wichtig: Ohne sie vergisst Zed den Befehl, sobald Sie einen Modus oder ein Modell wählen, und der nächste Start scheitert mit "not registered".
 
-- Beginnen Sie nach einem Neustart von Zed einen neuen Thread: Ein alter lässt sich nicht fortsetzen.
+- Eine geänderte Datei erscheint in der Vergleichsansicht des Editors, die Aufgabenliste als Plan. Nach `/` bietet der Editor
+  Befehle an, zum Beispiel `/changes`, `/undo` und `/model`.
+- Dateien und Ordner, die Sie in die Nachricht ziehen, werden ein Teil davon.
 - Speichern Sie Ihre Dateien, bevor Mercury daran arbeitet. Einige seiner Werkzeuge ändern Dateien direkt auf der
   Festplatte und sehen nicht gespeicherten Text nicht.
 
 ### Nicht unterstützt (bewusst)
 
-- `session/load` — der Agent bewirbt `loadSession: false`; Sitzungen sind über Neustarts hinweg nicht
-  wiederaufnehmbar.
 - `auth/login` / `auth/logout` / `authenticate` — der Agent bewirbt ein leeres `authMethods`-Array, daher
   dürfen diese nicht aufgerufen werden (sie liefern einen JSON-RPC-Fehler *method not found*). Die
   Authentifizierung wird beim Start über `--user` gebunden.
@@ -96,9 +97,9 @@ Die Zeile `"type": "custom"` ist wichtig: Ohne sie vergisst Zed den Befehl, soba
 {
   "protocolVersion": 1,
   "agentCapabilities": {
-    "loadSession": false,
+    "loadSession": true,
     "promptCapabilities": { "image": false, "audio": false, "embeddedContext": true },
-    "sessionCapabilities": { "list": true }
+    "sessionCapabilities": { "list": {} }
   },
   "authMethods": [],
   "agentInfo": { "name": "mercury", "version": "<Mercury-Version>" }

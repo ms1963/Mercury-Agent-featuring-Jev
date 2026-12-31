@@ -285,6 +285,14 @@ function hasPythonTests(workdir: string): boolean {
   });
 }
 
+const inFolder = (dir: string, name: RegExp): boolean => {
+  try {
+    return readdirSync(dir).some((f) => name.test(f));
+  } catch {
+    return false;
+  }
+};
+
 /** Discover the project's verification commands: `.mercury/checks.json` first, else auto-detect. */
 export function discoverChecks(workdir: string): DiscoveredCheck[] {
   const checks: DiscoveredCheck[] = [];
@@ -341,8 +349,22 @@ export function discoverChecks(workdir: string): DiscoveredCheck[] {
     add('lint', 'go vet ./...', 'go.mod');
     add('test', 'go test ./...', 'go.mod');
   }
-  if (has('pom.xml')) add('test', `${has('mvnw') ? './mvnw' : 'mvn'} -q test`, 'pom.xml');
-  if (has('build.gradle', 'build.gradle.kts')) add('test', `${has('gradlew') ? './gradlew' : 'gradle'} test`, 'build.gradle');
+  if (has('pom.xml')) {
+    const mvn = has('mvnw') ? './mvnw' : 'mvn';
+    add('typecheck', `${mvn} -q -B test-compile`, 'pom.xml');
+    add('test', `${mvn} -q -B test`, 'pom.xml');
+  }
+  if (has('build.gradle', 'build.gradle.kts')) {
+    const gradle = has('gradlew') ? './gradlew' : 'gradle';
+    add('typecheck', `${gradle} -q testClasses`, 'build.gradle');
+    add('test', `${gradle} -q test`, 'build.gradle');
+  }
+  if (inFolder(workdir, /\.(?:sln|slnx|csproj|fsproj)$/)) {
+    add('build', 'dotnet build --nologo -v q', '.NET project');
+    add('test', 'dotnet test --nologo -v q', '.NET project');
+  }
+  if (has('phpunit.xml', 'phpunit.xml.dist')) add('test', 'vendor/bin/phpunit', 'phpunit.xml');
+  if (has('.rspec', 'spec/spec_helper.rb')) add('test', has('Gemfile') ? 'bundle exec rspec' : 'rspec', 'spec');
   const make = textOf(join(workdir, 'Makefile'));
   for (const [kind, target] of [['test', 'test'], ['test', 'check'], ['lint', 'lint']] as Array<[CheckKind, string]>) if (new RegExp(`^${target}\\s*:(?!=)`, 'm').test(make)) add(kind, `make ${target}`, 'Makefile');
   return checks;

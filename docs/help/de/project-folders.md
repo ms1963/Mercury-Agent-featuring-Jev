@@ -17,7 +17,12 @@ Die Ordner liegen in Ihrem eigenen Arbeitsbereich auf dem Server. Befehle, Prüf
 Container, der nur den gewählten Ordner und angehängte Dateien sieht. Er enthält git, Node.js, Python und einen
 C-Compiler. Dort installierte Pakete bleiben für diesen Ordner erhalten. Ein privates Repository kann ein Admin von
 GitHub kopieren, wenn der Server ein Token hat (`GH_TOKEN`). Bitten Sie um einen Download, um den ganzen Ordner als
-Zip-Datei zu erhalten. Mercury überträgt nichts auf einen entfernten Server (kein push).
+Zip-Datei zu erhalten.
+
+**Commits.** `/folder author Ann Lee <ann@example.org>` legt fest, wen Ihre Commits nennen; ohne das nennen sie Mercury Agent.
+
+**Push.** Ein Admin kann „push das“ sagen: Mercury fragt nach und sendet den Branch mit dem Token des Servers (`GH_TOKEN`) an GitHub.
+Das Token gelangt nie in den Ordner oder seinen Container, und die Arbeit anderer wird nie überschrieben.
 
 ## Auf der Kommandozeile und im Editor
 

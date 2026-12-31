@@ -47,7 +47,7 @@ of the core, not plugins.
 
 ### 1. Tool approvals: green, yellow, red
 
-Each of the 124 built-in tools has a state. **Green** runs without asking. **Yellow** waits for a
+Each of the 127 built-in tools has a state. **Green** runs without asking. **Yellow** waits for a
 human to approve every single call. **Red** can never run. Out of the box only `delete_file` and the
 `exec` toolset (`run_python`, `run_shell_script`, `run_application`, which is also switched off) are
 red; everything else starts green. Set the tools you want to sign off case by case to yellow, in
@@ -354,7 +354,7 @@ or `locale: de` in the config — and always falls back to English.
 | **Memory** | Working, episodic (sessions + search), semantic facts, procedural (skills), user model, shared blackboard; `MEMORY.md` / `USER.md`; optional **external memory providers** (off by default): Mem0, Hindsight and Supermemory as bundled plugins, with outbound redaction, SSRF-guarded egress and delete propagation (`mercury memory provider ...`, `mercury help memory`) |
 | **Reflection** | Post-run lessons and user-model updates, viewable in the UI |
 | **Skills** | agentskills.io `SKILL.md` format, bundled examples, install from path/git; **self-distilling skills** — the agent writes precise procedures from its own successful (or 👍-rated) runs (inputs, steps with arguments, pitfalls, a check), governs them (review → approve, versioned, auto-promote/retire by success-rate & cost) and reuses an approved match as a "proven skill" plan hint; `GET /api/distilled-skills`, **Distilled Skills** panel; **on by default** under `skills.distill`, and nothing is reused before someone approved it |
-| **Tools** | 124 built-ins in 25 toolsets (files, shell, web, code, memory, scheduling, data, media, utility…) — including on-the-fly document/spreadsheet generation (PDF, Word, Excel, PowerPoint), **document read/write** (`document_read`/`document_write` for .docx/.md/.txt/.pdf/.html), **local media** (`open_image`/`open_audio`/`open_video`), **execution tools** (`run_python`/`run_shell_script`/`run_application` — security-sensitive, approval-gated, **disabled by default**), text-to-speech, and `offer_download` (returns agent-produced files/folders as real, clickable download links — a directory is zipped automatically) — see [docs/TOOLS.md](docs/TOOLS.md); **per-category _and_ per-tool enable/disable** (config `tools.enabled`/`tools.disabled`, `mercury tools enable`/`disable <tool>`, or the Web UI Tools panel); **polyglot tools** in any language via `tool.json` |
+| **Tools** | 127 built-ins in 25 toolsets (files, shell, web, code, memory, scheduling, data, media, utility…) — including on-the-fly document/spreadsheet generation (PDF, Word, Excel, PowerPoint), **document read/write** (`document_read`/`document_write` for .docx/.md/.txt/.pdf/.html), **local media** (`open_image`/`open_audio`/`open_video`), **execution tools** (`run_python`/`run_shell_script`/`run_application` — security-sensitive, approval-gated, **disabled by default**), text-to-speech, and `offer_download` (returns agent-produced files/folders as real, clickable download links — a directory is zipped automatically) — see [docs/TOOLS.md](docs/TOOLS.md); **per-category _and_ per-tool enable/disable** (config `tools.enabled`/`tools.disabled`, `mercury tools enable`/`disable <tool>`, or the Web UI Tools panel); **polyglot tools** in any language via `tool.json` |
 | **Personalities** | One built-in persona (`default`) plus drop-in `*.md` persona files; bundled examples in [`personalities/`](personalities); add your own in `~/.mercury/personalities/` |
 | **MCP** | Client (stdio/HTTP servers become tools) and server (`/mcp` streamable HTTP with scoped tokens, or `mercury mcp serve` over stdio) |
 | **Workflows** | YAML templates: single, pipeline, round-robin, coordinator-worker, tree, map-reduce, router, blackboard, debate, **planner-executor** (decompose → execute with configurable min/target/max steps + re-plan-on-failure, so runs go deeper instead of terminating too early) |
@@ -511,9 +511,9 @@ string or integer (never `null`), and each message is handled individually (no J
 **Implemented methods / capabilities.**
 
 - `initialize` — negotiates the integer protocol version and exchanges capabilities. Mercury
-  advertises `loadSession=false` and `authMethods: []` (no auth — Mercury brings its own LLM
+  advertises `loadSession=true` and `authMethods: []` (no auth — Mercury brings its own LLM
   config), and captures the client's `fs` / `terminal` capabilities.
-- `session/new` → `sessionId`, `session/list` — isolated per-session history + working dir. The mode and the
+- `session/new` → `sessionId`, `session/load`, `session/list` — new and earlier conversations, isolated per-session history + working dir. The mode and the
   model of a session are menus of the editor (`configOptions`, `session/set_config_option`).
 - `session/prompt` — drives Mercury's agent loop and **streams** `session/update` notifications:
   `agent_message_chunk` as the assistant text is produced, plus a `tool_call` (status
@@ -528,10 +528,9 @@ string or integer (never `null`), and each message is handled individually (no J
 - Vendor extensions `_mercury/tools/list` / `_mercury/tools/call` reach Mercury's full tool surface
   (ACP reserves the `_` prefix). `mercury acp info|methods` print the protocol surface (`--json`).
 
-**Limitations (deferred).** `session/load` is not supported (`loadSession=false`); there is no
+**Limitations (deferred).** There is no
 `auth/*` (no auth advertised); `terminal/*` client methods are not used — terminal work falls back
-to Mercury's own terminal tool; and image/audio prompt blocks degrade to text. After a restart of the
-editor start a new thread. Long-lived
+to Mercury's own terminal tool; and image/audio prompt blocks degrade to text.  Long-lived
 streams reconnect rather than assume a fixed ceiling.
 
 ## External memory providers
@@ -582,7 +581,7 @@ forget Supermemory facts by id. Step-by-step setups: `mercury help memory` and t
 | [docs/HANDBOOK.md](docs/HANDBOOK.md) | **The end-to-end handbook** for users, admins and developers — one narrative from install to extending, with a task finder that maps everyday jobs to sections |
 | [docs/GUIDE.md](docs/GUIDE.md) | **The complete manual** — every CLI command, config key, tool, endpoint and extension point |
 | [docs/WEB_UI.md](docs/WEB_UI.md) | **Working with the web UI instead of the CLI** — start the server, sign in, and which panel replaces which command |
-| [docs/TOOLS.md](docs/TOOLS.md) | **Complete reference of all 124 built-in tools**, grouped by toolset (auto-generated from source) |
+| [docs/TOOLS.md](docs/TOOLS.md) | **Complete reference of all 127 built-in tools**, grouped by toolset (auto-generated from source) |
 | [docs/PROVIDERS.md](docs/PROVIDERS.md) | One-line LLM provider setups |
 | [examples/env/](examples/env/) | Copy-paste `.env` files for 15 LLM providers (OpenAI, Anthropic, OpenRouter, ChatLLM, Groq, Mistral, DeepSeek, Gemini, Ollama, …) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/SECURITY.md](docs/SECURITY.md) · [docs/EXTENDING.md](docs/EXTENDING.md) | Design, security model, and how to extend Mercury |

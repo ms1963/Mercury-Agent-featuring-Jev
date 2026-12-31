@@ -294,11 +294,11 @@ describe('unsupported / unknown methods', () => {
     }
   });
 
-  it('rejects session/load (loadSession=false)', async () => {
+  it('rejects session/load of an agent that keeps no conversations', async () => {
     const state = createAcpState();
     await run(state, stubAgent(), req('initialize'));
     const res = await run(state, stubAgent(), req('session/load', { sessionId: 'x' }));
-    expect(res?.error?.code).toBe(ACP_ERROR.methodNotFound);
+    expect(res?.error?.code).toBe(ACP_ERROR.invalidParams);
   });
 
   it('returns methodNotFound for an unknown method', async () => {

@@ -33,7 +33,8 @@ This is the mode an ACP client launches as a subprocess. You normally configure 
 | `session/new` | request (client→agent) | Open a conversation session → `{ sessionId }`. Mercury works in the folder given as `cwd` (see `mercury help project-folders`). The answer also carries the modes Plan, Ask, Auto and Chat and the models you may use, as `configOptions`; the editor shows them as menus. |
 | `session/set_config_option` | request (client→agent) | Change the mode or the model of a session (see `mercury help code-mode`). A new model counts from the next message on. |
 | `session/set_mode` | request (client→agent) | Change the mode; for editors that do not know `configOptions`. |
-| `session/list` | request (client→agent) | List open sessions. |
+| `session/load` | request (client→agent) | Open an earlier conversation again (`loadSession: true`). What was said and done is sent once more as `session/update`, then the answer carries the menus. Only conversations that began in an editor, and only your own. |
+| `session/list` | request (client→agent) | List open and earlier conversations, with `cwd` only those of this folder. |
 | `session/prompt` | request (client→agent) | Run one prompt turn; streams `session/update` notifications, then answers `{ stopReason }`. |
 | `session/cancel` | notification (client→agent) | Abort the in-flight turn for a session (real abort). |
 | `_mercury/tools/list` | request (client→agent) | List Mercury tool specs (vendor extension; ACP reserves the `_` prefix). |
@@ -42,7 +43,9 @@ This is the mode an ACP client launches as a subprocess. You normally configure 
 During a `session/prompt` turn the agent streams `session/update` notifications back to the client:
 `agent_message_chunk` as the assistant text is produced (incremental), plus a `tool_call` (status
 `in_progress`) and a `tool_call_update` (`completed` / `failed`) for each tool the agent runs. A call has a
-readable title such as "Edit src/price.js", a kind, and the file it is about. When the
+readable title such as "Edit src/price.js", a kind, and the file it is about. A finished change of a file carries the file
+before and after it (`diff`), so the editor shows it in its own view. The task list of Mercury arrives as `plan`, and the
+commands you can type after `/` as `available_commands_update`: `/changes`, `/undo`, `/model`, `/compress` and others. When the
 turn ends, the `session/prompt` response carries a `stopReason` (`end_turn`, `cancelled`, `error`).
 
 ### Agent→client requests (bidirectional)
@@ -74,13 +77,12 @@ your choice for new threads.
 
 The line `"type": "custom"` matters: without it Zed forgets the command as soon as you choose a mode or a model, and the next start fails with "not registered".
 
-- After a restart of Zed start a new thread: an old one cannot be continued.
+- Files and folders you drop into the message become part of it.
 - Save your files before Mercury works on them. Some of its tools change files on the disk directly and do not see
   text you have not saved.
 
 ### Not supported (by design)
 
-- `session/load` — the agent advertises `loadSession: false`; sessions are not resumable across restarts.
 - `auth/login` / `auth/logout` / `authenticate` — the agent advertises an empty `authMethods` array, so
   these must not be called (they return a JSON-RPC *method not found* error). Authentication is bound at
   launch via `--user`.
@@ -93,9 +95,9 @@ The line `"type": "custom"` matters: without it Zed forgets the command as soon 
 {
   "protocolVersion": 1,
   "agentCapabilities": {
-    "loadSession": false,
+    "loadSession": true,
     "promptCapabilities": { "image": false, "audio": false, "embeddedContext": true },
-    "sessionCapabilities": { "list": true }
+    "sessionCapabilities": { "list": {} }
   },
   "authMethods": [],
   "agentInfo": { "name": "mercury", "version": "<Mercury version>" }
@@ -118,7 +120,7 @@ capabilities.
 
 Every method handler, the JSON-RPC framing, capability negotiation, the bidirectional request/response
 routing, the real `session/cancel` abort and the error paths are exercised offline and deterministically
-by `tests/acp.test.ts` against injected stubs (55 tests). The runtime adapter's real streaming, permission
+by `tests/acp.test.ts` against injected stubs (55 tests). `tests/editor-connection.test.ts` covers reopening, diffs, the task list and commands. The runtime adapter's real streaming, permission
 routing and fs-bridge selection are covered through its unit-tested pure helpers (`permissionDecision`,
 `requestPermissionFromClient`, `clientFsBridge`). `tests/code-mode.test.ts` and `tests/model-choice.test.ts` run the
 full adapter with a real Mercury instance and a stand-in model. In a real editor it was tried by hand in Zed 1.33.0 on

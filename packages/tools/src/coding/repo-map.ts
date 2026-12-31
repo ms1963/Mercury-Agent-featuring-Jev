@@ -3,9 +3,9 @@
  *
  * A lightweight, dependency-free signature extractor: it line-scans source files with a few language
  * aware regexes (NO tree-sitter / no parser) to list each file's top-level definitions — classes,
- * functions, exported consts, interfaces/types/enums, and class methods. Languages with a dedicated
- * extractor (TypeScript/JavaScript, Python) get real signatures; every other language degrades
- * gracefully to a filename-only entry.
+ * functions, exported consts, interfaces/types/enums, and class methods. TypeScript/JavaScript and Python
+ * have an extractor of their own; Go, Rust, Java, Kotlin, C#, C/C++, PHP, Ruby and Swift share a table of
+ * patterns; every other language gets a filename-only entry.
  *
  * Pure string helpers so they can be unit-tested without a filesystem.
  */
@@ -151,7 +151,35 @@ export function extractSignatures(path: string, content: string): string[] {
   const lines = content.split('\n');
   if (lang === 'ts' || lang === 'js') return extractTsJs(lines);
   if (lang === 'py') return extractPython(lines);
-  return [];
+  const patterns = OTHERS.find(([ext]) => ext.test(path))?.[1];
+  return patterns ? extractBy(patterns, lines) : [];
+}
+
+const JVM = [
+  /^(?:(?:public|protected|private|internal|abstract|final|sealed|static|open|data|partial|readonly)\s+)*(?:class|interface|enum(?:\s+class)?|record|object|struct|namespace)\s+[\w.]+[^{;]*/,
+  /^(?:(?:public|protected|internal|static|final|abstract|override|virtual|async|synchronized|default)\s+)+(?:<[^>]+>\s+)?[\w<>[\],.? ]+\s+\w+\s*\([^)]*\)?/,
+];
+/** Lines that define something, by file name. Members are found by their words, not by their place. */
+const OTHERS: Array<[RegExp, RegExp[]]> = [
+  [/\.go$/i, [/^func\s+(?:\([^)]*\)\s*)?\w+(?:\[[^\]]*\])?\s*\([^{]*/, /^type\s+\w+(?:\[[^\]]*\])?\s+[^{]*/]],
+  [/\.rs$/i, [/^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+|unsafe\s+|const\s+)*(?:fn|struct|enum|trait|mod|type|union)\s+\w+[^{;]*/, /^impl\b[^{]*/]],
+  [/\.(?:java|cs)$/i, JVM],
+  [/\.kts?$/i, [JVM[0]!, /^(?:(?:public|internal|override|suspend|inline|open|abstract|operator)\s+)*fun\s+[^{=]*/]],
+  [/\.(?:c|h|cc|cpp|cxx|hpp|hh)$/i, [/^(?:class|struct|enum(?:\s+class)?|union|namespace)\s+\w+[^{;]*(?=\{|$)/, /^(?!return\b|else\b|typedef\b|using\b|case\b|throw\b|delete\b|new\b)(?:[\w:<>,*&]+\s+)+[*&]?[\w:~]+\s*\([^;={]*\)(?:\s*(?:const|noexcept|override))*(?=\s*(?:\{|$))/]],
+  [/\.php$/i, [/^(?:(?:abstract|final|readonly)\s+)*(?:class|interface|trait|enum)\s+\w+[^{]*/, /^(?:(?:public|protected|static|abstract|final)\s+)*function\s+&?\w+\s*\([^{;]*/]],
+  [/\.rb$/i, [/^(?:class|module)\s+[\w:]+.*/, /^def\s+[\w.?!=]+.*/]],
+  [/\.swift$/i, [/^(?:(?:public|open|internal|final|static|override|mutating|indirect)\s+)*(?:class|struct|enum|protocol|extension|actor|func)\s+[^{]*/]],
+];
+
+function extractBy(patterns: RegExp[], lines: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of lines) {
+    if (raw.length > MAX_LINE) continue;
+    const line = raw.trim();
+    const found = patterns.map((re) => re.exec(line)?.[0]).find(Boolean);
+    if (found) out.push(`${indentOf(raw) ? '  ' : ''}${sig(found)}`);
+  }
+  return out;
 }
 
 /**

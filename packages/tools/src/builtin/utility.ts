@@ -248,6 +248,9 @@ export const uuidTool = defineTool<{ count?: number }>({
 /** Per-session todo list kept in memory (Hermes `todo`). */
 const todos = new Map<string, Array<{ text: string; done: boolean }>>();
 
+/** The task list of a conversation, for those who show it. */
+export const todosOf = (sessionId: string): Array<{ text: string; done: boolean }> => todos.get(sessionId) ?? [];
+
 export const todoTool = defineTool<{ action: 'add' | 'done' | 'list' | 'clear'; items?: string[]; index?: number }>({
   name: 'todo',
   description: 'Manage a task list for the current session: add items, mark one done (1-based index), list or clear.',

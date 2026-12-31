@@ -77,14 +77,14 @@ const TOOLS = new Set([
   'read_file', 'list_dir', 'find_files', 'search_files', 'repo_map', 'code_lookup', 'view_image', 'write_file', 'edit_file', 'multi_edit', 'apply_patch', 'code_rename', 'move_file', 'delete_file',
   'run_checks', 'diagnostics', 'checkpoint_list', 'checkpoint_restore', 'offer_download',
   'terminal', 'process_start', 'process_output', 'process_list', 'process_kill',
-  'git_status', 'git_diff', 'git_log', 'git_blame', 'git_commit', 'git_branch',
+  'git_status', 'git_diff', 'git_log', 'git_blame', 'git_commit', 'git_branch', 'git_push',
   'pr_create', 'pr_view', 'pr_comments', 'pr_reply', 'ci_status', 'ci_logs', 'issue_view',
   'docs_lookup', 'package_info', 'web_search', 'web_fetch', 'delegate_task', 'ask_user', 'todo', 'skill_view', 'memory',
 ]);
 /** Offered only here: in a chat about something else their descriptions would cost room for nothing. */
 const ONLY_CODE = new Set(['code_lookup', 'code_rename']);
 /** Of these, what is of no use while nothing may be changed. */
-const NOT_IN_PLAN = new Set([...EDIT, ...REPOSITORY, 'process_start', 'process_kill', 'process_output', 'process_list', 'pr_create', 'pr_reply', 'memory']);
+const NOT_IN_PLAN = new Set([...EDIT, ...REPOSITORY, 'process_start', 'process_kill', 'process_output', 'process_list', 'git_push', 'pr_create', 'pr_reply', 'memory']);
 
 interface ToolInfo {
   name: string;

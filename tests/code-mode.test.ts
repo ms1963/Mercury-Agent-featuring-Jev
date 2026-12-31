@@ -300,8 +300,8 @@ describe('checks of a project', () => {
       }
       return discoverChecks(d).map((c) => c.command);
     };
-    expect(with_({ 'pom.xml': '' })).toEqual(['mvn -q test']);
-    expect(with_({ 'build.gradle.kts': '', gradlew: '' })).toEqual(['./gradlew test']);
+    expect(with_({ 'pom.xml': '' })).toEqual(['mvn -q -B test-compile', 'mvn -q -B test']);
+    expect(with_({ 'build.gradle.kts': '', gradlew: '' })).toEqual(['./gradlew -q testClasses', './gradlew -q test']);
     expect(with_({ Makefile: 'test: x\n\tpytest\nlint:\n\truff\nTEST := 1\n' })).toEqual(['make test', 'make lint']);
     expect(with_({ 'tests/test_a.py': '' })).toEqual(['pytest -q']);
     expect(with_({ 'pyproject.toml': '[project]\nname="x"' })).toEqual(['pytest -q']);

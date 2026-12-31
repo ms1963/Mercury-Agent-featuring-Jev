@@ -140,7 +140,7 @@ mercury/
 │  │     llm/  router/  decision/  agent/  agent/patterns/  memory/  skills/ (+composer)
 │  │     learning/  distill/  timetravel/  evals/  bundles/  teams/  reflection/  tools/ (registry+executor)  workflows/  scheduler/
 │  │     synthesis/ (self-extending tools)  attachments/  voice/  plugins/  checkpoints/  i18n/  help/  extensions/
-│  ├─ tools/       @mercury/tools    — 124 built-in tools, 25 toolsets, polyglot runner,
+│  ├─ tools/       @mercury/tools    — 127 built-in tools, 25 toolsets, polyglot runner,
 │  │                                    execute_code sandbox, terminal & browser backends,
 │  │                                    synthesis/ (out-of-process compile/test runners for synthesized tools)
 │  ├─ mcp/         @mercury/mcp      — MCP client manager + Mercury-as-MCP-server + curated presets
@@ -914,7 +914,7 @@ invalidates issued tokens but nothing else.
 
 | Hermes feature | Mercury module | Notes |
 |---|---|---|
-| Toolsets, 40+ tools, enable/disable per platform, `hermes tools` | `packages/tools/src/builtin/*`, `core/src/tools/registry.ts`, `mercury tools` | 124 tools in 25 toolsets |
+| Toolsets, 40+ tools, enable/disable per platform, `hermes tools` | `packages/tools/src/builtin/*`, `core/src/tools/registry.ts`, `mercury tools` | 127 tools in 25 toolsets |
 | `execute_code` (script calling tools via RPC) | `packages/tools/src/sandbox/execute-code.ts` | child process, JSON-RPC over stdio, timeout, env scrub |
 | Image generation (pluggable) | `packages/tools/src/builtin/media.ts` (`image_generate`) | mock (SVG) default, OpenAI-compatible provider |
 | Skills, progressive disclosure, agentskills.io | `core/src/skills/*` | `skills_list`, `skill_view` |

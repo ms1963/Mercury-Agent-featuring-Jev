@@ -233,13 +233,13 @@ Ordered by value-to-effort for a self-hosted agentic platform. Each tier is inde
    clients (editors, IDEs such as Zed) can drive it; complements the existing MCP server. `mercury acp
    serve` runs a JSON-RPC 2.0 server over stdio (newline-delimited, one message per line) exposing the
    SAME underlying agent + tool surface the MCP server exposes. Implemented method surface: `initialize`
-   (negotiates the integer protocol version and advertises capabilities — `loadSession=false`, empty
+   (negotiates the integer protocol version and advertises capabilities — `loadSession=true` since v6.8.0, empty
    `authMethods`, `sessionCapabilities.list`), `session/new` (opens a session → `sessionId`),
    `session/list`, `session/prompt` (runs one turn; streams `session/update` notifications —
    `agent_message_chunk` plus any `tool_call`/`tool_call_update` the agent pushes — then answers with a
    `stopReason`), the `session/cancel` notification, and two vendor extensions `_mercury/tools/list` /
    `_mercury/tools/call` (ACP reserves the `_` prefix) that reach Mercury's full tool surface.
-   `session/load` and `auth/*` are deliberately unsupported. Core logic lives in
+   `auth/*` is deliberately unsupported. Core logic lives in
    `packages/core/src/acp/acp.ts`, split into pure request parsing/dispatch functions (unit-testable
    with an injected `AcpAgent` stub + injected notification sink) and a thin stdio transport
    (`serveAcpStdio`). The runtime adapter `m.acpAgent(principal)` binds a principal via closure (exactly

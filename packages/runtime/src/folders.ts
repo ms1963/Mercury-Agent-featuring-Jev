@@ -17,6 +17,15 @@ export class ProjectFolders implements ProjectFolderService {
 
   constructor(private m: Mercury) {}
 
+  author(userId: string): string {
+    return this.m.db.get<{ value: string }>('SELECT value FROM kv WHERE key = ?', `git-author:${userId}`)?.value ?? '';
+  }
+
+  setAuthor(userId: string, author: string): void {
+    if (author) this.m.db.run('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)', `git-author:${userId}`, author);
+    else this.m.db.run('DELETE FROM kv WHERE key = ?', `git-author:${userId}`);
+  }
+
   list(principal: Principal): ProjectFolderInfo[] {
     const mine = [...this.copies].filter(([k]) => k.startsWith(`${principal.username}/`)).map(([, v]) => v);
     return [...mine, ...listProjectFolders(this.m.config.dataDir, principal.username)];
