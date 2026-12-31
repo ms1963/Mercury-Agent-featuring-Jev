@@ -70,7 +70,7 @@ describe('what a command does', () => {
     'curl -X POST https://x', 'curl -d a=b https://x', 'curl -XDELETE https://x', 'wget --post-data=a https://x', 'gh pr create', 'gh pr merge 1', 'aws s3 cp a s3://b', 'kubectl apply -f x', 'twine upload dist/*', 'gem push x', 'timeout 5 git push',
   ])('reaches beyond the folder: %s', (c) => expect(actsOutside(c)).toBeTruthy());
 
-  it.each(['git commit -m "push it"', 'npm test', 'curl https://x.org', 'curl -X GET https://x', 'gh pr view 1', 'echo "git push"', 'npm run publish-docs', 'grep push a', 'docker build .'])('stays here: %s', (c) => expect(actsOutside(c)).toBeUndefined());
+  it.each(['git commit -m "push it"', 'npm test', 'curl https://x.org', 'curl -X GET https://x', 'gh pr view 1', 'echo "git push"', 'npm run build:release', 'grep push a', 'docker build .'])('stays here: %s', (c) => expect(actsOutside(c)).toBeUndefined());
 
   it('names paths outside the folder', () => {
     const dir = temp();
@@ -173,9 +173,9 @@ describe('what each mode allows', () => {
 describe('the record of changes and checks', () => {
   it.each<[string, string | undefined, boolean]>([
     ['npm test', 'test', false], ['npm run lint', 'lint', false], ['npx vitest run a.test.ts', 'test', false], ['python3 -m pytest -q', 'test', false], ['cd sub && npx tsc --noEmit', 'types', false], ['npm test | tail -5', 'test', true], ['npm test || true', 'test', true],
-    ['npm test && npm run lint', 'test', false], ['CI=1 yarn test', 'test', false], ['./gradlew test', 'test', false], ['mvn -q test', 'test', false], ['go vet ./...', 'types', false], ['make', 'build', false], ['make test', 'test', false], ['node --test', 'test', false],
+    ['npm test && npm run lint', 'test lint', false], ['CI=1 yarn test', 'test', false], ['./gradlew test', 'test', false], ['mvn -q test', 'test', false], ['go vet ./...', 'types', false], ['make', 'build', false], ['make test', 'test', false], ['node --test', 'test', false],
     ['pnpm exec eslint .', 'lint', false], ['uv run pytest', 'test', false], ['echo "npm test"', undefined, false], ['npm install', undefined, false], ['cat test.ts', undefined, false], ['python3 a.py', undefined, false],
-  ])('%s', (command, kind, piped) => expect(checkOf(command)).toEqual(kind ? { kind, piped } : undefined));
+  ])('%s', (command, kind, piped) => expect(checkOf(command)).toEqual(kind ? { kinds: kind.split(' '), piped } : undefined));
 
   const edit = (l: WorkLog, path = 'a.ts') => l.note('edit_file', { path }, { content: '' });
   const check = (l: WorkLog, exitCode: number, command = 'npm test') => l.note('terminal', { command }, { content: '', isError: exitCode !== 0, data: { exitCode } });

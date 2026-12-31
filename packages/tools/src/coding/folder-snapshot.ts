@@ -13,7 +13,7 @@ import { constants, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { copyFile, lstat, readFile, rm } from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import type { FileChange } from '@mercury/core';
+import { withFile, type FileChange } from '@mercury/core';
 
 export interface SnapshotLimits {
   maxFiles: number;
@@ -26,6 +26,7 @@ export type ListFiles = (dir: string, max: number) => Iterable<string>;
 interface Known {
   size: number;
   stamp: string;
+  mode: number;
   /** Copy of the content. */
   copy: string;
 }
@@ -111,6 +112,7 @@ export function dropSnapshots(folder: string): void {
 interface Seen {
   size: number;
   stamp: string;
+  mode: number;
 }
 
 /** Size and times of all files; undefined when the folder is above the limits. */
@@ -124,13 +126,13 @@ async function look(folder: string, list: ListFiles, limits: SnapshotLimits): Pr
     const st = await lstat(p, { bigint: true }).catch(() => undefined);
     if (!st?.isFile()) return;
     bytes += Number(st.size);
-    out.set(p, { size: Number(st.size), stamp: `${st.mtimeNs} ${st.ctimeNs} ${st.ino}` });
+    out.set(p, { size: Number(st.size), stamp: `${st.mtimeNs} ${st.ctimeNs} ${st.ino}`, mode: Number(st.mode) & 0o777 });
   });
   return bytes > limits.maxMb * 1024 * 1024 ? undefined : out;
 }
 
 async function sameContent(a: string, b: string): Promise<boolean> {
-  const [x, y] = await Promise.all([readFile(a), readFile(b)]).catch(() => [undefined, undefined]);
+  const [x, y] = await Promise.all([withFile(a, (at) => readFile(at)), readFile(b)]).catch(() => [undefined, undefined]);
   return !!x && !!y && x.equals(y);
 }
 
@@ -149,7 +151,7 @@ async function record(s: Store, folder: string, list: ListFiles, limits: Snapsho
     if (known?.stamp === seen.stamp && known.size === seen.size) return;
     const copy = join(s.dir, String(++count));
     try {
-      await copyFile(path, copy, constants.COPYFILE_FICLONE);
+      await withFile(path, (at) => copyFile(at, copy, constants.COPYFILE_FICLONE));
     } catch {
       return; // gone in the meantime, or not readable: it can not be restored
     }
@@ -187,7 +189,7 @@ export async function watchFolder(dataDir: string, folder: string, list: ListFil
         const seen = after.get(path);
         if (seen && seen.stamp === known.stamp && seen.size === known.size) return;
         if (seen && seen.size === known.size && (await sameContent(path, known.copy))) return;
-        changes.push({ path, before: known.copy });
+        changes.push({ path, before: known.copy, mode: known.mode });
       });
       return changes.sort((a, b) => (a.path < b.path ? -1 : 1));
     });

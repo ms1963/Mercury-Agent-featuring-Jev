@@ -8,6 +8,7 @@
  */
 import { extname, basename } from 'node:path';
 import { UndoStore } from '../autonomy/undo.js';
+import { named, unwrap } from '../security/shell-programs.js';
 import { readShell } from '../security/shell-words.js';
 import type { ToolResult } from '../tools/types.js';
 
@@ -61,21 +62,37 @@ const COMMANDS: Array<[RegExp, CheckKind]> = [
   [/^(cargo build|go build|dotnet build|swift build|make( all| build)?$|cmake --build|javac|gcc|g\+\+|clang|clang\+\+|py_compile|compileall|node --check|sbt compile|mix compile)\b/, 'build'],
 ];
 
-/** The check a shell command runs, or undefined. */
-export function checkOf(command: string): { kind: CheckKind; piped: boolean } | undefined {
-  const { parts, opaque } = readShell(command);
-  for (const { words } of parts) {
-    let w = words;
-    while (w.length && (/^\w+=/.test(w[0]!) || /^(npx|bunx|time|env|timeout|cross-env|\d+[smh]?|exec|--yes|-y)$/.test(w[0]!))) w = w.slice(1);
-    if (!w.length) continue;
-    if (/^(pnpm|yarn|uv|poetry|bundle|npm)$/.test(w[0]!) && /^(exec|run|dlx)$/.test(w[1] ?? '') && COMMANDS.some(([re]) => re.test(w.slice(2).join(' ')))) w = w.slice(2);
-    if (/^python[\d.]*$/.test(w[0]!) && w[1] === '-m') w = w.slice(2);
-    const text = [w[0]!.split('/').pop(), ...w.slice(1)].join(' ');
-    const kind = COMMANDS.find(([re]) => re.test(text))?.[1];
-    // Of a pipe only the exit code of its last command is known, and `npm test || true` never fails.
-    if (kind) return { kind, piped: opaque || /[^|]\|[^|]|\|\||;/.test(command.replace(/'[^']*'|"[^"]*"/g, '')) };
+/** Asks a program about itself instead of checking something: `tsc --version`, `jest --listTests`. */
+const ONLY_ASKS = /^--(version|help|init|listTests|list-tests|list|collect-only|co|print-config|showConfig|show-config)$/;
+const ASKS_ALONE = /^-[vVh]$/;
+
+/** The check one simple command runs, or undefined. */
+function kindOf(words: string[]): CheckKind | undefined {
+  let w = unwrap(words);
+  while (w.length && /^(npx|bunx|pnpx|uvx|exec|--yes|-y|--no-install|--)$/.test(w[0]!)) w = unwrap(w.slice(1));
+  if (!w.length || w.slice(1).some((a) => ONLY_ASKS.test(a)) || (w.length === 2 && ASKS_ALONE.test(w[1]!))) return undefined;
+  const program = w[0]!.split('/').pop()!;
+  if (/^(npm|pnpm|yarn|bun)$/.test(program)) {
+    // `npm --prefix web test`, `pnpm -r test`, `yarn workspace a test`
+    const verbs = named({ name: program, args: w.slice(1) });
+    w = [program, ...(program === 'yarn' && verbs[0] === 'workspace' ? verbs.slice(2) : verbs)];
   }
-  return undefined;
+  if (/^(pnpm|yarn|uv|poetry|pdm|hatch|bundle|npm|bun)$/.test(w[0]!) && /^(exec|run|dlx|x)$/.test(w[1] ?? '') && COMMANDS.some(([re]) => re.test(w.slice(2).join(' ')))) w = w.slice(2);
+  if (/^python[\d.]*$/.test(w[0]!) && w[1] === '-m') w = w.slice(2);
+  if (/^python[\d.]*$/.test(w[0]!) && /(^|\/)manage\.py$/.test(w[1] ?? '') && w[2] === 'test') return 'test';
+  if (w[0] === 'node' && /node_modules\/(\.bin\/)?[\w.-]+/.test(w[1] ?? '')) w = [/node_modules\/(?:\.bin\/)?([\w.-]+)/.exec(w[1]!)![1]!, ...w.slice(2)];
+  const text = [w[0]!.split('/').pop(), ...w.slice(1)].join(' ');
+  return COMMANDS.find(([re]) => re.test(text))?.[1];
+}
+
+/** The checks a shell command runs, or undefined. */
+export function checkOf(command: string): { kinds: CheckKind[]; piped: boolean } | undefined {
+  const { parts, opaque } = readShell(command);
+  const kinds = [...new Set(parts.map((p) => kindOf(p.words)).filter((k) => k !== undefined))];
+  if (!kinds.length) return undefined;
+  // Of a pipe or a list only the exit code of its last command is known, and `npm test || true` never fails.
+  const bare = command.trim().replace(/\\\n/g, ' ').replace(/'[^']*'|"[^"]*"/g, '');
+  return { kinds, piped: opaque || /[^|]\|[^|]|\|\||[;\n]/.test(bare) };
 }
 
 export class WorkLog {
@@ -101,7 +118,8 @@ export class WorkLog {
     if (tool === 'terminal' && typeof args.command === 'string') {
       const check = checkOf(args.command);
       const code = (result.data as { exitCode?: number | null } | undefined)?.exitCode;
-      if (check && code !== 127) this.ran(check.kind, check.piped || typeof code !== 'number' ? 'ran' : code === 0 ? 'passed' : 'failed');
+      // Of `npm run lint && npm test` that failed nobody knows which one it was: both have to pass again.
+      if (check && code !== 127) for (const kind of check.kinds) this.ran(kind, check.piped || typeof code !== 'number' ? 'ran' : code === 0 ? 'passed' : 'failed');
       return;
     }
     if (!result.isError) for (const path of UndoStore.targets(tool, args) ?? []) this.edited(path);

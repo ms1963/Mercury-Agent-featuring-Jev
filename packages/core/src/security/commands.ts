@@ -17,7 +17,8 @@ const DANGEROUS: Array<[string, RegExp]> = [
   ['pipe remote script to shell', /\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b/],
   ['write to block device', />\s*\/dev\/(sd|nvme|hd)/],
   ['privilege escalation', /\bsudo\b|\bsu\s+-|\bdoas\b/],
-  ['history/credential access', /\.ssh\/id_|\/etc\/shadow|\.aws\/credentials|\.env\b/],
+  // `process.env` in a program and `.env.example`, which has no secrets, are something else.
+  ['use of a file with secrets', /\.ssh\/id_|\/etc\/shadow|\.aws\/credentials|(?<!\b(?:process|meta|Deno|Bun|c|ctx|context|this|options|opts))\.env\b(?!\.(?:example|sample|template|dist|d\.ts)\b)/],
   ['Mercury secrets/state access', /\bsecret\.key\b|\bmercury\.db\b|\.mercury\/|\$\{?MERCURY_HOME|MERCURY_JWT_SECRET/],
   ['process environment access', /\/proc\/[^\s/]+\/environ\b/],
   ['kill all processes', /\bkill(all)?\s+-9\s+(-1|1)\b|\bpkill\s+-9\s+\./],
@@ -35,6 +36,10 @@ const MODERATE: Array<[string, RegExp]> = [
   ['environment dump', /(^|[;&|]\s*)(env|printenv|export\s+-p|set)\s*($|[;&|>])/],
   ['find with -delete/-exec', /\bfind\b[^|;]*\s-(delete|exec|execdir)\b/],
 ];
+
+/** Reasons that count for a command that only reads, too. */
+const SECRETS = new Set(['use of a file with secrets', 'Mercury secrets/state access', 'process environment access']);
+export const aboutSecrets = (reason: string): boolean => SECRETS.has(reason);
 
 export function assessCommand(command: string): CommandRisk {
   const reasons: string[] = [];

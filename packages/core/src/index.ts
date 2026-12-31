@@ -115,6 +115,8 @@ export * from './security/paths.js';
 export * from './security/path-policy.js';
 export * from './security/policy-code.js';
 export * from './security/redact.js';
+export * from './security/safe-file.js';
+export * from './security/shell-programs.js';
 export * from './security/shell-words.js';
 export * from './security/ssrf.js';
 export * from './security/supply-chain.js';

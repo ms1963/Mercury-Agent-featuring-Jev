@@ -7,7 +7,7 @@ the tools it needs for that, and rules about what it may do without asking you.
 
 | Mode | What happens |
 |---|---|
-| Plan | Mercury reads the project, runs its checks and answers with a plan. It changes nothing. |
+| Plan | Mercury reads the project, runs its checks and answers with a plan. It changes nothing itself; the checks are scripts of the project and may write. |
 | Ask | Reading and checks run directly. You see every change and every other command first and decide. |
 | Auto | Mercury works on its own. It asks for risky commands and before anything leaves the folder, for example `git push`, a pull request or `npm publish`. |
 | Chat | A normal conversation with all tools and the general rules. |
@@ -48,7 +48,8 @@ A large model with a good prompt cache is worth it here. The numbers say somethi
 ## When Mercury asks
 
 A question about a file shows the lines that would change. You can approve this one, allow all changes of files, or
-deny. A question about a command shows the command; "Always allow npm test" covers every command that begins like that. Risky
+deny. A question about a command shows the command; "Always allow npm test" covers every command that begins like that,
+but "Always allow git push" does not cover `--force` or `--delete`. Risky
 commands and commands that use a path outside the folder are only ever allowed word for word. What you allow counts for
 this conversation in this folder, and ends when you choose another folder or switch to Chat.
 
@@ -65,7 +66,7 @@ it is told to run the checks first. Under the answer you see the result: checked
 ## Taking changes back
 
 `/rollback` takes back changes of files, also those made by a command such as `sed -i` or a formatter. Not covered: the git history,
-files git ignores, `node_modules` and build results, files with secrets, programs that keep running in the background,
+files git ignores, `node_modules` and build results, files with secrets, links, a change of the rights alone, programs that keep running in the background,
 and folders with more than 10,000 files or 200 MB.
 
 ## Seeing what changed

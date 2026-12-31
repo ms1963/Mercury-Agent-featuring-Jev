@@ -5,11 +5,12 @@
  * the path jail and the deny list for secrets (`.env`, keys); URLs are fetched through the SSRF guard and marked untrusted.
  */
 import { execFile } from 'node:child_process';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import type { PathJail } from '../security/paths.js';
 import { assertAllowed } from '../security/path-policy.js';
+import { readSafely } from '../security/safe-file.js';
 import { safeFetch } from '../security/ssrf.js';
 import { spotlight } from '../security/injection.js';
 import { decodeEntities, dropElements, stripTags } from '../text/markup.js';
@@ -34,7 +35,7 @@ export async function expandReferences(input: string, opts: { workdir: string; j
       if (kind === 'file') {
         const p = opts.jail.check(arg, opts.workdir);
         assertAllowed(p);
-        blocks.push(`<file path="${arg}">\n${truncate(readFileSync(p, 'utf8'), 30_000)}\n</file>`);
+        blocks.push(`<file path="${arg}">\n${truncate(readSafely(p).toString('utf8'), 30_000)}\n</file>`);
       } else if (kind === 'folder') {
         const p = opts.jail.check(arg, opts.workdir);
         blocks.push(`<folder path="${arg}">\n${listTree(p, 3).join('\n')}\n</folder>`);

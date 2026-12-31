@@ -916,17 +916,17 @@ export class ToolExecutor {
   }
 
   /** What the code mode of the conversation says about a call; undefined outside code mode. */
-  private codeVerdict(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext): CodeVerdict | undefined {
-    if (!ctx.code || !ctx.folder) return undefined;
+  private codeVerdict(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, mode = ctx.code?.mode): CodeVerdict | undefined {
+    if (!ctx.code || !ctx.folder || !mode) return undefined;
     const { backend } = this.config.tools.terminal;
-    return classifyCodeCall(ctx.code, tool, args, { folder: ctx.folder, contained: ctx.folder.kind === 'project' || backend === 'auto' || backend === 'docker', cwd: typeof args.cwd === 'string' ? resolve(ctx.workdir, args.cwd) : ctx.workdir });
+    return classifyCodeCall({ mode, allowed: ctx.code.allowed }, tool, args, { folder: ctx.folder, contained: ctx.folder.kind === 'project' || backend === 'auto' || backend === 'docker', cwd: typeof args.cwd === 'string' ? resolve(ctx.workdir, args.cwd) : ctx.workdir });
   }
 
   /** Ask the person of the conversation. "Do not ask again" is kept with the conversation. */
   private async codeApproval(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext, code: CodeVerdict): Promise<{ ok: boolean; reason: string; advice?: string }> {
     const answerable = ctx.approvalAnswerable?.() ?? true;
     if (!answerable && this.config.tools.approvals.unattended !== 'wait') {
-      return { ok: false, reason: `${code.reason}, and nobody can be asked here`, advice: 'Tell the user that such steps run without a question in auto mode.' };
+      return { ok: false, reason: `${code.reason}, and nobody can be asked here`, advice: this.codeVerdict(tool, args, ctx, 'auto')?.decision === 'allow' ? 'Tell the user that such steps run without a question in auto mode.' : 'Go on without it, and tell the user what is left to do.' };
     }
     const command = typeof args.command === 'string' ? args.command : undefined;
     let preview: ChangePreview[] | undefined;

@@ -3,10 +3,10 @@
  * archives and document text extraction; plus "system" info.
  */
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { cpus, freemem, hostname, platform, release, totalmem, uptime } from 'node:os';
 import YAML from 'yaml';
-import { defineTool, extractText, sniffMime, type AnyTool } from '@mercury/core';
+import { defineTool, extractText, readSafely, sniffMime, withFile, type AnyTool } from '@mercury/core';
 import { prepareMargin, runInPlace } from '../terminal/place.js';
 import { arr, bool, num, params, resolvePath, snapshot, str, strEnum, truncate } from '../util.js';
 
@@ -57,7 +57,7 @@ export const jsonQuery = defineTool<{ json?: string; path?: string; file?: strin
   risk: 'safe',
   parameters: params({ json: str('JSON text'), file: str('JSON file path'), path: str('Path, e.g. data.items[2].id') }),
   async execute(a, ctx) {
-    const text = a.file ? readFileSync(resolvePath(ctx, a.file), 'utf8') : a.json ?? 'null';
+    const text = a.file ? readSafely(resolvePath(ctx, a.file)).toString('utf8') : a.json ?? 'null';
     return truncate(JSON.stringify(jsonPath(JSON.parse(text), a.path ?? ''), null, 2) ?? 'undefined');
   },
 });
@@ -69,7 +69,7 @@ export const csvParse = defineTool<{ csv?: string; file?: string; delimiter?: st
   risk: 'safe',
   parameters: params({ csv: str('CSV text'), file: str('CSV file path'), delimiter: str('Delimiter (default ,)'), limit: num('Max rows returned (default 50)') }),
   async execute(a, ctx) {
-    const text = a.file ? readFileSync(resolvePath(ctx, a.file), 'utf8') : a.csv ?? '';
+    const text = a.file ? readSafely(resolvePath(ctx, a.file)).toString('utf8') : a.csv ?? '';
     const [header = [], ...rows] = parseCsv(text, a.delimiter ?? ',');
     const objects = rows.filter((r) => r.some(Boolean)).map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ''])));
     return { content: truncate(JSON.stringify({ columns: header, rows: objects.length, data: objects.slice(0, a.limit ?? 50) }, null, 1)), data: objects };
@@ -144,7 +144,7 @@ export const documentText = defineTool<{ path: string }>({
   async execute(a, ctx) {
     const p = resolvePath(ctx, a.path);
     if (!existsSync(p)) return { content: `No such file: ${a.path}`, isError: true, untrusted: false };
-    return truncate(await extractText(p, sniffMime(readFileSync(p).subarray(0, 64), p)));
+    return truncate(await withFile(p, (at) => extractText(at, sniffMime(readSafely(p).subarray(0, 64), p))));
   },
 });
 

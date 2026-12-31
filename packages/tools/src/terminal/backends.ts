@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { posix, relative, isAbsolute, sep } from 'node:path';
 import type { MercuryConfig } from '@mercury/core';
+import { KeptOutput } from '../coding/output-limit.js';
 import { IsolationUnavailableError, containerUser, ensureImage, isolationRefusal, probeDocker, type DockerProbeResult } from '../sandbox/docker.js';
 
 export interface CommandResult {
@@ -31,7 +32,7 @@ export interface RunCommandOptions {
   stdin?: string;
   /** Container backends: the per-user workspace, the only host directory mounted (v5.14.0). */
   workspace?: string;
-  /** Characters that are kept of the output; of more, the end. */
+  /** Characters that are kept of the output; of more, the beginning and the end. */
   maxOutput?: number;
 }
 
@@ -98,13 +99,12 @@ export function runArgv(argv: string[], opts: RunCommandOptions & { spawnCwd?: s
       }
       opts.onKill?.();
     };
-    let stdout = '';
-    let stderr = '';
+    const stdout = new KeptOutput(opts.maxOutput ?? MAX_OUTPUT);
+    const stderr = new KeptOutput(opts.maxOutput ?? MAX_OUTPUT);
     let timedOut = false;
-    const max = opts.maxOutput ?? MAX_OUTPUT;
     // A character of several bytes can lie on the border of two parts.
-    child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout = (stdout + d).slice(-max)));
-    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr = (stderr + d).slice(-max)));
+    child.stdout.setEncoding('utf8').on('data', (d: string) => stdout.add(d));
+    child.stderr.setEncoding('utf8').on('data', (d: string) => stderr.add(d));
     const timer = setTimeout(() => {
       timedOut = true;
       kill();
@@ -113,12 +113,12 @@ export function runArgv(argv: string[], opts: RunCommandOptions & { spawnCwd?: s
     opts.signal?.addEventListener('abort', onAbort, { once: true });
     if (opts.signal?.aborted) kill();
     child.on('error', (err) => {
-      stderr += String(err);
+      stderr.add(String(err));
     });
     child.on('close', (code) => {
       clearTimeout(timer);
       opts.signal?.removeEventListener('abort', onAbort);
-      resolve({ stdout, stderr, exitCode: code, timedOut });
+      resolve({ stdout: stdout.text, stderr: stderr.text, exitCode: code, timedOut });
     });
     if (opts.stdin !== undefined) child.stdin.end(opts.stdin);
     else child.stdin.end();

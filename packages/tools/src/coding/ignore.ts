@@ -5,7 +5,8 @@
  * Covers what `.gitignore` files use: comments, `!` exceptions, `/` at the start or in the middle (relative
  * to the file), `/` at the end (folders only), `*`, `?`, `[...]`, `**` and `\` before a special character.
  */
-import { lstatSync, readFileSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
+import { readSafely } from '@mercury/core';
 import { join, relative, sep } from 'node:path';
 
 interface Rule {
@@ -91,7 +92,7 @@ export function readIgnore(dir: string): IgnoreFile | undefined {
   try {
     const st = lstatSync(path);
     if (!st.isFile() || st.size > 500_000) return undefined;
-    const rules = parseIgnore(readFileSync(path, 'utf8'));
+    const rules = parseIgnore(readSafely(join(realpathSync(dir), '.gitignore')).toString('utf8'));
     return rules.length ? { dir, rules } : undefined;
   } catch {
     return undefined;

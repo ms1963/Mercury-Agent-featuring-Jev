@@ -23,6 +23,7 @@ import type { Socket } from 'node:net';
 import { randomBytes } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { errorMessage, newId, type MercuryConfig, type ToolContext } from '@mercury/core';
+import { KeptOutput } from '../coding/output-limit.js';
 import { safeEnv } from '../terminal/backends.js';
 import { ensureImage, resolveExecuteCodeBackendLive } from './docker.js';
 
@@ -175,11 +176,11 @@ export async function executeCode(ctx: ToolContext, language: 'python' | 'javasc
     // Killing the docker CLI does not stop the container: remove it explicitly.
     if (backend === 'docker') spawn('docker', ['rm', '-f', container], { stdio: 'ignore', env }).on('error', () => undefined).unref();
   };
-  let stdout = '';
-  let stderr = '';
+  const stdout = new KeptOutput(100_000);
+  const stderr = new KeptOutput(50_000);
   let toolCalls = 0;
   let timedOut = false;
-  child.stdout!.on('data', (d: Buffer) => (stdout = (stdout + d).slice(-100_000)));
+  child.stdout!.setEncoding('utf8').on('data', (d: string) => stdout.add(d));
   // Responses go to fd 3 (host) or stdin (stdio framing); requests come from fd 3 or framed stderr lines.
   const rpc = (stdioRpc ? child.stdin! : child.stdio[3]) as Socket;
   let requests: NodeJS.ReadableStream = rpc;
@@ -188,12 +189,12 @@ export async function executeCode(ctx: ToolContext, language: 'python' | 'javasc
     const errLines = createInterface({ input: child.stderr! });
     errLines.on('line', (l) => {
       if (l.startsWith(RPC_MARKER)) framed.write(l.slice(RPC_MARKER.length) + '\n');
-      else stderr = (stderr + l + '\n').slice(-50_000);
+      else stderr.add(l + '\n');
     });
     errLines.on('close', () => framed.end());
     requests = framed;
   } else {
-    child.stderr!.on('data', (d: Buffer) => (stderr = (stderr + d).slice(-50_000)));
+    child.stderr!.setEncoding('utf8').on('data', (d: string) => stderr.add(d));
   }
 
   // Write a JSON-RPC response back to the sandboxed child. The child may have exited
@@ -250,11 +251,11 @@ export async function executeCode(ctx: ToolContext, language: 'python' | 'javasc
       resolve(code);
     });
     child.on('error', (err) => {
-      stderr += String(err);
+      stderr.add(String(err));
     });
   });
   rpc.destroy();
   rmSync(dir, { recursive: true, force: true });
-  if (pulled) stderr = `[mercury] pulled the sandbox image ${pulled} (first use)\n${stderr}`;
-  return { stdout, stderr, exitCode, toolCalls, timedOut };
+  const note = pulled ? `[mercury] pulled the sandbox image ${pulled} (first use)\n` : '';
+  return { stdout: stdout.text, stderr: note + stderr.text, exitCode, toolCalls, timedOut };
 }

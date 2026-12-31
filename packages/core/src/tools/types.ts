@@ -30,10 +30,12 @@ export interface ToolResult {
 
 /** One file as it was before a command changed, made or deleted it. */
 export interface FileChange {
-  /** Absolute path. */
+  /** Absolute path, with no link in its folder at the time of the change. */
   path: string;
   /** A copy of the earlier content. Missing: the file did not exist. */
   before?: string;
+  /** The rights of the file before, as in `chmod`. */
+  mode?: number;
 }
 
 /** What a call would change, for the person who decides. */

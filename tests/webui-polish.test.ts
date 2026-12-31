@@ -121,6 +121,27 @@ describe('styles source guards', () => {
     expect(css).toContain(':focus-visible');
     expect(css).toContain('prefers-reduced-motion');
   });
+  it('shows good, bad and doubtful in colours that can be read as text (v6.8.1)', () => {
+    const light = (hex: string): number => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const themes = [css.slice(css.indexOf(':root'), css.indexOf('[data-theme="dark"] {')), css.slice(css.indexOf('[data-theme="dark"] {'))];
+    for (const theme of themes) {
+      const value = (name: string): number => light(new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(theme)![1]!);
+      for (const name of ['ok-text', 'danger-text', 'warn-text']) {
+        for (const panel of ['panel', 'elev']) {
+          const [a, b] = [value(name), value(panel)].sort((x, y) => y - x) as [number, number];
+          expect((a + 0.05) / (b + 0.05), `${name} on ${panel}`).toBeGreaterThan(4.5);
+        }
+      }
+    }
+    expect(css).not.toMatch(/(?<![-\w])color: var\(--(ok|danger|warn)\)/);
+  });
+  it('gives the copy buttons their frame: `button.ghost` would win over the class alone (v6.8.1)', () => {
+    expect(css).toMatch(/\nbutton\.msg-action \{/);
+    expect(css).toMatch(/\nbutton\.copy-chat-btn \{/);
+  });
   it('defines running/queued/failed badge variants and skeleton', () => {
     expect(css).toContain('.badge.running');
     expect(css).toContain('.badge.queued');

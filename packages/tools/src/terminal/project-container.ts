@@ -81,8 +81,12 @@ export interface FolderContainerOptions {
   user?: string;
 }
 
+/** Who commits when neither the person nor the repository says so. As the settings of the system they give way to all others. */
+const GIT_DEFAULTS = '[user]\\n\\tname = Mercury Agent\\n\\temail = agent@mercury.local\\n[include]\\n\\tpath = /etc/gitconfig\\n';
+const GIT_FILE = '/tmp/.mercury-gitconfig';
+
 /** `bash` when the image has it: commands are written for it. */
-const shell = (command: string): string[] => ['sh', '-c', 'if command -v bash >/dev/null 2>&1; then exec bash -c "$0"; else exec sh -c "$0"; fi', command];
+const shell = (command: string): string[] => ['sh', '-c', `printf '${GIT_DEFAULTS}' >${GIT_FILE} 2>/dev/null && export GIT_CONFIG_SYSTEM=${GIT_FILE}; ` + 'if command -v bash >/dev/null 2>&1; then exec bash -c "$0"; else exec sh -c "$0"; fi', command];
 
 export class FolderContainer implements TerminalBackend {
   readonly name = 'docker';

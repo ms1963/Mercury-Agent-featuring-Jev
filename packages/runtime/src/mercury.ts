@@ -590,6 +590,7 @@ export class Mercury {
       guardrails: this.guardrails, personalities: this.personalities, patterns: this.patterns, jail: this.jail,
       attachments: this.attachments, services: this.services, reflector: this.reflector, receipts: this.receipts,
     });
+    this.cleanups.push(this.bus.on('run.undo', (e) => e.sessionId && Array.isArray(e.data.files) && this.agent.noteUndone(e.sessionId, e.data.files.map(String))));
     this.queue = new SessionQueue();
     this.commands = new CommandProcessor(this.agent, this.help, this.checkpoints, this.approvals, this.reflector, this.queue, this.profile, (userId) => this.reflectProfile(userId), async () => (await this.daemon.generateBriefing()).body);
 

@@ -66,7 +66,7 @@ export const terminal = defineTool<{ command: string; cwd?: string; timeout_s?: 
     const { backend, workspace } = await shellFor(ctx);
     const run = () => backend.run(a.command, { cwd, timeoutMs, signal: ctx.signal, workspace });
     const { result: r, fileChanges } = isReadOnly(a.command) ? { result: await run(), fileChanges: undefined } : await undoable(ctx, `terminal ${a.command.slice(0, 80)}`, run);
-    const parts = [`exit_code: ${r.exitCode ?? 'killed'}${r.timedOut ? ' (timed out)' : ''}`];
+    const parts = [`exit_code: ${r.exitCode ?? 'killed'}${r.timedOut ? ` (timed out after ${timeoutMs / 1000} s; timeout_s gives more, up to 600; a server belongs into process_start)` : ''}`];
     if (r.stdout) parts.push(`stdout:\n${r.stdout}`);
     if (r.stderr) parts.push(`stderr:\n${r.stderr}`);
     // ANSI-strip + \r-collapse + head/tail cap so colourised / progress-bar output stays readable.

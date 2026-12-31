@@ -6,10 +6,11 @@
  * The first copy of a file in a conversation is its state before Mercury touched it. Compared with the file as
  * it is now, that gives the changed files of the conversation (v6.8.0, `changes`).
  */
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { newId, nowIso } from '../types/common.js';
 import type { ChangePreview, FileChange, RootRun } from '../tools/types.js';
+import { contentNow, modeOf, putBack, readSafely, realFolderOf } from '../security/safe-file.js';
 import { previewChange } from './compare.js';
 
 export interface CheckpointEntry {
@@ -21,6 +22,8 @@ export interface CheckpointEntry {
   at?: string;
   /** The folder of the file with all links resolved. When it leads elsewhere later, nothing is written or read there. */
   folder?: string;
+  /** The rights of the file, so that a script can still be started after it was put back. */
+  mode?: number;
 }
 
 export interface Checkpoint {
@@ -61,19 +64,8 @@ export function changesLine(c: ChangeCount): string {
   return `${c.files} ${c.files === 1 ? 'file' : 'files'} changed (+${c.added} -${c.removed})`;
 }
 
-/** The resolved folder a path lies in; for a new file the nearest one that exists. */
-function folderOf(path: string): string {
-  let dir = dirname(path);
-  while (!existsSync(dir) && dirname(dir) !== dir) dir = dirname(dir);
-  return realpathSync(dir) + dirname(path).slice(dir.length);
-}
-
-/** The content of a file now. A link is not followed: a command may have put it there. */
-function contentNow(entry: CheckpointEntry): Buffer | undefined {
-  if (entry.folder !== undefined && existsSync(dirname(entry.path)) && folderOf(entry.path) !== entry.folder) return undefined;
-  const now = lstatSync(entry.path, { throwIfNoEntry: false });
-  return now?.isFile() ? readFileSync(entry.path) : undefined;
-}
+/** Checkpoints of older versions do not name the folder. */
+const folderOf = (e: CheckpointEntry): string => e.folder ?? realFolderOf(e.path);
 
 /** A copy together with the checkpoint it is in and the run it belongs to. */
 type Kept = CheckpointEntry & { checkpoint: string; run: string; at: string };
@@ -109,20 +101,28 @@ export class CheckpointManager {
 
   /** Snapshot a file before it is modified (only the first time per checkpoint). */
   snapshot(runId: string, path: string, label = 'agent edit', sessionId?: string, root?: RootRun): void {
-    this.keep(runId, [{ path, before: existsSync(path) ? path : undefined }], label, sessionId, root);
+    const folder = realFolderOf(path);
+    const file = join(folder, basename(path));
+    const there = lstatSync(file, { throwIfNoEntry: false })?.isFile(); // a link in its place is not the file
+    this.add(runId, [{ path, folder, mode: modeOf(file), ...(there ? { save: (to) => writeFileSync(to, readSafely(file)) } : {}) }], label, sessionId, root);
   }
 
   /** Add files with the content they had before. Used for what a command has already changed. */
   keep(runId: string, files: FileChange[], label: string, sessionId?: string, root?: RootRun): void {
+    // The folder as it was: the command itself may have put a link in its place.
+    this.add(runId, files.map(({ path, before, mode }) => ({ path, folder: dirname(path), mode, ...(before === undefined ? {} : { save: (to: string) => copyFileSync(before, to) }) })), label, sessionId, root);
+  }
+
+  private add(runId: string, files: Array<{ path: string; folder: string; mode?: number; save?: (to: string) => void }>, label: string, sessionId?: string, root?: RootRun): void {
     const cp = this.open(runId, label, sessionId, root);
     const known = new Set(cp.entries.map((e) => e.path));
     const fresh = files.filter((f) => !known.has(f.path));
     if (!fresh.length) return;
-    for (const { path, before } of fresh) {
-      const entry: CheckpointEntry = { path, existed: before !== undefined, at: moment(), folder: folderOf(path) };
-      if (before !== undefined) {
+    for (const { path, folder, mode, save } of fresh) {
+      const entry: CheckpointEntry = { path, existed: save !== undefined, at: moment(), folder, ...(mode === undefined ? {} : { mode }) };
+      if (save) {
         entry.blob = newId('blob');
-        copyFileSync(before, join(this.dir, cp.id, entry.blob));
+        save(join(this.dir, cp.id, entry.blob));
       }
       cp.entries.push(entry);
     }
@@ -141,18 +141,25 @@ export class CheckpointManager {
     return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as Checkpoint) : undefined;
   }
 
-  /** Restore files to their state before checkpoint `id` (also undoing newer checkpoints). */
-  rollback(id?: string, sessionId?: string): { restored: string[]; checkpoints: string[] } {
+  /**
+   * Restore files to their state before checkpoint `id` (also undoing newer checkpoints). `left`: files that could
+   * not be put back, because their folder is another one now. Their copies stay for another try.
+   */
+  rollback(id?: string, sessionId?: string): { restored: string[]; left: string[]; checkpoints: string[] } {
     const all = this.list(sessionId);
     const target = id ? all.find((c) => c.id === id) : all[0];
-    if (!target) return { restored: [], checkpoints: [] };
+    if (!target) return { restored: [], left: [], checkpoints: [] };
     const toUndo = all.filter((c) => c.createdAt >= target.createdAt);
     const restored: string[] = [];
+    const left: string[] = [];
     for (const cp of toUndo) {
-      for (const e of [...cp.entries].reverse()) if (this.putBack(cp.id, e)) restored.push(e.path);
-      rmSync(join(this.dir, cp.id), { recursive: true, force: true });
+      const entries = cp.entries.filter((e) => !this.putBack(cp.id, e));
+      restored.push(...cp.entries.filter((e) => !entries.includes(e)).map((e) => e.path));
+      left.push(...entries.map((e) => e.path));
+      if (entries.length) this.save({ ...cp, entries });
+      else rmSync(join(this.dir, cp.id), { recursive: true, force: true });
     }
-    return { restored: [...new Set(restored)], checkpoints: toUndo.map((c) => c.id) };
+    return { restored: [...new Set(restored)], left: [...new Set(left)], checkpoints: toUndo.map((c) => c.id) };
   }
 
   /**
@@ -192,7 +199,7 @@ export class CheckpointManager {
       // What a later run found is what this one left behind.
       const next = o.runId ? entries.slice(from).find((e) => e.run !== first.run) : undefined;
       const before = first.existed ? this.blobOf(first) : undefined;
-      const after = next ? (next.existed ? this.blobOf(next) : undefined) : contentNow(first);
+      const after = next ? (next.existed ? this.blobOf(next) : undefined) : contentNow(first.path, folderOf(first));
       if ((!before && !after) || (before && after && before.equals(after))) continue;
       const large = (before?.length ?? 0) > MAX_COMPARED_BYTES || (after?.length ?? 0) > MAX_COMPARED_BYTES;
       const diff = large ? { path: name, lines: [], added: 0, removed: 0 } : previewChange(name, before?.toString('utf8'), after?.toString('utf8'));
@@ -213,7 +220,7 @@ export class CheckpointManager {
    */
   undoFile(sessionId: string, path: string): boolean {
     const first = this.entriesOf(sessionId).get(path)?.[0];
-    if (!first) return false;
+    if (!first || realFolderOf(path) !== folderOf(first)) return false; // elsewhere now: no copy of what is there either
     this.snapshot(newId('undo'), path, 'before you undid the changes of a file', sessionId);
     return this.putBack(first.checkpoint, first);
   }
@@ -232,20 +239,9 @@ export class CheckpointManager {
     return file && existsSync(file) ? readFileSync(file) : undefined;
   }
 
-  /**
-   * Write one file as it was. The folder of the file must still be the same place: a command could have put a
-   * link there since, and the content would land somewhere else on this machine.
-   */
   private putBack(checkpoint: string, e: CheckpointEntry): boolean {
-    if (e.folder !== undefined && folderOf(e.path) !== e.folder) return false;
-    const now = lstatSync(e.path, { throwIfNoEntry: false });
-    if (now?.isDirectory()) return false;
-    if (now && (!e.existed || !now.isFile())) rmSync(e.path);
-    if (e.existed && e.blob) {
-      mkdirSync(dirname(e.path), { recursive: true });
-      writeFileSync(e.path, readFileSync(join(this.dir, checkpoint, e.blob)));
-    }
-    return true;
+    if (e.existed && !e.blob) return false;
+    return putBack(e.path, folderOf(e), e.existed && e.blob ? { copy: join(this.dir, checkpoint, e.blob), mode: e.mode } : undefined);
   }
 
   private save(cp: Checkpoint): void {

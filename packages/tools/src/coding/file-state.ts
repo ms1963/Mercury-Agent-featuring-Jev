@@ -10,9 +10,9 @@
  * key). Node built-ins only; no new dependency.
  */
 import { createHash } from 'node:crypto';
-import { lchownSync, lstatSync, readFileSync, statSync } from 'node:fs';
+import { lchownSync, lstatSync, statSync } from 'node:fs';
 import { dirname, sep } from 'node:path';
-import type { RunFolder } from '@mercury/core';
+import { readSafely, type RunFolder } from '@mercury/core';
 
 export interface FileSig {
   mtimeMs: number;
@@ -40,7 +40,7 @@ function keyOf(ctx: { sessionId?: string; runId?: string }): string {
 /** Compute the current on-disk signature of a file. */
 export function signatureOf(absPath: string): FileSig {
   const st = statSync(absPath);
-  const sha256 = createHash('sha256').update(readFileSync(absPath)).digest('hex');
+  const sha256 = createHash('sha256').update(readSafely(absPath)).digest('hex');
   return { mtimeMs: st.mtimeMs, size: st.size, sha256 };
 }
 

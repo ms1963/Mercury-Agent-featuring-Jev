@@ -6,10 +6,11 @@
  * Content is size-capped and heuristically scanned for injection; suspicious files
  * are included but wrapped as untrusted.
  */
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { scanForInjection, spotlight } from '../security/injection.js';
+import { readSafely } from '../security/safe-file.js';
 import { PathJail } from '../security/paths.js';
 
 export const CONTEXT_FILE_NAMES = ['AGENTS.md', 'CLAUDE.md', '.mercury.md', '.cursorrules', 'SOUL.md'];
@@ -34,9 +35,11 @@ export function discoverContextFiles(workdir: string, maxLevels = 6, userHome?: 
   for (let level = 0; level < maxLevels; level++) {
     for (const name of CONTEXT_FILE_NAMES) {
       const path = join(dir, name);
-      if (seen.has(name) || !existsSync(path) || !statSync(path).isFile() || (jail && !jail.contains(path))) continue;
+      if (seen.has(name) || !existsSync(path) || !statSync(path).isFile()) continue;
+      const real = realpathSync(path);
+      if (jail && !jail.contains(real)) continue;
       seen.add(name); // nearest file wins
-      const content = readFileSync(path, 'utf8').slice(0, MAX_CHARS);
+      const content = readSafely(real).toString('utf8').slice(0, MAX_CHARS);
       found.push({ name, path, content, suspicious: scanForInjection(content).suspicious });
     }
     if (existsSync(join(dir, '.git')) || dir === homedir() || (jail && !jail.contains(dirname(dir)))) break;

@@ -68,22 +68,35 @@ export function diagnoseMiss(hay: string, needle: string): string {
 /**
  * Produce a compact unified-diff snippet (`context` lines around the change) for a single replacement
  * applied at character `index`, replacing `oldText` with `newText`. `before` is the full original text.
+ * It shows whole lines, also when only a part of a line was replaced.
  */
 export function unifiedDiffSnippet(before: string, index: number, oldText: string, newText: string, context = 3): string {
-  const startLine = before.slice(0, index).split('\n').length - 1; // 0-based line where change starts
-  const oldLines = oldText.split('\n');
-  const newLines = newText.split('\n');
-  const allLines = before.split('\n');
-  const endLine = startLine + oldLines.length - 1;
+  const from = index && before.lastIndexOf('\n', index - 1) + 1;
+  const end = index + oldText.length;
+  const next = before.indexOf('\n', end);
+  const tail = before.slice(end, next < 0 ? undefined : next);
+  const oldLines = before.slice(from, end).concat(tail).split('\n');
+  const newLines = before.slice(from, index).concat(newText, tail).split('\n');
+  // Lines that the fragment only names to be unique did not change.
+  let top = 0;
+  while (top < Math.min(oldLines.length, newLines.length) - 1 && oldLines[top] === newLines[top]) top++;
+  let bottom = 0;
+  while (bottom < Math.min(oldLines.length, newLines.length) - top && oldLines.at(-1 - bottom) === newLines.at(-1 - bottom)) bottom++;
+  const cut = (lines: string[]): string[] => lines.slice(top, lines.length - bottom);
 
-  const ctxStart = Math.max(0, startLine - context);
-  const ctxEndPre = Math.min(allLines.length - 1, endLine + context);
-
-  const out: string[] = [];
-  out.push(`@@ -${ctxStart + 1},${ctxEndPre - ctxStart + 1} +${ctxStart + 1} @@`);
-  for (let i = ctxStart; i < startLine; i++) out.push(` ${allLines[i]}`);
-  for (const l of oldLines) out.push(`-${l}`);
-  for (const l of newLines) out.push(`+${l}`);
-  for (let i = endLine + 1; i <= ctxEndPre; i++) out.push(` ${allLines[i]}`);
-  return out.join('\n');
+  const all = before.split('\n');
+  const start = before.slice(0, from).split('\n').length - 1 + top; // 0-based line where the change starts
+  const stop = start + cut(oldLines).length;
+  const first = Math.max(0, start - context);
+  const last = Math.min(all.length, stop + context);
+  const above = all.slice(first, start);
+  const below = all.slice(stop, last);
+  const count = (lines: string[]): number => above.length + cut(lines).length + below.length;
+  return [
+    `@@ -${first + 1},${count(oldLines)} +${first + 1},${count(newLines)} @@`,
+    ...above.map((l) => ` ${l}`),
+    ...cut(oldLines).map((l) => `-${l}`),
+    ...cut(newLines).map((l) => `+${l}`),
+    ...below.map((l) => ` ${l}`),
+  ].join('\n');
 }

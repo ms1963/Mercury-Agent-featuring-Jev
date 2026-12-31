@@ -2,11 +2,12 @@
  * File tools (toolset "files"). All paths go through the path jail; every write is
  * snapshotted first so `/rollback` can undo agent edits.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { createContext, Script } from 'node:vm';
-import { defineTool, MercuryError, previewChange, type AnyTool, type ToolContext } from '@mercury/core';
+import { defineTool, makeFolders, MercuryError, moveSafely, previewChange, readSafely, removeSafely, withFile, type AnyTool, type ToolContext } from '@mercury/core';
 import { runArgv } from '../terminal/backends.js';
 import { bool, num, params, snapshot, str } from '../util.js';
 import { confine, errMsg, fsBridgeOf, readText, writeText } from './file-access.js';
@@ -158,12 +159,12 @@ export const writeFile = defineTool<{ path: string; content: string; append?: bo
 /** The text of a file with one fragment replaced, or why that is not possible. */
 function replaceIn(text: string, a: { old_text: string; new_text: string; replace_all?: boolean }, rel: string): { text: string; count: number; diff: string } | { error: string } {
   // Undo accidental "<n>| " / "<n>\t" line-number prefixes the model may have copied from read_file.
-  let oldText = a.old_text;
+  // Only then: in a file with lines like `404: 'Not found'` the numbers belong to the text.
+  let { old_text: oldText, new_text: newText } = a;
   if (!text.includes(oldText)) {
     const stripped = stripLineNumberPrefixes(oldText);
-    if (stripped !== oldText && text.includes(stripped)) oldText = stripped;
+    if (stripped !== oldText && text.includes(stripped)) [oldText, newText] = [stripped, stripLineNumberPrefixes(newText)];
   }
-  const newText = stripLineNumberPrefixes(a.new_text);
 
   const matches = findMatches(text, oldText);
   if (matches.length === 0) return { error: `old_text not found in ${rel}. ${diagnoseMiss(text, oldText)}` };
@@ -312,7 +313,7 @@ export const searchFiles = defineTool<{ pattern: string; path?: string; glob?: s
       let raw: Buffer;
       try {
         if (statSync(f).size > 2_000_000) continue;
-        raw = readFileSync(f);
+        raw = readSafely(f);
       } catch {
         continue; // gone, or not readable
       }
@@ -384,13 +385,13 @@ export const deleteFile = defineTool<{ path: string }>({
   async preview(a, ctx) {
     const { abs, rel } = confine(ctx, a.path, true);
     if (!existsSync(abs) || !statSync(abs).isFile()) throw new Error(`no such file: ${rel}`);
-    return [previewChange(rel, readFileSync(abs, 'utf8'), undefined)];
+    return [previewChange(rel, readSafely(abs).toString('utf8'), undefined)];
   },
   async execute(a, ctx) {
     const { abs } = confine(ctx, a.path, true);
     if (statSync(abs).isDirectory()) return { content: 'Refusing to delete a directory.', isError: true };
     snapshot(ctx, abs, `delete_file ${a.path}`);
-    rmSync(abs);
+    removeSafely(abs);
     return `Deleted ${a.path}`;
   },
 });
@@ -413,8 +414,8 @@ export const moveFile = defineTool<{ from: string; to: string }>({
     const to = confine(ctx, a.to, true).abs;
     snapshot(ctx, from, `move_file ${a.from}`);
     snapshot(ctx, to, `move_file ${a.to}`);
-    mkdirSync(dirname(to), { recursive: true });
-    renameSync(from, to);
+    makeFolders(dirname(to));
+    moveSafely(from, to);
     handOver(ctx.folder, to);
     return `Moved ${a.from} → ${a.to}`;
   },
@@ -428,7 +429,7 @@ export const makeDir = defineTool<{ path: string }>({
   parameters: params({ path: str('Directory path') }, ['path']),
   async execute(a, ctx) {
     const { abs } = confine(ctx, a.path, true);
-    mkdirSync(abs, { recursive: true });
+    makeFolders(abs);
     handOver(ctx.folder, abs);
     return `Created ${a.path}`;
   },
@@ -460,7 +461,8 @@ function packList(dir: string): { names: string[]; left: string[] } {
 
 /**
  * Zip a whole directory (recursively) via the host `zip` binary into a temp .zip and return its
- * bytes. The archive stores paths relative to `dir` (its own basename as the top-level folder) so
+ * bytes. zip follows links in the place of folders, and a command can put one there at any time, so it gets
+ * a copy that nothing else can write to. The archive stores paths relative to `dir` (its own basename as the top-level folder) so
  * it unpacks cleanly. Mirrors the host-`zip` approach already used by spreadsheet_generate.
  */
 async function zipDirectory(dir: string): Promise<{ buf: Buffer; left: string[] }> {
@@ -470,8 +472,16 @@ async function zipDirectory(dir: string): Promise<{ buf: Buffer; left: string[] 
   const tmp = mkdtempSync(join(tmpdir(), 'mercury-zip-'));
   const out = join(tmp, `${basename(dir)}.zip`);
   try {
+    const copy = join(tmp, 'files');
+    for (const name of names) {
+      const [from, to] = [join(dirname(dir), name), join(copy, name)];
+      const kind = lstatSync(from, { throwIfNoEntry: false });
+      if (kind?.isDirectory()) mkdirSync(to, { recursive: true });
+      else if (kind?.isSymbolicLink()) symlinkSync(readlinkSync(from), to);
+      else if (kind) await withFile(from, (at) => copyFile(at, to));
+    }
     // `-@` names from stdin, `-y` links as links, `-X` no extra fields, `-q` quiet. Run from the parent so `name/...` is stored.
-    const r = await runArgv(['zip', '-X', '-q', '-y', out, '-@'], { cwd: dirname(dir), timeoutMs: 120_000, stdin: names.map((n) => `${n}\n`).join('') });
+    const r = await runArgv(['zip', '-X', '-q', '-y', out, '-@'], { cwd: copy, timeoutMs: 120_000, stdin: names.map((n) => `${n}\n`).join('') });
     if (r.exitCode !== 0 || !existsSync(out)) throw new Error((r.stderr || r.stdout).trim() || 'zip failed');
     return { buf: readFileSync(out), left };
   } finally {
@@ -509,7 +519,7 @@ export const offerDownload = defineTool<{ path: string; name?: string }>({
         name = a.name?.trim() || `${basename(p) || 'download'}.zip`;
         if (!/\.zip$/i.test(name)) name += '.zip';
       } else {
-        buf = readFileSync(p);
+        buf = readSafely(p);
         name = a.name?.trim() || basename(p) || 'download';
       }
     } catch (err) {

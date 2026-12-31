@@ -8,8 +8,8 @@
  * surfaces the README excerpt the registry provides. If the network is unavailable it returns a clear
  * ERROR (never throws).
  */
-import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
-import { readFileSync, existsSync } from 'node:fs';
+import { defineTool, readSafely, type AnyTool, type ToolContext } from '@mercury/core';
+import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { params, resolvePath, str } from '../util.js';
 import { limitOutput, ok, errorResult } from '../coding/index.js';
@@ -35,7 +35,7 @@ export function resolveLockedVersion(cwd: string, library: string): string | und
   const lockPath = join(cwd, 'package-lock.json');
   if (existsSync(lockPath)) {
     try {
-      const lock = JSON.parse(readFileSync(lockPath, 'utf8')) as {
+      const lock = JSON.parse(readSafely(realpathSync(lockPath)).toString('utf8')) as {
         packages?: Record<string, { version?: string }>;
         dependencies?: Record<string, { version?: string }>;
       };
@@ -50,7 +50,7 @@ export function resolveLockedVersion(cwd: string, library: string): string | und
   const nmPkg = join(cwd, 'node_modules', library, 'package.json');
   if (existsSync(nmPkg)) {
     try {
-      const v = (JSON.parse(readFileSync(nmPkg, 'utf8')) as { version?: string }).version;
+      const v = (JSON.parse(readSafely(realpathSync(nmPkg)).toString('utf8')) as { version?: string }).version;
       if (v) return v;
     } catch {
       /* ignore */
@@ -60,7 +60,7 @@ export function resolveLockedVersion(cwd: string, library: string): string | und
   const projPkg = join(cwd, 'package.json');
   if (existsSync(projPkg)) {
     try {
-      const pkg = JSON.parse(readFileSync(projPkg, 'utf8')) as Record<string, Record<string, string> | undefined>;
+      const pkg = JSON.parse(readSafely(realpathSync(projPkg)).toString('utf8')) as Record<string, Record<string, string> | undefined>;
       for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
         const spec = pkg[field]?.[library];
         const v = cleanVersion(spec);

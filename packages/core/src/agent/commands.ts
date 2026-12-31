@@ -3,6 +3,7 @@
  * `CommandProcessor.handle()` is the single entry point for a user turn: it executes
  * a slash command, invokes a skill via `/<skill-name> [args]`, or runs the agent.
  */
+import { relative, sep } from 'node:path';
 import { smallModelText } from '../llm/model-hints.js';
 import { changesLine, countChanges, type ChangedFile, type CheckpointManager } from '../checkpoints/checkpoints.js';
 import type { HelpSystem } from '../help/help.js';
@@ -221,7 +222,7 @@ export class CommandProcessor {
       const { default: usual } = d.config.tools.codeMode;
       const choose = (name?: string) => {
         const mode = !name ? undefined : (storedCode(session.meta)?.mode ?? (o.platform === 'web' && !current && usual !== 'off' ? usual : undefined));
-        mem.updateSession(o.sessionId, { meta: withCode(name ? { ...others, folder: name } : others, mode && { ...storedCode(session.meta), mode }) });
+        mem.updateSession(o.sessionId, { meta: withCode(name ? { ...others, folder: name } : others, mode && (name === current ? { ...storedCode(session.meta), mode } : { mode })) }); // what was allowed ends with the old folder
         return { folder: name ?? null, code: mode ?? null };
       };
       const [first = '', ...words] = args.split(/\s+/);
@@ -301,9 +302,14 @@ export class CommandProcessor {
       const list = d.skills.list();
       return list.length ? list.map((s) => `  /${s.meta.name.padEnd(24)} ${s.meta.description.slice(0, 80)} (used ${s.stats.uses}×)`).join('\n') : 'No skills installed.';
     });
-    add('changes', '/changes [file|all|undo <file>|undo all]', 'Show what this conversation changed in the project folder, or take it back', async (args, o) => {
+    /** The project folder of a conversation. */
+    const dirOf = (o: RunOptions & { sessionId: string }): string | undefined => {
       const name = mem.getSession(o.sessionId)?.meta.folder;
-      const dir = o.folder?.dir ?? (typeof name === 'string' ? requireProjectFolder(d.config.dataDir, o.principal.username, name).dir : undefined);
+      return o.folder?.dir ?? (typeof name === 'string' ? requireProjectFolder(d.config.dataDir, o.principal.username, name).dir : undefined);
+    };
+    const working = (o: RunOptions & { sessionId: string }): string | undefined => (a.activeRuns().some((r) => r.sessionId === o.sessionId) ? 'Mercury is working in this conversation. Wait until it is done, or stop it with /stop.' : undefined);
+    add('changes', '/changes [file|all|undo <file>|undo all]', 'Show what this conversation changed in the project folder, or take it back', async (args, o) => {
+      const dir = dirOf(o);
       if (!dir) return 'This shows the changes in a project folder. Choose one first: /folder';
       const files = this.checkpoints.changes(o.sessionId, { within: dir });
       if (!files.length) return 'This conversation changed no files here.';
@@ -313,14 +319,24 @@ export class CommandProcessor {
       if (!chosen.length) return `"${wanted}" is not among the changed files:\n${changeList(files)}`;
       if (!undo) return chosen.map((f) => changeText(f)).join('\n\n');
       if (wanted !== 'all' && chosen.length > 1) return `More than one file ends with "${wanted}". Give the whole path:\n${changeList(chosen)}`;
-      if (a.activeRuns().some((r) => r.sessionId === o.sessionId)) return 'Mercury is working in this conversation. Wait until it is done, or stop it with /stop.';
+      const busy = working(o);
+      if (busy) return busy;
       const done = chosen.filter((f) => a.undoFile(o.sessionId, f.file, f.path));
       return done.length ? `As before this conversation:\n${done.map((f) => `  ${f.path}`).join('\n')}\n/rollback brings the last one back.` : 'Nothing could be taken back: the folder of the file was moved or replaced.';
     });
     add('rollback', '/rollback [checkpoint-id]', 'Undo file changes made by the agent', async (args, o) => {
       if (args === 'list') return this.checkpoints.list(o.sessionId).map((c) => `${c.id}  ${c.createdAt}  ${c.entries.length} file(s)  ${c.label}`).join('\n') || 'No checkpoints.';
-      const r = this.checkpoints.rollback(args || undefined, o.sessionId);
-      return r.restored.length ? `Restored ${r.restored.length} file(s):\n${r.restored.join('\n')}` : 'No checkpoint to roll back.';
+      const busy = working(o);
+      if (busy) return busy;
+      const { restored, left } = this.checkpoints.rollback(args || undefined, o.sessionId);
+      const dir = dirOf(o);
+      const names = (paths: string[]): string[] => paths.map((p) => (dir && p.startsWith(dir + sep) ? relative(dir, p).split(sep).join('/') : p));
+      a.noteUndone(o.sessionId, names(restored));
+      const parts = [
+        ...(restored.length ? [`Restored ${restored.length} file(s):`, ...names(restored)] : []),
+        ...(left.length ? [`Not restored, because the folder was moved or replaced: ${names(left).join(', ')}. Put the folder back and use /rollback again.`] : []),
+      ];
+      return parts.join('\n') || 'No checkpoint to roll back.';
     });
     add('approve', '/approve <id> [always]', 'Approve a pending tool call', async (args, o) => {
       const [id = '', always] = args.split(/\s+/);

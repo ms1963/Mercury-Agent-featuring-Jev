@@ -106,6 +106,9 @@ backward-compatible — new keys default to safe values).
 
 ## Tool sandboxing
 
+- **Files in project folders:** a command in the container can write links and pipes into its folder. Mercury does not follow a link that appeared in
+  the place of a file or folder, and does not read or write pipes. This holds for file tools, `/changes`, `/rollback` and undo. On Linux the folder is
+  held open during the access; on other systems it is checked right before. The checks of a local folder run on the computer itself, also in Plan mode.
 - **Path jail** (`tools.jail.roots`): file tools are confined to the configured roots plus the
   workspace. `tools.jail.allowOutside: true` turns this off.
 - **Execution tools** (`exec` toolset: `run_python`, `run_shell_script`, `run_application`) run

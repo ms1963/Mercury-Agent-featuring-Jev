@@ -2,9 +2,9 @@
  * What the language servers are used for (v6.8.0): `code_lookup` and `code_rename`, the errors of a file right
  * after it was changed, and the `diagnostics` of languages that have no `tsc`.
  */
-import { existsSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
-import { defineTool, previewChange, type AnyTool, type ChangePreview, type ToolContext } from '@mercury/core';
+import { defineTool, moveSafely, previewChange, readSafely, type AnyTool, type ChangePreview, type ToolContext } from '@mercury/core';
 import { errorResult, limitOutput, ok, ownErrorResult, partial, recordWrite, toWorkspaceRelative } from '../coding/index.js';
 import { LanguageServerError, type Position, type Range } from '../lsp/client.js';
 import { languageServers, serverFor, type LanguageServer } from '../lsp/languages.js';
@@ -82,7 +82,7 @@ export function spotsOf(file: string, text: string, symbol: string, line?: numbe
 function sourceOf(file: string): string | undefined {
   try {
     if (statSync(file).size > MAX_SOURCE || isProtected(file)) return undefined;
-    return readFileSync(file, 'utf8');
+    return readSafely(file).toString('utf8');
   } catch {
     return undefined;
   }
@@ -390,7 +390,7 @@ async function planRename(ctx: ToolContext, a: { symbol: string; new_name: strin
   for (const [file, edits] of byFile) {
     // Through the same door as every other change: nothing outside the folder, no protected file.
     const { abs, rel } = confine(ctx, file, true);
-    const before = readFileSync(abs, 'utf8');
+    const before = readSafely(abs).toString('utf8');
     files.push({ abs, rel, before, after: editedText(before, edits) });
   }
   const moves = r.moves.map((m) => ({ from: confine(ctx, m.from, true).abs, to: confine(ctx, m.to, true).abs }));
@@ -429,7 +429,7 @@ export const codeRename = defineTool<{ symbol: string; new_name: string; path?: 
       await writeText(ctx, f.abs, f.after);
       recordWrite(ctx, f.abs);
     }
-    for (const m of plan.moves) renameSync(m.from, m.to);
+    for (const m of plan.moves) moveSafely(m.from, m.to);
     const changed = plan.files.map((f) => ({ ...f, n: previewChange(f.rel, f.before, f.after).added }));
     const lines = [...changed.map((f) => `M ${f.rel} (${f.n} line(s))`), ...plan.moves.map((m) => `R ${toWorkspaceRelative(ctx.workdir, m.from)} -> ${toWorkspaceRelative(ctx.workdir, m.to)}`)];
     // Texts, comments and other languages are not renamed: say where the old name still is.

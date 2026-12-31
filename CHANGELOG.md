@@ -7,6 +7,36 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.8.1] - 2026-12-31
+
+A security release: please update. A review of the work on code in the running program found two serious faults in 6.8.0 and many smaller ones.
+
+### Security
+- **Links in a project folder.** A command in the container could put a link in the place of a folder or file. `/changes` then showed files of the computer
+  Mercury runs on, and taking changes back wrote to them. Mercury now holds on to the real folder and follows no link that appeared there.
+- **Pipes in a project folder.** Reading a named pipe stopped the whole server. Now it is refused.
+- **Plan mode** let 20 forms of commands through that change something, for example `find -delete`, `sort -o` and `git branch -D`.
+- **Files with secrets**: Plan and Ask showed them through commands without asking; `git_commit` took new ones into the history. Now Mercury asks, or leaves
+  them out and names them.
+- **"Always allow"** for `git push` also covered `--force` and `--delete`; the same for `git reset`, `clean`, `branch -D`, `stash clear` and `docker run`.
+  What you allow now really ends when the conversation gets another folder.
+- **Auto** asks before publishing and deploying in more cases, before git history gets lost, and before a command without a container leaves the folder.
+
+### Fixed
+- **Edits lost numbers.** In lines such as `404: "not found"` the number at the start was cut off when Mercury wrote them with `edit_file` or `multi_edit`.
+- Long outputs lost their beginning, often the first error, without a word. Now the middle is left out, and the text says how much.
+- A run that reads the same file again and again is stopped.
+- `git commit` in project folders of the web interface failed without an author. Taking back keeps the right to execute a file.
+- `/rollback` names files by their path in the project, waits until Mercury is done and says what it could not restore. The next answer knows about it.
+- Which command counts as a check: `tsc --version` does not, `lint && test` and `npm --prefix` do.
+- Fewer needless questions and refusals, for example for `process.env`, `.env.example` or a commit message with the word "shutdown".
+
+### Changed
+- **GPT models through Abacus use the prompt cache for the whole conversation** and not only for the first instructions. In runs with `gpt-6.2-sol` 74 to 97 percent
+  of the input came from the cache, before it was 18 percent.
+- Web interface: green, red and amber texts are easier to read in both themes, the copy buttons have their frame in the light theme too, the head of the
+  chat is aligned, and buttons under a message fit into one line on a phone. The price of an answer is shown only when it is known.
+
 ## [6.8.0] - 2026-12-31
 
 You see what Mercury changed, it understands code through language servers, it works on build servers, and everybody chooses the model for code.

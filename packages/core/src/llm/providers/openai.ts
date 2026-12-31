@@ -104,9 +104,18 @@ interface ListedModel {
 /** A service that did not say how much a model can read is not asked again at every step. */
 const ASK_AGAIN_MS = 10 * 60_000;
 
+/**
+ * Abacus tells GPT-5.6 and later to keep only the system message in the prompt cache, so that everything a run adds
+ * is paid in full at each step. This asks for what OpenAI does by itself: the conversation up to its last message is
+ * kept, too. Other models behind Abacus take no notice of it. Measured in v6.8.1, see docs/CHANGELOG_DETAILS.md.
+ */
+const GROWING_CACHE = { prompt_cache_options: { mode: 'implicit' } } as const;
+
 export class OpenAICompatibleProvider implements LLMProvider {
   readonly id: string;
   readonly type: string;
+  /** The service refused {@link GROWING_CACHE}. */
+  private noCacheOption = false;
   /** Models that want the output limit as `max_completion_tokens`, learned from their answer. */
   private readonly newLimitName = new Set<string>();
   /** Tokens each model can read, as far as the list of the service says so. */
@@ -244,6 +253,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
   async chat(req: LLMRequest, onDelta?: DeltaHandler): Promise<LLMResponse> {
     this.ensureAuth();
     const stream = !!onDelta || (req.maxTokens ?? 0) > STREAM_ABOVE_TOKENS;
+    let growing = this.type === 'chatllm' && !this.noCacheOption && !('prompt_cache_options' in (req.extra ?? {})) && !!cacheMarks(req.messages, !!req.tools?.length);
     const post = (): Promise<Response> => {
       const body = requestBody(req.extra, {
         model: req.model,
@@ -253,20 +263,31 @@ export class OpenAICompatibleProvider implements LLMProvider {
         stop: req.stop,
         tools: req.tools?.length ? req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })) : undefined,
         response_format: req.responseFormat === 'json' ? { type: 'json_object' } : undefined,
+        ...(growing ? GROWING_CACHE : {}),
         ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
       });
       return postJson(`${this.opts.baseUrl}/chat/completions`, body, this.headers(), req.signal, this.opts.timeoutMs, stream);
     };
+    const postCached = async (): Promise<Response> => {
+      try {
+        return await post();
+      } catch (err) {
+        if (!growing || !(err instanceof ProviderError) || err.status !== 400 || !/prompt_cache_options/.test(err.message)) throw err;
+        this.noCacheOption = true;
+        growing = false;
+        return post();
+      }
+    };
     let res: Response;
     try {
-      res = await post();
+      res = await postCached();
     } catch (err) {
       // "Unsupported parameter: 'max_tokens' ... Use 'max_completion_tokens' instead": the newer OpenAI
       // models behind any address (Azure, a proxy). Ask once more with the other name and remember it.
       const renamed = req.maxTokens !== undefined && err instanceof ProviderError && err.status === 400 && /max_completion_tokens/.test(err.message);
       if (!renamed || this.limitName(req.model) !== 'max_tokens') throw err;
       this.newLimitName.add(req.model);
-      res = await post();
+      res = await postCached();
     }
     if (onDelta) return this.readStream(res, req.model, onDelta);
     return stream && isEventStream(res) ? this.readStream(res, req.model, () => undefined) : this.readJson(res, req.model);

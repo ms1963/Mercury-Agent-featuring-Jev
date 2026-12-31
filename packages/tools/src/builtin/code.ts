@@ -1,5 +1,6 @@
 /** Code tools: execute_code sandbox (toolset "code") and git helpers (toolset "git"). */
-import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
+import { basename } from 'node:path';
+import { defineTool, isSecretFile, type AnyTool, type ToolContext } from '@mercury/core';
 import { executeCode } from '../sandbox/execute-code.js';
 import { limitOutput } from '../coding/index.js';
 import { prepareMargin, runInPlace } from '../terminal/place.js';
@@ -53,9 +54,17 @@ export const gitDiff = defineTool<{ path?: string; staged?: boolean; file?: stri
   execute: (a, ctx) => git(ctx, ['diff', ...(a.staged ? ['--staged'] : []), ...(a.file ? ['--', a.file] : [])], resolvePath(ctx, a.path)),
 });
 
+/** Files with secrets that this commit would add and nobody named. A file git knows already stays: leaving it out would delete it. */
+async function newSecrets(ctx: ToolContext, cwd: string, named: string[]): Promise<string[]> {
+  const r = await runInPlace(ctx, ['git', 'diff', '--cached', '--name-only', '--diff-filter=A', '--no-renames', '-z'], { cwd, timeoutMs: GIT_MS });
+  if (r.exitCode !== 0) return [];
+  const last = new Set(named.map((f) => basename(f)));
+  return r.stdout.split('\0').filter((f) => f && isSecretFile(f) && !last.has(basename(f)));
+}
+
 export const gitCommit = defineTool<{ path?: string; message: string; files?: string[] }>({
   name: 'git_commit',
-  description: 'Stage files (default: all changes) and create a commit.',
+  description: 'Stage files (default: all changes) and create a commit. Files with secrets that git does not know yet (.env, keys) are left out unless you name them.',
   toolset: 'git',
   risk: 'moderate',
   sensitive: true,
@@ -63,12 +72,20 @@ export const gitCommit = defineTool<{ path?: string; message: string; files?: st
   ...gitTime,
   async execute(a, ctx) {
     const cwd = resolvePath(ctx, a.path);
-    const add = await git(ctx, ['add', ...(a.files?.length ? a.files : ['-A'])], cwd);
+    const add = await git(ctx, ['add', ...(a.files?.length ? ['--', ...a.files] : ['-A'])], cwd);
     if (add.isError) return add;
+    // "All changes" must not carry a new .env or a key into the history, from where it is hard to remove again.
+    const left = await newSecrets(ctx, cwd, a.files ?? []);
+    if (left.length) {
+      const out = await git(ctx, ['rm', '--cached', '-q', '-f', '--', ...left.map((f) => `:(top,literal)${f}`)], cwd);
+      if (out.isError) return out;
+    }
+    const note = left.length ? `Left out, because the name says that it holds secrets: ${left.join(', ')}. Add it to .gitignore, or name it in "files" if it belongs in the repository.\n` : '';
     // Who the repository or the user's git names as author stays the author; Mercury only fills the gap.
     const known = await runInPlace(ctx, ['git', 'config', 'user.email'], { cwd, timeoutMs: GIT_MS });
     const author = known.exitCode === 0 && known.stdout.trim() ? [] : ['-c', 'user.name=Mercury Agent', '-c', 'user.email=agent@mercury.local'];
-    return git(ctx, [...author, 'commit', '-m', a.message], cwd);
+    const r = await git(ctx, [...author, 'commit', '-m', a.message], cwd);
+    return { ...r, content: note + r.content };
   },
 });
 

@@ -3,24 +3,25 @@
  *
  *   readShell        splits a command line into its simple commands, with quotes and redirections understood
  *   isReadOnly       only commands that are known to change nothing, with options that keep it that way
- *   actsOutside      sends something away: push, publish, upload, remote login, cloud tools
+ *   secretsFound     a search through a whole folder that would also read files with secrets
  *   namesOutside     names a path outside the folder
  *   commandKey       what "do not ask again" covers, for example every `npm test`
  *
  * Everything here errs to one side: what is not understood is not read-only. It is a convenience for the
- * person who is asked, not a fence. The fence is the container.
+ * person who is asked, not a fence. The fence is the container. What programs do is in shell-programs.ts.
  */
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { assessCommand } from './commands.js';
+import { existsSync, readdirSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { aboutSecrets, assessCommand } from './commands.js';
+import { isSecretFile } from './path-policy.js';
 
 export interface ShellPart {
   /** Program and arguments, quotes removed. */
   words: string[];
   /** Files the output goes to (`> file`). /dev/null and other channels do not count. */
   writes: string[];
-  /** Contains a variable, so the text is not the whole truth. */
+  /** Contains a variable, or `{a,b}` where an option can stand, so the text is not the whole truth. */
   expands: boolean;
 }
 
@@ -114,9 +115,11 @@ export function readShell(command: string): ShellLine {
       next = 'read';
     } else if (c === '(' || c === ')' || c === '`') {
       opaque = true;
-      endWord();
+      endPart();
     } else {
       if (c === '$') dollar(i);
+      if (c === '$' && after === "'") opaque = true; // $'\x2d' is another way to write a character
+      if (c === '{' && (!word || word.startsWith('-')) && /^\{[^\s{}]*(,|\.\.)/.test(command.slice(i, i + 200))) part.expands = true;
       word = (word ?? '') + c;
     }
   }
@@ -132,6 +135,9 @@ export function readShell(command: string): ShellLine {
 type Rule = (args: string[]) => boolean;
 const any: Rule = () => true;
 const without = (re: RegExp): Rule => (args) => !args.some((a) => re.test(a));
+/** None of these long options, also not shortened as in `--outp=x`, which git and the GNU tools accept. */
+const noLong = (...names: string[]): Rule => (args) => !args.some((a) => a.startsWith('--') && a.length > 2 && names.some((n) => n.startsWith(a.slice(2).split('=')[0]!)));
+const both = (a: Rule, b: Rule): Rule => (args) => a(args) && b(args);
 const plain = (args: string[]): string[] => args.filter((a) => !a.startsWith('-'));
 const onlyVersion: Rule = (args) => args.length === 1 && /^(-v|-V|--version|version)$/.test(args[0]!);
 const sub = (names: string[]): Rule => (args) => names.includes(args[0] ?? '');
@@ -139,9 +145,9 @@ const sub = (names: string[]): Rule => (args) => names.includes(args[0] ?? '');
 /** Subcommands of git that only read, each with what would make it write or start a program. */
 const GIT: Record<string, Rule> = {
   status: any,
-  log: without(/^--output/),
-  diff: without(/^--(output|ext-diff)/),
-  show: without(/^--(output|ext-diff)/),
+  log: noLong('output', 'ext-diff'),
+  diff: noLong('output', 'ext-diff'),
+  show: noLong('output', 'ext-diff'),
   blame: any,
   annotate: any,
   'ls-files': any,
@@ -149,17 +155,17 @@ const GIT: Record<string, Rule> = {
   'rev-parse': any,
   'rev-list': any,
   describe: any,
-  shortlog: without(/^--output/),
+  shortlog: noLong('output'),
   'cat-file': any,
   'merge-base': any,
   'name-rev': any,
   'check-ignore': any,
   'count-objects': any,
-  grep: without(/^(-O|--open-files-in-pager)/),
+  grep: both(without(/^-[a-zA-Z0-9]*O/), noLong('open-files-in-pager')),
   reflog: (a) => !['expire', 'delete', 'drop'].includes(a[0] ?? ''),
   branch: (a) => a.every((x) => /^(-a|-r|-v|-vv|-l|--all|--remotes|--list|--show-current|--merged|--no-merged|--sort=.*|--format=.*)$/.test(x)),
   tag: (a) => a.length === 0 || (/^(-l|--list|-n\d*)$/.test(a[0]!) && without(/^(-d|-f|-a|-s|-m|--delete)/)(a)),
-  remote: (a) => a.length === 0 || a[0] === '-v' || a[0] === 'get-url',
+  remote: (a) => a.length === 0 || (a.length === 1 && /^(-v|--verbose)$/.test(a[0]!)) || a[0] === 'get-url',
   stash: (a) => a[0] === 'list' || a[0] === 'show',
   config: (a) => /^(--get|--get-all|--get-regexp|--list|-l)$/.test(a[0] ?? ''),
   worktree: (a) => a[0] === 'list',
@@ -178,24 +184,28 @@ const git: Rule = (args) => {
 
 /** awk and sed are small languages of their own: only the forms everybody uses to look at a file. */
 const sed: Rule = (args) => args[0] === '-n' && /^[\d,$+;p ]+$/.test(args[1] ?? '') && !args.slice(2).some((a) => a.startsWith('-'));
-const awk: Rule = (args) => !args.some((a) => /[>|]|system|getline|close\(|^-[fvilE]|^--/.test(a) && !/^-F/.test(a));
+const awk: Rule = (args) => !args.some((a) => /[>|@]|system|getline|close\(|^-[fvilE]|^--/.test(a) && !/^-F/.test(a));
 
 const READ_ONLY: Record<string, Rule> = {
   ...Object.fromEntries(
-    ['ls', 'cat', 'head', 'tail', 'wc', 'pwd', 'echo', 'printf', 'stat', 'du', 'df', 'which', 'type', 'cut', 'tr', 'nl', 'column', 'diff', 'cmp', 'comm', 'basename', 'dirname', 'realpath', 'readlink',
-      'true', 'false', 'test', '[', 'cd', 'grep', 'egrep', 'fgrep', 'jq', 'uname', 'whoami', 'id', 'md5sum', 'sha1sum', 'sha256sum', 'shasum', 'strings', 'od', 'hexdump', 'fold', 'paste', 'join', 'rev', 'tac', 'sleep'].map((n) => [n, any]),
+    ['ls', 'cat', 'head', 'tail', 'wc', 'pwd', 'echo', 'stat', 'du', 'df', 'which', 'type', 'cut', 'tr', 'nl', 'column', 'diff', 'cmp', 'comm', 'basename', 'dirname', 'realpath', 'readlink',
+      'true', 'false', 'cd', 'grep', 'egrep', 'fgrep', 'jq', 'uname', 'whoami', 'id', 'md5sum', 'sha1sum', 'sha256sum', 'shasum', 'strings', 'od', 'hexdump', 'fold', 'paste', 'join', 'rev', 'tac', 'sleep'].map((n) => [n, any]),
   ),
-  file: without(/^(-C|--compile)/),
-  tree: without(/^(-o|--output)/),
-  date: without(/^(-s|--set|\d{8,}$)/),
-  sort: without(/^(-[a-zA-Z]*o|--output|--compress-program|-T|--temporary)/),
+  // `-v 'a[$(command)]'` runs the command.
+  printf: without(/^-v/),
+  test: without(/^-v/),
+  '[': without(/^-v/),
+  file: both(without(/^-[a-zA-Z]*C/), noLong('compile')),
+  tree: both(without(/^-[a-zA-Z]*o/), noLong('output')),
+  date: both(without(/^(-[a-zA-Z]*s|\d{8,}$)/), noLong('set')),
+  sort: both(without(/^-[a-zA-Z]*[oT]/), noLong('output', 'compress-program', 'temporary-directory')),
   uniq: (a) => plain(a).length <= 1, // the second file is written
   xxd: (a) => plain(a).length <= 1 && without(/^-r/)(a),
-  yq: without(/^(-i|--inplace|-[a-zA-Z]*i)/),
+  yq: both(without(/^-[a-zA-Z]*[is]/), noLong('inplace', 'split-exp', 'split-exp-file')),
   find: without(/^-(exec|execdir|ok|okdir|delete|fprint|fprint0|fprintf|fls)$/),
   rg: without(/^--(pre|hostname-bin)/),
-  fd: without(/^(-x|-X|--exec)/),
-  fdfind: without(/^(-x|-X|--exec)/),
+  fd: both(without(/^-[a-zA-Z0-9]*[xX]/), noLong('exec', 'exec-batch')),
+  fdfind: both(without(/^-[a-zA-Z0-9]*[xX]/), noLong('exec', 'exec-batch')),
   sed,
   awk,
   git,
@@ -219,7 +229,7 @@ const READ_ONLY: Record<string, Rule> = {
   php: onlyVersion,
 };
 
-const readsOnly = (p: ShellPart): boolean => {
+export const readsOnly = (p: ShellPart): boolean => {
   const name = p.words[0];
   return !!name && !p.writes.length && !p.expands && Object.hasOwn(READ_ONLY, name) && READ_ONLY[name]!(p.words.slice(1));
 };
@@ -227,78 +237,103 @@ const readsOnly = (p: ShellPart): boolean => {
 /** Whether the command surely changes nothing. Files with credentials do not count as something one just reads. */
 export function isReadOnly(command: string): boolean {
   const line = readShell(command);
-  return !line.opaque && line.parts.length > 0 && line.parts.every(readsOnly) && assessCommand(command).level !== 'dangerous';
+  if (line.opaque || !line.parts.length || !line.parts.every((p) => readsOnly(p) && !p.words.slice(1).some(namesSecret))) return false;
+  // Of the reasons to be careful only those count that speak of what is read: these programs do nothing else.
+  return !assessCommand(command).reasons.some(aboutSecrets);
 }
 
-// ---------------------------------------------------------------------------------------------------
-// commands that reach beyond the folder
-// ---------------------------------------------------------------------------------------------------
+const HIDDEN = ['.env', '.env.local', '.npmrc', '.netrc', '.git-credentials', '.ssh', '.aws'];
 
-const WRAPPERS = new Set(['sudo', 'env', 'time', 'nohup', 'command', 'exec', 'xargs', 'nice', 'timeout', 'stdbuf', 'then', 'do', 'else', '!', '{']);
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'eval']);
-const REMOTE = new Set(['ssh', 'scp', 'sftp', 'ftp', 'telnet', 'nc', 'ncat', 'netcat', 'rsync', 'mail', 'sendmail', 'aws', 'gcloud', 'az', 'kubectl', 'helm', 'terraform', 'ansible', 'vercel', 'netlify', 'flyctl', 'fly', 'heroku', 'firebase', 'wrangler', 'serverless']);
-const PUBLISH = new Set(['publish', 'unpublish', 'deprecate', 'dist-tag', 'yank', 'login', 'adduser', 'owner', 'token']);
-const SENDS = /^(-d|-F|-T|--data.*|--form.*|--upload-file.*|--json|--post-data.*|--post-file.*|--body-.*|--method.*)$/;
-
-/** Every program a command starts, with its arguments, also inside `$(...)`, `sh -c "..."` and behind `env`. */
-function programs(command: string, depth = 0): string[][] {
-  const out: string[][] = [];
-  const pieces = [command];
-  for (const m of command.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) pieces.push(m[1] ?? m[2] ?? '');
-  for (const piece of pieces) {
-    for (const p of readShell(piece).parts) {
-      let words = p.words;
-      while (words.length && (WRAPPERS.has(words[0]!) || /^\w+=/.test(words[0]!) || (words !== p.words && /^(-|\d+[smh]?$)/.test(words[0]!)))) words = words.slice(1);
-      if (!words.length) continue;
-      out.push(words);
-      if (depth < 3 && SHELLS.has(words[0]!)) {
-        const text = words[0] === 'eval' ? words.slice(1).join(' ') : words[words.findIndex((w) => /^-[a-z]*c$/.test(w)) + 1];
-        if (text && text !== words[0]) out.push(...programs(text, depth + 1));
-      }
-    }
+/** Whether a pattern of the shell can stand for this name. `*` never stands for a leading dot. */
+function mayMean(pattern: string, name: string): boolean {
+  if (!/[*?[]/.test(pattern)) return pattern === name;
+  if (name.startsWith('.') && !pattern.startsWith('.')) return false;
+  const re = pattern
+    .slice(0, 100)
+    .replace(/[.+^${}()|\\]/g, '\\$&')
+    .replace(/\*+/g, '.*')
+    .replace(/\?/g, '.')
+    .replace(/\[!/g, '[^');
+  try {
+    return new RegExp(`^${re}$`).test(name);
+  } catch {
+    return true;
   }
-  return out;
 }
 
-/** Why a command reaches beyond the project folder, or undefined. */
-export function actsOutside(command: string): string | undefined {
-  for (const [path, ...args] of programs(command)) {
-    const name = path!.split('/').pop()!;
-    const named = args.filter((a) => !a.startsWith('-'));
-    if (REMOTE.has(name)) return `${name} works on other machines`;
-    if (name === 'git') {
-      const verb = args.filter((a, i) => !a.startsWith('-') && !/^-[cC]$/.test(args[i - 1] ?? ''))[0];
-      if (verb === 'push' || verb === 'send-email' || verb === 'request-pull') return `git ${verb} sends the work to a server`;
-    }
-    if (['npm', 'pnpm', 'yarn', 'cargo', 'gem', 'poetry', 'uv', 'bun', 'twine'].includes(name) && (PUBLISH.has(named[0] ?? '') || (name === 'yarn' && named[0] === 'npm' && PUBLISH.has(named[1] ?? '')) || (name === 'twine' && named[0] === 'upload') || (name === 'gem' && named[0] === 'push')))
-      return `${name} ${named[0]} publishes or uses an account`;
-    if (['docker', 'podman'].includes(name) && ['push', 'login'].includes(named[0] ?? '')) return `${name} ${named[0]} uses a registry`;
-    if (['gh', 'glab', 'hub'].includes(name) && !['--version', 'help'].includes(args[0] ?? '') && !['view', 'list', 'status', 'diff', 'checks'].includes(named[1] ?? '')) return `${name} acts on the server of the repository`;
-    if (['curl', 'wget', 'http', 'https'].includes(name)) {
-      const method = args[args.findIndex((a) => a === '-X' || a === '--request') + 1];
-      const direct = args.find((a) => /^(-X|--request=)\w/.test(a))?.replace(/^(-X|--request=)/, '');
-      if (args.some((a) => SENDS.test(a) || /^-[dFT]\S/.test(a)) || (args.some((a) => a === '-X' || a === '--request') && !/^(GET|HEAD)$/i.test(method ?? '')) || (direct && !/^(GET|HEAD)$/i.test(direct)) || name.startsWith('http')) return `${name} sends data to a server`;
+function namesSecret(word: string): boolean {
+  const path = word.includes(':') ? word.slice(word.indexOf(':') + 1) : word; // git show HEAD:.env
+  return isSecretFile(path) || (/[*?[]/.test(path) && path.split('/').some((s) => s.startsWith('.') && HIDDEN.some((h) => mayMean(s, h))));
+}
+
+/** The history of git: `.git`, a pattern that can mean it, or something inside it. A lock that was left behind is not. */
+export function isGitName(path: string): boolean {
+  const parts = path.replace(/\/$/, '').split('/');
+  return parts.some((s) => mayMean(s, '.git')) && !parts.at(-1)!.endsWith('.lock');
+}
+
+/**
+ * A search through a whole folder in which files with secrets lie: `grep -r KEY .` prints what is in `.env`. Gives
+ * the first such file, or undefined. Only the named folder itself is looked at, not what is below it.
+ */
+export function secretsFound(command: string, cwd: string): string | undefined {
+  let at = cwd;
+  for (const { words } of readShell(command).parts) {
+    const [name = '', ...args] = words;
+    if (name === 'cd' && args[0]) at = resolve(at, args[0]);
+    const all = /^[ef]?grep$/.test(name) ? args.some((a) => /^-[a-zA-Z]*[rR]/.test(a) || /^--(dereference-)?recursive$/.test(a)) : name === 'rg' && args.some((a) => /^(-[a-zA-Z]*(\.|uu)|--hidden$)/.test(a));
+    if (!all || args.some((a) => /^--(include|exclude|glob|iglob|type)\b/.test(a) || /^-[gt]/.test(a))) continue;
+    const places = plain(args).filter((a) => existsSync(resolve(at, a)));
+    for (const dir of places.length ? places : ['.']) {
+      try {
+        const found = readdirSync(resolve(at, dir), { withFileTypes: true }).find((e) => e.isFile() && isSecretFile(e.name));
+        if (found) return join(dir, found.name);
+      } catch {
+        /* a file, or not readable */
+      }
     }
   }
   return undefined;
 }
+
+// ---------------------------------------------------------------------------------------------------
+// paths outside the folder
+// ---------------------------------------------------------------------------------------------------
 
 const inside = (root: string, path: string): boolean => {
   const rel = relative(root, path);
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 };
 
-/** The first path of the command that lies outside `dir`, or undefined. Only what exists counts, unless it is written. */
+/**
+ * The first path of the command that lies outside `dir`, or undefined. What is only read has to exist, so that a
+ * text that looks like a path is not mistaken for one; for everything else it is enough that its folder exists.
+ */
 export function namesOutside(command: string, dir: string, cwd = dir): string | undefined {
-  const line = readShell(command);
-  for (const p of line.parts) {
-    for (const w of [...p.words, ...p.writes]) {
-      const path = w.includes('=') && !w.startsWith('/') ? w.slice(w.indexOf('=') + 1) : w;
-      if (/^~|\$\{?HOME\b/.test(path)) return path;
-      if (!path.startsWith('/') && !/(^|\/)\.\.(\/|$)/.test(path)) continue;
-      const abs = resolve(cwd, path);
-      if (inside(dir, abs) || /^\/(dev\/(null|stdin|stdout|stderr|tty)|tmp(\/|$))/.test(abs)) continue;
-      if (p.writes.includes(w) || existsSync(abs)) return path;
+  let at = cwd;
+  const harmless = (abs: string): boolean => inside(dir, abs) || /^\/(dev\/(null|stdin|stdout|stderr|tty)|tmp(\/|$))/.test(abs);
+  const beyond = (word: string, mayBeNew: boolean): boolean => {
+    if (/^~|\$\{?(HOME|OLDPWD)\b/.test(word)) return true;
+    const path = word.replace(/^\$\{?PWD\}?(?=\/)/, at);
+    if (!path.startsWith('/') && !/(^|\/)\.\.(\/|$)/.test(path)) return false;
+    const abs = resolve(at, path);
+    return !harmless(abs) && (existsSync(abs) || (mayBeNew && dirname(abs) !== '/' && existsSync(dirname(abs))));
+  };
+  for (const p of readShell(command).parts) {
+    const [name = '', ...args] = p.words;
+    if (name === 'cd' || name === 'pushd') {
+      if (!args[0]) return '~';
+      if (args[0] === '-' || beyond(args[0], false)) return args[0];
+      at = resolve(at, args[0]);
+      continue;
+    }
+    for (const w of p.writes) if ((w.startsWith('/') && !harmless(resolve(w))) || beyond(w, true)) return w;
+    for (const w of p.words) {
+      const paths = [w.includes('=') && !w.startsWith('/') ? w.slice(w.indexOf('=') + 1) : w];
+      // -v /etc:/x and --mount type=bind,source=/etc,target=/x
+      if (/^(docker|podman)$/.test(name)) paths.push(...w.replace(/^-v/, '').split(/[:,=]/));
+      const found = paths.find((x) => beyond(x, !readsOnly(p)));
+      if (found) return found;
     }
   }
   return undefined;
@@ -316,7 +351,7 @@ export function deletesOnlyInside(command: string): boolean {
     if (name === 'cd') return args.length === 1 && isPlainPath(args[0]!);
     if (name !== 'rm') return true;
     const targets = plain(args);
-    return !p.expands && targets.length > 0 && targets.every((t) => isPlainPath(t) && !/^(\.\/)*(\.|\*|\.\*|\.git)?\/?$/.test(t) && !/(^|\/)\.git(\/|$)/.test(t));
+    return !p.expands && targets.length > 0 && targets.every((t) => isPlainPath(t) && !/^(\.\/)*(\.|\*|\.\*)?\/?$/.test(t) && !isGitName(t));
   });
 }
 
@@ -327,7 +362,7 @@ const isPlainPath = (p: string): boolean => !!p && !p.startsWith('/') && !p.star
 // ---------------------------------------------------------------------------------------------------
 
 /** Programs whose first argument says what they do. */
-const WITH_VERB = new Set(['git', 'npm', 'yarn', 'pnpm', 'npx', 'bunx', 'cargo', 'go', 'docker', 'mvn', 'mvnw', 'gradle', 'gradlew', 'dotnet', 'pip', 'pip3', 'uv', 'poetry', 'make', 'swift', 'bundle', 'composer', 'gh', 'glab', 'brew', 'apt', 'apt-get']);
+const WITH_VERB = new Set(['git', 'npm', 'yarn', 'pnpm', 'npx', 'bunx', 'cargo', 'go', 'docker', 'podman', 'mvn', 'mvnw', 'gradle', 'gradlew', 'dotnet', 'pip', 'pip3', 'uv', 'poetry', 'make', 'swift', 'bundle', 'composer', 'gh', 'glab', 'brew', 'apt', 'apt-get']);
 /** Programs that do whatever their arguments say: only the very same command is covered. */
 const ANYTHING = /^(python[\d.]*|node|deno|bun|ruby|perl|php|r|rscript|lua|osascript|sh|bash|zsh|dash|ksh|eval|source|\.|env|xargs|sudo|doas|su|time|nohup|timeout|nice|exec|command|find|sed|awk|ssh|scp|rsync|curl|wget|rm|dd|chmod|chown|kill|pkill|killall|tee|install|\[)$/i;
 
@@ -342,6 +377,8 @@ function partKey(p: ShellPart): string | undefined {
   const verb = args[0];
   if (!verb) return path;
   if (verb.startsWith('-')) return undefined;
+  // `docker run` can do anything with the machine: only the very same command is covered.
+  if (/^(docker|podman)$/.test(name) && /^(run|exec)$/.test(verb)) return undefined;
   if ((verb === 'run' || verb === 'exec' || verb === 'x') && ['npm', 'yarn', 'pnpm', 'uv', 'poetry', 'bundle'].includes(name)) return args[1] && !args[1].startsWith('-') ? `${path} ${verb} ${args[1]}` : undefined;
   return `${path} ${verb}`;
 }

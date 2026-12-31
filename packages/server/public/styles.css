@@ -28,6 +28,10 @@
   --danger: #d9364f;
   --ok: #1f9d63;
   --warn: #b7791f;
+  /* The same three as text: 4.5 to 1 against the panels, also on a tint of their own. */
+  --ok-text: #14744a;
+  --danger-text: #c01f3a;
+  --warn-text: #8a5a0a;
 
   /* Brand: refined indigo -> violet with a subtle gradient for primary/brand */
   --accent: #6d5dfc;
@@ -68,6 +72,10 @@
   --user: #262a40;
   --code: #22263a;
 
+  --ok-text: #4fd49a;
+  --danger-text: #ff7a8c;
+  --warn-text: #f0b64f;
+
   --accent: #7d6dff;
   --accent-2: #9a6bff;
   --accent-grad: linear-gradient(135deg, #6d5dfc 0%, #9a6bff 100%);
@@ -93,9 +101,9 @@ body {
 strong, b { font-weight: 700; } /* not heavier inside a heading */
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-1); }
-.error { color: var(--danger); }
-.ok { color: var(--ok); }
-.warn { color: var(--warn); }
+.error { color: var(--danger-text); }
+.ok { color: var(--ok-text); }
+.warn { color: var(--warn-text); }
 
 h1 { font-size: var(--fs-5); }
 h2 { font-size: var(--fs-4); }
@@ -155,7 +163,7 @@ button.primary:hover { box-shadow: var(--shadow-2); filter: brightness(1.04); }
 button.primary:active { box-shadow: var(--shadow-1); filter: brightness(0.98); }
 button.ghost { background: transparent; border-color: transparent; }
 button.ghost:hover { background: var(--accent-soft); border-color: transparent; }
-button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+button.danger { color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
 button.danger:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 button:disabled { opacity: .5; cursor: default; transform: none; filter: none; box-shadow: none; }
 
@@ -402,7 +410,8 @@ nav a.active {
 
 /* ---- Phase D: chat surface ------------------------------------------------ */
 .chat { display: flex; flex-direction: column; height: calc(var(--app-height, 100dvh) - 40px); }
-.chat-head { position: relative; }
+.chat-head { position: relative; row-gap: 6px; }
+.chat-head h2 { margin: 0; }
 .messages { flex: 1; overflow: auto; padding: var(--space-2); }
 
 .msg {
@@ -430,6 +439,7 @@ nav a.active {
 .msg .body blockquote { margin: 0 0 var(--space-2); padding: 2px 0 2px var(--space-3); border-left: 3px solid var(--border-strong); color: var(--muted); }
 :is(.msg .body, .card) hr { margin: var(--space-3) 0; border: 0; border-top: 1px solid var(--border); }
 .md-h { margin: var(--space-3) 0 var(--space-2); font-size: 15px; line-height: 1.35; }
+.msg .meta button { padding: 4px 9px; }
 .msg .meta button.active { background: var(--accent-soft); border-color: var(--accent); }
 .chip {
   display: inline-block; font-size: var(--fs-1); padding: 2px 9px; margin: 2px 4px 2px 0;
@@ -466,25 +476,25 @@ nav a.active {
 @media (hover: none) { .msg-actions { opacity: 1; } }
 /* Bordered pill buttons, clearly visible at rest (brand navy/steel-blue palette) so the copy
    control is recognizable without hovering (open user complaint in v5.2.0). */
-.msg-action {
+button.msg-action {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 3px 9px; font-size: var(--fs-2); line-height: 1.3; font-weight: 600;
   color: #0a1733; background: #e8edf5; border: 1px solid #5b7bb4; border-radius: var(--radius-sm);
   cursor: pointer; transition: background .12s, color .12s, border-color .12s;
 }
-.msg-action:hover { color: #fff; background: #5b7bb4; border-color: #5b7bb4; }
+button.msg-action:hover { color: #fff; background: #5b7bb4; border-color: #5b7bb4; }
 /* Icon + text label inside each action pill (e.g. the per-message copy button). */
 .msg-action-ico { font-size: 1.05em; line-height: 1; }
 .msg-action-label { font-weight: 600; white-space: nowrap; }
 html[data-theme="dark"] .msg-action { color: #e8edf5; background: #0f1f44; border-color: #5b7bb4; }
 html[data-theme="dark"] .msg-action:hover { color: #fff; background: #5b7bb4; }
 /* Copy-success feedback (per-message copy buttons + the header "copy whole chat" control). */
-.msg-action.copied, button.copied { color: #fff; background: var(--accent); border-color: var(--accent); }
+button.msg-action.copied, button.copy-chat-btn.copied, button.copied { color: #fff; background: var(--accent); border-color: var(--accent); }
 
 /* Header "copy whole chat" control: a labelled pill so it is not lost among the other unlabelled
    header icon buttons. */
-.copy-chat-btn { display: inline-flex; align-items: center; gap: 5px; border-color: var(--border); background: var(--panel); }
-.copy-chat-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+button.copy-chat-btn { display: inline-flex; align-items: center; gap: 5px; border-color: var(--border); background: var(--panel); }
+button.copy-chat-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
 .copy-chat-label { font-size: var(--fs-2); }
 
 /* markdown tables inside replies */
@@ -537,13 +547,13 @@ details.activity[open] > summary::before { content: '▾ '; }
 .activity-detail:last-child { margin-bottom: var(--space-2); }
 /* A step or a decision in one line: sign, what it was about, and how it ended */
 .step-sign { flex: none; width: 14px; text-align: center; color: var(--muted); font-weight: 700; }
-.step-sign.ok { color: var(--ok); }
-.step-sign.bad { color: var(--danger); }
-.step-sign.warn, .decision.warn { color: var(--warn); }
+.step-sign.ok { color: var(--ok-text); }
+.step-sign.bad { color: var(--danger-text); }
+.step-sign.warn, .decision.warn { color: var(--warn-text); }
 .step-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .step-text code { font-size: inherit; }
 .decision { flex: none; color: var(--muted); }
-.decision.bad { color: var(--danger); font-weight: 600; }
+.decision.bad { color: var(--danger-text); font-weight: 600; }
 details.activity-raw { margin-top: 6px; }
 details.activity-raw > summary { display: inline-block; cursor: pointer; color: var(--muted); font-size: 11px; list-style: none; }
 details.activity-raw > summary::before { content: '▸ '; }
@@ -625,7 +635,7 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 .cat-on .cat-light { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 28%, transparent); }
 .cat-off .cat-light { background: var(--border-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--border-strong) 24%, transparent); }
 .cat-name { font-weight: 700; font-size: var(--fs-3); text-transform: capitalize; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cat-flag { color: var(--danger); font-size: var(--fs-2); line-height: 1; }
+.cat-flag { color: var(--danger-text); font-size: var(--fs-2); line-height: 1; }
 .cat-side { display: flex; align-items: center; gap: var(--space-3); flex: 0 0 auto; }
 .cat-count { font-variant-numeric: tabular-nums; font-size: var(--fs-2); white-space: nowrap; }
 .cat-count-n { font-weight: 800; color: var(--text); }
@@ -662,10 +672,10 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
   font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; line-height: 1.6;
   border: 1px solid transparent;
 }
-.risk-chip.risk-safe { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+.risk-chip.risk-safe { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok-text); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
 .risk-chip.risk-moderate { background: color-mix(in srgb, #e2a500 18%, transparent); color: #a97700; border-color: color-mix(in srgb, #e2a500 36%, transparent); }
 [data-theme="dark"] .risk-chip.risk-moderate { color: #f1c352; }
-.risk-chip.risk-dangerous { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 42%, transparent); }
+.risk-chip.risk-dangerous { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 42%, transparent); }
 .risk-ic { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 9px; font-weight: 900; line-height: 1; }
 
 /* Dangerous tools: a left accent bar so destructive capabilities stand out */
@@ -746,7 +756,7 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
   font-size: 11px; padding: 2px 8px; line-height: 1.6; color: var(--muted);
 }
 .cred-del { flex: 0 0 auto; padding: 4px 10px; color: var(--muted); font-size: var(--fs-2); line-height: 1; }
-.cred-del:hover { color: var(--danger); }
+.cred-del:hover { color: var(--danger-text); }
 
 .mcp-connect-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
 .mcp-connect-foot .mcp-field { min-width: 160px; }
@@ -830,16 +840,16 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 .diff-head:last-child { border-bottom: 0; }
 .diff-path { font-weight: 600; overflow-wrap: anywhere; }
 .diff-count { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; }
-.diff-count .add { color: var(--ok); }
-.diff-count .del { color: var(--danger); }
+.diff-count .add { color: var(--ok-text); }
+.diff-count .del { color: var(--danger-text); }
 .diff-lines { max-height: 320px; overflow: auto; padding: var(--space-1) 0; font: var(--fs-1)/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 /* Long lines wrap: a change must be readable as a whole before it is allowed, also on a phone. */
 .diff-line { display: block; padding: 0 var(--space-3) 0 26px; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
 .diff-sign { display: inline-block; width: 26px; margin-left: -26px; text-align: center; color: var(--muted); user-select: none; }
 .diff-line.add { background: color-mix(in srgb, var(--ok) 16%, transparent); }
 .diff-line.del { background: color-mix(in srgb, var(--danger) 13%, transparent); }
-.diff-line.add .diff-sign { color: var(--ok); font-weight: 700; }
-.diff-line.del .diff-sign { color: var(--danger); font-weight: 700; }
+.diff-line.add .diff-sign { color: var(--ok-text); font-weight: 700; }
+.diff-line.del .diff-sign { color: var(--danger-text); font-weight: 700; }
 .diff-line.gap, .diff-more { padding-left: 8px; color: var(--muted); font-size: 11px; }
 .diff-more { padding-bottom: 6px; }
 
@@ -858,8 +868,8 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 .changes-file .diff-path .muted { font-weight: 400; }
 .changes-file > .diff-more { padding: 6px var(--space-3); }
 .changes-kind { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-sm); font-weight: 700; --kind: var(--accent); color: var(--kind); background: color-mix(in srgb, var(--kind) 15%, transparent); }
-.changes-kind.added { --kind: var(--ok); }
-.changes-kind.deleted { --kind: var(--danger); }
+.changes-kind.added { --kind: var(--ok-text); }
+.changes-kind.deleted { --kind: var(--danger-text); }
 .changes-undo { flex: none; padding: 3px var(--space-2); font-size: var(--fs-1); }
 .folder-changes { width: 100%; margin-top: var(--space-3); font-weight: 600; }
 .folder-changes + .folder-new { margin-top: var(--space-2); }
@@ -869,9 +879,9 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 .changes-note { display: inline-flex; align-items: center; gap: 5px; padding: 3px var(--space-3); border: 1px solid var(--accent); border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--text); font-size: var(--fs-1); font-weight: 600; }
 .changes-note:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .changes-ico { color: var(--accent); }
-.check-note { --tone: var(--warn); display: inline-block; margin: 0; padding: 3px var(--space-3); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--tone) 14%, transparent); font-weight: 600; overflow-wrap: anywhere; }
-.check-note.ok { --tone: var(--ok); }
-.check-note.bad { --tone: var(--danger); }
+.check-note { --tone: var(--warn-text); display: inline-block; margin: 0; padding: 3px var(--space-3); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--tone) 14%, transparent); font-weight: 600; overflow-wrap: anywhere; }
+.check-note.ok { --tone: var(--ok-text); }
+.check-note.bad { --tone: var(--danger-text); }
 .check-note > span { color: var(--tone); }
 
 /* Session processing indicator (§2bb): a background agent is still generating for this session.
@@ -978,6 +988,10 @@ html[data-theme="dark"] .msg-action.voice-reply-btn.speaking { color: #fff; back
   .approval-actions > button:not(.approval-always) { flex: 1 1 0; }
   .approval-actions > .approval-always { order: 1; flex: 1 1 100%; }
   .examples { grid-template-columns: 1fr; }
+  .chat-head .agent-status { width: 158px; }
+  .msg-actions { margin-left: -38px; gap: 5px; }
+  .msg .meta { gap: 2px; }
+  button.msg-action { padding-inline: 7px; font-size: var(--fs-1); }
 }
 @media (min-width: 761px) { .backdrop { display: none; } }
 

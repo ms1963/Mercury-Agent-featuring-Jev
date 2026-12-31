@@ -552,7 +552,7 @@ export class ReceiptService {
       this.d.db.run('UPDATE receipts SET status = ?, undone_at = COALESCE(undone_at, ?), undo_result = ? WHERE id = ?', status, nowIso(), JSON.stringify(outcome), r.id);
     }
     this.d.audit?.record(actor.username, 'run.undo', r.run_id, { receiptId: r.id, restored: res.restored.length, conflicts: res.conflicts.length, alreadyRestored: res.alreadyRestored, force, status });
-    this.d.bus?.emit({ type: 'run.undo', runId: r.run_id, userId: r.user_id, data: { receiptId: r.id, status, restored: res.restored.length, conflicts: res.conflicts.length } });
+    this.d.bus?.emit({ type: 'run.undo', runId: r.run_id, ...(r.session_id ? { sessionId: r.session_id } : {}), userId: r.user_id, data: { receiptId: r.id, status, restored: res.restored.length, conflicts: res.conflicts.length, files: res.restored.slice(0, 50) } });
     if (res.restored.length) {
       const tools = new Set(body.actions.filter((a) => a.reversible && a.outcome === 'ok').map((a) => a.tool));
       for (const t of tools) {

@@ -193,6 +193,12 @@ function flashCopied(btn, icoEl, labelEl) {
   setTimeout(() => { icoEl.textContent = before.icon; if (labelEl) labelEl.textContent = before.label; btn.classList.remove('copied'); }, 1500);
 }
 
+/** What an answer took. The price only when it is known: for many services it is not, and `$0.0000` reads like free. */
+function usageLine({ model, pattern, usage }) {
+  const tokens = `${(usage.inputTokens + usage.outputTokens).toLocaleString(state.locale)} tok`;
+  return [model, pattern, tokens, usage.cost > 0 && `$${usage.cost.toFixed(4)}`].filter(Boolean).join(' · ');
+}
+
 /**
  * Build a copy button (⧉ and word) that copies getText() to the clipboard on click and says so on the
  * button and in a toast. On failure it shows an error toast and leaves the button unchanged. Accessible:
@@ -695,7 +701,7 @@ async function send(ui, text) {
         showCutOff(b, d.cutOff);
         showLimit(ui, b, d.limit);
         showWork(b, d, d.runId);
-        if (d.usage) b.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
+        if (d.usage) b.meta.append(h('span', {}, usageLine(d)));
         if (d.runId) b.meta.append(...feedbackButtons(d.runId));
         if (d.receipt) attachReceipt(b, d.receipt);
         fillAssistantActions(b, ui);
@@ -791,7 +797,7 @@ function attachToSession(ui, sessionId) {
           showCutOff(bb, d.cutOff);
           showLimit(ui, bb, d.limit);
           showWork(bb, d, d.runId);
-          if (d.usage) bb.meta.append(h('span', {}, `${d.model ?? ''} · ${d.pattern ?? ''} · ${d.usage.inputTokens + d.usage.outputTokens} tok · $${(d.usage.cost ?? 0).toFixed(4)}`));
+          if (d.usage) bb.meta.append(h('span', {}, usageLine(d)));
           if (d.runId) bb.meta.append(...feedbackButtons(d.runId));
           if (d.receipt) attachReceipt(bb, d.receipt);
           fillAssistantActions(bb, ui);

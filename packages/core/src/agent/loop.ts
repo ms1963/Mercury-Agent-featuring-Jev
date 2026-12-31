@@ -208,7 +208,8 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
           code?.work.note(call.name, args, ex.result);
           toolMsg.content = ex.modelContent;
           toolMsg.untrusted = ex.modelContent.includes('<untrusted_content');
-          const thisCall = `${call.name} ${JSON.stringify(args)} ${ex.modelContent}`;
+          // The mark around text from outside has a new number each time, which is no new result.
+          const thisCall = `${call.name} ${JSON.stringify(args)} ${ex.modelContent.replace(/UNTRUSTED_[0-9A-F]{8}/g, '')}`;
           sameInARow = thisCall === lastCall && !POLLING.has(call.name) ? sameInARow + 1 : 1;
           lastCall = thisCall;
           if (sameInARow >= SAME_CALL_NOTE) toolMsg.content += `\n\n[Mercury: this call has now given exactly this result ${sameInARow} times in a row. Repeating it will not change it. Try something else, or say what is missing.]`;

@@ -12,9 +12,9 @@
  *
  * Dependency-free: Node built-ins plus shelling out to the project's own toolchain (git/tsc/eslint/…).
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { defineTool, previewChange, type AnyTool, type ChangePreview, type CheckReport, type CheckStatus, type ToolContext } from '@mercury/core';
+import { defineTool, previewChange, readSafely, realFolderOf, type AnyTool, type ChangePreview, type CheckReport, type CheckStatus, type ToolContext } from '@mercury/core';
 import { prepareMargin, runInPlace } from '../terminal/place.js';
 import { arr, bool, num, params, resolvePath, snapshot, str, strEnum } from '../util.js';
 import { confine, errMsg, readText, removeFile, writeText } from './file-access.js';
@@ -66,13 +66,12 @@ function applyEdits(before: string, edits: SingleEdit[], rel: string): { text: s
   for (const [i, edit] of edits.entries()) {
     const where = `edit #${i + 1}`;
     if (typeof edit?.old_string !== 'string' || typeof edit.new_string !== 'string') return { error: `${where}: old_string and new_string are required strings` };
-    // Tolerate accidental "<n>| " line-number prefixes copied from read_file's numbered output.
-    let oldText = edit.old_string;
+    // Tolerate accidental "<n>| " line-number prefixes copied from read_file's numbered output (see edit_file).
+    let { old_string: oldText, new_string: newText } = edit;
     if (!text.includes(oldText)) {
       const stripped = stripLineNumberPrefixes(oldText);
-      if (stripped !== oldText && text.includes(stripped)) oldText = stripped;
+      if (stripped !== oldText && text.includes(stripped)) [oldText, newText] = [stripped, stripLineNumberPrefixes(newText)];
     }
-    const newText = stripLineNumberPrefixes(edit.new_string);
 
     const matches = findMatches(text, oldText);
     if (matches.length === 0) return { error: `${where} failed: old_string not found in ${rel}. ${diagnoseMiss(text, oldText)} (no changes written)` };
@@ -261,7 +260,7 @@ interface DiscoveredCheck {
 /** Read a JSON file, returning undefined on any error. */
 function readJson(path: string): Record<string, unknown> | undefined {
   try {
-    return JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    return JSON.parse(readSafely(realpathSync(path)).toString('utf8')) as Record<string, unknown>;
   } catch {
     return undefined;
   }
@@ -269,7 +268,7 @@ function readJson(path: string): Record<string, unknown> | undefined {
 
 function textOf(path: string): string {
   try {
-    return readFileSync(path, 'utf8');
+    return readSafely(realpathSync(path)).toString('utf8');
   } catch {
     return '';
   }
@@ -541,7 +540,7 @@ export const checkpointRestore = defineTool<{ checkpoint_id: string; paths?: str
   sensitive: true,
   parameters: params({ checkpoint_id: str('Checkpoint id (from checkpoint_list)'), paths: arr(str('path'), 'Restore only these files (default: all in the checkpoint)') }, ['checkpoint_id']),
   async execute(a, ctx) {
-    const cp = ctx.services.checkpoints.get(a.checkpoint_id);
+    const cp = ctx.services.checkpoints.list(ctx.root?.sessionId ?? ctx.sessionId).find((c) => c.id === a.checkpoint_id);
     if (!cp) return errorResult(`checkpoint not found: ${a.checkpoint_id}. Use checkpoint_list to see available ids.`);
 
     // Resolve the target paths (checkpoint stores absolute paths) honouring the path policy.
@@ -568,7 +567,9 @@ export const checkpointRestore = defineTool<{ checkpoint_id: string; paths?: str
 
     // Make the restore undoable: snapshot the CURRENT state of the affected files into a fresh checkpoint
     // before overwriting them. (snapshot is idempotent per path within the current run's checkpoint.)
-    for (const p of targets) snapshot(ctx, p, `before checkpoint_restore ${a.checkpoint_id}`);
+    // Not when the folder leads elsewhere now: what is there is not ours, and restore leaves it alone too.
+    const kept = new Map(cp.entries.map((e) => [e.path, e.folder]));
+    for (const p of targets) if ((kept.get(p) ?? realFolderOf(p)) === realFolderOf(p)) snapshot(ctx, p, `before checkpoint_restore ${a.checkpoint_id}`);
 
     const r = ctx.services.checkpoints.restore(a.checkpoint_id, wantAbs);
     // Reading of the restored files is now stale; record the new on-disk content so a later edit passes
@@ -661,7 +662,7 @@ export const repoMap = defineTool<{ paths?: string[]; focus?: string; max_tokens
       }
       let content: string;
       try {
-        content = readFileSync(abs, 'utf8');
+        content = readSafely(abs).toString('utf8');
       } catch {
         continue;
       }

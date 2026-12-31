@@ -6,7 +6,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
-import { defineTool, errorMessage, safeFetch, secretResolverFromConfig, defaultSecretRunner, type AnyTool, type MercuryConfig, type ToolContext, type ToolResult } from '@mercury/core';
+import { defaultSecretRunner, defineTool, errorMessage, readSafely, safeFetch, secretResolverFromConfig, type AnyTool, type MercuryConfig, type ToolContext, type ToolResult } from '@mercury/core';
 import { bool, num, params, resolvePath, str, strEnum } from '../util.js';
 import { braveGet, webSearch } from './web.js';
 
@@ -435,7 +435,7 @@ async function openLocalMedia(ctx: ToolContext, kind: MediaRef['kind'], rawPath:
   if (!mime || !mime.startsWith(expectedPrefix)) return { content: `"${basename(p)}" is not a recognised ${kind} file (.${ext}).`, isError: true };
   let buf: Buffer;
   try {
-    buf = readFileSync(p);
+    buf = readSafely(p);
   } catch (e) {
     return { content: `Could not read ${rawPath}: ${errorMessage(e)}`, isError: true };
   }

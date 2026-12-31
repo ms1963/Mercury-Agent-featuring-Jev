@@ -8,10 +8,10 @@
  * spreadsheets), exactly like the pdftotext/unzip extraction path. Every tool degrades gracefully
  * with a clear "install …" message when no engine is available.
  */
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
-import { defineTool, errorMessage, extractText, sniffMime, type AnyTool } from '@mercury/core';
+import { defineTool, errorMessage, extractText, makeFolders, readSafely, sniffMime, withFile, writeSafely, type AnyTool } from '@mercury/core';
 import { handOver } from '../coding/index.js';
 import { runArgv } from '../terminal/backends.js';
 import { arr, bool, num, params, resolvePath, snapshot, str, strEnum, truncate } from '../util.js';
@@ -336,7 +336,7 @@ export const documentRead = defineTool<{ path: string; analyze?: boolean; max_ch
     if (!existsSync(p)) return { content: `No such file: ${a.path}`, isError: true, untrusted: false };
     let text: string;
     try {
-      text = await extractText(p, sniffMime(readFileSync(p).subarray(0, 64), p));
+      text = await withFile(p, (at) => extractText(at, sniffMime(readSafely(p).subarray(0, 64), p)));
     } catch (e) {
       return { content: `Could not read document: ${errorMessage(e)}`, isError: true };
     }
@@ -388,11 +388,11 @@ export const documentWrite = defineTool<{ path: string; content: string; from?: 
     }
     if (existsSync(dest) && !a.overwrite) return { content: `${a.path} already exists. Set overwrite=true to replace it.`, isError: true };
     const from = a.from ?? 'markdown';
-    mkdirSync(dirname(dest), { recursive: true });
+    makeFolders(dirname(dest));
     if (existsSync(dest)) snapshot(ctx, dest, 'document_write');
     // Plain text / markdown targets: write the source directly (strip HTML tags for .txt from HTML source).
     if (ext === 'md' || ext === 'txt') {
-      writeFileSync(dest, a.content);
+      writeSafely(dest, a.content);
       handOver(ctx.folder, dest);
       return { content: `Wrote ${a.path} (${Buffer.byteLength(a.content)} bytes).`, data: { path: a.path, format: ext } };
     }
@@ -404,16 +404,16 @@ export const documentWrite = defineTool<{ path: string; content: string; from?: 
       if (ext === 'pdf') {
         const r = await toPdf(dir, inFile, from);
         if (!r.buf) return { content: `Could not write PDF: ${r.error}`, isError: true };
-        writeFileSync(dest, r.buf);
+        writeSafely(dest, r.buf);
       } else {
         const out = join(dir, `out.${ext}`);
         const argv = ext === 'html' ? ['-f', from, '-t', 'html5', '--standalone', inFile, '-o', out] : ['-f', from, '-t', 'docx', inFile, '-o', out];
         const p = await pandoc(argv, dir);
         if (!p.ok) return { content: `Could not write ${ext.toUpperCase()}: ${p.msg}`, isError: true };
-        copyFileSync(out, dest);
+        writeSafely(dest, readFileSync(out));
       }
       handOver(ctx.folder, dest);
-      return { content: `Wrote ${a.path} (${readFileSync(dest).length} bytes, ${ext}).`, data: { path: a.path, format: ext } };
+      return { content: `Wrote ${a.path} (${readSafely(dest).length} bytes, ${ext}).`, data: { path: a.path, format: ext } };
     } catch (e) {
       return { content: `Could not write document: ${errorMessage(e)}`, isError: true };
     } finally {

@@ -412,10 +412,17 @@ export class Agent {
   /** Take back the changes of one file of a conversation. The next answer is told, for its history says otherwise. */
   undoFile(sessionId: string, file: string, name = file): boolean {
     if (!this.deps.services.checkpoints.undoFile(sessionId, file)) return false;
+    this.noteUndone(sessionId, [name]);
+    return true;
+  }
+
+  /** The person took back changes of these files: tell the next answer. */
+  noteUndone(sessionId: string, names: string[]): void {
     const { episodic } = this.deps.memory;
     const session = episodic.getSession(sessionId);
-    if (session) episodic.updateSession(sessionId, { meta: { ...session.meta, undone: [...new Set([...undoneOf(session.meta), name.replace(/\p{Cc}/gu, ' ')])].slice(-50) } });
-    return true;
+    if (!session || !names.length) return;
+    const plain = names.map((n) => n.replace(/\p{Cc}/gu, ' '));
+    episodic.updateSession(sessionId, { meta: { ...session.meta, undone: [...new Set([...undoneOf(session.meta), ...plain])].slice(-50) } });
   }
 
   /** What the person took back since the last answer, as a text for the prompt. Said once. */
@@ -425,7 +432,7 @@ export class Agent {
     const { undone: _said, ...meta } = session.meta;
     session.meta = meta;
     this.deps.memory.episodic.updateSession(session.id, { meta });
-    return `## Taken back by the user\nSince your last answer the user undid your changes of these files. They are as they were before this conversation; read them again before you work on them, and do not repeat the change unless asked:\n${names.map((n) => `- ${n}`).join('\n')}`;
+    return `## Taken back by the user\nSince your last answer the user took back changes you made to these files. They are not as you left them: read them again before you work on them, and do not repeat the change unless asked:\n${names.map((n) => `- ${n}`).join('\n')}`;
   }
 
   /** The code mode of a run: the one asked for, or that of the conversation. It needs a folder to work on. */

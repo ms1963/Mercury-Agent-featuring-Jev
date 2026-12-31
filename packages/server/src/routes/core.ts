@@ -1,8 +1,8 @@
 /** Core routes: health, auth, users, tokens, chat (SSE), sessions, attachments, voice, approvals. */
-import { copyFileSync, readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { CODE_MODES, SCOPES, audioFormat, countChanges, ensureUserWorkspace, fromJson, isCodeMode, listUserWorkspace, newId, projectFolder, requireProjectFolder, storedCode, withCode, type Attachment, type ChangedFile, type CodeMode, type RunNotes } from '@mercury/core';
+import { CODE_MODES, SCOPES, audioFormat, countChanges, ensureUserWorkspace, fromJson, isCodeMode, listUserWorkspace, newId, projectFolder, requireProjectFolder, storedCode, withCode, writeSafely, type Attachment, type ChangedFile, type CodeMode, type RunNotes } from '@mercury/core';
 import { HttpError, publicError, type Ctx } from '../http.js';
 import { defaultRepoDir, detectServerInstall, getVersionStatus, isUpdateRunning, originWarning, readGithubToken, readOriginUrl, readUpdateProgress, settleProgress, startUpdate, type VersionStatus } from '../self-update.js';
 import { AgentOrchestrator, OrchestratorBusyError } from '../agents/orchestrator.js';
@@ -453,8 +453,10 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     if (session && folder !== undefined) {
       // A folder that is still being filled can be chosen already; a turn there has to wait for it.
       if (folder && !m.folders.list(p).some((f) => f.name === folder && f.state === 'copying')) requireProjectFolder(m.config.dataDir, p.username, folder);
-      const { folder: _old, ...meta } = session.meta;
-      m.memory.episodic.updateSession(id, { meta: folder ? { ...meta, folder } : withCode(meta, undefined) });
+      // What the person allowed was said about the old folder, so only the mode stays.
+      const { folder: old, ...meta } = session.meta;
+      const mode = storedCode(session.meta)?.mode;
+      if (folder !== old) m.memory.episodic.updateSession(id, { meta: withCode(folder ? { ...meta, folder } : meta, folder && mode ? { mode } : undefined) });
     }
     if (code !== undefined) {
       if (code && !m.memory.episodic.getSession(id)?.meta.folder) throw new HttpError(400, 'code mode needs a project folder: choose one first');
@@ -527,7 +529,7 @@ export function registerCoreRoutes(app: FastifyInstance, { m, auth, sse }: Ctx):
     try {
       if (att.path) {
         const ws = ensureUserWorkspace(m.config.dataDir, p.username);
-        copyFileSync(att.path, join(ws, 'uploads', basename(att.path)));
+        writeSafely(join(realpathSync(ws), 'uploads', basename(att.path)), readFileSync(att.path));
       }
     } catch {
       /* workspace copy is best-effort */

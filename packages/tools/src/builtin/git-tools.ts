@@ -34,6 +34,12 @@ function gitErr(r: CommandResult): string {
   return (`${r.stdout}\n${r.stderr}`).trim() || `git exited ${r.exitCode}`;
 }
 
+/** A name that git would take as an option: `-D` as the name of a new branch deletes one. */
+const optionName = (...names: Array<string | undefined>): ReturnType<typeof errorResult> | undefined => {
+  const bad = names.map((n) => n?.trim()).find((n) => n?.startsWith('-'));
+  return bad ? errorResult(`"${bad}" is no name of a branch or commit: names do not start with "-"`) : undefined;
+};
+
 /** Current branch name (or undefined on a detached HEAD / non-repo). */
 async function currentBranch(ctx: ToolContext, cwd: string): Promise<string | undefined> {
   const r = await gitRaw(ctx, ['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
@@ -82,6 +88,8 @@ export const gitBranch = defineTool<{ action: 'create' | 'switch' | 'list' | 'de
     }
 
     if (!name) return errorResult(`action "${a.action}" requires a branch name`);
+    const bad = optionName(name, a.from);
+    if (bad) return bad;
 
     if (a.action === 'create') {
       const args = a.from?.trim() ? ['branch', name, a.from.trim()] : ['branch', name];
@@ -156,6 +164,8 @@ export const gitWorktree = defineTool<{ action: 'add' | 'remove' | 'list'; path?
 
     if (a.action === 'add') {
       const branch = (a.branch ?? '').trim();
+      const bad = optionName(branch);
+      if (bad) return bad;
       // Use -b to create the branch if it does not exist; fall back to a plain checkout otherwise.
       const args = branch ? ['worktree', 'add', '-b', branch, wtPath] : ['worktree', 'add', wtPath];
       let r = await gitRaw(ctx, args, cwd);

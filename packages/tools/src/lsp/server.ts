@@ -3,7 +3,8 @@
  * or the user changed on disk is sent before the next question.
  */
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
+import { readSafely } from '@mercury/core';
 import { basename, posix, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LanguageClient, LanguageServerError, type Position, type Range } from './client.js';
@@ -309,7 +310,7 @@ export class RunningServer {
       doc.used = Date.now();
       if (doc.stamp === stamp) return true;
       doc.stamp = stamp;
-      const text = readFileSync(file, 'utf8');
+      const text = readSafely(file).toString('utf8');
       if (text === doc.text) return true;
       doc.text = text;
       doc.version++;
@@ -321,7 +322,7 @@ export class RunningServer {
     }
     if (this.docs.size >= MAX_OPEN) this.forget([...this.docs].sort((a, b) => a[1].used - b[1].used)[0]![0]);
     const uri = this.uri(file);
-    const text = readFileSync(file, 'utf8');
+    const text = readSafely(file).toString('utf8');
     if (this.known && !this.known.has(file)) {
       this.known.set(file, stamp);
       this.watched(file, 1);

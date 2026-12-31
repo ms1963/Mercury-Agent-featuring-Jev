@@ -7,7 +7,7 @@ Programmieren, nur die dafür nötigen Werkzeuge und Regeln darüber, was es ohn
 
 | Modus | Was geschieht |
 |---|---|
-| Planen | Mercury liest das Projekt, führt seine Prüfungen aus und antwortet mit einem Plan. Es ändert nichts. |
+| Planen | Mercury liest das Projekt, führt seine Prüfungen aus und antwortet mit einem Plan. Es ändert selbst nichts; die Prüfungen sind Skripte des Projekts und dürfen schreiben. |
 | Fragen | Lesen und Prüfungen laufen direkt. Jede Änderung und jeden anderen Befehl sehen Sie vorher und entscheiden. |
 | Auto | Mercury arbeitet selbstständig. Es fragt bei riskanten Befehlen und bevor etwas den Ordner verlässt, zum Beispiel `git push`, ein Pull Request oder `npm publish`. |
 | Chat | Eine normale Unterhaltung mit allen Werkzeugen und den allgemeinen Regeln. |
@@ -49,7 +49,7 @@ Ein großes Modell mit gutem Prompt-Cache lohnt sich hier. Die Zahlen gelten fü
 
 Eine Frage zu einer Datei zeigt die Zeilen, die sich ändern würden. Sie können diese eine Änderung erlauben, alle
 Dateiänderungen erlauben oder ablehnen. Eine Frage zu einem Befehl zeigt den Befehl; "npm test immer erlauben" gilt für jeden Befehl, der
-so beginnt. Riskante Befehle und solche mit einem Pfad außerhalb des Ordners werden immer nur wörtlich erlaubt. Was
+so beginnt, "git push immer erlauben" aber nicht für `--force` oder `--delete`. Riskante Befehle und solche mit einem Pfad außerhalb des Ordners werden immer nur wörtlich erlaubt. Was
 Sie erlauben, gilt für diese Unterhaltung in diesem Ordner und endet, wenn Sie einen anderen Ordner oder Chat wählen.
 
 In Telegram und anderen Messengern antworten Sie mit `approve 7f3a` oder `approve 7f3a always`. Kann niemand
@@ -66,7 +66,7 @@ geprüft und bestanden, fehlgeschlagen oder nicht geprüft.
 ## Änderungen zurücknehmen
 
 `/rollback` nimmt Änderungen an Dateien zurück, auch solche durch einen Befehl wie `sed -i` oder einen Formatierer. Nicht abgedeckt
-sind die git-Historie, von git ignorierte Dateien, `node_modules` und Build-Ergebnisse, Dateien mit Geheimnissen,
+sind die git-Historie, von git ignorierte Dateien, `node_modules` und Build-Ergebnisse, Dateien mit Geheimnissen, Links, geänderte Rechte allein,
 im Hintergrund weiterlaufende Programme sowie Ordner mit mehr als 10.000 Dateien oder 200 MB.
 
 ## Sehen, was sich geändert hat

@@ -11,8 +11,8 @@
  *
  * Dependency-free: Node built-ins + shelling out to the project's own `jupyter` (no jupyter libs bundled).
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
+import { existsSync } from 'node:fs';
+import { defineTool, readSafely, writeSafely, type AnyTool, type ToolContext } from '@mercury/core';
 import type { CommandResult } from '../terminal/backends.js';
 import { prepareMargin, runInPlace } from '../terminal/place.js';
 import { num, params, resolvePath, snapshot, str, strEnum } from '../util.js';
@@ -170,7 +170,7 @@ export const notebookEdit = defineTool<{ path: string; cell_index: number; actio
 
     let nb: Notebook;
     try {
-      nb = JSON.parse(readFileSync(abs, 'utf8')) as Notebook;
+      nb = JSON.parse(readSafely(abs).toString('utf8')) as Notebook;
     } catch (e) {
       return errorResult(`could not parse notebook JSON (${rel}): ${errMsg(e)}`);
     }
@@ -185,7 +185,7 @@ export const notebookEdit = defineTool<{ path: string; cell_index: number; actio
     try {
       snapshot(ctx, abs, `notebook_edit ${a.path}`);
       // Preserve a trailing newline (Jupyter writes one) and 1-space indentation like nbformat.
-      writeFileSync(abs, JSON.stringify(result.nb, null, 1) + '\n');
+      writeSafely(abs, JSON.stringify(result.nb, null, 1) + '\n');
       recordWrite(ctx, abs);
     } catch (e) {
       return errorResult(`could not write notebook (${rel}): ${errMsg(e)}`);
@@ -265,7 +265,7 @@ export const notebookRun = defineTool<{ path: string; cell_index?: number; timeo
     // Re-read the executed notebook and summarise outputs.
     let outputsSummary = '';
     try {
-      const nb = JSON.parse(readFileSync(abs, 'utf8')) as Notebook;
+      const nb = JSON.parse(readSafely(abs).toString('utf8')) as Notebook;
       const parts: string[] = [];
       nb.cells.forEach((cell, i) => {
         if (cell.cell_type !== 'code') return;

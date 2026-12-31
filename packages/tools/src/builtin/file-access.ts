@@ -2,9 +2,9 @@
  * How the file tools reach a file: inside the folder of the run, past the list of protected files, and through
  * the editor when the run was started from one, so that open files there show the change.
  */
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import type { FsBridge, ToolContext } from '@mercury/core';
+import { makeFolders, readSafely, removeSafely, writeSafely, type FsBridge, type ToolContext } from '@mercury/core';
 import { assertAllowed, toWorkspaceRelative } from '../coding/index.js';
 import { resolvePath } from '../util.js';
 
@@ -23,20 +23,20 @@ export function fsBridgeOf(ctx: ToolContext): FsBridge | undefined {
 export async function readText(ctx: ToolContext, abs: string): Promise<string> {
   const bridge = fsBridgeOf(ctx);
   if (bridge?.readText) return bridge.readText(abs);
-  return readFileSync(abs, 'utf8');
+  return readSafely(abs).toString('utf8');
 }
 
 /** Write a text file through the front-end fs bridge when present, else to local disk. Makes missing folders. */
 export async function writeText(ctx: ToolContext, abs: string, content: string): Promise<void> {
-  mkdirSync(dirname(abs), { recursive: true });
+  makeFolders(dirname(abs));
   const bridge = fsBridgeOf(ctx);
   if (bridge?.writeText) return void (await bridge.writeText(abs, content));
-  writeFileSync(abs, content);
+  writeSafely(abs, content);
 }
 
 /** Delete a file, if it is still there. Editors have no way to do that for us and notice it by themselves. */
 export function removeFile(abs: string): void {
-  if (existsSync(abs)) unlinkSync(abs);
+  if (existsSync(abs)) removeSafely(abs);
 }
 
 /**

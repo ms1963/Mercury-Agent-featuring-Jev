@@ -18,6 +18,8 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.8.1 (2026-12-31): review of the work on code (GAPS §2cw).** A security release. See §2cw below.
+
 **v6.8.0 (2026-12-31): changed files, language servers, own copies, CI, the own model for code (GAPS §2cv).** See §2cv below for the design, the
 open points and the tests.
 
@@ -4217,6 +4219,21 @@ file, launchd-label resolution, `defaultRepoDir`, origin parsing and the pure cl
 ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.3.3 untouched), and
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
+
+### §2cw — Release v6.8.1: review of the work on code
+
+- **Why:** modes, questions, checks and undo of v6.6.0 to v6.8.0 were gone through once more in the running program, rule by rule.
+- **Files where commands write** (`security/safe-file.ts`): on Linux the folder is opened and used through `/proc/<pid>/fd`, so that a link put in its
+  place later leads nowhere; files are opened without following a link and without waiting for a pipe. Checkpoints and undo keep the real folder and the
+  rights of a file. On other systems only a check of the folder right before the access is possible.
+- **Commands** (`security/shell-programs.ts`): what a program changes, sends or deletes stands in one table that all modes use. `tests/command-rules.test.ts`
+  has 386 cases.
+- **Prompt cache through Abacus:** for gpt-5.6 and later the service keeps only the system message unless `prompt_cache_options: {mode: 'implicit'}` is sent;
+  `prompt_cache_key` and marks do not help. Sent for type `chatllm` with tools; a service that refuses it is asked once more without. An own value in the
+  parameters of the model wins. This closes the open point of §2cv.
+- **Open:** changed texts from the memory stand in the system message, so the first step after such a message is not cached. `run_checks` in a folder of
+  this computer runs the project's own scripts on the computer in every mode, also Plan. Links and changed rights alone are not restored by `/rollback`.
+- **Tests:** `tests/command-rules.test.ts`, `tests/safe-files.test.ts`, more in `tests/code-mode.test.ts` and `tests/own-copies.test.ts`. The next free anchor is §2cx.
 
 ### §2cv — Release v6.8.0: changed files, language servers, own copies, CI, the own model for code
 

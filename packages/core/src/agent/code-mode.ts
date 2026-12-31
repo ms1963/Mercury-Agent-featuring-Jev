@@ -12,8 +12,8 @@
  * are refused in every permission mode are refused in this one as well.
  */
 import type { MercuryConfig } from '../config/schema.js';
-import { assessCommand } from '../security/commands.js';
-import { actsOutside, commandAllowed, commandKey, deletesOnlyInside, exactKey, isReadOnly, namesOutside } from '../security/shell-words.js';
+import { actsOutside, riskOf } from '../security/shell-programs.js';
+import { commandAllowed, commandKey, exactKey, isReadOnly, namesOutside, secretsFound } from '../security/shell-words.js';
 import { effectiveToolState } from '../tools/tool-state.js';
 import type { RunFolder } from '../workspace/project-folders.js';
 import type { WorkLog } from './finish-check.js';
@@ -172,22 +172,23 @@ function classifyRun(code: Pick<CodeRun, 'mode' | 'allowed'>, tool: ToolInfo, ar
     return allowed.has(key) ? allow('allowed for this conversation') : { decision: 'ask', reason: 'this runs code', remember: { key, kind: 'tool', what: tool.name } };
   }
   const outside = place.contained ? undefined : namesOutside(command, place.folder.dir, place.cwd);
-  if (tool.name === 'terminal' && !outside && isReadOnly(command)) return allow('the command only reads');
-  if (mode === 'plan') return inPlan(outside ? `the command uses ${outside}, which is outside the project folder` : 'the command could change something. Commands that only read (ls, cat, rg, git log, git diff ...) and run_checks work');
+  const secrets = secretsFound(command, place.cwd ?? place.folder.dir);
+  if (tool.name === 'terminal' && !outside && !secrets && isReadOnly(command)) return allow('the command only reads');
+  if (mode === 'plan') {
+    if (secrets) return inPlan(`this search would also print ${secrets}, a file with secrets. Use search_files, or leave it out with --exclude='.env*'`);
+    return inPlan(outside ? `the command uses ${outside}, which is outside the project folder` : 'the command could change something. Commands that only read (ls, cat, rg, git log, git diff ...) and run_checks work');
+  }
 
   const { key, prefix } = commandKey(command);
   const exact: Remember = { key: exactKey(command), kind: 'exact' };
-  const beyond = outside && `the command uses ${outside}, which is outside the project folder`;
-  const known = (remember: Remember): boolean => allowed.has(remember.key) || (remember !== exact && commandAllowed(command, allowed));
-  const decide = (reason: string, remember: Remember): CodeVerdict => (known(remember) ? allow('allowed for this conversation') : { decision: 'ask', reason, remember });
-  // What reaches out of the folder is allowed as it stands, not everything that begins like it.
-  const remember: Remember = prefix && !outside ? { key, kind: 'command', what: prefix } : exact;
-  if (mode === 'ask') return decide(beyond ?? 'this runs a command', remember);
-
-  const risk = assessCommand(command);
-  const risky = risk.level === 'dangerous' && !(risk.reasons.every((r) => r === 'rm -rf') && deletesOnlyInside(command)) ? risk.reasons.join(', ') : undefined;
-  const why = actsOutside(command) ?? (risky && `risky command: ${risky}`) ?? beyond;
-  return why ? decide(why, risky ? exact : remember) : allow('auto mode');
+  const risk = riskOf(command);
+  const why = (risk && `risky command: ${risk}`) ?? (secrets && `this search also prints ${secrets}, a file with secrets`) ?? (outside && `the command uses ${outside}, which is outside the project folder`);
+  // What is risky or reaches out of the folder is allowed as it stands, not everything that begins like it.
+  const remember: Remember = prefix && !why ? { key, kind: 'command', what: prefix } : exact;
+  if (allowed.has(remember.key) || (remember !== exact && commandAllowed(command, allowed))) return allow('allowed for this conversation');
+  if (mode === 'ask') return { decision: 'ask', reason: why ?? 'this runs a command', remember };
+  const reason = why ?? actsOutside(command);
+  return reason ? { decision: 'ask', reason, remember } : allow('auto mode');
 }
 
 // ---------------------------------------------------------------------------------------------------

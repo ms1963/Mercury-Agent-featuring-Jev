@@ -197,7 +197,7 @@ describe('own copies', () => {
     file('d/f.txt', 'f\n');
     const other = realpathSync(mkdtempSync(join(tmpdir(), 'mercury-other-')));
     dirs.push(other);
-    const { answer } = await delegate([{ goal: 'one' }, { goal: 'two' }], { one: [sh(`echo 1 >> d/f.txt; rm -r ${dir}/d; ln -s ${other} ${dir}/d`)], two: [] });
+    const { answer } = await delegate([{ goal: 'one' }, { goal: 'two' }], { one: [sh(`echo 1 >> d/f.txt; mv ${dir}/d ${dir}/e; ln -s ${other} ${dir}/d`)], two: [] });
     expect(readdirSync(other)).toEqual([]);
     expect(lstatSync(join(dir, 'd')).isSymbolicLink()).toBe(true);
     expect(answer).toContain('NOT merged');

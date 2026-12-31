@@ -16,6 +16,7 @@
  * risk gradation so there is a single source of truth for command danger.
  */
 import { assessCommand } from '../security/commands.js';
+import { overwritingPush, programs, withoutDocuments, type Program } from '../security/shell-programs.js';
 
 export type PermissionMode = 'plan' | 'default' | 'auto-edit' | 'yolo';
 export type PermissionDecision = 'allow' | 'ask' | 'deny' | 'defer';
@@ -103,11 +104,25 @@ function commandOf(tool: PermissionToolInfo, args: Record<string, unknown>): str
  */
 const HARD_DENY: Array<[string, RegExp]> = [
   ['recursive delete outside the workspace (rm -rf on /, ~, $HOME or ..)', /\brm\s+(?:(?:-[a-eg-qs-zA-QS-Z]*[rRf][a-zA-Z]*|--(?:recursive|force|no-preserve-root)?)\s+)+(\/|~|\$HOME|\/\*|\.\.)(\s|$)/],
-  ['force git push (rewrites shared history)', /\bgit\s+push\b[^\n]*\s(--force(-with-lease)?\b|-[a-zA-Z]*f[a-zA-Z]*\b)/],
-  ['disk format/overwrite', /\b(mkfs(\.\w+)?|fdisk|parted|wipefs)\b|\bdd\s+[^|]*of=\/dev\//],
+  ['disk overwrite', /\bdd\s+[^|]*of=\/dev\//],
   ['fork bomb', /:\(\)\s*\{\s*:\|:&\s*\};:/],
   ['write to a block device', />\s*\/dev\/(sd|nvme|hd)/],
-  ['system power-off (shutdown/reboot/halt)', /\b(shutdown|reboot|halt|poweroff|init\s+0)\b/],
+];
+
+const DISK = /^(mkfs(\.\w+)?|fdisk|parted|wipefs)$/;
+const POWER = /^(shutdown|reboot|halt|poweroff)$/;
+
+/**
+ * Rules about a program count where a program stands (v6.8.1): `git commit -m "Handle shutdown"`, `cat src/halt.ts`
+ * and a README that mentions a forced push are harmless. When the program is a variable, the words around it decide.
+ */
+const HARD_DENY_PROGRAM: Array<[string, (p: Program, command: string) => boolean]> = [
+  ['force git push (rewrites shared history)', overwritingPush],
+  ['disk format', (p, all) => DISK.test(p.name) || (p.name.startsWith('$') && /\b(mkfs|fdisk|parted|wipefs)\b/.test(all))],
+  [
+    'system power-off (shutdown/reboot/halt)',
+    (p, all) => POWER.test(p.name) || (p.name === 'init' && /^[06]$/.test(p.args[0] ?? '')) || (p.name === 'systemctl' && p.args.some((a) => POWER.test(a))) || (p.name.startsWith('$') && /\b(shutdown|reboot|halt|poweroff)\b/.test(all)),
+  ],
 ];
 
 /**
@@ -130,8 +145,12 @@ export function splitCommand(command: string): string[] {
 
 /** First hard-deny reason matching ANY part of a compound command, or undefined. */
 export function hardDeny(command: string): string | undefined {
-  for (const part of splitCommand(command)) {
+  const text = withoutDocuments(command);
+  for (const part of splitCommand(text)) {
     for (const [why, re] of HARD_DENY) if (re.test(part)) return why;
+  }
+  for (const p of programs(text)) {
+    for (const [why, is] of HARD_DENY_PROGRAM) if (is(p, text)) return why;
   }
   return undefined;
 }

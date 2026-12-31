@@ -10,10 +10,10 @@
  * user, and in a container, which sees nothing but its folder, git would not work in it.
  */
 import { randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { copyFile, link, lstat, mkdir, readdir, readFile, readlink, symlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, sep } from 'node:path';
-import { previewChange, type RunFolder, type ToolContext } from '@mercury/core';
+import { makeFolders, previewChange, readSafely, removeSafely, writeSafely, type RunFolder, type ToolContext } from '@mercury/core';
 import { confine, errMsg, readText, writeText } from '../builtin/file-access.js';
 import { walk } from '../builtin/walk.js';
 import { runInPlace } from '../terminal/place.js';
@@ -210,13 +210,13 @@ async function takeFile(ctx: ToolContext, at: ToolContext, copy: OwnCopy, sign: 
     if (!here) return undefined;
     if (!same) return `${rel}: the subagent deleted it, but it was changed here meanwhile`;
     snapshot(ctx, abs, label);
-    unlinkSync(abs);
+    removeSafely(abs);
     return { path: abs };
   }
   const s = lstatSync(theirs);
   if (!s.isFile()) return `${rel}: a link, which is not taken over`;
-  const data = readFileSync(theirs);
-  if (here && readFileSync(abs).equals(data)) return undefined;
+  const data = readSafely(theirs);
+  if (here && readSafely(abs).equals(data)) return undefined;
   const binary = data.subarray(0, 8000).includes(0);
   let text = binary ? '' : data.toString('utf8');
   let merged = false;
@@ -234,8 +234,8 @@ async function takeFile(ctx: ToolContext, at: ToolContext, copy: OwnCopy, sign: 
   }
   snapshot(ctx, abs, label);
   if (binary) {
-    mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, data);
+    makeFolders(dirname(abs));
+    writeSafely(abs, data);
   } else await writeText(ctx, abs, text);
   if (!here || (here.mode ^ s.mode) & 0o111) chmodSync(abs, s.mode & 0o777);
   return { path: abs, merged };

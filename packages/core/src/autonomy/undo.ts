@@ -14,8 +14,9 @@
  * the receipt.
  */
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { contentNow, modeOf, putBack, readSafely, realFolderOf } from '../security/safe-file.js';
 import type { FileChange } from '../tools/types.js';
 
 /** Tools whose file effects can be captured, and the argument(s) naming their target paths. */
@@ -48,6 +49,10 @@ export interface UndoEntry {
   /** sha256 of the file after the tool ran, or 'absent'. Undefined until finalized. */
   postSha?: string;
   restored?: boolean;
+  /** The folder of the file with all links resolved, as it was before the change. */
+  folder?: string;
+  /** The rights of the original. */
+  mode?: number;
 }
 
 export interface UndoManifest {
@@ -73,6 +78,12 @@ export interface UndoCapture {
 }
 
 const sha = (buf: Buffer | string): string => createHash('sha256').update(buf).digest('hex');
+/** Entries of older versions do not name the folder. */
+const folderOf = (e: UndoEntry): string => e.folder ?? realFolderOf(e.path);
+const stateOf = (e: UndoEntry): string => {
+  const now = contentNow(e.path, folderOf(e));
+  return now ? sha(now) : 'absent';
+};
 const SAFE_RUN = /^[\w-]{1,80}$/;
 const real = (p: string): string => {
   try {
@@ -150,17 +161,19 @@ export class UndoStore {
       if (!ws) return { runId, action, reversible: false, reason: `outside the workspace: ${p}` };
       const rel = relative(ws, abs);
       if (!existsSync(abs)) {
-        fresh.push({ action, tool, path: abs, rel, pre: 'absent' });
+        fresh.push({ action, tool, path: abs, rel, pre: 'absent', folder: realFolderOf(abs) });
         continue;
       }
       const st = statSync(abs);
       if (!st.isFile()) return { runId, action, reversible: false, reason: `not a regular file: ${rel}` };
       if (st.size > MAX_UNDO_BYTES) return { runId, action, reversible: false, reason: `file too large to capture: ${rel}` };
-      const bytes = readFileSync(abs);
+      const folder = realFolderOf(abs);
+      const file = join(folder, basename(abs));
+      const bytes = readSafely(file);
       const blob = `${action}-${fresh.length}.pre`;
       mkdirSync(this.dir(runId), { recursive: true, mode: 0o700 });
       writeFileSync(join(this.dir(runId), blob), bytes, { mode: 0o600 });
-      fresh.push({ action, tool, path: abs, rel, pre: 'file', preSha: sha(bytes), blob });
+      fresh.push({ action, tool, path: abs, rel, pre: 'file', preSha: sha(bytes), blob, folder, mode: modeOf(file) });
     }
     m.entries.push(...fresh);
     this.save(m);
@@ -175,7 +188,7 @@ export class UndoStore {
     if (!m) return;
     for (const e of m.entries) {
       if (e.action !== cap.action || e.postSha !== undefined) continue;
-      e.postSha = existsSync(e.path) && statSync(e.path).isFile() ? sha(readFileSync(e.path)) : 'absent';
+      e.postSha = stateOf(e);
     }
     m.entries = m.entries.filter((e) => !(e.action === cap.action && (e.pre === 'absent' ? e.postSha === 'absent' : e.postSha === e.preSha)));
     this.save(m);
@@ -187,8 +200,8 @@ export class UndoStore {
     const m = this.manifest(runId) ?? { runId, createdAt: new Date().toISOString(), entries: [] };
     mkdirSync(this.dir(runId), { recursive: true, mode: 0o700 });
     changes.forEach((c, i) => {
-      const postSha = existsSync(c.path) && statSync(c.path).isFile() ? sha(readFileSync(c.path)) : 'absent';
-      const entry: UndoEntry = { action, tool, path: c.path, rel: relative(root, c.path), pre: c.before ? 'file' : 'absent', postSha };
+      const entry: UndoEntry = { action, tool, path: c.path, rel: relative(root, c.path), pre: c.before ? 'file' : 'absent', folder: dirname(c.path), mode: c.mode };
+      entry.postSha = stateOf(entry);
       if (c.before) {
         entry.blob = `${action}-s${i}.pre`;
         copyFileSync(c.before, join(this.dir(runId), entry.blob));
@@ -214,17 +227,10 @@ export class UndoStore {
         out.alreadyRestored++;
         continue;
       }
-      const current = existsSync(e.path) && statSync(e.path).isFile() ? sha(readFileSync(e.path)) : 'absent';
-      if (e.postSha !== undefined && current !== e.postSha && !force) {
+      const changed = e.postSha !== undefined && stateOf(e) !== e.postSha && !force;
+      if (changed || !putBack(e.path, folderOf(e), e.pre === 'file' ? { copy: join(this.dir(runId), e.blob!), mode: e.mode } : undefined)) {
         out.conflicts.push(e.rel);
         continue;
-      }
-      if (e.pre === 'absent') {
-        if (current !== 'absent') rmSync(e.path, { force: true });
-      } else {
-        const bytes = readFileSync(join(this.dir(runId), e.blob!));
-        mkdirSync(dirname(e.path), { recursive: true });
-        writeFileSync(e.path, bytes);
       }
       e.restored = true;
       out.restored.push(e.rel);

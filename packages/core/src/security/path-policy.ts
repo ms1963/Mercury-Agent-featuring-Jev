@@ -25,7 +25,7 @@ export class PathPolicyError extends Error {
  * that an agent should never read or clobber, even when they happen to live inside the workspace.
  */
 const DENY_ALL: RegExp[] = [
-  /(^|\/)\.env(\.[^/]*)?$/i, // .env, .env.local, .env.production, ...
+  /(^|\/)\.env(?!\.(?:example|sample|template|dist)$)(\.[^/]*)?$/i, // .env, .env.local, ... but not .env.example, which only shows the names
   /\.pem$/i, // TLS / private keys
   /\.key$/i, // generic private keys (id_ed25519.key, server.key, ...)
   /(^|\/)id_rsa(\.[^/]*)?$/i, // SSH private keys (id_rsa, id_rsa.pub guarded too — never needed)
@@ -48,6 +48,9 @@ const DENY_ALL: RegExp[] = [
 const DENY_WRITE: RegExp[] = [
   /(^|\/)\.git\//i, // anything under .git/ (objects, refs, HEAD, index, hooks, config)
 ];
+
+/** Whether a file with this path holds secrets, as far as its name tells. */
+export const isSecretFile = (path: string): boolean => DENY_ALL.some((re) => re.test(norm(path)));
 
 function norm(p: string): string {
   return p.split(sep).join('/');

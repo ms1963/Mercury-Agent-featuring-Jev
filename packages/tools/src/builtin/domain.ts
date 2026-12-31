@@ -14,8 +14,8 @@
  *
  * Dependency-free: Node built-ins (fs + fetch) plus shelling out to already-installed DB CLIs.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { defineTool, type AnyTool, type ToolContext } from '@mercury/core';
+import { existsSync } from 'node:fs';
+import { defineTool, readSafely, type AnyTool, type ToolContext } from '@mercury/core';
 import { runArgv, type CommandResult } from '../terminal/backends.js';
 import { num, params, resolvePath, str, strEnum } from '../util.js';
 import { assertAllowed, toWorkspaceRelative, limitOutput, ok, errorResult, ownErrorResult } from '../coding/index.js';
@@ -135,7 +135,7 @@ export const viewImage = defineTool<{ path: string }>({
     if (!existsSync(abs)) return errorResult(`image not found: ${rel} — check the path`);
     let buf: Buffer;
     try {
-      buf = readFileSync(abs);
+      buf = readSafely(abs);
     } catch (e) {
       return errorResult(`could not read ${rel}: ${errMsg(e)}`);
     }
