@@ -4230,7 +4230,8 @@ cache token → `v5.11.1`.
   has 386 cases.
 - **Prompt cache through Abacus:** for gpt-5.6 and later the service keeps only the system message unless `prompt_cache_options: {mode: 'implicit'}` is sent;
   `prompt_cache_key` and marks do not help. Sent for type `chatllm` with tools; a service that refuses it is asked once more without. An own value in the
-  parameters of the model wins. This closes the open point of §2cv.
+  parameters of the model wins. This closes the open point of §2cv. The 28 repairs of `evals/code` with gpt-6.2-sol: 28 solved, median 76 s instead of 108 s,
+  13.7 of 15.0 million input tokens from the cache (91%); before 1.8 of 11.0 million (16%).
 - **Open:** changed texts from the memory stand in the system message, so the first step after such a message is not cached. `run_checks` in a folder of
   this computer runs the project's own scripts on the computer in every mode, also Plan. Links and changed rights alone are not restored by `/rollback`.
 - **Tests:** `tests/command-rules.test.ts`, `tests/safe-files.test.ts`, more in `tests/code-mode.test.ts` and `tests/own-copies.test.ts`. The next free anchor is §2cx.
