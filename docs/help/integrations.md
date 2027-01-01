@@ -9,16 +9,17 @@ at connect time, never stored in the config.
 ## Managing integrations
 
 - `mercury mcp presets` — list every preset with its provenance, npm package, required env vars and state.
-- `mercury mcp enable <name> [--name myname] [--connect]` — write the preset into `mcp.servers` as **enabled**.
-- `mercury mcp disable <name>` — set `enabled: false` and disconnect (the config entry is kept).
-- `mercury mcp status` — show connected servers and which configured servers are enabled.
+- `mercury mcp enable <name> [--name myname] [--connect]` — write the preset into `mcp.servers` as **enabled**. `--connect` also tests the connection.
+- `mercury mcp disable <name>` — set `enabled: false`; a running Mercury disconnects it (the config entry is kept).
+- `mercury mcp status` — start every server that is on, show its tools or the reason why it does not connect.
 
-In the Web UI, the admin **Integrations** panel lists all presets with enable/disable buttons and a
-warning when a required env var is unset.
+In the Web UI, the admin **Integrations** panel lists all presets with enable/disable buttons, the
+state (connected, starting, waiting, error) and the variables that are not set yet.
 
-Put secrets in `~/.mercury/.env` (e.g. `SLACK_BOT_TOKEN=…`). After enabling, restart Mercury (or
-reconnect) so `connectAll` picks up the newly enabled server. `mercury mcp enable` reports any
-required variable that is still unset.
+Put secrets in `~/.mercury/.env` (e.g. `SLACK_BOT_TOKEN=…`). A restart is not
+needed: Mercury connects a few seconds after you enabled the server, or as soon as the last missing
+variable is there. Only a variable that already had another value needs a restart. `mercury mcp
+enable` reports any required variable that is still unset.
 
 ## Provenance
 
@@ -52,9 +53,10 @@ to Mercury's taint tracking and approval policy.
 ## Example
 
 ```console
-$ export SLACK_BOT_TOKEN=xoxb-… SLACK_TEAM_ID=T0123
 $ mercury mcp enable slack
-enabled preset 'slack' as mcp server 'slack'
+Enabled MCP server "slack" from preset "slack" (saved to config, enabled=true).
+⚠ Set these env vars in ~/.mercury/.env (placeholders left in config): SLACK_BOT_TOKEN, SLACK_TEAM_ID
+A running Mercury connects to it once they are set, within a few seconds.
 $ mercury mcp status
 $ mercury mcp disable slack
 ```

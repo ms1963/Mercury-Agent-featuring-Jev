@@ -18,14 +18,14 @@ const css = readFileSync(join(pub, 'styles.css'), 'utf8');
 const html = readFileSync(join(pub, 'index.html'), 'utf8');
 
 describe('cache-bust', () => {
-  it('bumps the stylesheet version to v=v6.9.2 and drops the old v=v6.9.1', () => {
-    expect(html).toMatch(/styles\.css\?v=v6\.9\.2/);
-    expect(html).not.toMatch(/styles\.css\?v=v6.9.1/);
+  it('bumps the stylesheet version to v=v6.9.3 and drops the old v=v6.9.2', () => {
+    expect(html).toMatch(/styles\.css\?v=v6\.9\.3/);
+    expect(html).not.toMatch(/styles\.css\?v=v6.9.2/);
   });
-  it('cache-busts every logo/icon reference with ?v=6.9.2 (new logo in v5.15.0)', () => {
+  it('cache-busts every logo/icon reference with ?v=6.9.3 (new logo in v5.15.0)', () => {
     const refs = html.match(/\/mercury_agent\.png[^"]*/g) || [];
     expect(refs.length).toBe(5);
-    for (const r of refs) expect(r).toBe('/mercury_agent.png?v=6.9.2');
+    for (const r of refs) expect(r).toBe('/mercury_agent.png?v=6.9.3');
   });
 });
 

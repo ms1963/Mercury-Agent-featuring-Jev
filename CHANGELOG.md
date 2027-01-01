@@ -7,6 +7,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.9.3] - 2027-01-01
+
+New tools, skills and MCP servers count while Mercury runs, without a restart.
+
+### Added
+- A new, changed or deleted tool folder or skill counts after two to three seconds. A new MCP server in `config.yaml` or `mcp.json` is connected, a
+  changed one connected again, a deleted one disconnected.
+- `~/.mercury/mcp.json` is read, in the `mcpServers` form that many programs use.
+- A tool whose `requires` names a program that is not installed is left out. `mercury tools`, `mercury doctor` and the panel **Tools & MCP** name the tool and
+  the program.
+- The [developer guide](docs/DEVELOPER_GUIDE.md#ten-ways-to-add-a-tool) shows the ten ways to add a tool and says when a change counts.
+
+### Changed
+- The panels **Integrations** and **Tools & MCP** show the state of each MCP server (connected, starting, waiting, error) and the variables that are missing.
+
+### Fixed
+- Tools of an add-in were never loaded.
+- `mercury mcp enable <name>` and the button **Enable** had no effect on a running server.
+- `--connect` and `--json` did nothing when they stood last in `mercury mcp`, `learn`, `bundle` and `team`.
+- `mercury mcp status` never showed a connection or an error.
+- `${NAME}` and `${SECRET:name}` in an MCP entry were not always replaced, and a replaced value could be written into `config.yaml`.
+- A server that was switched off while it started stayed connected.
+- A tool program that ended without reading its input could stop Mercury.
+- The list of tools in the web interface could be five minutes old.
+
+### Security
+- Tool folders and MCP entries that the file tools of an agent can write are read only at the start. A model cannot bring a program of its own to run that way.
+
 ## [6.9.2] - 2026-12-31
 
 A guide for Mercury as a code agent inside an editor.

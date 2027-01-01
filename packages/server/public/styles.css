@@ -715,6 +715,25 @@ details.tool-cat[open] > .cat-summary::before { transform: rotate(45deg); }
 .cat-setall .tl-seg { border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .cat-setall .tl-seg + .tl-seg { margin-left: 4px; }
 
+/* Tools of the tool folders that cannot run here, below the categories. */
+.tools-left-out {
+  display: grid; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3) var(--space-4);
+  background: var(--elev); border: 1px dashed var(--border); border-radius: var(--radius-md); color: var(--muted);
+}
+.tools-left-out-list { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+/* A program or variable that is not there yet. */
+code.is-missing { background: #fef3c7; color: #92400e; }
+[data-theme="dark"] code.is-missing { background: #4a3a17; color: #fcd34d; }
+
+/* Integrations: the description gets the room, the buttons stand in one line on the right. */
+.int-table td { padding-top: var(--space-3); padding-bottom: var(--space-3); vertical-align: middle; }
+.int-table td:first-child { width: 46%; }
+.int-table td:first-child code { display: inline-block; margin-top: var(--space-1); }
+.int-table .badge, .int-table .int-env { white-space: nowrap; }
+.int-table .int-env { display: grid; gap: var(--space-1); }
+.int-table td:last-child { text-align: right; }
+.int-table td:last-child button { min-width: 104px; }
+
 /* Traffic-light legend card above the categories. */
 .tools-legend { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
 .tools-legend-title { font-weight: 700; color: var(--text); }

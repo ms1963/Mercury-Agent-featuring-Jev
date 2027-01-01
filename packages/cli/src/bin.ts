@@ -82,7 +82,9 @@ Usage: mercury <command> [options]
                             MCP connections & optional integrations. 'presets' lists all curated
                             connectors (Slack, Notion, Postgres, Playwright, …) with provenance,
                             required env vars and on/off state; all are DISABLED by default.
-                            'enable <preset>' turns one on, 'disable <server>' turns it off.
+                            'enable <preset>' turns one on, 'disable <server>' turns it off; a running
+                            Mercury follows within a few seconds. '--connect' also tests the connection,
+                            'status' starts every server that is on and shows its tools or its error.
   acp [serve|info|methods]  Expose Mercury over the Agent Client Protocol (ACP) for editors/IDEs.
                             'serve' runs the stdio JSON-RPC server (launched by an ACP client);
                             'info'/'methods' show the protocol surface. Complements 'mcp serve'.

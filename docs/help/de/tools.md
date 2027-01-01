@@ -95,6 +95,8 @@ Mercury mitliefert:
 **Polyglott-Tools**: Jeder Ordner mit einem `tool.json`-Manifest in `<repo>/tools`, `~/.mercury/tools`
 oder `tools.polyglotDirs` wird zu einem Tool. Argumente kommen als JSON über stdin an; geben Sie
 reinen Text oder `{"content": "...", "isError": false}` aus. Erstellen Sie eines mit `mercury new tool mytool --lang python`.
+Ein laufendes Mercury lädt es nach wenigen Sekunden. Ein Tool, das ein nicht installiertes Programm braucht, wird
+ausgelassen und unter der Liste genannt.
 
 **Web-Lesen (`web_read`)**: ruft eine Webseite ab und extrahiert ihren Hauptinhalt (entfernt
 Navigation, Kopf-/Fußzeile, Formulare). Es hat die Risikostufe `moderate`, ist als sensibel

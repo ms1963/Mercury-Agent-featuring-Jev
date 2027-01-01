@@ -4,7 +4,7 @@
  * {@link SynthRegistry} is the PURE in-memory store of {@link SynthesizedToolRecord}s with the
  * approval lifecycle (pending → approved / denied). The fs helpers below persist an APPROVED tool as
  * a polyglot tool folder (`tool.json` + the implementation) plus a sidecar metadata file, so the
- * capability survives restarts: the existing polyglot loader (`registerPolyglotTools`) picks it up,
+ * capability survives restarts: the existing polyglot loader (`ToolFolders`) picks it up,
  * runs it OUT-OF-PROCESS behind the sandbox boundary (scrubbed env, no network unless declared,
  * timeout, fingerprint-pinned), and NEVER eval's it in the main runtime.
  *

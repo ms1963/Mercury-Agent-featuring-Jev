@@ -87,7 +87,9 @@ The `exec` toolset runs arbitrary programs on the host, so it is the most danger
 
 **Polyglot tools**: any folder with a `tool.json` manifest in `<repo>/tools`, `~/.mercury/tools`
 or `tools.polyglotDirs` becomes a tool. Arguments arrive as JSON on stdin; print plain text or
-`{"content": "...", "isError": false}`. Scaffold one with `mercury new tool mytool --lang python`.
+`{"content": "...", "isError": false}`. Scaffold one with `mercury new tool mytool --lang python`. A running
+Mercury loads it within a few seconds. A tool that needs a program which is not installed is left out and named
+below the list.
 
 **Web read (`web_read`)**: fetches a web page and extracts its main text content (strips nav,
 header, footer, forms). It is risk `moderate`, marked sensitive, and runs behind the existing

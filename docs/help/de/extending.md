@@ -27,5 +27,11 @@ lauffähiges Grundgerüst, sodass du Funktionen hinzufügst, ohne den Kern anzuf
 - Hooks erlauben Logik an Lebenszyklus-Punkten (`mercury help hooks`); das Self-Extension-Subsystem
   kann bei Bedarf Tools synthetisieren (`mercury help selfextend`, standardmäßig aus).
 
-Die vollständige Anleitung, Schnittstellen und Beispiele findest du in `docs/DEVELOPER_GUIDE.md` im
-Repository.
+## Ab wann eine Erweiterung zählt
+
+Neue, geänderte und gelöschte Tools und Skills zählen nach zwei bis drei Sekunden, MCP-Server ebenso. Ein neues
+Add-in, ein Plugin und ein Adapter brauchen einen Neustart. Ein Tool, dessen `requires` ein nicht installiertes
+Programm nennt, wird ausgelassen; `mercury tools` und `mercury doctor` nennen es.
+
+Die vollständige Anleitung, die zehn Wege zu einem neuen Tool, Schnittstellen und Beispiele findest du in
+`docs/DEVELOPER_GUIDE.md` im Repository.

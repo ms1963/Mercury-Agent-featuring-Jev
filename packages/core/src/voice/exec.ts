@@ -31,6 +31,8 @@ export async function runTemplate(template: string, vars: Record<string, string>
       if (code === 0) resolve({ stdout });
       else reject(new MercuryError(`Voice command exited ${code}: ${stderr.slice(0, 500)}`, 'voice_command', 'voice'));
     });
+    // The program may end without reading everything; its exit code says what happened.
+    child.stdin.on('error', () => undefined);
     if (stdin) child.stdin.write(stdin);
     child.stdin.end();
   });

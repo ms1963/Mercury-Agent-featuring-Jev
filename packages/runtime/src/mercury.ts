@@ -122,6 +122,7 @@ import {
   type DecisionEngineStatus,
   type LoadedPlugin,
   type Logger,
+  type McpServerConfig,
   type MercuryConfig,
   type Plugin,
   type Principal,
@@ -142,9 +143,10 @@ import {
   createProviderHttpClientFactory,
   redactOutbound,
 } from '@mercury/core';
-import { registerBuiltinTools, registerPolyglotTools, makeProtocolRunner, makeSynthRunners, describeToolEnvironment, discoverChecks, gitText, LanguageServers, ProcessManager, setEnvPassthrough } from '@mercury/tools';
+import { registerBuiltinTools, ToolFolders, type UnavailableTool, makeProtocolRunner, makeSynthRunners, describeToolEnvironment, discoverChecks, gitText, LanguageServers, ProcessManager, setEnvPassthrough } from '@mercury/tools';
 import { ProjectFolders } from './folders.js';
 import { McpClientManager } from '@mercury/mcp';
+import { McpFiles } from './mcp-files.js';
 import { Gateway, registerAdapterType, type Adapter, type HttpTransport } from '@mercury/gateway';
 import { createAcpAgent, createLspAgent, createBackend } from './backend.js';
 
@@ -343,6 +345,10 @@ export class Mercury {
   private pluginTools = new Map<string, string[]>();
   private pluginObjects = new Map<string, Plugin>();
   private cleanups: Array<() => void> = [];
+  private readonly toolFolders: ToolFolders;
+  /** The files with MCP servers, followed while the services run. */
+  readonly mcpFiles: McpFiles;
+  private readonly isolated: boolean;
   private decisionChain: DecisionProvider[] = [];
 
   constructor(readonly config: MercuryConfig, readonly configFile: string | undefined, opts: CreateOptions = {}) {
@@ -455,6 +461,15 @@ export class Mercury {
     this.voice = new VoiceService(config);
     this.attachments = new AttachmentStore(config, this.db, this.voice, this.hooks);
     this.jail = new PathJail(config.tools.jail.roots.length ? config.tools.jail.roots : [process.cwd(), join(dataDir, 'workspace')], config.tools.jail.allowOutside, [dataDir]);
+    this.toolFolders = new ToolFolders(this.tools, {
+      config,
+      places: () => this.polyglotDirs(),
+      // syncSynthesized() looks at this one, together with the records that belong to it.
+      notWatched: () => [this.synthDir],
+      onError: (e) => this.logger.warn('tool folder', { error: e }),
+      // Folders the file tools can write are host-gated and tamper-pinned (see PolyglotLoadOptions).
+      isWritable: (d) => this.jail.contains(d),
+    });
     this.debug = new DebugController(this.bus, config.debug);
     this.guardrails = new Guardrails(config, this.judgment, this.bus);
     this.personalities = new Personalities([join(this.assets, 'personalities'), join(dataDir, 'personalities')], () => this.addins.personalities);
@@ -469,7 +484,9 @@ export class Mercury {
       // Learning always runs; only honour the master profile/learn switches.
       if (config.profile.enabled && config.profile.learnFromReflection) this.profileLearner.recordObservations(observations, provenance);
     });
-    this.mcp = new McpClientManager(this.tools, this.logger, this.llm);
+    this.mcp = new McpClientManager(this.tools, this.logger, this.llm, (cfg) => this.withSecrets(cfg));
+    this.mcpFiles = new McpFiles({ config, configFile, overrides: opts.overrides, mcp: this.mcp, jail: this.jail, logger: this.logger });
+    this.isolated = opts.isolated === true;
 
     // LLM-Wiki subsystem. The LLM work is injected as a WikiLlm backed by the real
     // LLMService (so it inherits the circuit-breaker + retry); tests inject a
@@ -887,6 +904,9 @@ export class Mercury {
     const { config } = this;
     this.reloadPolyglotTools();
     await this.loadPlugins();
+    // Tool folders and skills count without a restart, in a chat on the command line as well.
+    this.cleanups.push(this.toolFolders.watch());
+    this.skills.watch((e) => this.logger.warn('skills: reading them again failed', { error: errorMessage(e) }));
     this.reportMemoryProvider();
     if (opts.services === false) return;
     // Provider copies of facts deleted while the provider was unreachable or not selected.
@@ -939,6 +959,7 @@ export class Mercury {
       }
       this.scheduler.start(); // ensure the digest cron fires even if the generic scheduler is off
     }
+    if (!this.isolated) this.cleanups.push(this.mcpFiles.watch());
     await this.connectMcpServers();
     if (config.gateway.enabled) await this.gateway.start();
   }
@@ -949,22 +970,25 @@ export class Mercury {
    * disconnected. A server that cannot be reached is logged and shown with its error, never thrown.
    */
   async connectMcpServers(previous: string[] = []): Promise<void> {
-    const { config } = this;
-    // Resolve `${SECRET:...}` references in MCP server configs at connect time (coexists with the preset
-    // `${ENV_VAR}` substitution — this only ever touches `${SECRET:...}`). Never log secret values; on an
-    // unresolved reference, leave it in place and log only the COUNT so the failure is visible.
-    let mcpServers = config.mcp.servers;
+    const { servers } = this.config.mcp;
+    for (const name of previous) if (!servers[name]?.enabled) await this.mcp.disconnect(name);
+    await this.mcp.connectAll(servers).catch((e: unknown) => this.logger.warn('mcp connect failed', { error: String(e) }));
+  }
+
+  /**
+   * An MCP server entry with its `${SECRET:...}` references replaced, for one connection. Secret values are
+   * never logged or kept; a reference that cannot be resolved stays in place, and only the count is logged.
+   */
+  private withSecrets(cfg: McpServerConfig): McpServerConfig {
     try {
-      const resolver = secretResolverFromConfig(config.secrets, { runner: defaultSecretRunner });
-      const expanded = expandSecretsDeep(config.mcp.servers, resolver);
-      mcpServers = expanded.value;
+      const expanded = expandSecretsDeep(cfg, secretResolverFromConfig(this.config.secrets, { runner: defaultSecretRunner }));
       const unresolved = expanded.refs.filter((r) => !r.resolved).length;
       if (unresolved > 0) this.logger.warn('mcp secret references unresolved', { count: unresolved });
+      return expanded.value;
     } catch (e) {
       this.logger.warn('mcp secret resolution failed', { error: String(e) });
+      return cfg;
     }
-    for (const name of previous) if (!mcpServers[name]?.enabled) await this.mcp.disconnect(name);
-    await this.mcp.connectAll(mcpServers).catch((e: unknown) => this.logger.warn('mcp connect failed', { error: String(e) }));
   }
 
   /** Resolved directory where approved synthesized tools are persisted as polyglot folders. */
@@ -985,16 +1009,17 @@ export class Mercury {
   }
 
   /**
-   * Load all polyglot tools again. It has to be ALL folders: the loader first removes every polyglot
-   * tool, so loading only the folder of the new tool made all others disappear until the next restart.
+   * Load all polyglot tools again. It has to be ALL folders: loading only the folder of the new tool made
+   * all others disappear until the next restart. `approved` is the folder of a tool that was just approved.
    */
-  private reloadPolyglotTools(): void {
-    registerPolyglotTools(this.tools, this.polyglotDirs(), {
-      onError: (e) => this.logger.warn('polyglot tool', { error: e }),
-      // Folders the file tools can write are host-gated and tamper-pinned (see PolyglotLoadOptions).
-      isWritable: (d) => this.jail.contains(d),
-    });
+  private reloadPolyglotTools(approved?: string): void {
+    this.toolFolders.load(approved);
     this.synthState = this.synthSignature();
+  }
+
+  /** Installed tools that are left out because a program they need is not on this computer. */
+  get unavailableTools(): UnavailableTool[] {
+    return this.toolFolders.unavailable;
   }
 
   /** What is on disk in the folder of synthesized tools, cheap enough to look at before every run. */
@@ -1071,7 +1096,7 @@ export class Mercury {
     } catch (err) {
       return `approved but persist failed: ${errorMessage(err)}`;
     }
-    this.reloadPolyglotTools();
+    this.reloadPolyglotTools(join(this.synthDir, record.draft.name));
     return this.tools.get(record.draft.name)?.toolset === 'synth' ? undefined : 'the tool was saved but could not be loaded';
   }
 
@@ -1412,8 +1437,9 @@ export class Mercury {
 }
 
 export async function createMercury(opts: CreateOptions = {}): Promise<Mercury> {
-  const { config, file } = loadConfig({ file: opts.configFile, overrides: opts.overrides, isolated: opts.isolated });
+  const { config, file, problems } = loadConfig({ file: opts.configFile, overrides: opts.overrides, isolated: opts.isolated });
   const m = new Mercury(config, file, opts);
+  for (const problem of problems) m.logger.warn('mcp.json', { problem });
   await m.start({ services: opts.startServices !== false });
   return m;
 }

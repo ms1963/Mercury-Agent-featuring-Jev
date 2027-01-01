@@ -2,7 +2,7 @@
 
 Mercury ist sowohl ein MCP-**Client** als auch ein MCP-**Server**.
 
-- Client: Fügen Sie Server unter `mcp.servers` in der Konfiguration oder im Panel „Tools & MCP" hinzu (stdio-Befehl oder HTTP-URL). Ihre Tools erscheinen als `mcp_<server>_<tool>`.
+- Client: Fügen Sie Server unter `mcp.servers` in der Konfiguration, in `~/.mercury/mcp.json` oder im Panel „Werkzeuge & MCP" hinzu (stdio-Befehl oder HTTP-URL). Ein laufendes Mercury verbindet sich nach wenigen Sekunden, ohne Neustart. Ihre Tools erscheinen als `mcp_<server>_<tool>`.
 - Server: `mercury serve` stellt die Tools von Mercury unter `/mcp` bereit (streambares HTTP). Erstellen Sie ein Token mit dem Scope `mcp`: `mercury token create claude --scopes mcp`, und senden Sie dann `Authorization: Bearer mrc_…`.
 - Stdio: `mercury mcp serve` für Desktop-Clients.
 
@@ -13,17 +13,17 @@ Die Kern-Presets sind `filesystem`, `fetch`, `github`, `git`, `sqlite`; dazu kom
 Integrationen** — siehe das eigene Hilfethema `integrations`. Verwaltung:
 
 - `mercury mcp presets` — listet jedes Preset mit Herkunft, benötigten Umgebungsvariablen und Zustand auf.
-- `mercury mcp status` — zeigt verbundene Server sowie welche konfigurierten Server aktiviert sind.
+- `mercury mcp status` — startet jeden eingeschalteten Server und zeigt seine Tools oder den Grund, warum er sich nicht verbindet.
 - `mercury mcp enable <preset> [--name myname] [--connect]` — schreibt ein Preset in `mcp.servers`
-  und markiert es als **aktiviert**.
-- `mercury mcp disable <server>` — setzt `enabled: false` und trennt die Verbindung (die Konfiguration bleibt erhalten).
+  und markiert es als **aktiviert**. `--connect` prüft zusätzlich die Verbindung.
+- `mercury mcp disable <server>` — setzt `enabled: false`; ein laufendes Mercury trennt die Verbindung (die Konfiguration bleibt erhalten).
 
 Jedes Preset ist **standardmäßig deaktiviert** — das Aktivieren ist immer eine ausdrückliche Aktion,
 und `connectAll` überspringt jeden Server, dessen `enabled` false ist. Presets enthalten niemals
 Geheimnisse. Sie verweisen auf Platzhalter wie `${GITHUB_TOKEN}`, `${SLACK_BOT_TOKEN}` oder
 `${POSTGRES_URL}`, die beim Verbinden aus der Umgebung aufgelöst werden; legen Sie sie in
 `~/.mercury/.env` ab. `mercury mcp enable` meldet alle erforderlichen Variablen, die nicht gesetzt
-sind. Alle Preset-Server werden als `untrusted` registriert — ihre Tool-Ausgabe gilt als nicht
+sind; Mercury verbindet sich, sobald sie dort stehen. Alle Preset-Server werden als `untrusted` registriert — ihre Tool-Ausgabe gilt als nicht
 vertrauenswürdig und unterliegt weiterhin Richtlinie/Freigabe.
 
 ## ppt-mcp verbinden (macOS)
@@ -63,7 +63,7 @@ unterliegen weiterhin Mercurys Richtlinien-/Freigaberegeln.
 
 ## Server speichern, bearbeiten und löschen
 
-- `POST /api/mcp` mit `persist: true` speichert einen eigenen Server in `config.yaml`.
+- `POST /api/mcp` mit `persist: true` speichert einen eigenen Server in `config.yaml`. Ein Server, der in `mcp.json` steht, wird dort geändert.
 - `PUT /api/mcp/:name` (Web UI **Bearbeiten**) ändert die Konfiguration und verbindet neu.
   Zugangsdaten kommen maskiert zurück, und ein maskierter Wert behält das gespeicherte Geheimnis.
 - `DELETE /api/mcp/:name` entfernt einen gespeicherten eigenen Server aus der Konfiguration; ein

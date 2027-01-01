@@ -279,6 +279,34 @@ function substitute(value: string, env: Record<string, string | undefined>, miss
   });
 }
 
+/** Replace the `${NAME}` placeholders in every field of a server that may hold one. */
+function fill(cfg: McpServerConfig, one: (value: string, where: 'args' | 'field') => string): McpServerConfig {
+  const map = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, one(v, 'field')]));
+  return {
+    ...cfg,
+    command: cfg.command ? one(cfg.command, 'field') : cfg.command,
+    url: cfg.url ? one(cfg.url, 'field') : cfg.url,
+    args: cfg.args.map((a) => one(a, 'args')),
+    env: map(cfg.env),
+    headers: map(cfg.headers),
+  };
+}
+
+/**
+ * The server as it is started: every `${NAME}` replaced by the environment variable of that name, and the
+ * names that are not set. Two things in `args` are left to the program: a variable the server gets through
+ * its own `env`, and an unknown name inside a longer text, which may be a line for a shell.
+ */
+export function resolveServerEnv(cfg: McpServerConfig, env: Record<string, string | undefined> = process.env): { config: McpServerConfig; missing: string[] } {
+  const missing = new Set<string>();
+  const config = fill(cfg, (value, where) => {
+    if (where === 'field') return substitute(value, env, missing);
+    const own = Object.fromEntries(Object.keys(cfg.env).map((k) => [k, `\${${k}}`]));
+    return substitute(value, { ...env, ...own }, /\s/.test(value) ? new Set() : missing);
+  });
+  return { config, missing: [...missing] };
+}
+
 export interface ResolvedPreset {
   name: string;
   config: McpServerConfig;
@@ -293,15 +321,7 @@ export interface ResolvedPreset {
  */
 export function resolvePreset(preset: McpPreset, env: Record<string, string | undefined> = process.env): ResolvedPreset {
   const missing = new Set<string>();
-  const cfg = preset.config;
-  const resolved: McpServerConfig = {
-    ...cfg,
-    command: cfg.command ? substitute(cfg.command, env, missing) : cfg.command,
-    url: cfg.url ? substitute(cfg.url, env, missing) : cfg.url,
-    args: cfg.args.map((a) => substitute(a, env, missing)),
-    env: Object.fromEntries(Object.entries(cfg.env).map(([k, v]) => [k, substitute(v, env, missing)])),
-    headers: Object.fromEntries(Object.entries(cfg.headers).map(([k, v]) => [k, substitute(v, env, missing)])),
-  };
+  const resolved = fill(preset.config, (value) => substitute(value, env, missing));
   for (const key of preset.requiredEnv) if (env[key] === undefined || env[key] === '') missing.add(key);
   return { name: preset.name, config: resolved, missingEnv: [...missing] };
 }

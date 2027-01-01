@@ -4,7 +4,7 @@ export interface Args {
   flags: Record<string, string | boolean>;
 }
 
-const BOOLEAN = new Set(['json', 'help', 'yes', 'no-services', 'stream', 'watch', 'admin', 'force', 'delta', 'no-llm', 'approve', 'npm', 'mcp', 'plugins', 'include-secrets', 'empty', 'all', 'build', 'use', 'purge', 'reveal', 'show-proposals', 'dot', 'no-approval', 'disabled', 'check', 'dry-run', 'no-folder', 'plan', 'ask', 'auto', 'ci', 'stdin', 'allow-unchecked']);
+const BOOLEAN = new Set(['json', 'help', 'yes', 'no-services', 'stream', 'watch', 'admin', 'force', 'delta', 'no-llm', 'approve', 'npm', 'mcp', 'plugins', 'include-secrets', 'empty', 'all', 'build', 'use', 'purge', 'reveal', 'show-proposals', 'dot', 'no-approval', 'disabled', 'check', 'dry-run', 'no-folder', 'plan', 'ask', 'auto', 'ci', 'stdin', 'allow-unchecked', 'connect']);
 
 export function parseArgs(argv: string[]): Args {
   const out: Args = { _: [], flags: {} };
@@ -26,3 +26,6 @@ export function parseArgs(argv: string[]): Args {
 }
 
 export const flag = (a: Args, k: string): string | undefined => (typeof a.flags[k] === 'string' ? (a.flags[k] as string) : undefined);
+
+/** A switch such as `--json`. It has no value, so flag() does not see it. */
+export const isOn = (a: Args, k: string): boolean => a.flags[k] === true || a.flags[k] === 'true';

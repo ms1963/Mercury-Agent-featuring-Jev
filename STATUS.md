@@ -1,11 +1,11 @@
-# Mercury — Build Status (honest snapshot, 2026-12-31, through v6.9.2)
+# Mercury — Build Status (honest snapshot, 2026-12-31, through v6.9.3)
 
 This file says what is tested and what is not. "Offline-tested" means covered by the vitest suite
 (mock LLM, mocked HTTP), not run against the real service. "Live" means it was exercised on the
 running deployment (Linux VM, systemd unit `mercury`, OpenRouter) and the evidence is
 recorded in [docs/CHANGELOG_DETAILS.md](docs/CHANGELOG_DETAILS.md) or quoted here.
 
-Gates for v6.9.2: `npx eslint .` exits 0; `npm run build` passes; vitest: 173 files, 4016 tests, 4013 passed, 0 failed, 3 skipped
+Gates for v6.9.3: `npx eslint .` exits 0; `npm run build` passes; vitest: 173 files, 4016 tests, 4013 passed, 0 failed, 3 skipped
 (one full run).
 
 This file describes the current release only. What earlier releases changed and how they were tested is in
@@ -88,7 +88,8 @@ Tested here means covered by the vitest suite (`tests/`) and/or run by hand in t
 | Audit log (auth/authz events) | tests (`tests/audit.test.ts`, 20): successful login (`auth.login`) and each failure branch (`auth.login_failed` with reason `unknown_user` / `bad_password` / `account_disabled`, attempted password never stored), token issue/revoke (`token.issue` / `token.revoke`, no double-log on repeat revoke), pairing approve/reject (`pairing.approve` / `pairing.reject`), filtered+paginated `AuditLog.query` (exact + dotted-prefix action match, actor filter, `since` window, `total`, limit clamping), and tamper-evident chain `verify()`; user lifecycle (`user.register` / `user.update` / `user.delete`) audited at the service layer so CLI admin ops are captured too, each with the operating principal. Server test: `GET /api/audit` is admin-only (403 for a plain user) and honours `?action=` filters |
 | Guardrails / prompt injection | tests: heuristic detection vs benign text, untrusted input blocked (authenticated user only warned), tool output screened completely in overlapping pieces and withheld when it could not be checked, spotlight markers, secret redaction + canary leak detection, dangerous shell commands, path jail, webhook HMAC |
 | Jev decision provider | tests with **mocked HTTP**: request/answer parsing, retry on transient errors, fail fast on 4xx, a refusal, a missing answer or an unknown option counts as a failure, fallback chain to next provider |
-| MCP | tests: in-memory client↔server roundtrip (list + call `mercury_calculator`), HTTP `/mcp` initialize only with `mcp` scope |
+| MCP | tests: in-memory client↔server roundtrip (list + call `mercury_calculator`), HTTP `/mcp` initialize only with `mcp` scope; servers in `config.yaml`, `mcp.json` and `.env` followed while Mercury runs (`tests/mcp-files.test.ts`) |
+| Tool folders | tests (`tests/tool-folders.test.ts`): new, changed and deleted folders count without a restart, `requires`, add-ins, built programs, folders the file tools can write |
 | Gateway | tests: webhook signature rejection, pairing code for unknown user → admin approval → identity linked → conversation continues; Telegram adapter (MockTransport) polls, transcribes a voice memo (mock STT), replies; Slack bad signature rejected |
 | HTTP server | tests: health + UI, first user admin/second user, auth + admin-only routes, chat JSON + SSE, attachment upload, management lists, `/metrics` |
 | CLI (manual) | `mercury chat "hello"` → `Echo: hello` (exit 0); `chat 'call:calculator {"expression":"6*7"}'` → 42; `help`, `doctor`, `skills list`, `workflow list`, `tools list`, `plugins` |

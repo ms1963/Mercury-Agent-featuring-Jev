@@ -282,10 +282,13 @@ The nineteenth is `tavily`, a search service, with `TAVILY_API_KEY`. Who makes e
 
 ```bash
 mercury mcp presets                  # all entries, with what is missing
-mercury mcp enable notion --connect  # switch on and connect now
-mercury mcp status                   # what is connected
+mercury mcp enable notion            # switch on
+mercury mcp enable notion --connect  # switch on and test the connection
+mercury mcp status                   # start every server that is on, show its tools or its error
 mercury mcp disable notion           # switch off, keep the settings
 ```
+
+A Mercury that is running follows these commands within a few seconds; it needs no restart. If a variable is missing, the entry waits: write the variable into `~/.mercury/.env`, and Mercury connects as soon as it is there. Only a variable that already had another value needs a restart. When a variable is already set while you run `mercury mcp enable`, its value is written into `config.yaml`; leave it out of your terminal and write it into `.env` if you do not want that.
 
 The entries need `npx`, which belongs to Node.js. `fetch` and `git` need `uvx`, which belongs to [uv](https://docs.astral.sh/uv/). In the web interface the same is in the panel **Integrations**.
 
@@ -295,22 +298,26 @@ The entries need `npx`, which belongs to Node.js. `fetch` and `git` need `uvx`, 
 mercury config set mcp.servers.powerpoint '{"command":"uvx","args":["ppt-mcp"],"enabled":true}'
 ```
 
-The panel **Tools & MCP** has a form for it. A third way is the file `~/.mercury/mcp.json`, which Mercury reads again whenever it changes:
+The panel **Tools & MCP** has a form for it. A third way is the file `~/.mercury/mcp.json`, in the form that many other programs use, so an entry from the description of a server can be copied:
 
 ```json
 {
-  "weather": {
-    "transport": "http",
-    "url": "https://mcp.example.com/mcp",
-    "headers": { "Authorization": "Bearer ${WEATHER_TOKEN}" },
-    "include": ["get_forecast", "get_alerts"]
+  "mcpServers": {
+    "powerpoint": { "command": "uvx", "args": ["ppt-mcp"] },
+    "weather": {
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${WEATHER_TOKEN}" },
+      "include": ["get_forecast", "get_alerts"]
+    }
   }
 }
 ```
 
+Mercury follows both files while it runs. A new server is connected, a changed one is connected again, a deleted one is disconnected, each within a few seconds. Commands and the web interface change a server in the file it stands in. If `config.yaml` has a server of the same name, that one counts. An entry with an error is left out and named in the log; the others work. `type` instead of `transport`, `disabled` instead of `enabled` and a file without `mcpServers` are understood too.
+
 | Field | Meaning |
 |---|---|
-| `transport` | `stdio` for a program on this computer, `http` or `sse` for an address |
+| `transport` | `stdio` for a program on this computer, `http` or `sse` for an address. In `mcp.json` it may be missing: `command` means `stdio`, `url` means `http` |
 | `command`, `args`, `env` | program, its arguments and variables, for `stdio` |
 | `url`, `headers` | address and headers, for `http` and `sse` |
 | `include`, `exclude` | only these tools, or all but these; `*` is a placeholder |
@@ -318,7 +325,7 @@ The panel **Tools & MCP** has a form for it. A third way is the file `~/.mercury
 | `allowSampling` | `true` lets the server use your language model. Usually `false` |
 | `enabled` | `false` keeps the entry but does not connect |
 
-`${NAME}` is replaced with the variable when Mercury connects, so no password stands in the file.
+`${NAME}` in `args`, `env`, `url` and `headers` is replaced with the variable when Mercury connects, so no password stands in the file. `${SECRET:name}` takes the value from a [secret store](ADMIN_GUIDE.md#keys-and-passwords). A server with a variable that is not set is not started; the state says which one is missing. In `args`, a text with spaces, such as a line for a shell, is left as it is.
 
 Edit and remove a server with `mercury mcp edit <server> --set key=value` and `mercury mcp remove <server>`. When a server does not connect, `mercury mcp status` shows the reason; mostly the program is not installed or a variable is missing.
 

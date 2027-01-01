@@ -203,9 +203,9 @@ The commands under `memory` take `--ns <area>`, `--user <name>` and `--json`, th
 | `mercury gateway start` | start the chat platforms without the web server |
 | `mercury gateway pending` | people who wait for permission to write to Mercury |
 | `mercury gateway pair <code>` | give it; `--user <name>` says which user they are |
-| `mercury mcp [status]` | connections to MCP servers |
+| `mercury mcp [status]` | starts the MCP servers that are on and shows their tools or errors |
 | `mercury mcp presets` | prepared connections; `--json` |
-| `mercury mcp enable <preset>` | switch one on; `--name <name>`, `--connect` |
+| `mercury mcp enable <preset>` | switch one on; `--name <name>`; `--connect` also tests the connection |
 | `mercury mcp disable <server>` | switch it off and keep its settings |
 | `mercury mcp edit <server> --set <key=value,…>` | keys: `url`, `command`, `transport`, `trust`, `enabled`, `env.NAME`, `headers.NAME` |
 | `mercury mcp remove <server>` | remove it |

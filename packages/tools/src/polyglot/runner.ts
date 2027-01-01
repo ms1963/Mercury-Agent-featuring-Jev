@@ -8,16 +8,18 @@
  *     "command": ["python3", "main.py"], "build": ["g++", "-o", "main", "main.cpp"],
  *     "timeoutMs": 15000, "requires": ["python3"] }
  *
- * `build` runs once when the first command element (relative file) is missing.
+ * `build` makes the program: it runs before the first call when `command[0]` (a relative file) is missing, and
+ * again when a source file is newer than the program. `requires` names the programs the tool cannot do
+ * without; while one is missing, the tool is left out (see tool-folders.ts).
  * The child runs in the tool folder with a scrubbed environment plus MERCURY_WORKDIR — on the host,
  * or in a locked-down container (`tools.polyglotBackend`, tool.json `image`/`network`/`workdir`).
  */
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
-import { isAbsolute, join, relative } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { basename, delimiter, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { type AnyTool, type MercuryConfig, type ToolRegistry } from '@mercury/core';
+import { type AnyTool, type MercuryConfig } from '@mercury/core';
 import { runArgv, safeEnv } from '../terminal/backends.js';
 import { truncate } from '../util.js';
 
@@ -42,8 +44,6 @@ export const ManifestSchema = z.object({
   workdir: z.enum(['none', 'ro', 'rw']).default('ro'),
 });
 export type ToolManifest = z.infer<typeof ManifestSchema>;
-
-const builtDirs = new Set<string>();
 
 /**
  * Options deciding how much a tool folder is trusted. A folder the model can write through the
@@ -91,15 +91,86 @@ export function fingerprintDir(dir: string): string {
   return h.digest('hex');
 }
 
-async function ensureBuilt(dir: string, m: ToolManifest): Promise<void> {
-  if (!m.build || builtDirs.has(dir)) return;
-  const target = m.command[0]!;
-  const needsBuild = target.startsWith('./') && !existsSync(join(dir, target));
-  if (needsBuild) {
-    const r = await runArgv(m.build, { cwd: dir, timeoutMs: 180_000 });
-    if (r.exitCode !== 0) throw new Error(`build failed for ${m.name}: ${r.stderr || r.stdout}`);
+/** Endings of files a compiler reads. */
+const SOURCE_ENDINGS = new Set(['.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.go', '.rs', '.java', '.kt', '.cs', '.swift', '.zig', '.hs', '.ml', '.scala', '.d', '.nim', '.f90']);
+
+/** Tool folder → time of the newest source its last build has seen (not every compiler rewrites an unchanged program). */
+const builtFrom = new Map<string, number>();
+/** Builds that are running, so that two calls at the same time share one. */
+const building = new Map<string, Promise<void>>();
+
+const modified = (file: string): number => {
+  try {
+    return statSync(file).mtimeMs;
+  } catch {
+    return 0;
   }
-  builtDirs.add(dir);
+};
+
+/** The program a build makes, or undefined when there is nothing to build. */
+const buildTarget = (dir: string, m: ToolManifest): string | undefined => (m.build && m.command[0]!.startsWith('./') ? join(dir, m.command[0]!) : undefined);
+
+/** Time of the newest source file directly in the folder: by its ending, or because the build command names it. */
+function newestSource(dir: string, m: ToolManifest): number {
+  const named = new Set((m.build ?? []).map((x) => basename(x)));
+  const target = basename(m.command[0]!);
+  return Math.max(0, ...readdirSync(dir).filter((f) => f !== target && (SOURCE_ENDINGS.has(extname(f)) || named.has(f))).map((f) => modified(join(dir, f))));
+}
+
+/** Build the program when it is missing or older than its sources. Returns true when a build ran. */
+async function ensureBuilt(dir: string, m: ToolManifest): Promise<boolean> {
+  const target = buildTarget(dir, m);
+  if (!target) return false;
+  const exists = existsSync(target);
+  const source = newestSource(dir, m);
+  if (exists && (source <= modified(target) || builtFrom.get(dir) === source)) return false;
+  // A program that came ready-made still works on a computer without the compiler.
+  if (exists && !programForTool(m.build![0]!, dir)) return false;
+  let run = building.get(dir);
+  if (!run) {
+    run = runArgv(m.build!, { cwd: dir, timeoutMs: 180_000 })
+      .then((r) => {
+        if (r.exitCode !== 0) throw new Error(`build failed for ${m.name}: ${r.stderr || r.stdout}`);
+        builtFrom.set(dir, source);
+      })
+      .finally(() => building.delete(dir));
+    building.set(dir, run);
+  }
+  await run;
+  return true;
+}
+
+/** Where a program is found with the PATH that tools get, or undefined. `./x` and paths count from the tool folder. */
+export function programForTool(name: string, dir: string): string | undefined {
+  const endings = process.platform === 'win32' ? ['', '.exe', '.com', '.cmd', '.bat'] : [''];
+  const there = (p: string): string | undefined =>
+    endings.map((e) => p + e).find((f) => {
+      try {
+        // Windows: the aliases of the store are links that cannot be followed.
+        return process.platform === 'win32' ? !lstatSync(f).isDirectory() : statSync(f).isFile() && (statSync(f).mode & 0o111) !== 0;
+      } catch {
+        return false;
+      }
+    });
+  if (isAbsolute(name) || /[\\/]/.test(name)) return there(resolve(dir, name));
+  const env = safeEnv();
+  const path = env.PATH ?? env.Path ?? '';
+  for (const p of path.split(delimiter)) {
+    const hit = p && there(join(p, name));
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/**
+ * The programs of `requires` that are not on this computer. Nothing is missing when the tool runs in a
+ * container (the image has them), and a compiler is not needed any more once the program exists.
+ */
+export function missingPrograms(dir: string, m: ToolManifest, config?: MercuryConfig): string[] {
+  if (!m.requires.length || (config && resolvePolyglotBackend(config, m) === 'docker')) return [];
+  const target = buildTarget(dir, m);
+  const compiler = target && existsSync(target) ? m.build![0] : undefined;
+  return m.requires.filter((r) => r !== compiler && !programForTool(r, dir));
 }
 
 /** Parse a tool's stdout according to the protocol. */
@@ -180,9 +251,7 @@ export function manifestToTool(dir: string, m: ToolManifest, opts: PolyglotLoadO
       if (pinned !== undefined) {
         if (fingerprintDir(dir) !== pinned)
           return { content: `Refused: the files of tool ${m.name} changed since it was loaded (its folder is writable by the file tools). Restart Mercury to reload it after reviewing the change.`, isError: true, untrusted: false };
-        const wasBuilt = builtDirs.has(dir);
-        await ensureBuilt(dir, m);
-        if (!wasBuilt) pinned = fingerprintDir(dir);
+        if (await ensureBuilt(dir, m)) pinned = fingerprintDir(dir);
       } else {
         await ensureBuilt(dir, m);
       }
@@ -219,51 +288,4 @@ export function manifestToTool(dir: string, m: ToolManifest, opts: PolyglotLoadO
       return parseToolOutput(r.stdout);
     },
   };
-}
-
-/** Load every `<dir>/<tool>/tool.json`. Invalid manifests are reported, not thrown. */
-export function loadPolyglotTools(dirs: string[], opts: PolyglotLoadOptions = {}): { tools: AnyTool[]; errors: string[] } {
-  const tools: AnyTool[] = [];
-  const errors: string[] = [];
-  for (const base of dirs) {
-    if (!existsSync(base)) continue;
-    for (const entry of readdirSync(base)) {
-      const dir = join(base, entry);
-      const file = join(dir, 'tool.json');
-      if (!statSync(dir).isDirectory() || !existsSync(file)) continue;
-      try {
-        const m = ManifestSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
-        tools.push(manifestToTool(dir, m, opts));
-      } catch (err) {
-        errors.push(`${file}: ${String(err)}`);
-      }
-    }
-  }
-  return { tools, errors };
-}
-
-/** Register polyglot tools and hot-reload them when files change. Returns a stop function. */
-export function registerPolyglotTools(registry: ToolRegistry, dirs: string[], opts: { watch?: boolean; onError?: (e: string) => void } & PolyglotLoadOptions = {}): () => void {
-  const reload = () => {
-    for (const t of registry.list()) if (t.source?.startsWith('polyglot:')) registry.unregister(t.name);
-    builtDirs.clear();
-    const { tools, errors } = loadPolyglotTools(dirs, opts);
-    tools.forEach((t) => registry.register(t));
-    errors.forEach((e) => opts.onError?.(e));
-  };
-  reload();
-  if (!opts.watch) return () => undefined;
-  const watchers: FSWatcher[] = [];
-  let timer: NodeJS.Timeout | undefined;
-  for (const d of dirs.filter((x) => isAbsolute(x) && existsSync(x))) {
-    try {
-      watchers.push(watch(d, { recursive: true }, () => {
-        clearTimeout(timer);
-        timer = setTimeout(reload, 300);
-      }));
-    } catch {
-      /* recursive watch unsupported → no hot reload */
-    }
-  }
-  return () => watchers.forEach((w) => w.close());
 }

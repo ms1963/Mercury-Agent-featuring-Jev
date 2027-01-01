@@ -363,7 +363,7 @@ Start with `mercury doctor`.
 | "SQLite is an experimental feature" | a note of Node.js | nothing, it does no harm |
 | the port is in use | another program, or Mercury runs already | `mercury serve --port 8080` |
 | no answer, or "no provider" | no language model is set up | [choose one](#choose-a-language-model), then restart |
-| `401` or `403` from the provider | the key is missing, wrong or without credit | check the line in `~/.mercury/.env`, then restart; the file is read only at the start |
+| `401` or `403` from the provider | the key is missing, wrong or without credit | check the line in `~/.mercury/.env`, then restart; a corrected value counts only after that |
 | model not found | the name is wrong | `mercury model` lists the models Mercury knows; names are written `provider/model` |
 | a command was refused because Docker is not running | [execution](#where-commands-run) is `isolated` | start Docker, or `mercury setup --execution host` |
 | Ollama does not answer | it is not running | start Ollama; `ollama list` shows its models |

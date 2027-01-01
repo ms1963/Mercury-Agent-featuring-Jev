@@ -120,6 +120,8 @@ export function runArgv(argv: string[], opts: RunCommandOptions & { spawnCwd?: s
       opts.signal?.removeEventListener('abort', onAbort);
       resolve({ stdout: stdout.text, stderr: stderr.text, exitCode: code, timedOut });
     });
+    // A program may end without reading its input; the broken pipe is not an error of its own.
+    child.stdin.on('error', () => undefined);
     if (opts.stdin !== undefined) child.stdin.end(opts.stdin);
     else child.stdin.end();
   });

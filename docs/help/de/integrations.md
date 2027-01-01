@@ -9,15 +9,16 @@ Verbinden aus der Umgebung aufgelöst und niemals in der Konfiguration gespeiche
 ## Integrationen verwalten
 
 - `mercury mcp presets` — listet jedes Preset mit Herkunft, npm-Paket, benötigten Umgebungsvariablen und Zustand auf.
-- `mercury mcp enable <name> [--name myname] [--connect]` — schreibt das Preset als **aktiviert** in `mcp.servers`.
-- `mercury mcp disable <name>` — setzt `enabled: false` und trennt die Verbindung (der Eintrag bleibt erhalten).
-- `mercury mcp status` — zeigt verbundene Server und welche konfigurierten Server aktiviert sind.
+- `mercury mcp enable <name> [--name myname] [--connect]` — schreibt das Preset als **aktiviert** in `mcp.servers`. `--connect` prüft zusätzlich die Verbindung.
+- `mercury mcp disable <name>` — setzt `enabled: false`; ein laufendes Mercury trennt die Verbindung (der Eintrag bleibt erhalten).
+- `mercury mcp status` — startet jeden eingeschalteten Server und zeigt seine Tools oder den Grund, warum er sich nicht verbindet.
 
-In der Web-Oberfläche listet das Admin-Panel **Integrations** alle Presets mit Aktivieren/Deaktivieren-
-Schaltflächen und einer Warnung auf, wenn eine erforderliche Umgebungsvariable nicht gesetzt ist.
+In der Web-Oberfläche listet das Admin-Panel **Integrationen** alle Presets mit Aktivieren/Deaktivieren-
+Schaltflächen auf, dazu den Zustand (verbunden, startet, wartet, Fehler) und die Variablen, die noch fehlen.
 
-Legen Sie Geheimnisse in `~/.mercury/.env` ab (z. B. `SLACK_BOT_TOKEN=…`). Starten Sie Mercury nach
-dem Aktivieren neu (oder verbinden Sie neu), damit `connectAll` den neu aktivierten Server erkennt.
+Legen Sie Geheimnisse in `~/.mercury/.env` ab (z. B. `SLACK_BOT_TOKEN=…`). Ein Neustart ist
+nicht nötig: Mercury verbindet sich wenige Sekunden nach dem Aktivieren, oder sobald die letzte fehlende
+Variable dort steht. Nur eine Variable, die schon einen anderen Wert hatte, braucht einen Neustart.
 `mercury mcp enable` meldet jede noch nicht gesetzte erforderliche Variable.
 
 ## Herkunft (Provenance)
@@ -52,9 +53,10 @@ weiterhin der Taint-Verfolgung und Freigaberichtlinie von Mercury unterliegt.
 ## Beispiel
 
 ```console
-$ export SLACK_BOT_TOKEN=xoxb-… SLACK_TEAM_ID=T0123
 $ mercury mcp enable slack
-enabled preset 'slack' as mcp server 'slack'
+Enabled MCP server "slack" from preset "slack" (saved to config, enabled=true).
+⚠ Set these env vars in ~/.mercury/.env (placeholders left in config): SLACK_BOT_TOKEN, SLACK_TEAM_ID
+A running Mercury connects to it once they are set, within a few seconds.
 $ mercury mcp status
 $ mercury mcp disable slack
 ```

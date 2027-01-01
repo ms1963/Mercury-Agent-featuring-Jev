@@ -406,7 +406,7 @@ Stop the bot and forget its token. Linked accounts stay linked.
 
 Permission: signed in
 
-All tools with toolset, risk level, effect and state, and the toolsets with their switch.
+All tools with toolset, risk level, effect and state, and the toolsets with their switch. `unavailable` names the tools that are left out and the programs they need.
 
 ### `POST /api/tools/state`
 
@@ -430,7 +430,7 @@ Run one tool directly. The body holds its arguments. The rules, permissions and 
 
 Permission: signed in
 
-MCP servers Mercury is connected to: state, tools, errors. Secret values are masked.
+MCP servers: state (`connected`, `connecting`, `enabled`), tools, `error`, and in `missing` the variables that are not set. Secret values are masked.
 
 ### `POST /api/mcp`
 
@@ -442,7 +442,7 @@ Connect a new MCP server. Body: `name`, `config` (the same fields as below `mcp.
 
 Permission: `tools.manage`, administrators
 
-Change an MCP server. Body: `config`, `persist`. A value that is sent back masked keeps the stored secret.
+Change an MCP server, in the file it stands in (`config.yaml` or `mcp.json`). Body: `config`, `persist`. A value that is sent back masked keeps the stored secret.
 
 ### `DELETE /api/mcp/:name`
 
@@ -466,13 +466,13 @@ Remove a plugin.
 
 Permission: signed in
 
-The built-in list of MCP servers for other products: what each one offers, which variables it needs, which of them are missing, whether it is on.
+The built-in list of MCP servers for other products: what each one offers, which variables it needs, which of them are missing, whether it is on, connected or still starting, and the `error`.
 
 ### `POST /api/integrations/:name/enable`
 
 Permission: `tools.manage`, administrators
 
-Switch an entry of that list on. Keys belong into `~/.mercury/.env`; restart Mercury to connect.
+Switch an entry of that list on and connect. The answer waits at most five seconds: `connected`, `connecting`, `tools`, `error`, `missingEnv` and a `note` in words. Keys belong into `~/.mercury/.env`; with a missing one Mercury connects as soon as it is there.
 
 ### `POST /api/integrations/:name/disable`
 

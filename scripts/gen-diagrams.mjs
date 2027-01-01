@@ -125,6 +125,50 @@ const DIAGRAMS = {
     },
   },
 
+  /** docs/DEVELOPER_GUIDE.md */
+  tools: {
+    title: 'Ten ways to add a tool',
+    height: 664,
+    draw: ({ c, text, rect, card, label, arrow }) => {
+      const sides = [
+        { x: 28, name: 'Without programming', accent: c.blue, tint: c.blueBg, ways: [
+          ['Ask Mercury to build it', 'it writes and tests the tool', 'after your approval', 'ok'],
+          ['Ready-made server', 'Notion, GitHub, PostgreSQL ...', 'in seconds', 'ok'],
+          ['Any other MCP server', 'a command or a web address', 'in seconds', 'ok'],
+          ['Plugin from others', 'from a folder or from Git', 'after a restart', 'later'],
+          ['Package from others', 'tool folder, add-in, bundle', 'folder: in seconds', 'ok'],
+        ] },
+        { x: W / 2 + 10, name: 'For developers', accent: c.violet, tint: c.violetBg, ways: [
+          ['Tool folder', 'tool.json and any program', 'in seconds', 'ok'],
+          ['Plugin', 'JavaScript inside Mercury', 'after a restart', 'later'],
+          ['Your own MCP server', 'other programs can use it too', 'in seconds', 'ok'],
+          ['Built-in tool', 'TypeScript in the source', 'after a build', 'later'],
+          ['Your own program', 'Mercury runs inside it', 'at once', 'ok'],
+        ] },
+      ];
+      const w = W / 2 - 38;
+      const y = (i) => 54 + i * 72;
+      const way = (side, [title, line, when, state], i, n) => {
+        const [ink, paper] = state === 'ok' ? [c.green, c.greenBg] : [c.gold, c.goldBg];
+        const size = 37 + [...when].reduce((sum, ch) => sum + ('iltfrj :.'.includes(ch) ? 4.4 : 7.5), 0);
+        const right = side.x + w - 14;
+        return rect(side.x, y(i), w, 62)
+          + rect(side.x + 14, y(i) + 14, 34, 34, { r: 10, fill: side.tint, stroke: null }) + text(side.x + 31, y(i) + 36.5, n, { size: 15, weight: 700, fill: side.accent, anchor: 'middle' })
+          + text(side.x + 62, y(i) + 27, title, { size: 15, weight: 600 }) + text(side.x + 62, y(i) + 46, line, { fill: c.soft })
+          + rect(right - size, y(i) + 19, size, 24, { r: 12, fill: paper, stroke: null }) + `<circle cx="${right - size + 14}" cy="${y(i) + 31}" r="3.5" fill="${ink}"/>` + text(right - size + 23, y(i) + 35.5, when, { size: 12.5, weight: 600, fill: ink });
+      };
+      const inner = row(3, 52, W - 104, 14);
+      return sides.map((side, s) => label(side.x, 40, side.name, side.accent)
+        + side.ways.map((x, i) => way(side, x, i, s * 5 + i + 1)).join('')
+        + arrow([[side.x + w / 2, 412], [side.x + w / 2, 452]])).join('')
+        + rect(28, 456, W - 56, 180, { r: 16, fill: c.core, stroke: c.coreLine })
+        + text(52, 490, 'One list of tools', { size: 19, weight: 700, fill: c.coreText })
+        + text(W - 52, 490, 'the same control for each tool, wherever it comes from', { fill: c.coreSoft, anchor: 'end' })
+        + [['Traffic light', 'green runs, yellow asks,', 'red is blocked'], ['Limits', 'users, rules, risk,', 'time, audit log'], ['Used from', 'chat, editors, HTTP API,', 'programs that speak MCP']]
+          .map(([t, ...lines], i) => card(inner[i].x, 510, inner[i].w, 102, t, lines, { accent: ['#4fd08a', '#ffb02e', '#8ea2ff'][i], fill: c.coreCard, stroke: c.coreLine, color: c.coreText, soft: c.coreSoft })).join('');
+    },
+  },
+
   /** docs/INTEGRATION_GUIDE.md */
   integrations: {
     title: 'What Mercury connects with',

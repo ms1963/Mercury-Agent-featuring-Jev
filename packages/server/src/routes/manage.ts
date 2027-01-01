@@ -4,13 +4,16 @@
  * observability/debug, help, i18n and settings.
  */
 import { join, sep } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { assertBundleShape, installSkills, insights, redactDeep, redactSecrets, setConfigValue, unsetConfigValue, listInstalled, smallModelText, errorMessage, ConfigSchema, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, isLookupWithoutResult, isPrototypeKey, readableTitle, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
+import { assertBundleShape, installSkills, insights, redactDeep, redactSecrets, setConfigValue, setMcpServer, removeMcpServer, McpServerSchema, type McpServerConfig, listInstalled, smallModelText, errorMessage, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, isLookupWithoutResult, isPrototypeKey, readableTitle, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
 
 type Body = Record<string, unknown>;
+/** How long switching an integration on waits for the server before it answers. */
+const INTEGRATION_WAIT_MS = 5_000;
 const param = (req: { params: unknown }, k = 'id') => (req.params as Body)[k] as string;
 
 export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx): void {
@@ -38,6 +41,8 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
       // `state` is the effective traffic-light (green/yellow/red); `stateExplicit` is true when an admin
       // has set an override (vs the computed default) so the UI can flag defaults distinctly.
       tools: m.tools.list().map((t) => ({ name: t.name, description: t.description, toolset: t.toolset, risk: t.risk, source: t.source, enabled: m.tools.isEnabled(t), via: state.get(t.name)?.via ?? 'category', state: effectiveToolState(t, m.config), stateExplicit: m.config.tools.approvals.toolStates[t.name] !== undefined, parameters: t.parameters })),
+      // Installed tools that are left out because a program they need is not on this computer.
+      unavailable: m.unavailableTools.map((u) => ({ name: u.name, missing: u.missing })),
     };
   });
   app.post('/api/tools/state', async (req) => {
@@ -87,16 +92,16 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
   const maskCfg = (c?: McpCfg) => (c ? { ...c, env: maskMap(c.env), headers: maskMap(c.headers) } : undefined);
   const unmask = (next: Record<string, string> | undefined, prev: Record<string, string> | undefined) =>
     Object.fromEntries(Object.entries(next ?? {}).filter(([k]) => k.trim()).map(([k, v]) => [k, v === MCP_MASK ? (prev?.[k] ?? '') : String(v)]));
-  const normalizeMcp = (name: string, cfg: unknown): McpCfg => {
+  const normalizeMcp = (cfg: unknown): McpCfg => {
     try {
-      return ConfigSchema.parse({ mcp: { servers: { [name]: cfg } } }).mcp.servers[name] as McpCfg;
+      return McpServerSchema.parse(cfg) as McpCfg;
     } catch (err) {
       throw new HttpError(400, `invalid MCP server config: ${errorMessage(err).slice(0, 300)}`);
     }
   };
   const MCP_NAME_RE = /^[\w-]{1,64}$/;
   const persistMcp = (name: string, cfg: McpCfg) => {
-    setConfigValue(`mcp.servers.${name}`, cfg, m.configFile);
+    setMcpServer(name, cfg, m.configFile);
     m.config.mcp.servers[name] = cfg as never;
   };
   app.get('/api/mcp', async (req) => {
@@ -122,13 +127,13 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     if (b.persist === true) {
       // Saved servers survive a restart: the name becomes a config key, so it must be a plain slug.
       if (!MCP_NAME_RE.test(name)) throw new HttpError(400, 'server name must be letters, digits, - or _ (max 64) to be saved');
-      const cfg = normalizeMcp(name, b.config);
+      const cfg = normalizeMcp(b.config);
       persistMcp(name, cfg);
       m.audit.record(p.userId, 'mcp.add', name, { transport: cfg.transport, persisted: true });
       return m.mcp.connect(name, cfg as never);
     }
     m.audit.record(p.userId, 'mcp.add', name, { persisted: false });
-    return m.mcp.connect(name, b.config as never);
+    return m.mcp.connect(name, normalizeMcp(b.config) as never);
   });
   // Edit a server's config (v5.12.0): reconnects with the new config; a saved server is re-saved.
   app.put('/api/mcp/:name', async (req) => {
@@ -145,7 +150,7 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
       env: patch.env !== undefined ? unmask(patch.env, prev.env) : prev.env,
       headers: patch.headers !== undefined ? unmask(patch.headers, prev.headers) : prev.headers,
     };
-    const cfg = normalizeMcp(name, merged);
+    const cfg = normalizeMcp(merged);
     const persist = !!configured[name] || b.persist === true;
     if (persist) {
       if (!MCP_NAME_RE.test(name)) throw new HttpError(400, 'server name must be letters, digits, - or _ (max 64) to be saved');
@@ -158,7 +163,7 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     }
     return { ...(await m.mcp.connect(name, cfg as never)), enabled: true, persisted: persist };
   });
-  // Delete (v5.12.0): disconnects; a saved custom server is removed from config.yaml, a curated preset is
+  // Delete (v5.12.0): disconnects; a saved custom server is removed from its file, a curated preset is
   // disabled instead (presets stay available in Integrations).
   app.delete('/api/mcp/:name', async (req) => {
     const p = auth(req, 'tools.manage');
@@ -167,11 +172,11 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     let removed: 'live' | 'config' | 'disabled' = 'live';
     if (m.config.mcp.servers[name]) {
       if (mcpPreset(name)) {
-        setConfigValue(`mcp.servers.${name}.enabled`, false, m.configFile);
+        setMcpServer(name, false, m.configFile, 'enabled');
         m.config.mcp.servers[name].enabled = false;
         removed = 'disabled';
       } else {
-        unsetConfigValue(`mcp.servers.${name}`, m.configFile);
+        removeMcpServer(name, m.configFile);
         delete m.config.mcp.servers[name];
         removed = 'config';
       }
@@ -203,7 +208,7 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
 
   // ---- optional MCP integrations (curated presets, off by default) ----------
   // Secrets are NOT entered here — they live in ~/.mercury/.env; the UI only toggles enablement and
-  // shows which env vars each preset needs. A restart applies new env values.
+  // shows which env vars each preset needs. A variable that is added there counts without a restart.
   app.get('/api/integrations', async (req) => {
     auth(req);
     const configured = m.config.mcp.servers;
@@ -217,6 +222,7 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
           requiredEnv: p.requiredEnv, notes: p.notes,
           configured: !!cfg, enabled: cfg?.enabled ?? false, missingEnv,
           connected: live.get(p.name)?.connected ?? false, tools: live.get(p.name)?.tools?.length ?? 0,
+          connecting: live.get(p.name)?.connecting ?? false, error: live.get(p.name)?.error,
         };
       }),
     };
@@ -227,19 +233,22 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     const preset = mcpPreset(name);
     if (!preset) throw new HttpError(404, `unknown preset "${name}"`);
     const resolved = enablePresetConfig(preset);
-    setConfigValue(`mcp.servers.${name}`, resolved.config, m.configFile);
-    // Apply to the LIVE config too, not just the persisted file (same fix as the selfExtension toggle):
-    // GET /api/integrations reads enablement from `m.config.mcp.servers` in memory, so without this the
-    // re-read returns the stale value and the UI status badge / Enable button appear unchanged until a
-    // restart. Connecting still needs a restart, but the `enabled` flag must reflect immediately.
-    m.config.mcp.servers[name] = resolved.config;
-    return { ok: true, name, enabled: true, missingEnv: resolved.missingEnv, note: 'Saved to config (enabled). Set any missing env vars in ~/.mercury/.env, then restart to connect.' };
+    const cfg = normalizeMcp(resolved.config);
+    persistMcp(name, cfg);
+    if (resolved.missingEnv.length) {
+      void m.mcp.connect(name, cfg as never);
+      return { ok: true, name, enabled: true, connected: false, missingEnv: resolved.missingEnv, note: `Saved. Mercury connects as soon as ${resolved.missingEnv.join(', ')} ${resolved.missingEnv.length > 1 ? 'are' : 'is'} set in ~/.mercury/.env.` };
+    }
+    // The first start of a server downloads it; the answer does not wait for that.
+    const status = await Promise.race([m.mcp.connect(name, cfg as never), sleep(INTEGRATION_WAIT_MS, undefined, { ref: false })]);
+    const note = !status ? 'Saved. The server is still starting; its state is shown in the list.' : status.connected ? `Connected: ${status.tools.length} tools.` : `Saved, but the server could not be started: ${status.error ?? 'unknown error'}`;
+    return { ok: true, name, enabled: true, connected: status?.connected ?? false, connecting: !status, tools: status?.tools.length ?? 0, error: status?.error, missingEnv: [], note };
   });
   app.post('/api/integrations/:name/disable', async (req) => {
     auth(req, 'tools.manage');
     const name = param(req, 'name');
     if (!m.config.mcp.servers[name]) throw new HttpError(404, `no configured server "${name}"`);
-    setConfigValue(`mcp.servers.${name}.enabled`, false, m.configFile);
+    setMcpServer(name, false, m.configFile, 'enabled');
     // Apply to the LIVE config too so the re-read (GET /api/integrations) reflects the change
     // immediately, mirroring the enable route and the selfExtension toggle.
     m.config.mcp.servers[name].enabled = false;
@@ -1553,9 +1562,16 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     for (const [k, v] of Object.entries(settings)) {
       // Never overwrite a secret with the masked placeholder the GET returned (secrets live in .env).
       if (v === '[REDACTED]' || (typeof v === 'string' && v.includes('[REDACTED:'))) continue;
-      file = setConfigValue(`${base}.${name}.${k}`, v, m.configFile);
+      file = scope === 'mcp' ? setMcpServer(name, v, m.configFile, k) : setConfigValue(`${base}.${name}.${k}`, v, m.configFile);
       target[k] = v;
       applied.push(k);
+    }
+    if (scope === 'mcp') {
+      // Not awaited: the state of the server is shown under Tools & MCP.
+      const cfg = normalizeMcp(target) as McpServerConfig;
+      m.config.mcp.servers[name] = cfg;
+      void (cfg.enabled ? m.mcp.connect(name, cfg) : m.mcp.disconnect(name));
+      return { ok: true, file, scope, name, applied, note: 'Saved. The server is connected again with the new settings.' };
     }
     return { ok: true, file, scope, name, applied, note: 'Saved. Restart Mercury to reconnect an adapter with new settings.' };
   });

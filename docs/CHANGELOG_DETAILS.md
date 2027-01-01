@@ -18,6 +18,8 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.9.3 (2027-01-01): tools, skills and MCP servers without a restart (GAPS §2da).** See §2da below.
+
 **v6.9.2 (2026-12-31): a guide for editors (GAPS §2cz).** See §2cz below.
 
 **v6.9.1 (2026-12-31): documents without a use removed (GAPS §2cy).** See §2cy below.
@@ -4226,6 +4228,45 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2da — Release v6.9.3: tools, skills and MCP servers without a restart
+
+**Findings.** The documents promised five things the program did not do.
+
+| Promise | What happened |
+|---|---|
+| an add-in brings tools | the list of its folders was never used |
+| `~/.mercury/mcp.json` holds MCP servers | no code read the file |
+| tools and skills are read again when they change | only at the start |
+| `requires` hides a tool whose program is missing | the field was read and ignored |
+| `mercury mcp enable <name> --connect` connects | the option was lost, and a running server did not notice the entry |
+
+**Cause of the lost option.** An option without a value is stored as the switch `true`, not as a text. The commands asked with `flag()`, which
+returns texts only, and saw nothing. They now ask with `isOn()` in `packages/cli/src/args.ts`.
+
+**Change.** `core/workspace/file-watch.ts` looks at files once a second and reports a change when two looks are equal. Three parts use it: `ToolFolders`
+for tools, `SkillRegistry` for skills, `McpFiles` for MCP servers. The [architecture](ARCHITECTURE.md) describes them. `core/config/mcp-servers.ts` is the one place
+that reads, changes and removes an MCP server in `config.yaml` or `mcp.json`.
+
+**Why some files are not followed.** A `tool.json` and an MCP entry name a program to start on this computer. If Mercury followed files that an agent can write,
+a model could start any program without a question. So files inside `tools.jail.roots` count only at the start.
+
+**Tried with a separate server:**
+
+| Step | Result |
+|---|---|
+| new tool folder | usable after 2.1 s at most |
+| program in `requires` missing, then corrected | tool gone and named, then back |
+| tool of an add-in | loaded at the start; a change counts after 1.2 s |
+| C++ tool, source changed | built again at the next call |
+| server in `mcp.json` | connected after 1.9 s |
+| `mercury mcp enable notion` beside the running server | waits for its key; connected 2.1 s after the key was in `.env`, 24 tools |
+| **Enable** for Playwright in the web interface | connected, 25 tools |
+
+**Tests.** `tests/tool-folders.test.ts`, `tests/mcp-files.test.ts`.
+
+**Open.** A plugin, an adapter and a new add-in need a restart. A variable in `.env` that already had another value does too. Writing `config.yaml` from a command
+or the web interface removes comments in that file, as before. The next free anchor is §2db.
+
 ### §2cz — Release v6.9.2: a guide for editors
 
 **Findings.** The integration guide had the settings for Zed and nothing else. It named VS Code and Neovim only with `mercury lsp serve`, which gives an
@@ -4247,7 +4288,7 @@ In Zed on Linux Alt+Shift+A, the shortcut for "Allow once", makes a comment when
 
 **Tests.** `tests/editor-connection.test.ts` compares the methods that `mercury acp methods` names with those the server handles.
 
-**Open.** JetBrains IDEs, macOS and Windows were not tried. The next free anchor is §2da.
+**Open.** JetBrains IDEs, macOS and Windows were not tried.
 
 ### §2cy — Release v6.9.1: documents without a use removed
 

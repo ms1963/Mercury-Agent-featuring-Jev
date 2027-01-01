@@ -113,7 +113,7 @@
     "requiredEnv": "Secrets (set in ~/.mercury/.env): ",
     "noOptions": "No configurable options.",
     "adaptersTitle": "Adapters & Integrations",
-    "adaptersIntro": "Edit per-adapter and per-integration options. Secrets stay in ~/.mercury/.env. Restart Mercury to reconnect an adapter with new settings.",
+    "adaptersIntro": "Edit per-adapter and per-integration options. Secrets stay in ~/.mercury/.env. An integration reconnects by itself; restart Mercury to reconnect an adapter with new settings.",
     "gatewayAdapters": "Gateway adapters",
     "integrations": "Integrations (MCP)",
     "noAdapters": "No adapters or integrations are configured yet. Enable one from the Integrations panel first.",
@@ -500,7 +500,9 @@
     "plugins": "Plugins",
     "pluginsIntro": "Locally installed plugins. Uninstalling removes the plugin folder and unregisters its tools immediately.",
     "confirmUninstall": "Uninstall this plugin and remove its tools?",
-    "pluginRemoved": "Plugin uninstalled"
+    "pluginRemoved": "Plugin uninstalled",
+    "leftOut": "Left out because a program is not installed on this computer",
+    "needs": "needs"
   },
   "scheduler": {
     "title": "Scheduled tasks",
@@ -524,9 +526,16 @@
     "adapterDisabled": "Adapter disabled",
     "identities": "Linked chat identities",
     "gatewayOff": "Chat services are switched off. Setting up Telegram above switches them on.",
-    "missingEnv": "Missing",
     "webhookPattern": "Webhook address",
-    "linkToMe": "Link to me"
+    "linkToMe": "Link to me",
+    "mcp": "MCP integrations",
+    "mcpIntro": "Ready-made connections to other programs, all switched off at first. A connection is made as soon as you switch it on. Passwords and keys are not entered here: put the variables of the list into ~/.mercury/.env. Mercury reads the file again by itself.",
+    "nowConnected": "Connected. New tools: {n}",
+    "stillStarting": "Switched on. The server is still starting.",
+    "waitsFor": "Switched on. Mercury connects as soon as {env} is set in ~/.mercury/.env.",
+    "notStarted": "Switched on, but the server could not be started: {error}",
+    "disabled": "Switched off",
+    "notSet": "not set yet"
   },
   "telegram": {
     "title": "Telegram",
@@ -1707,6 +1716,11 @@
     "blocked": "blocked",
     "installed": "installed",
     "proposed": "proposed",
-    "applied": "applied"
+    "applied": "applied",
+    "starting": "starting",
+    "waiting": "waiting",
+    "official": "official",
+    "official-archived": "official, archived",
+    "community": "community"
   }
 }

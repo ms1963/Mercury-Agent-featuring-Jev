@@ -24,4 +24,10 @@ you add capability without touching the core.
 - Hooks let you run logic at lifecycle points (`mercury help hooks`); the self-extension subsystem can
   synthesise tools on demand (`mercury help selfextend`, off by default).
 
-See `docs/DEVELOPER_GUIDE.md` in the repository for the full guide, interfaces and examples.
+## When an extension counts
+
+New, changed and deleted tools and skills count after two to three seconds, MCP servers too. A new add-in, a
+plugin and an adapter need a restart. A tool whose `requires` names a program that is not installed is left out;
+`mercury tools` and `mercury doctor` name it.
+
+See `docs/DEVELOPER_GUIDE.md` in the repository for the full guide, the ten ways to add a tool, interfaces and examples.

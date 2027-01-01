@@ -7,7 +7,7 @@ Skills nach dem Lösen schwieriger Aufgaben selbst erstellen und verbessern (`sk
 
 - `mercury skills list|view <name>|install <path-or-git-url>`
 - `mercury new skill <name>`
-- Mitgelieferte Skills liegen in `<repo>/skills`, Ihre eigenen in `~/.mercury/skills`.
+- Mitgelieferte Skills liegen in `<repo>/skills`, Ihre eigenen in `~/.mercury/skills`. Ein neuer oder geänderter zählt nach wenigen Sekunden.
 
 ## Selbst-destillierende Skills
 

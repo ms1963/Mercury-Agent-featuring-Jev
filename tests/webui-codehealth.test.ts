@@ -130,6 +130,8 @@ describe('source guards: split + lazy-load + cache wiring', () => {
   });
   it('catalog GETs route through apiCached', () => {
     expect(readJs('chat.js')).toContain("apiCached('/api/models')");
-    expect(readJs('panels-work.js')).toContain("apiCached('/api/tools')");
+    // Tool folders and MCP servers change without the browser, so the Tools panel asks every time.
+    expect(readJs('panels-work.js')).toContain("api('/api/tools'), api('/api/mcp')");
+    expect(readJs('panels-work.js')).not.toContain('apiCached');
   });
 });

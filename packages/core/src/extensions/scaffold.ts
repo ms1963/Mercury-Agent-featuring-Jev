@@ -1,7 +1,8 @@
 /**
  * `mercury new tool|skill|workflow|adapter|plugin <name>` scaffolding.
  * Generated extensions are plain files (JSON/YAML/Markdown/ESM JavaScript) that
- * Mercury picks up without a build step; watched directories hot-reload them.
+ * Mercury picks up without a build step. A running Mercury loads a new tool or skill by itself;
+ * an adapter or a plugin needs a restart.
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

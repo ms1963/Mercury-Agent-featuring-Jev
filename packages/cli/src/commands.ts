@@ -4,10 +4,10 @@ import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, bundledPluginsDir, listBundled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, unsetConfigValue, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, MERCURY_VERSION, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, ReceiptService, formatMoney, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
+import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, bundledPluginsDir, listBundled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, setMcpServer, removeMcpServer, defaultConfigFile, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, MERCURY_VERSION, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, ReceiptService, formatMoney, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
 import { effectiveExecution, probeDocker, type EffectiveBackend, type Mercury } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
-import { flag, type Args } from './args.js';
+import { flag, isOn, type Args } from './args.js';
 import { detectInstall, platformCommand, runUpdate } from './npm-update.js';
 import { chatFolder, repl } from './repl.js';
 
@@ -138,6 +138,8 @@ export async function toolsCmd(m: Mercury, a: Args): Promise<void> {
       lines.push(`  ${s.enabled ? '[x]' : '[ ]'} ${lightTag.padEnd(9)} ${s.name}${mark}`);
     }
   }
+  const missing = m.unavailableTools.map((u) => `  ${u.name} needs ${u.missing.join(', ')}`);
+  if (missing.length && !only) lines.push('\nLeft out, because a program is not installed on this computer:', ...missing);
   return out(`${lines.join('\n').trim()}\n\n${states.length} tools. (green)=always allowed  (yellow)=needs approval  (red)=blocked  *=admin override\nToggle: mercury tools enable|disable <tool|toolset>   Traffic-light: mercury tools state <tool> <green|yellow|red>`);
 }
 
@@ -404,6 +406,7 @@ export async function doctor(m: Mercury): Promise<void> {
     const keys = [exec.shell.onHost && 'tools.terminal.backend', exec.code.onHost && 'tools.executeCode.backend'].filter(Boolean).join(' and ');
     console.log(`  ⚠ Host execution is configured (${keys}): model-requested commands run outside any container. Isolated: mercury setup --execution isolated`);
   }
+  for (const u of m.unavailableTools) console.log(`\nTool left out: ${u.name} needs ${u.missing.join(', ')}, which is not installed on this computer`);
   console.log(`\n${m.tools.list().length} tools · ${m.skills.list().length} skills · ${m.workflows.list().length} workflows · decision chain: ${m.decisions.chain().join(' → ')}`);
 }
 
@@ -432,10 +435,16 @@ export async function importAgent(m: Mercury, a: Args): Promise<void> {
   out(done.length ? `Imported: ${done.join(', ')}` : 'Nothing to import found.');
 }
 
+const NEW_KIND_HINT: Partial<Record<ExtensionKind, string>> = {
+  tool: 'A running server loads it within a few seconds, and again whenever tool.json changes.',
+  skill: 'A running server loads it within a few seconds, and again whenever SKILL.md changes.',
+  workflow: 'A running server reads it at every use.',
+};
+
 export async function newCmd(a: Args): Promise<void> {
   const [, kind, name] = a._;
   const r = scaffold(need(kind, 'mercury new tool|skill|workflow|adapter|plugin <name> [--lang python|js|go|cpp|java]') as ExtensionKind, need(name, 'name'), flag(a, 'dir') ?? mercuryHome(), { language: flag(a, 'lang') as never });
-  out(`Created ${r.path}\n${r.files.map((f) => `  ${f}`).join('\n')}\nSee docs/DEVELOPER_GUIDE.md. Tools and skills hot-reload; restart for plugins/adapters.`);
+  out(`Created ${r.path}\n${r.files.map((f) => `  ${f}`).join('\n')}\nSee docs/DEVELOPER_GUIDE.md. ${NEW_KIND_HINT[kind as ExtensionKind] ?? 'A running server needs a restart to load it.'}`);
 }
 
 /**
@@ -445,10 +454,10 @@ export async function newCmd(a: Args): Promise<void> {
  * The logic lives in npm-update.ts; this only wires the real child processes.
  */
 export async function updateCmd(m: Mercury, a?: Args): Promise<void> {
-  const isOn = (k: string) => !!a && (a.flags[k] === true || flag(a, k) !== undefined);
+  const given = (k: string) => !!a && (a.flags[k] === true || flag(a, k) !== undefined);
   runUpdate(
     m.assets,
-    { spec: a?._[1], check: isOn('check'), dryRun: isOn('dry-run') },
+    { spec: a?._[1], check: given('check'), dryRun: given('dry-run') },
     {
       // v5.14.0: platformCommand runs npm as npm.cmd through the shell on Windows (ENOENT/EINVAL otherwise).
       run: (cmd, args, opts) => {
@@ -1316,7 +1325,7 @@ export async function addinCmd(m: Mercury, a: Args): Promise<void> {
     return out(
       json
         ? r
-        : `Created add-in "${n}" at ${r.path}\n  ${r.files.join('\n  ')}\n\nEnabled on next start. Inspect with: mercury addin list`,
+        : `Created add-in "${n}" at ${r.path}\n  ${r.files.join('\n  ')}\n\nLoaded at the next start (restart a running server). Inspect with: mercury addin list`,
       json,
     );
   }
@@ -1380,7 +1389,7 @@ export async function permsCmd(m: Mercury, a: Args): Promise<void> {
  */
 export async function learnCmd(m: Mercury, a: Args): Promise<void> {
   const [, sub = 'stats', ...rest] = a._;
-  const json = !!flag(a, 'json');
+  const json = isOn(a, 'json');
   if (!m.config.learning.enabled) {
     out('Learning is disabled. Enable it with `learning.enabled: true` in your config to record and use run outcomes.');
     return;
@@ -1417,12 +1426,17 @@ export async function learnCmd(m: Mercury, a: Args): Promise<void> {
  * Every preset is DISABLED by default: `enable` is the only thing that writes `enabled: true`, and
  * `connectAll` skips any server whose `enabled` is false. Secrets are NEVER entered here — they live
  * in ~/.mercury/.env; the preset only records which env vars it needs.
+ *
+ * This command runs in its own process. A server that is running notices the changed file by itself.
  */
 export async function mcpCmd(m: Mercury, a: Args): Promise<void> {
   const sub = a._[1] ?? 'status';
   const configured = m.config.mcp.servers;
+  const configFile = m.configFile ?? defaultConfigFile();
+  /** What a running Mercury does with the change. */
+  const running = (does: string) => (m.mcpFiles.readable(configFile) ? `A running Mercury ${does} within a few seconds.` : `Restart a running Mercury: it does not read ${configFile} again, because the file tools of an agent can write that file.`);
   if (sub === 'presets') {
-    if (flag(a, 'json')) {
+    if (isOn(a, 'json')) {
       return out(mcpPresets().map((p) => ({
         name: p.name, description: p.description, provenance: p.provenance, pkg: p.pkg, requiredEnv: p.requiredEnv, notes: p.notes,
         configured: !!configured[p.name], enabled: configured[p.name]?.enabled ?? false,
@@ -1450,35 +1464,34 @@ export async function mcpCmd(m: Mercury, a: Args): Promise<void> {
     } else {
       throw new Error(`Unknown preset "${presetName}". Available: ${mcpPresets().map((p) => p.name).join(', ')}`);
     }
-    setConfigValue(`mcp.servers.${serverName}`, config, m.configFile);
+    setMcpServer(serverName, config, m.configFile);
     const lines = [`Enabled MCP server "${serverName}"${preset ? ` from preset "${preset.name}"` : ''} (saved to config, enabled=true).`];
-    if (missingEnv.length) lines.push(`⚠ Set these env vars in ~/.mercury/.env before use (placeholders left in config): ${missingEnv.join(', ')}`);
-    if (flag(a, 'connect') && !missingEnv.length) {
+    if (missingEnv.length) lines.push(`⚠ Set these env vars in ~/.mercury/.env (placeholders left in config): ${missingEnv.join(', ')}`);
+    lines.push(running(missingEnv.length ? 'connects to it once they are set,' : 'connects to it'));
+    if (isOn(a, 'connect') && !missingEnv.length) {
       const status = await m.mcp.connect(serverName, config);
-      lines.push(status.connected ? `Connected: ${status.tools.length} tool(s)` : `Connection failed: ${status.error ?? 'unknown error'}`);
+      lines.push(status.connected ? `Test connection: ok, ${status.tools.length} tool(s)` : `Test connection failed: ${status.error ?? 'unknown error'}`);
     }
     return out(lines.join('\n'));
   }
   if (sub === 'disable') {
     const serverName = need(a._[2], 'mercury mcp disable <serverName>');
     if (!configured[serverName]) throw new Error(`No MCP server "${serverName}" in config. Configured: ${Object.keys(configured).join(', ') || '(none)'}`);
-    setConfigValue(`mcp.servers.${serverName}.enabled`, false, m.configFile);
-    await m.mcp.disconnect(serverName).catch(() => undefined);
-    return out(`Disabled MCP server "${serverName}" (enabled=false, disconnected). Its config is retained — re-enable with: mercury mcp enable ${serverName}`);
+    setMcpServer(serverName, false, m.configFile, 'enabled');
+    return out(`Disabled MCP server "${serverName}" (enabled=false). Its config is retained — re-enable with: mercury mcp enable ${serverName}\n${running('disconnects it')}`);
   }
   // v5.12.0: remove a saved custom server from config (presets are disabled instead).
   if (sub === 'remove' || sub === 'delete') {
     const serverName = need(a._[2], 'mercury mcp remove <serverName>');
     if (!configured[serverName]) throw new Error(`No MCP server "${serverName}" in config. Configured: ${Object.keys(configured).join(', ') || '(none)'}`);
-    await m.mcp.disconnect(serverName).catch(() => undefined);
     if (mcpPreset(serverName)) {
-      setConfigValue(`mcp.servers.${serverName}.enabled`, false, m.configFile);
+      setMcpServer(serverName, false, m.configFile, 'enabled');
       m.audit.record('cli', 'mcp.delete', serverName, { removed: 'disabled' });
-      return out(`"${serverName}" is a curated preset: disabled instead of removed.`);
+      return out(`"${serverName}" is a curated preset: disabled instead of removed.\n${running('disconnects it')}`);
     }
-    unsetConfigValue(`mcp.servers.${serverName}`, m.configFile);
+    removeMcpServer(serverName, m.configFile);
     m.audit.record('cli', 'mcp.delete', serverName, { removed: 'config' });
-    return out(`Removed MCP server "${serverName}" from config.`);
+    return out(`Removed MCP server "${serverName}" from config.\n${running('disconnects it')}`);
   }
   // v5.12.0: edit a saved server — `--set key=value` (repeatable via comma: url=…,trust=trusted).
   if (sub === 'edit') {
@@ -1492,12 +1505,16 @@ export async function mcpCmd(m: Mercury, a: Args): Promise<void> {
       const key = kv.slice(0, i).trim();
       if (!/^(url|command|trust|enabled|transport|(env|headers)\.[\w-]+)$/.test(key)) throw new Error(`unsupported key "${key}"`);
       const raw = kv.slice(i + 1);
-      setConfigValue(`mcp.servers.${serverName}.${key}`, key === 'enabled' ? raw === 'true' : raw, m.configFile);
+      setMcpServer(serverName, key === 'enabled' ? raw === 'true' : raw, m.configFile, key);
     }
     m.audit.record('cli', 'mcp.edit', serverName, { keys: pairs.map((p) => p.split('=')[0]) });
-    return out(`Updated MCP server "${serverName}" (${pairs.length} change(s)); restart or 'mercury mcp enable ${serverName} --connect' to reconnect.`);
+    return out(`Updated MCP server "${serverName}" (${pairs.length} change(s)).\n${running('connects to it again')}`);
   }
   if (sub === 'status') {
+    // A check of its own: this process has no connections, so every server that is switched on is started once.
+    const on = Object.values(configured).filter((c) => c.enabled).length;
+    if (on) console.error(`Checking ${on} MCP server(s) ...`);
+    await m.connectMcpServers();
     return out({
       connected: m.mcp.status(),
       configured: Object.fromEntries(Object.entries(configured).map(([n, c]) => [n, { enabled: c.enabled, transport: c.transport }])),
@@ -1693,7 +1710,7 @@ function lspPkgVersion(): string {
  */
 export async function bundleCmd(m: Mercury, a: Args): Promise<void> {
   const sub = a._[1] ?? 'list';
-  const json = !!flag(a, 'json');
+  const json = isOn(a, 'json');
   if (!m.config.bundles.enabled) {
     out('Bundles are disabled. Enable them with `bundles.enabled: true` in your config.');
     return;
@@ -1770,7 +1787,7 @@ export async function bundleCmd(m: Mercury, a: Args): Promise<void> {
 export async function memoryCmd(m: Mercury, a: Args): Promise<void> {
   const sub = a._[1] ?? 'recall';
   // `--json` parses as boolean true (see args.ts BOOLEAN), which flag() ignores.
-  const json = a.flags.json === true || !!flag(a, 'json');
+  const json = isOn(a, 'json');
   const p = m.principalFor(flag(a, 'user'));
   const ns = flag(a, 'ns');
   switch (sub) {
@@ -1889,7 +1906,7 @@ async function memoryProviderCmd(m: Mercury, a: Args, json: boolean): Promise<vo
 
 export async function teamCmd(m: Mercury, a: Args): Promise<void> {
   const sub = a._[1] ?? 'list';
-  const json = !!flag(a, 'json');
+  const json = isOn(a, 'json');
   if (!m.config.teams.enabled) {
     out('Teams are disabled. Enable them with `teams.enabled: true` in your config.');
     return;

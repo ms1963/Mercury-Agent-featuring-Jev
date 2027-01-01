@@ -105,7 +105,7 @@ mercury config set budgets.rules '[{"user":"*","period":"daily","maxTokens":5000
 
 Lists and groups are written as JSON. In the web interface administrators change the most common ones in **Settings**, **LLM**, **Models & budgets**, **Tools & MCP** and **Integrations**.
 
-**When a change takes effect.** Changes in the panels of the web interface usually count at once. Changes with `mercury config set` or in the file need a restart of the server. Only `mcp.json` is read again by itself.
+**When a change takes effect.** Changes in the panels of the web interface usually count at once. Changes with `mercury config set` or in the file need a restart of the server, with one exception: [MCP servers](INTEGRATION_GUIDE.md#any-other-server) in `config.yaml` and `mcp.json` are followed while Mercury runs. Tools, skills and other extensions have [their own rules](DEVELOPER_GUIDE.md#when-a-change-counts).
 
 All settings with type, usual value and meaning are in the [configuration reference](reference/CONFIGURATION.md), all variables in the [environment reference](reference/ENVIRONMENT.md).
 
@@ -285,7 +285,8 @@ Everything is in the data folder, usually `~/.mercury`:
 
 | File or folder | What it holds |
 |---|---|
-| `config.yaml`, `mcp.json` | settings |
+| `config.yaml` | settings |
+| `mcp.json` | MCP servers, if you keep them in a file of their own |
 | `.env` | keys |
 | `secret.key` | signs the sign-ins. Without it everybody must sign in again |
 | `audit.key` | signs the audit log and the receipts. Without it old entries cannot be checked |

@@ -1,6 +1,6 @@
 /** Admin panels (core set): scheduler, integrations, models/router/budgets, users,
  * observability/debug, reflections, help, account. Split from panels-admin.js in Phase 5. */
-import { api, badge, h, json, markdown, safe, setToken, state, t, table, toast, when , apiCached} from './core.js';
+import { api, badge, h, json, markdown, mcpBadge, safe, setToken, state, t, table, toast, when, word, apiCached} from './core.js';
 import { confirmDialog, dangerConfirm, modal } from './modal.js';
 import { card, field, isAdmin, panel } from './panels-common.js';
 import { fill, forgetTests, priceText, qualityText, routePreview, testButton } from './llm-tools.js';
@@ -65,10 +65,14 @@ export const renderIntegrations = (view) => panel(view, t('integrations.title'),
   const ints = await api('/api/integrations').catch(() => ({ presets: [] }));
   const telegram = isAdmin() ? await api('/api/gateway/telegram').catch(() => null) : null;
   const code = field('ABC123');
-  const provBadge = (p) => h(`span.badge.${p === 'official' ? 'on' : p === 'community' ? 'off' : ''}`, {}, p);
   const toggleInt = (name, enable) => safe(async () => {
-    await api(`/api/integrations/${encodeURIComponent(name)}/${enable ? 'enable' : 'disable'}`, { body: {} });
-    toast(enable ? t('integrations.enabled', 'Enabled — set any missing env vars in ~/.mercury/.env, then restart') : t('integrations.disabled', 'Disabled'));
+    const res = await api(`/api/integrations/${encodeURIComponent(name)}/${enable ? 'enable' : 'disable'}`, { body: {} });
+    toast(!enable ? t('integrations.disabled', 'Switched off')
+      : res.connected ? fill(t('integrations.nowConnected', 'Connected. New tools: {n}'), { n: res.tools })
+        : res.connecting ? t('integrations.stillStarting', 'Switched on. The server is still starting.')
+          : res.missingEnv?.length ? fill(t('integrations.waitsFor', 'Switched on. Mercury connects as soon as {env} is set in ~/.mercury/.env.'), { env: res.missingEnv.join(', ') })
+            : fill(t('integrations.notStarted', 'Switched on, but the server could not be started: {error}'), { error: res.error ?? '' }),
+    { variant: enable && res.error && !res.missingEnv?.length ? 'error' : 'success' });
     reload();
   });
   // Enable/disable a configured gateway adapter (telegram, discord, …). Persists
@@ -82,16 +86,20 @@ export const renderIntegrations = (view) => panel(view, t('integrations.title'),
     telegram ? telegramCard(telegram, reload) : null,
     card(t('integrations.mcp', 'MCP integrations'),
       h('p.small.muted', {}, t('integrations.mcpIntro', 'Optional connectors (Slack, Notion, Postgres, Playwright, …). All OFF by default. Toggling writes the preset into your config; secrets are NOT entered here — set the listed env vars in ~/.mercury/.env, then restart to connect.')),
-      table((ints.presets || []).filter((p) => p.requiredEnv !== undefined && ['google-calendar','caldav','slack','playwright','puppeteer','brave-search','tavily','redis','postgres','discord','teams','notion','confluence','obsidian'].includes(p.name)), [
-        [t('common.name'), (p) => h('span', {}, h('b', {}, p.name), h('div.small.muted', {}, p.description))],
-        ['Package', (p) => h('code.small', {}, p.pkg)],
-        ['Source', (p) => provBadge(p.provenance)],
-        [t('common.status'), (p) => badge(p.enabled, p.connected ? 'connected' : 'enabled', 'off')],
-        ['Env vars', (p) => h('span.small', {}, p.requiredEnv.join(', ') || '—', p.enabled && p.missingEnv && p.missingEnv.length ? h('div.small.error', {}, `${t('integrations.missingEnv')}: ${p.missingEnv.join(', ')}`) : null)],
+      // Colour stands for the state only: what is switched off or made by others is not an alarm.
+      h('div.int-table', {}, table(ints.presets.filter((p) => p.requiredEnv !== undefined && ['google-calendar','caldav','slack','playwright','puppeteer','brave-search','tavily','redis','postgres','discord','teams','notion','confluence','obsidian'].includes(p.name)), [
+        [t('common.name'), (p) => h('div', {}, h('b', {}, p.name), h('div.small.muted', {}, p.description), h('code.small', {}, p.pkg),
+          p.enabled && p.error && !p.missingEnv.length ? h('div.small.error', {}, p.error) : null)],
+        [t('common.status'), (p) => mcpBadge(p)],
+        ['Env vars', (p) => (!p.requiredEnv.length ? h('span.muted', {}, '—') : h('div.int-env', {}, p.requiredEnv.map((name) => {
+          const gone = p.enabled && p.missingEnv.includes(name);
+          return h('div', {}, h(`code.small${gone ? '.is-missing' : ''}`, {}, name), gone ? h('span.small.muted', {}, ` ${t('integrations.notSet', 'not set yet')}`) : null);
+        })))],
+        ['Source', (p) => h('span.small.muted', {}, word('states', p.provenance))],
         ['', (p) => isAdmin() ? (p.enabled
           ? h('button.danger', { onclick: toggleInt(p.name, false) }, t('common.disable', 'Disable'))
           : h('button.primary', { onclick: toggleInt(p.name, true) }, t('common.enable', 'Enable'))) : null],
-      ])),
+      ]))),
     card(t('integrations.adapters'), r.enabled ? null : h('p.muted', {}, t('integrations.gatewayOff')),
       table(r.adapters, [[t('common.name'), (a) => a.name], ['Type', (a) => a.type],
         [t('common.status'), (a) => badge(a.status.connected, 'connected', a.enabled === false ? 'disabled' : 'offline')],

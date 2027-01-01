@@ -9,10 +9,11 @@
  * Skills are discovered from (later dirs override earlier ones):
  *   <assets>/skills  (bundled)  →  config.skills.dirs  →  <dataDir>/skills (user/agent-created)
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { Db } from '../db/db.js';
 import { NotFoundError, MercuryError, nowIso } from '../types/common.js';
+import { fileMark, watchFiles } from '../workspace/file-watch.js';
 import { formatSkillIssues, parseSkill, serializeSkill, SKILL_NAME_RE, slugify, validateSkillText, type SkillMeta } from './parser.js';
 
 export interface Skill {
@@ -34,7 +35,9 @@ export interface SkillStats {
 
 export class SkillRegistry {
   private skills = new Map<string, Skill>();
-  private watchers: FSWatcher[] = [];
+  private stopWatch?: () => void;
+  /** The SKILL.md files as they were at the last reload. */
+  private seen = '';
   private listeners = new Set<() => void>();
 
   constructor(
@@ -47,6 +50,7 @@ export class SkillRegistry {
 
   /** (Re)scan all skill directories. */
   reload(): void {
+    this.seen = this.look();
     this.skills.clear();
     const scan = (dir: string | undefined, source: Skill['source']) => {
       if (!dir || !existsSync(dir)) return;
@@ -72,27 +76,28 @@ export class SkillRegistry {
     return () => this.listeners.delete(fn);
   }
 
-  /** Hot reload when SKILL.md files change on disk. */
-  watch(): void {
+  private look(): string {
+    const marks: string[] = [];
     for (const d of [this.dirs.bundled, ...this.dirs.extra, this.dirs.user]) {
       if (!d || !existsSync(d)) continue;
-      try {
-        let timer: NodeJS.Timeout | undefined;
-        this.watchers.push(
-          watch(d, { recursive: true }, () => {
-            clearTimeout(timer);
-            timer = setTimeout(() => this.reload(), 200);
-          }),
-        );
-      } catch {
-        /* recursive watch unsupported → no hot reload */
+      for (const entry of readdirSync(d).sort()) {
+        const file = join(d, entry, 'SKILL.md');
+        const mark = fileMark(file);
+        if (mark !== '-') marks.push(`${file} ${mark}`);
       }
     }
+    return marks.join('\n');
+  }
+
+  /** Read the skills again when a SKILL.md is added, changed or removed. A folder may appear later. */
+  watch(onError?: (err: unknown) => void): void {
+    this.close();
+    this.stopWatch = watchFiles({ look: () => this.look(), known: () => this.seen, changed: () => this.reload(), onError });
   }
 
   close(): void {
-    for (const w of this.watchers) w.close();
-    this.watchers = [];
+    this.stopWatch?.();
+    this.stopWatch = undefined;
   }
 
   list(platform?: string): Skill[] {

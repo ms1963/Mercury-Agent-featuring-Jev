@@ -315,7 +315,8 @@ backward-compatible — new keys default to safe values).
   path-jail root (so the file tools could rewrite its code) is treated as host execution
   (`tools.hostAccess.nonAdmin` applies) and is pinned: its folder is fingerprinted at load and a
   call is refused once any file in it changed (restart Mercury to reload a reviewed change). Keep
-  `tools.polyglotDirs` outside the jail roots for tools that should behave like ordinary tools.
+  `tools.polyglotDirs` outside the jail roots for tools that should behave like ordinary tools. New tool folders
+  and MCP entries in files inside a jail root are not picked up while Mercury runs either, only at the start.
 - **Wiki pages in the context** (`wiki.autoContext`): pages that match a message are treated like the output of `wiki_query`.
   Secrets are masked, each page version is checked for hidden instructions, a page that fails is withheld, the rest is marked as
   untrusted, and the run counts as having seen untrusted content. Runs started by a mail or a webhook get no pages, nor

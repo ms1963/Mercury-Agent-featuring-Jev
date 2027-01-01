@@ -774,22 +774,33 @@ Tests: `llm-models` and `llm-models-edit-delete` (offline).
 
 | Extension | Interface | Discovery |
 |---|---|---|
-| Tool (TS/JS) | `Tool` | `~/.mercury/tools/*.js`, `./.mercury/tools`, plugins |
-| Tool (any language) | `tool.json` + executable | `tools/`, `~/.mercury/tools/<name>/` |
-| Skill | `SKILL.md` | `skills/`, `~/.mercury/skills`, `./.mercury/skills`, git |
-| Workflow | YAML/JSON spec or `WorkflowTemplate` class | `workflows/`, `~/.mercury/workflows` |
-| Pattern | `Pattern` | plugins, `~/.mercury/patterns/*.js` |
+| Tool (TS/JS) | `Tool` | plugins, `registerTool`; in the source `packages/tools/src/` |
+| Tool (any language) | `tool.json` and a program | `tools/`, `~/.mercury/tools/<name>/`, `tools.polyglotDirs`, add-ins |
+| Tool server | MCP | config `mcp.servers`, `~/.mercury/mcp.json` |
+| Skill | `SKILL.md` | `skills/`, `~/.mercury/skills`, `skills.dirs`, git |
+| Workflow | YAML/JSON spec or `WorkflowTemplate` class | `workflows/`, `~/.mercury/workflows`, plugins |
+| Pattern | `Pattern` | plugins |
 | LLM provider | `LLMProvider` | config `providers`, plugins |
 | Decision provider | `DecisionProvider` | plugins |
-| Adapter | `Adapter` (extends `BaseAdapter`) | `~/.mercury/adapters/*.js`, plugins |
+| Adapter | `Adapter` (extends `BaseAdapter`) | plugins |
 | Plugin | `Plugin { setup(api) }` | `~/.mercury/plugins/*`, config `plugins` |
 | Memory provider / context engine | `MemoryProvider`, `ContextEngine` | plugins |
-| Personality | `*.md` | `personalities/`, `~/.mercury/personalities` |
-| Add-In (tools/personalities/profiles) | declarative files + manifest | `<dataDir>/addins/*` |
-| Permission profile | declarative policy (name→policy map or single policy) | `<dataDir>/permissions/*` |
+| Personality | `*.md` | `personalities/`, `~/.mercury/personalities`, add-ins |
+| Add-in (tools, personalities, profiles) | files and a manifest | `~/.mercury/addins/*` |
+| Permission profile | policy (name to policy, or a single one) | `~/.mercury/permissions/*`, add-ins |
 | Hooks | `HookName` handlers | plugins, config `hooks` (webhook/log) |
 
 Scaffolding: `mercury new tool|skill|workflow|adapter|plugin <name>`.
+
+**Following files while Mercury runs.** `core/workspace/file-watch.ts` looks at the files once a second and reports a change when two looks in a row are equal, so a half-written file is not read. It works the same on every system and on network drives. Three parts use it:
+
+| Part | Follows | Does |
+|---|---|---|
+| `ToolFolders` (`tools/polyglot/tool-folders.ts`) | every `tool.json`, and the programs in `requires` that are missing | brings the tool registry in line |
+| `SkillRegistry` (`core/skills/registry.ts`) | every `SKILL.md` | reads the skills again |
+| `McpFiles` (`runtime/mcp-files.ts`) | `config.yaml`, `mcp.json`, `.env` | connects, connects again or disconnects the servers that changed |
+
+None of them reads a file again that the file tools of an agent can write (`PathJail.contains`). Both a `tool.json` and an MCP entry name a program to start on this computer. What counts when, from the view of a user, is in the [developer guide](DEVELOPER_GUIDE.md#when-a-change-counts).
 
 ---
 
@@ -826,11 +837,11 @@ Full threat model: [SECURITY.md](SECURITY.md).
 |---|---|---|
 | `config.yaml` | settings of the user (layer 2) | you, setup |
 | `.env` | keys and passwords (layer 3) | you, setup |
-| `mcp.json` | external MCP servers, read again when it changes | you, panel |
+| `mcp.json` | MCP servers in a file of their own, beside `mcp.servers` in `config.yaml` | you, panel |
 | `mercury.db` | SQLite: users, sessions, messages, facts, usage, schedules, events, audit | Mercury |
 | `users/<id>/` | `MEMORY.md` and `USER.md` | Mercury, you |
 | `attachments/` | uploaded files | Mercury |
-| `skills/`, `tools/`, `workflows/`, `plugins/`, `adapters/`, `personalities/`, `patterns/` | your extensions | you, Mercury |
+| `skills/`, `tools/`, `workflows/`, `plugins/`, `personalities/` | your extensions | you, Mercury |
 | `addins/`, `permissions/` | add-ins and permission profiles (§5.12) | you |
 | `synth-tools/<name>/` | tools that Mercury made itself, with `.synth.json` (§5.25, when switched on) | Mercury |
 | `bundles/` | exported and installed packs (§5.22) | Mercury |
@@ -848,13 +859,12 @@ evals, bundles, teams, memory/knowledge) — which is why a backup is essentiall
 directory. The items that are **not** in the DB are the ones that are intentionally file-based so they can
 be edited, inspected or version-controlled by hand: the per-user curated memory (`users/<id>/MEMORY.md`,
 `USER.md`), the uploaded `attachments/`, and the whole family of extension/discovery folders
-(`skills/ tools/ workflows/ plugins/ adapters/ personalities/ patterns/`, plus `addins/` and
+(`skills/ tools/ workflows/ plugins/ personalities/`, plus `addins/` and
 `permissions/`) that mirror the bundled defaults from §3 and are merged on top of them at startup (§6).
 Two folders are written by the agent itself rather than the user: `synth-tools/` holds self-extending
 tools as persisted polyglot folders with their `.synth.json` provenance (§5.25, present only when that
 feature is enabled), and `bundles/` holds exported/installed packs (§5.22). `checkpoints/<session>/<n>/`
-backs the filesystem snapshot + `/rollback` feature, `mcp.json` is hot-reloaded so external MCP servers
-can be added without a restart, and `secret.key` (mode 0600) is the generated JWT signing key — losing it
+backs the filesystem snapshot + `/rollback` feature, and `secret.key` (mode 0600) is the generated JWT signing key — losing it
 invalidates issued tokens but nothing else.
 
 ---
@@ -880,7 +890,7 @@ invalidates issued tokens but nothing else.
 | Voice memo transcription | `gateway/src/gateway.ts` + `core/src/voice` | |
 | Cron scheduler (NL + cron, skills, delivery, pause/resume/edit) | `core/src/scheduler/*` | |
 | Subagent delegation (`delegate_task`, isolated, restricted toolsets, parallel) | `core/src/workflows/spawner.ts`, `packages/tools/src/builtin/agents.ts` | max 3/agent, max depth |
-| MCP client (stdio, HTTP, SSE, filtering, sampling) | `packages/mcp/src/client.ts` | hot reload of `mcp.json` |
+| MCP client (stdio, HTTP, SSE, filtering, sampling) | `packages/mcp/src/client.ts` | follows `mcp.json` and `config.yaml` while Mercury runs |
 | Voice mode, STT/TTS (whisper, OpenAI, Edge/piper, custom CLI) | `core/src/voice/*`, CLI `/voice`, web mic | wake-word hook interface; **hands-free web voice mode (auto read-aloud + spoken input, §5.26)** |
 | Vision / image input / attachments | `core/src/attachments/*`, `llm` content parts | |
 | Browser automation (local, CDP, cloud) | `packages/tools/src/browser/*` | Playwright if installed; fetch-based fallback |

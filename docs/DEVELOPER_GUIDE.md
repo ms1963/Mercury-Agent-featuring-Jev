@@ -92,9 +92,46 @@ mercury new adapter my-platform
 | Permission profile | limits for a personality | `permissions/` | YAML, see the [administration guide](ADMIN_GUIDE.md#limits-for-a-user-or-a-personality) |
 | Add-in | tools, personalities and profiles in one folder | `addins/<name>/` | `addin.yaml` |
 | Plugin | everything else: model providers, hooks, memory, ways of working, adapters | `plugins/<name>/index.js` or `index.mjs`, or the list `plugins` in the configuration | JavaScript module |
-| MCP server | a tool server that already exists | `mcp.json` | see the [integration guide](INTEGRATION_GUIDE.md#mcp-servers) |
+| MCP server | a tool server that already exists | `mcp.json` or `config.yaml` | see the [integration guide](INTEGRATION_GUIDE.md#any-other-server) |
 
-Tools and skills are read again when their files change. Plugins, adapters and add-ins need a restart.
+### When a change counts
+
+| What you change | When it counts |
+|---|---|
+| `tool.json`, a new or a deleted tool folder, also inside an add-in | after two to three seconds |
+| the program of a tool | at the next call; a compiled one is built again first |
+| `SKILL.md`, a new or a deleted skill | after two to three seconds |
+| a workflow | at the next use |
+| an MCP server in `mcp.json` or `config.yaml` | after two to three seconds, plus the time the server takes to start |
+| a new add-in, a plugin, an adapter | after a restart |
+
+Mercury looks at these files once a second and waits until a file has stopped changing. A `tool.json` with an error takes the tool away until it is corrected; the log names the file and the reason.
+
+**One exception.** What the file tools of an agent may write is read once, at the start, and then not again. Otherwise a model could write a program and have it running on your computer a moment later. This concerns tool folders and `mercury.yaml` inside the folders of `tools.jail.roots`, which is usually the folder Mercury was started in. The data folder is not one of them.
+
+### Ten ways to add a tool
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/tools-dark.svg">
+  <img alt="Ten ways to add a tool. Without programming: ask Mercury to build it, switch on a ready-made server, connect any MCP server, install a plugin, take over a package. For developers: a tool folder, a plugin, an MCP server of your own, a built-in tool, Mercury inside your own program. All of them end in the same list of tools, so traffic light, limits and records hold for each." src="diagrams/tools.svg" width="960">
+</picture>
+
+| | Way | How | Counts |
+|---|---|---|---|
+| 1 | ask Mercury to build it | switch on [self-extension](help/selfextend.md), then say in the chat what you need | after your approval |
+| 2 | ready-made server | `mercury mcp enable notion`, or the panel **Integrations**; 19 entries, [list](INTEGRATION_GUIDE.md#ready-made-entries) | in seconds |
+| 3 | any other MCP server | panel **Tools & MCP**, or [a file or a command](INTEGRATION_GUIDE.md#any-other-server) | in seconds |
+| 4 | plugin of somebody else | `mercury plugins install <folder or Git address>` | after a restart |
+| 5 | package of somebody else | copy a tool folder to `~/.mercury/tools` or an add-in to `~/.mercury/addins`, or install a [bundle](help/bundles.md), which can bring MCP servers | folder: in seconds, add-in: after a restart, bundle: after your approval |
+| 6 | tool folder of your own | `mercury new tool my_tool`, see [below](#tools-in-any-language) | in seconds |
+| 7 | plugin of your own | `mercury new plugin my-plugin` and `api.registerTool`, see [plugins](#plugins) | after a restart |
+| 8 | MCP server of your own | any language with an MCP library; other programs can use it too | in seconds |
+| 9 | built-in tool | `packages/tools/src/`, see [where to change what](#how-the-code-is-organized) | after build and restart |
+| 10 | inside your own program | `m.tools.register(tool)` after `createMercury()`, see [the last part](#use-mercury-inside-your-own-program) | at once |
+
+Choose 2 or 3 when a server for the other product exists, 6 for a program of your own in any language, 7 when the tool needs the inside of Mercury, for example its memory or its models.
+
+Whatever the way, the tool stands in the same list. So the traffic light, the limits of a user, the rules, the time limit and the audit log hold for it, and chat, editors, the HTTP API and MCP clients can all use it. `mercury tools` shows it; the panel **Tools & MCP** can run it on trial.
 
 ### Tools in any language
 
@@ -117,12 +154,16 @@ A tool is a folder with `tool.json` and a program. Mercury writes the arguments 
 | `parameters` | none | JSON schema of the arguments |
 | `toolset` | `polyglot` | group of tools it belongs to |
 | `risk` | `moderate` | `safe`, `moderate` or `dangerous`; limits such as `maxToolRisk` use it |
-| `requires` | none | programs that must exist; without them the tool is hidden |
-| `build` | none | command that builds the program at its first use |
+| `requires` | none | programs that must exist, by name or as `./program` in the folder. Without them the tool is left out |
+| `build` | none | command that builds the program before its first use, and again when a source file in the folder is newer. Without the compiler the program that is there is used |
 | `timeoutMs` | 30 seconds | longest run |
 | `maxOutputChars` | general limit | longest result |
 | `untrustedOutput` | `false` | set it to `true` when the result contains text from outside |
 | `image`, `network`, `workdir` | from the language, `false`, `ro` | for a run in a container: image, access to the network, how the working folder is attached (`none`, `ro`, `rw`) |
+
+`mercury tools`, `mercury doctor` and the panel **Tools & MCP** name the tools that are left out and the program each one needs. After you have installed the program, the tool appears by itself. `requires` is not checked when the tool runs in a container, and the compiler is not needed any more once the program is built.
+
+A tool folder with the name of a built-in tool replaces it; the built-in one comes back when the folder goes. The name of a tool from a plugin or an MCP server cannot be taken over.
 
 `tools.polyglotBackend` says whether these tools run in a container. Examples are in the folder `tools` of the repository: Python, JavaScript and Go.
 
@@ -184,7 +225,7 @@ mercury addin scaffold my-pack     # a complete example to change
 mercury addin list                 # what was found, and warnings
 ```
 
-A damaged add-in is left out with a warning and never stops Mercury. Paths outside its folder are refused. When two have the same name, the first counts. Settings: `addins.enabled`, `addins.dir`.
+Each entry of `tools` is a tool folder as described [above](#tools-in-any-language). Mercury finds a new add-in at its start. A damaged add-in is left out with a warning and never stops Mercury. Paths outside its folder are refused. When two have the same name, the first counts. Settings: `addins.enabled`, `addins.dir`.
 
 ### Plugins
 
@@ -624,8 +665,7 @@ export default {
    forwards to `registerAdapterType`, so your `type` becomes selectable in config.
 4. Enable it: add `gateway.adapters.myplatform = { type: 'myplatform', ... }` and set
    `gateway.enabled: true`, then make sure the plugin is loaded (`plugins: [...]` in config).
-5. **Restart** Mercury — unlike tools/skills (which hot-reload), plugins and adapters are wired at
-   startup. Verify with `mercury plugins` and `mercury gateway status`.
+5. **Restart** Mercury: plugins and adapters are connected at the start ([when a change counts](#when-a-change-counts)). Verify with `mercury plugins` and `mercury gateway status`.
 
 #### Route (b): first-class, in-repo
 
@@ -785,8 +825,7 @@ documentation example and is not shipped; copy it into the repo if you want to t
 - **Read secrets via `need()/opt()` with an env fallback**, and prefer `${SECRET:...}` references.
 - **Verify webhook signatures against the raw `req.body`.** Re-serializing the JSON changes bytes and
   breaks HMAC/Ed25519 checks. Treat all webhook input as untrusted.
-- **Restart after plugin/adapter changes** — they are wired at startup (tools and skills hot-reload;
-  adapters do not).
+- **Restart after a change** to a plugin or an adapter.
 - Let errors in `poll(fn)` propagate — `BaseAdapter` logs them and backs off; swallowing them hides
   outages from `status()`.
 

@@ -72,6 +72,7 @@ export * from './browser/backends.js';
 export * from './sandbox/execute-code.js';
 export * from './sandbox/docker.js';
 export * from './polyglot/runner.js';
+export * from './polyglot/tool-folders.js';
 export * from './synthesis/runners.js';
 export { globToRegExp } from './builtin/files.js';
 export { walk } from './builtin/walk.js';

@@ -11,9 +11,11 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { CreateMessageRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { join } from 'node:path';
 import {
   errorMessage,
   globMatch,
+  mercuryHome,
   MERCURY_VERSION,
   SYSTEM_PRINCIPAL,
   type AnyTool,
@@ -23,6 +25,7 @@ import {
   type McpServerConfig,
   type ToolRegistry,
 } from '@mercury/core';
+import { resolveServerEnv } from './presets.js';
 
 export interface McpServerStatus {
   name: string;
@@ -30,12 +33,16 @@ export interface McpServerStatus {
   connected: boolean;
   tools: string[];
   error?: string;
+  /** Environment variables the entry names that are not set; the server is not started without them. */
+  missing?: string[];
+  /** True while the server is being started. */
+  connecting?: boolean;
 }
 
 interface Connection {
   client: Client;
   status: McpServerStatus;
-  /** The config the connection was made with (v5.12.0: lets the web UI edit a live server). */
+  /** The config of the connection, with its `${...}` references as the user wrote them (v5.12.0: lets the web UI edit a live server). */
   cfg?: McpServerConfig;
 }
 
@@ -64,7 +71,8 @@ export const mcpToolName = (server: string, tool: string) => `mcp_${server}_${to
 export class McpClientManager {
   private conns = new Map<string, Connection>();
 
-  constructor(private registry: ToolRegistry, private logger: Logger, private llm?: LLMService) {}
+  /** @param secrets replaces `${SECRET:...}` references; called for every connection, its result is never kept. */
+  constructor(private registry: ToolRegistry, private logger: Logger, private llm?: LLMService, private secrets: (cfg: McpServerConfig) => McpServerConfig = (c) => c) {}
 
   private transportFor(cfg: McpServerConfig): Transport {
     if (cfg.transport === 'stdio') {
@@ -76,7 +84,10 @@ export class McpClientManager {
     return cfg.transport === 'sse' ? new SSEClientTransport(new URL(cfg.url), init) : new StreamableHTTPClientTransport(new URL(cfg.url), init);
   }
 
-  /** Connect (or reconnect) one server and register its tools. */
+  /**
+   * Connect (or reconnect) one server and register its tools. A later connect() or disconnect() of the same
+   * server wins, also while this one is still waiting for the server to start.
+   */
   async connect(name: string, cfg: McpServerConfig): Promise<McpServerStatus> {
     await this.disconnect(name);
     const status: McpServerStatus = { name, transport: cfg.transport, connected: false, tools: [] };
@@ -93,9 +104,18 @@ export class McpClientManager {
         return { model: res.modelId, role: 'assistant', content: { type: 'text', text: res.content } };
       });
     }
+    this.conns.set(name, { client, status, cfg });
+    const current = () => this.conns.get(name)?.client === client;
     try {
-      await client.connect(this.transportFor(cfg));
+      const ready = resolveServerEnv(cfg);
+      if (ready.missing.length) {
+        status.missing = ready.missing;
+        throw new Error(`${ready.missing.join(', ')} ${ready.missing.length > 1 ? 'are' : 'is'} not set; put ${ready.missing.length > 1 ? 'them' : 'it'} into ${join(mercuryHome(), '.env')}`);
+      }
+      status.connecting = true;
+      await client.connect(this.transportFor(this.secrets(ready.config)));
       const { tools } = await client.listTools();
+      if (!current()) throw new Error('stopped while it was starting');
       for (const t of tools) {
         if (cfg.include.length && !cfg.include.some((p) => globMatch(p, t.name))) continue;
         if (cfg.exclude.some((p) => globMatch(p, t.name))) continue;
@@ -106,10 +126,11 @@ export class McpClientManager {
       status.connected = true;
     } catch (err) {
       status.error = errorMessage(err);
-      this.logger.warn(`MCP server "${name}" failed to connect`, { error: status.error });
+      if (current()) this.logger.warn(`MCP server "${name}" failed to connect`, { error: status.error });
       await client.close().catch(() => undefined);
+    } finally {
+      delete status.connecting;
     }
-    this.conns.set(name, { client, status, cfg });
     return status;
   }
 

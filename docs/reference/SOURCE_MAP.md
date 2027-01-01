@@ -2,7 +2,7 @@
 
 <!-- Written by scripts/gen-reference.mjs from the comment at the top of each source file. Change it there, not here. -->
 
-Which file does what: 361 files with about 71,000 lines of TypeScript in 7 packages. How the parts work together is in the [developer guide](../DEVELOPER_GUIDE.md).
+Which file does what: 366 files with about 71,000 lines of TypeScript in 7 packages. How the parts work together is in the [developer guide](../DEVELOPER_GUIDE.md).
 
 ## packages/cli/src
 
@@ -137,6 +137,8 @@ Which file does what: 361 files with about 71,000 lines of TypeScript in 7 packa
 | File | What it does |
 |---|---|
 | [load.ts](../../packages/core/src/config/load.ts) | Layered configuration loader: defaults < config file < environment < CLI flags. |
+| [mcp-file.ts](../../packages/core/src/config/mcp-file.ts) | `mcp.json`: the file format many MCP servers give in their instructions, so that an entry can be pasted as it is. |
+| [mcp-servers.ts](../../packages/core/src/config/mcp-servers.ts) | The MCP servers the user has set up: `mcp.servers` in config.yaml, and `mcp.json` beside it. |
 | [schema.ts](../../packages/core/src/config/schema.ts) | Mercury configuration schema (zod). Every field has a sensible default so an empty config file yields a working setup once an LLM provider is configured. |
 
 ## packages/core/src/db
@@ -568,6 +570,7 @@ Which file does what: 361 files with about 71,000 lines of TypeScript in 7 packa
 
 | File | What it does |
 |---|---|
+| [file-watch.ts](../../packages/core/src/workspace/file-watch.ts) | Notices changed files by looking at them every second. |
 | [project-folders.ts](../../packages/core/src/workspace/project-folders.ts) | Project folders: the folder one conversation works in. |
 | [run-place.ts](../../packages/core/src/workspace/run-place.ts) | Where a run works: its working directory, the paths its file tools may touch, and its project folder. |
 | [workspace.ts](../../packages/core/src/workspace/workspace.ts) | Per-user workspace. |
@@ -631,6 +634,7 @@ Which file does what: 361 files with about 71,000 lines of TypeScript in 7 packa
 | [backend.ts](../../packages/runtime/src/backend.ts) | McpBackend implementation: what external MCP clients can do with Mercury. |
 | [folders.ts](../../packages/runtime/src/folders.ts) | Project folders for the front-ends: the API of the web interface and the `/folder` command. |
 | [index.ts](../../packages/runtime/src/index.ts) | @mercury/runtime — composition root. |
+| [mcp-files.ts](../../packages/runtime/src/mcp-files.ts) | Keeps the MCP connections in step with the files they are set up in. |
 | [mercury.ts](../../packages/runtime/src/mercury.ts) | Composition root: builds every subsystem from config and wires them into one `Mercury` instance shared by the CLI, the HTTP server and the MCP server. |
 
 ## packages/server/src
@@ -736,6 +740,7 @@ Which file does what: 361 files with about 71,000 lines of TypeScript in 7 packa
 | File | What it does |
 |---|---|
 | [runner.ts](../../packages/tools/src/polyglot/runner.ts) | Polyglot tool protocol: a tool is a folder with `tool.json` + an executable in any language. |
+| [tool-folders.ts](../../packages/tools/src/polyglot/tool-folders.ts) | The tool folders of a running Mercury: which ones exist, which of them can be used, and what changes while Mercury runs. |
 
 ## packages/tools/src/sandbox
 

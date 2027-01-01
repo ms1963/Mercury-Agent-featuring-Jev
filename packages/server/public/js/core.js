@@ -103,7 +103,7 @@ export function t(key, fallback) {
   return typeof v === 'string' ? v : fallback ?? key.split('.').pop();
 }
 /** Column heads and states are short English words in the code; the catalog may hold them in the user's language. */
-const word = (group, text) => (typeof text === 'string' && state.catalog?.[group]?.[text]) || text;
+export const word = (group, text) => (typeof text === 'string' && state.catalog?.[group]?.[text]) || text;
 export function translate(root) {
   root.querySelectorAll('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n, el.textContent)));
   root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => (el.placeholder = t(el.dataset.i18nPlaceholder)));
@@ -170,6 +170,11 @@ export function table(rows, cols) {
 }
 
 export const badge = (on, yes = 'on', no = 'off') => h(`span.badge.${on ? 'on' : 'off'}`, {}, word('states', on ? yes : no));
+/** The state of an MCP server: connected, disabled, starting, waiting (a variable is not set) or error. */
+export const mcpBadge = (s) => {
+  const [look, text] = s.connected ? ['on', 'connected'] : s.enabled === false ? ['muted', 'disabled'] : s.connecting ? ['running', 'starting'] : (s.missing ?? s.missingEnv)?.length ? ['queued', 'waiting'] : s.error ? ['failed', 'error'] : ['off', 'offline'];
+  return h(`span.badge.${look}`, {}, word('states', text));
+};
 export const json = (v) => h('pre', {}, typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 /** Date and time in the user's format; no-break spaces keep them on one line in a table. */
 export const when = (iso) => (iso ? new Date(iso).toLocaleString().replace(/ /g, '\u00a0') : '');

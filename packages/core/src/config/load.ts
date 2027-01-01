@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import { ConfigSchema, type MercuryConfig } from './schema.js';
+import { readMcpFile } from './mcp-file.js';
 import { resolveActiveProjectDataDir } from '../projects/manage.js';
 import { resolveActiveProfileHome } from '../profiles/manage.js';
 
@@ -221,6 +222,8 @@ export function normalizeLlmConfig(config: MercuryConfig): MercuryConfig {
 export interface LoadedConfig {
   config: MercuryConfig;
   file?: string;
+  /** What had to be left out while reading, for the log. */
+  problems: string[];
 }
 
 export function loadConfig(opts: LoadConfigOptions = {}): LoadedConfig {
@@ -245,7 +248,10 @@ export function loadConfig(opts: LoadConfigOptions = {}): LoadedConfig {
   if (!config.dataDir) config.dataDir = mercuryHome();
   config.dataDir = resolve(config.dataDir);
   mkdirSync(config.dataDir, { recursive: true });
-  return { config, file };
+  // mcp.json stands beside config.yaml; a server that is in both counts as config.yaml has it.
+  const fromMcpFile = opts.isolated ? undefined : readMcpFile(join(mercuryHome(), 'mcp.json'));
+  if (fromMcpFile) config.mcp.servers = { ...fromMcpFile.servers, ...config.mcp.servers };
+  return { config, file, problems: fromMcpFile?.problems ?? [] };
 }
 
 /** Persist a single dotted key into the user config file (creating it if needed). */

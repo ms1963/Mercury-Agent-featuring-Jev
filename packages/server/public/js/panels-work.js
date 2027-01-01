@@ -1,5 +1,5 @@
 /** Panels: sessions, runs (agent/subagent viewer), workflows, memory, skills, tools & MCP. */
-import { api, badge, h, json, safe, stream, t, table, toast, when , apiCached} from './core.js';
+import { api, badge, h, json, mcpBadge, safe, stream, t, table, toast, when } from './core.js';
 import { confirmDialog, promptDialog, dangerConfirm, runToolForm, modal } from './modal.js';
 import { openSession } from './chat.js';
 import { isAdmin } from './panels-common.js';
@@ -450,7 +450,8 @@ export async function renderTools(view) {
     // collapse every <details> and snap the view back to the top-level categories list.
     const openCats = new Set([...body.querySelectorAll('details.tool-cat[open]')].map((d) => d.dataset.cat));
     const prevScroll = (document.scrollingElement || document.documentElement).scrollTop;
-    const [r, mcp] = await Promise.all([apiCached('/api/tools'), api('/api/mcp')]);
+    // Not from the cache: tool folders and MCP servers come and go without the browser.
+    const [r, mcp] = await Promise.all([api('/api/tools'), api('/api/mcp')]);
     const toggle = (payload) => safe(async () => (await api('/api/tools/toggle', { body: payload }), load()));
     const admin = isAdmin();
     // Set one tool's traffic-light approval state (green/yellow/red), then reload the panel.
@@ -616,11 +617,14 @@ export async function renderTools(view) {
       legendItem('yellow', t('tools.stateYellow', 'Yellow'), t('tools.stateYellowHint', 'Needs approval — every call waits for a human to approve it.')),
       legendItem('red', t('tools.stateRed', 'Red'), t('tools.stateRedHint', 'Blocked — this tool can never be called.')),
       admin ? null : h('span.tools-legend-ro.small.muted', {}, t('tools.legendReadOnly', 'Read-only — only an admin can change tool states.')));
-    const catsCard = h('div.card.tools-cats', {}, ...catSections);
+    const leftOut = r.unavailable ?? [];
+    const catsCard = h('div.card.tools-cats', {}, ...catSections,
+      leftOut.length ? h('div.tools-left-out.small', {}, h('b', {}, t('tools.leftOut', 'Left out because a program is not installed on this computer')),
+        h('div.tools-left-out-list', {}, ...leftOut.map((u) => h('span', {}, h('code', {}, u.name), ` ${t('tools.needs', 'needs')} `, h('code.is-missing', {}, u.missing.join(', ')))))) : null);
     const mcpCard = h('div.card.mcp-card', {},
       h('h3', {}, t('tools.mcpServers')),
       mcp.serverEndpoint ? h('p.mcp-endpoint.small', {}, h('span.muted', {}, 'Mercury MCP endpoint: '), h('code', {}, location.origin + mcp.serverEndpoint)) : null,
-      h('div.table-wrap', {}, table(mcp.servers, [[t('common.name'), (s) => s.name], [t('common.status'), (s) => badge(s.connected)], ['Tools', (s) => h('span.small', { title: s.error ?? '' }, s.error ? `error: ${s.error}` : s.tools.length)], ['', (s) => h('span', {}, admin && s.config ? h('button', { title: t('tools.editServerHint', 'Edit this server (JSON config; masked values are kept)'), onclick: safe(async () => { const txt = await promptDialog(t('tools.editServer', 'Edit MCP server config (JSON)'), { title: s.name, multiline: true, defaultValue: JSON.stringify(s.config, null, 2) }); if (txt === null) return; let cfg; try { cfg = JSON.parse(txt); } catch { toast(t('tools.badJson', 'Invalid JSON'), { variant: 'error' }); return; } await api(`/api/mcp/${encodeURIComponent(s.name)}`, { method: 'PUT', body: { config: cfg } }); toast(t('common.saved'), { variant: 'success' }); load(); }) }, t('common.edit', 'Edit')) : null, h('button.danger', { onclick: safe(async () => { if (await dangerConfirm(t('tools.deleteServer', 'Disconnect and remove this MCP server?'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) (await api(`/api/mcp/${encodeURIComponent(s.name)}`, { method: 'DELETE' }), load()); }) }, '×'))]])),
+      h('div.table-wrap', {}, table(mcp.servers, [[t('common.name'), (s) => s.name], [t('common.status'), mcpBadge], ['Tools', (s) => (s.error ? h(`span.small.${s.missing?.length ? 'muted' : 'error'}`, {}, s.error) : h('span.small', {}, s.connected ? String(s.tools.length) : '—'))], ['', (s) => h('span', {}, admin && s.config ? h('button', { title: t('tools.editServerHint', 'Edit this server (JSON config; masked values are kept)'), onclick: safe(async () => { const txt = await promptDialog(t('tools.editServer', 'Edit MCP server config (JSON)'), { title: s.name, multiline: true, defaultValue: JSON.stringify(s.config, null, 2) }); if (txt === null) return; let cfg; try { cfg = JSON.parse(txt); } catch { toast(t('tools.badJson', 'Invalid JSON'), { variant: 'error' }); return; } await api(`/api/mcp/${encodeURIComponent(s.name)}`, { method: 'PUT', body: { config: cfg } }); toast(t('common.saved'), { variant: 'success' }); load(); }) }, t('common.edit', 'Edit')) : null, h('button.danger', { onclick: safe(async () => { if (await dangerConfirm(t('tools.deleteServer', 'Disconnect and remove this MCP server?'), { expected: s.name, confirmLabel: t('modal.typeToConfirm', 'Type the name to confirm:') })) (await api(`/api/mcp/${encodeURIComponent(s.name)}`, { method: 'DELETE' }), load()); }) }, '×'))]])),
       h('div.mcp-connect', {},
         h('div.mcp-connect-top', {},
           h('label.mcp-field', {}, h('span.mcp-field-label.small', {}, t('common.name')), mName),

@@ -80,7 +80,7 @@ export interface LoadedAddin {
   description: string;
   enabled: boolean;
   personalities: Personality[];
-  /** Absolute dirs that each contain a polyglot `tool.json` (feed to registerPolyglotTools). */
+  /** Absolute dirs that each contain a polyglot `tool.json` (loaded by ToolFolders). */
   toolDirs: string[];
   permissions: Record<string, UserPolicy>;
 }
