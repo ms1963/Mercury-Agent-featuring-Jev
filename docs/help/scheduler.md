@@ -22,6 +22,18 @@ Results are delivered to the originating platform (CLI log, web, Telegram, …).
 `mercury schedule list|edit|pause|resume|delete|run` or the Scheduler panel. If a schedule cannot be
 parsed, use a 5-field cron expression.
 
+**Time zone.** Times of day and dates count in the time zone of the scheduler (`mercury timezone`). A task can have its
+own: write it behind the time, or use `--timezone`. Names have the form `Europe/Berlin`.
+
+```
+mercury schedule add --when "every day at 9am Asia/Tokyo" Weather in Tokyo
+mercury schedule edit <id> --timezone America/New_York
+mercury schedule edit <id> --timezone default      # back to the time zone of the scheduler
+```
+
+Nine o'clock stays nine o'clock: a new time zone keeps the time of day, and summer time is taken into account. In a
+conversation just say it: "every day at 9 Tokyo time".
+
 **Edit an existing schedule** — change the task, the time, the name, delivery or retry limit without
 recreating it. Pass any subset of the fields (at least one is required); changing `--when` recomputes
 the next run:
@@ -31,5 +43,5 @@ mercury schedule edit <id> --when "every 3 hours" --name "AI News" --task "Summa
 mercury schedule edit <id> --deliver telegram:123456 --max-retries 5
 ```
 
-In the Scheduler panel, click **Edit** on a row to open an inline editor (Name / When / Task prefilled),
+In the Scheduler panel, click **Edit** on a row to open an inline editor (Name / When / Time zone / Task prefilled),
 change what you need and press **Save**.

@@ -492,6 +492,17 @@ export const ConfigSchema = z.object({
        */
       enabled: z.array(z.string()).default([]),
       toolsets: z.record(z.string(), z.boolean()).default({}),
+      /**
+       * Which tool descriptions are sent along with every step (v6.10.0):
+       *   'all'       = all of them (default)
+       *   'auto'      = the tools of everyday work, and the others on demand, as soon as the others are large
+       *                 (5000 tokens, for example after an MCP server was connected) and the model can work like this
+       *   'on-demand' = always on demand, whatever the model
+       * On demand, the model sees the names of the other tools, looks up their descriptions and then runs them.
+       */
+      loading: z.enum(['all', 'auto', 'on-demand']).default('all'),
+      /** Tools or whole toolsets that are never left out, in addition to the ones of everyday work, e.g. ["rss_read", "git"]. */
+      alwaysLoaded: z.array(z.string()).default([]),
       platforms: z.record(z.string(), z.object({ disabledToolsets: z.array(z.string()).default([]) })).default({}),
       approvals: z
         .object({

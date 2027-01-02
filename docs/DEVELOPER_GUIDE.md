@@ -133,6 +133,8 @@ Choose 2 or 3 when a server for the other product exists, 6 for a program of you
 
 Whatever the way, the tool stands in the same list. So the traffic light, the limits of a user, the rules, the time limit and the audit log hold for it, and chat, editors, the HTTP API and MCP clients can all use it. `mercury tools` shows it; the panel **Tools & MCP** can run it on trial.
 
+**Write a good description.** Say in one or two English sentences what the tool does and when to use it. With [tools on demand](help/tools.md#how-tools-are-loaded) the model first sees only the name and finds the tool by its name and description.
+
 ### Tools in any language
 
 A tool is a folder with `tool.json` and a program. Mercury writes the arguments as JSON to the standard input of the program and reads the result from its standard output. The result is plain text or `{"content": "...", "isError": false, "data": {}}`. An exit code other than 0 is an error.

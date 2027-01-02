@@ -315,4 +315,7 @@ ALTER TABLE distilled_skills ADD COLUMN details TEXT;
   /* 21: what stands under the answer of a run: result of its checks, a reached output limit (v6.6.1) */ `
 ALTER TABLE runs ADD COLUMN notes TEXT;
 `,
+  /* 22: time zone of a scheduled job, when it has its own (v6.10.0) */ `
+ALTER TABLE schedules ADD COLUMN timezone TEXT;
+`,
 ];

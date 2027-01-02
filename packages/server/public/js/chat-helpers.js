@@ -100,6 +100,8 @@ export function buildActivityTrace(events, rootRunId) {
       const match = d.id != null && callOf(e, d);
       if (match) Object.assign(match, { ok: false, denied: true });
       else out.push({ kind: 'tool', name: d.name, args: d.args, sub: isSub(e), runId: e.runId, result: undefined, ok: false, denied: true });
+    } else if (e.type === 'tools.found') {
+      out.push({ kind: 'found', name: 'find_tools', query: d.query, names: Array.isArray(d.names) ? d.names : [], sub: isSub(e), runId: e.runId });
     } else if (e.type === 'subagent.spawn') {
       out.push({ kind: 'subagent', name: d.name || d.agent || 'subagent', sub: true, runId: e.runId });
     } else if (e.type === 'guardrail') {
@@ -132,6 +134,7 @@ const ABOUT_KEYS = ['command', 'pattern', 'glob', 'query', 'url', 'path', 'file'
 export function activityParts(entry) {
   const sub = !!entry.sub && entry.kind === 'tool';
   if (entry.kind === 'subagent') return { sign: '•', tone: '', word: 'subagent', text: 'Subagent', about: entry.name ?? '', sub };
+  if (entry.kind === 'found') return { sign: '•', tone: '', word: 'found', text: 'Look for a tool', about: entry.names?.length ? entry.names.join(', ') : entry.query ?? '', sub: !!entry.sub };
   if (entry.kind === 'guardrail') {
     const d = entry.detail ?? {};
     if (d.layer === 'output') return { sign: '•', tone: '', word: 'secrets', text: 'Secrets hidden in the answer', about: '', sub };

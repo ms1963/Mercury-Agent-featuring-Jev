@@ -22,7 +22,7 @@ from fontTools.ttLib import TTFont
 OUT = Path(__file__).resolve().parent.parent / 'packages/server/public/fonts'
 SIGNS = '→↳↻▶▸▾◐☰⚙⚠✎✓✔✖✗✦⟳'
 DRAWN = {'⧉': 'twosquares', '⏸': 'pause', '⏹': 'stop'}
-EMOJI = '⚡⛔✋🎤👍👎💬📁📎📝📦🔇🔊🔴🖐🗂🗑🗣🛡🤖🧑'
+EMOJI = '⚡⛔✋🎤👍👎💬📁📎📚📝📦🔇🔊🔎🔴🖐🗂🗑🗣🛡🤖🧑🧭'
 
 
 def cut(source, chars, name):

@@ -72,6 +72,11 @@ export class ToolRegistry {
     return () => this.listeners.delete(fn);
   }
 
+  /** Something that decides about the tools of a run was changed in the configuration. */
+  touch(): void {
+    this.revision += 1;
+  }
+
   private changed(): void {
     this.revision += 1;
     for (const l of this.listeners) l();
@@ -150,10 +155,13 @@ export class ToolRegistry {
     return [...map.entries()].map(([name, tools]) => ({ name, tools, enabled: this.toolsetEnabled(name, platform) }));
   }
 
-  /** Specs for the LLM, filtered by platform, allowed toolsets and an optional predicate. */
-  specs(platform?: string, allowedToolsets?: string[], filter: (t: AnyTool) => boolean = () => true): ToolSpec[] {
-    return this.list()
-      .filter((t) => this.isEnabled(t, platform, allowedToolsets) && filter(t))
-      .map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
+  /** The tools a run may use, filtered by platform, allowed toolsets and an optional predicate. */
+  usable(platform?: string, allowedToolsets?: string[], filter: (t: AnyTool) => boolean = () => true): AnyTool[] {
+    return this.list().filter((t) => this.isEnabled(t, platform, allowedToolsets) && filter(t));
+  }
+
+  /** The same as specs for the LLM. */
+  specs(platform?: string, allowedToolsets?: string[], filter?: (t: AnyTool) => boolean): ToolSpec[] {
+    return this.usable(platform, allowedToolsets, filter).map((t) => ({ name: t.name, description: t.description, parameters: t.parameters }));
   }
 }

@@ -1330,7 +1330,7 @@ Risk `safe`.
 
 ### `schedule_create`
 
-Schedule a recurring or one-time task. when: natural language ("every weekday at 9am", "every 2 hours", "in 10 minutes", "tomorrow at 8") or cron. deliver_to: "platform:target" (e.g. "telegram:12345"); defaults to the current chat.
+Schedule a recurring or one-time task. when: natural language ("every weekday at 9am", "every 2 hours", "in 10 minutes", "tomorrow at 8") or cron. Times count in the time zone of the scheduler; pass timezone when the user means another one. deliver_to: "platform:target" (e.g. "telegram:12345"); defaults to the current chat.
 
 Risk `moderate`.
 
@@ -1340,6 +1340,7 @@ Risk `moderate`.
 | `task` (needed) | text | Prompt to run (may reference a skill: "use skill X to ...") |
 | `name` | text | Short name |
 | `deliver_to` | text | platform:target |
+| `timezone` | text | IANA time zone for the times in "when", e.g. Europe/Berlin |
 
 ### `schedule_list`
 
@@ -1351,7 +1352,7 @@ No arguments.
 
 ### `schedule_manage`
 
-Pause, resume, delete, edit (when/task) or immediately run a scheduled job.
+Pause, resume, delete, edit (when/task/timezone) or immediately run a scheduled job.
 
 Risk `moderate`.
 
@@ -1361,6 +1362,7 @@ Risk `moderate`.
 | `action` (needed) | `pause`, `resume`, `delete`, `run_now`, `edit` | Action |
 | `when` | text | New schedule (edit) |
 | `task` | text | New task (edit) |
+| `timezone` | text | New IANA time zone (edit); "default" = that of the scheduler |
 
 ## Messages (messaging)
 

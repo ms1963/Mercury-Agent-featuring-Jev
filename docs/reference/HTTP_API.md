@@ -2,7 +2,7 @@
 
 <!-- Written by scripts/gen-reference.mjs from packages/server/src/routes and scripts/docs/http-api.txt. Change it there, not here. -->
 
-All 229 addresses of the server. Everything the web interface does goes through them, so that you can do it from your own programs, too. How to connect another program step by step is in the [integration guide](../INTEGRATION_GUIDE.md#your-own-programs-over-http).
+All 231 addresses of the server. Everything the web interface does goes through them, so that you can do it from your own programs, too. How to connect another program step by step is in the [integration guide](../INTEGRATION_GUIDE.md#your-own-programs-over-http).
 
 ## Basics
 
@@ -408,6 +408,18 @@ Permission: signed in
 
 All tools with toolset, risk level, effect and state, and the toolsets with their switch. `unavailable` names the tools that are left out and the programs they need.
 
+### `GET /api/tools/loading`
+
+Permission: signed in
+
+How tools are loaded: `loading`, `alwaysLoaded`, `core` (the tools of everyday work), tools and tokens with `all` and `onDemand`, and for the usual model `model`, whether it `suits` and whether it gets its tools on demand now (`active`). Administrators also get `often`, the tools used most in the last 30 days.
+
+### `POST /api/tools/loading`
+
+Permission: `tools.manage`, administrators
+
+Change it. Body: `loading` (`all`, `auto`, `on-demand`), `alwaysLoaded` (names of tools and toolsets), one or both. Counts from the next message on and is saved.
+
 ### `POST /api/tools/state`
 
 Permission: `tools.manage`, administrators
@@ -650,19 +662,19 @@ Run a workflow. Body: `input`. Answer: server-sent events `event`, then `done` o
 
 Permission: `schedule.manage`
 
-Own schedules; administrators see all.
+Own schedules; administrators see all. `timezone` is the time zone of the scheduler, `schedules[].timezone` that of a task with its own.
 
 ### `POST /api/schedules`
 
 Permission: `schedule.manage`
 
-Create a schedule. Body: `when` (cron, `every 2h`, a date, or words such as `every weekday at 9`), `task`, `name` and the options of `mercury schedule add`. Names of the form `__name__` are reserved.
+Create a schedule. Body: `when` (cron, `every 2h`, a date, or words such as `every weekday at 9`), `task`, `name`, `timezone` and the options of `mercury schedule add`. Names of the form `__name__` are reserved.
 
 ### `PATCH /api/schedules/:id`
 
 Permission: `schedule.manage`
 
-Change a schedule.
+Change a schedule. An empty `timezone` takes its own time zone away.
 
 ### `DELETE /api/schedules/:id`
 

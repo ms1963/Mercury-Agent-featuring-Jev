@@ -10,7 +10,7 @@ What Mercury stores and what it reports while it works. Where the files are, how
 
 ## Database
 
-One SQLite file, `mercury.db` in the data folder, in WAL mode (so `mercury.db-wal` and `mercury.db-shm` belong to it while Mercury runs). It is at version 21, which `PRAGMA user_version` shows. Mercury brings an older file up to date when it starts; there is no way back to an older version except a backup. Times are UTC in ISO 8601, columns with structures hold JSON as text.
+One SQLite file, `mercury.db` in the data folder, in WAL mode (so `mercury.db-wal` and `mercury.db-shm` belong to it while Mercury runs). It is at version 22, which `PRAGMA user_version` shows. Mercury brings an older file up to date when it starts; there is no way back to an older version except a backup. Times are UTC in ISO 8601, columns with structures hold JSON as text.
 
 Read it as you like. Change it only with the commands or the HTTP API: they also keep the full-text index, the audit log and the files in step.
 
@@ -34,7 +34,7 @@ Read it as you like. Change it only with the commands or the HTTP API: they also
 | `decisions` | Decisions of the policy; `outcome` says afterwards whether they were right. | `id`, `run_id`, `purpose`, `provider`, `model`, `question`, `answer`, `confidence`, `outcome`, `latency_ms`, `created_at` |
 | `runs` | Runs of agents, with parent run for subagents. `notes` holds what stands under the answer. | `id`, `user_id`, `session_id`, `parent_run_id`, `kind`, `status`, `input`, `output`, `model`, `pattern`, `workflow`, `depth`, `started_at`, `ended_at`, `notes` |
 | `events` | Everything that happened in the runs (see Events below). | `id`, `run_id`, `session_id`, `user_id`, `type`, `ts`, `span_id`, `parent_span_id`, `data` |
-| `schedules` | Schedules. | `id`, `user_id`, `name`, `kind`, `spec`, `nl`, `task`, `delivery`, `status`, `next_run`, `last_run`, `max_retries`, `budget`, `run_count`, `created_at` |
+| `schedules` | Schedules. | `id`, `user_id`, `name`, `kind`, `spec`, `nl`, `task`, `delivery`, `status`, `next_run`, `last_run`, `max_retries`, `budget`, `run_count`, `created_at`, `timezone` |
 | `schedule_runs` | Runs of the schedules. | `id`, `schedule_id`, `started_at`, `ended_at`, `status`, `attempt`, `output`, `error` |
 | `attachments` | Uploaded and offered files. The files themselves are in the folder `attachments`. | `id`, `user_id`, `name`, `mime`, `size`, `kind`, `path`, `sha256`, `meta`, `created_at` |
 | `audit` | Audit log. Each row holds the hash of the row before; triggers forbid changes and deletion. | `seq`, `ts`, `actor`, `action`, `target`, `details`, `prev_hash`, `hash` |
@@ -117,7 +117,7 @@ Every step of a run is an event `{id, type, ts, runId, sessionId, userId, spanId
 | `llm.delta` | A piece of the answer. Never stored in the database. | `text` |
 | `llm.error` | A model call failed. | `model`, `error`, `willFallback` |
 | `llm.params_ignored` | The model does not know a parameter; it was left out. | `model`, `param` |
-| `llm.request` | A model call begins. | `model`, `messages`, `tools`, `textMode` |
+| `llm.request` | A model call begins. | `model`, `messages`, `tools`, `onDemand`, `textMode` |
 | `llm.response` | It is finished. | `model`, `inputTokens`, `outputTokens`, `cachedTokens`, `cost`, `durationMs`, `toolCalls`, `content`, `cutOff`, `maxTokens` |
 | `llm.retry` | It is repeated. | `model`, `attempt`, `maxRetries`, `delayMs`, `error` |
 | `llm.route` | A model was chosen. | `model`, `reason`, `criteria` |
@@ -167,6 +167,7 @@ Every step of a run is an event `{id, type, ts, runId, sessionId, userId, spanId
 | `tool.miss` | The model called a tool that does not exist. | `id`, `name` |
 | `tool.result` | A tool returned. | `id`, `name`, `ok`, `error`, `durationMs`, `untrusted`, `preview` |
 | `tool.runaway` | A tool did not end after its time limit. | `id`, `name`, `running` |
+| `tools.found` | The model looked for a tool that is loaded on demand. | `id`, `query`, `names` |
 | `tot.branches` | The pattern `tot` rated several ways to go. | `branches` |
 | `verification.escalated` | A result was handed to a person. | `id`, `taskId`, `confidence`, `reason` |
 | `verification.result` | A result was checked. | `id`, `taskId`, `passed`, `confidence`, `escalated`, `checks` |

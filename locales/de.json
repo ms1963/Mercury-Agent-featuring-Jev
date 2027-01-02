@@ -206,6 +206,7 @@
     "codeModelHelp": "Ihr Modell für alle Gespräche mit einem Projektordner, aus der Cloud oder vom eigenen Rechner"
   },
   "common": {
+    "remove": "Entfernen",
     "refresh": "Aktualisieren",
     "save": "Speichern",
     "delete": "Löschen",
@@ -333,6 +334,7 @@
     "edit": "Geändert:",
     "delete": "Gelöscht:",
     "move": "Verschoben:",
+    "found": "Werkzeug gesucht:",
     "run": "Ausgeführt:",
     "checks": "Prüfungen ausgeführt",
     "types": "Typen geprüft",
@@ -443,6 +445,30 @@
     "yours": "eigener"
   },
   "tools": {
+    "loading": {
+      "title": "Wie Werkzeuge geladen werden",
+      "intro": "Das Modell braucht eine Beschreibung jedes Werkzeugs, das es benutzen darf, und jede Beschreibung kostet bei jedem Schritt Token. Das summiert sich, vor allem mit großen MCP-Servern.",
+      "all": "Alle Werkzeuge",
+      "allHint": "Die Beschreibung jedes Werkzeugs geht bei jedem Schritt an das Modell.",
+      "auto": "Automatisch",
+      "autoHint": "Bei Bedarf, wenn das viel spart und das Modell damit umgehen kann. Sonst alle Werkzeuge.",
+      "on-demand": "Bei Bedarf",
+      "on-demandHint": "Nur die Werkzeuge für den Alltag sind geladen. Die anderen schlägt das Modell nach, wenn es sie braucht.",
+      "from": "ab {n} Token, die wegbleiben können",
+      "size": "Token bei jedem Schritt, {n} Werkzeuge",
+      "nowRisky": "{model} sucht oft nicht nach einem Werkzeug, das es braucht. Mit Automatisch bekommt es alle.",
+      "nowRouter": "Der Router wählt für jede Nachricht ein Modell. Jedes, das so arbeiten kann, bekommt seine Werkzeuge bei Bedarf.",
+      "nowActive": "{model} bekommt seine Werkzeuge bei Bedarf.",
+      "nowSmall": "{model} bekommt alle Werkzeuge, weil es damit besser arbeitet.",
+      "nowFew": "{model} bekommt alle Werkzeuge: Die anderen haben zusammen nur {n} Token, das Nachschlagen würde mehr kosten.",
+      "keep": "Immer geladen",
+      "keepHint": "Füge Werkzeuge hinzu, die du oft brauchst. Dann muss das Modell sie nicht nachschlagen.",
+      "keepWhat": "Werkzeug oder Kategorie",
+      "keepAdd": "Hinzufügen",
+      "core": "und {n} Werkzeuge für den Alltag",
+      "often": "Hier oft benutzt:",
+      "calls": "{n} Aufrufe in den letzten 30 Tagen"
+    },
     "title": "Werkzeuge",
     "generateImageLabel": "Bild erzeugen",
     "generateImageHint": "Erzeuge ein neues Bild aus einem Text-Prompt mit OpenAI gpt-image-1. Benötigt einen OpenAI-API-Schlüssel, der als Secret openai_api_key hinterlegt ist.",
@@ -509,6 +535,8 @@
     "when": "Wann (z. B. \"every weekday at 9am\" oder Cron)",
     "task": "Aufgabe",
     "history": "Verlauf",
+    "zone": "Zone: {zone}",
+    "zoneName": "Zeitzone",
     "runNow": "Jetzt ausführen",
     "next": "Nächster Lauf",
     "runStarted": "Lauf gestartet — siehe Verlauf"

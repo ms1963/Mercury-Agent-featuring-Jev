@@ -23,7 +23,7 @@ import { newId, type MercuryEvent, type TurnOutput } from '@mercury/core';
  * set the chat route consumes; exported so the route uses a single source of truth.
  */
 export const STREAM_EVENTS = new Set<string>([
-  'run.start', 'run.end', 'tool.call', 'tool.result', 'tool.denied', 'approval.request', 'approval.resolved',
+  'run.start', 'run.end', 'tool.call', 'tool.result', 'tool.denied', 'tools.found', 'approval.request', 'approval.resolved',
   'subagent.spawn', 'subagent.end', 'decision', 'guardrail', 'thought', 'debug.paused', 'agent.status',
 ]);
 

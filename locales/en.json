@@ -206,6 +206,7 @@
     "codeModelHelp": "Your model for all conversations with a project folder, in the cloud or on your own computer"
   },
   "common": {
+    "remove": "Remove",
     "refresh": "Refresh",
     "save": "Save",
     "delete": "Delete",
@@ -333,6 +334,7 @@
     "edit": "Edit",
     "delete": "Delete",
     "move": "Move",
+    "found": "Look for a tool",
     "run": "Run",
     "checks": "Run the checks",
     "types": "Check the types",
@@ -443,6 +445,30 @@
     "yours": "user"
   },
   "tools": {
+    "loading": {
+      "title": "How tools are loaded",
+      "intro": "The model needs a description of each tool it may use, and every description costs tokens with every step. That adds up, most of all with large MCP servers.",
+      "all": "All tools",
+      "allHint": "The description of every tool goes to the model with every step.",
+      "auto": "Automatic",
+      "autoHint": "On demand when that saves much and the model can work with it. Otherwise all tools.",
+      "on-demand": "On demand",
+      "on-demandHint": "Only the tools of everyday work are loaded. The model looks up the others when it needs them.",
+      "from": "from {n} tokens that can be left out",
+      "size": "tokens with every step, {n} tools",
+      "nowRisky": "{model} often does not look for a tool it needs. Choose Automatic, then it gets all of them.",
+      "nowRouter": "The router picks a model for every message. Each one that can work like this gets its tools on demand.",
+      "nowActive": "{model} gets its tools on demand.",
+      "nowSmall": "{model} gets all tools, because it does better with all of them in front of it.",
+      "nowFew": "{model} gets all tools: the others have only {n} tokens together, and looking them up would cost more.",
+      "keep": "Always loaded",
+      "keepHint": "Add the tools you need often, then the model does not have to look them up.",
+      "keepWhat": "Tool or category",
+      "keepAdd": "Add",
+      "core": "and {n} tools of everyday work",
+      "often": "Often used here:",
+      "calls": "{n} calls in the last 30 days"
+    },
     "title": "Tools",
     "generateImageLabel": "Generate image",
     "generateImageHint": "Create a new image from a text prompt with OpenAI gpt-image-1. Needs an OpenAI API key stored as the secret openai_api_key.",
@@ -509,6 +535,8 @@
     "when": "When (e.g. \"every weekday at 9am\" or cron)",
     "task": "Task",
     "history": "History",
+    "zone": "Zone: {zone}",
+    "zoneName": "Time zone",
     "runNow": "Run now",
     "next": "Next run",
     "runStarted": "Run started — see History"

@@ -8,6 +8,7 @@
  *     no tool calls → final answer (in code mode only when the changes were checked, see finish-check.ts)
  *     for each tool call: [debug checkpoint] → ToolExecutor (guarded) → tool message
  *     calls that only read and stand next to each other run at the same time
+ *     with tools on demand, `find_tools` is answered here and `use_tool` stands for the tool it names (on-demand.ts)
  *   limit reached, or the same call with the same result again and again
  *         → one last call without tools asking for the best final answer
  */
@@ -15,12 +16,13 @@ import { limitText, type LimitReached } from './limits.js';
 import type { MercuryConfig } from '../config/schema.js';
 import type { LLMService } from '../llm/service.js';
 import type { ExecutedTool, ToolExecutor } from '../tools/executor.js';
+import { CORE_TOOLS, FIND_TOOLS, ToolOffer, USE_TOOL, modelSuits, realCall } from '../tools/on-demand.js';
 import type { ToolRegistry } from '../tools/registry.js';
 import type { EventBus } from '../events/bus.js';
 import { generationSettings } from '../llm/generation.js';
-import { MercuryError, estimateTokens } from '../types/common.js';
-import type { ChatMessage, ToolCall, ToolSpec } from '../types/messages.js';
-import { MODE_PROMPT, isChatTool, isCodeTool, type CodeMode } from './code-mode.js';
+import { MercuryError } from '../types/common.js';
+import type { ChatMessage, ToolCall } from '../types/messages.js';
+import { MODE_PROMPT, isChatTool, isCodeCore, isCodeTool, type CodeMode } from './code-mode.js';
 import { clearOldToolOutputs, compressMessages, compressionLimit, countTokens, shortenLong } from './compression.js';
 import type { DebugController } from './debug.js';
 import type { ProjectChecks } from './finish-check.js';
@@ -62,6 +64,8 @@ const MAX_CUT_CALLS = 3;
  */
 const SAME_CALL_NOTE = 3;
 const SAME_CALL_STOP = 6;
+/** Steps of a run that only looked for a tool and are not counted against its step limit. */
+const FREE_LOOKS = 4;
 /** Asking again is what these are for. */
 const POLLING = new Set(['process_output', 'process_list']);
 
@@ -131,26 +135,26 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
   let toolsVersion = deps.tools.version;
   const { code } = run.toolCtx;
   let mode = code?.mode;
-  const offered = (): ToolSpec[] => (opts.tools === false ? [] : deps.tools.specs(run.platform, run.allowedToolsets, mode ? (t) => isCodeTool(t, mode!, deps.config) : isChatTool));
-  let specs = offered();
+  let offer = offerTools(deps, run, mode, opts.tools !== false);
 
   let i = 0;
+  let looks = 0;
   let over: LimitReached | undefined;
-  for (; i < max && !stuck; i++) {
+  for (; i < max + looks && !stuck; i++) {
     if (run.signal.aborted) throw new RunStoppedError();
     if ((over = run.limits?.reached())) break;
     // A tool built or installed during this run is usable in the next step, not only in the next run.
     if (deps.tools.version !== toolsVersion) {
       toolsVersion = deps.tools.version;
-      specs = offered();
+      offer = offerTools(deps, run, mode, opts.tools !== false);
     }
     // The user switched the mode while the run was going on.
     if (code && mode && code.mode !== mode) {
       messages = switchMode(messages, mode, code.mode);
       mode = code.mode;
-      specs = offered();
+      offer = offerTools(deps, run, mode, opts.tools !== false);
     }
-    messages = await maybeCompress(deps, run, messages, specs);
+    messages = await maybeCompress(deps, run, messages, offer);
 
     const dbg = await deps.debug.checkpoint(run.runId, 'llm', { iteration: i, messages }, run.signal);
     if (dbg.action === 'abort') throw new RunStoppedError();
@@ -160,7 +164,8 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
       principal: run.principal,
       messages,
       model: run.model,
-      tools: specs.length ? specs : undefined,
+      tools: offer.all.length ? offer.all : undefined,
+      toolsFor: (model) => offer.for(model),
       temperature: opts.temperature,
       onDelta: opts.stream !== false ? run.onDelta : undefined,
       signal: run.signal,
@@ -171,7 +176,7 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
 
     if (!res.toolCalls.length) {
       const reminder = await finishReminder(deps, run);
-      if (reminder && i + 1 < max) {
+      if (reminder && i + 1 < max + looks) {
         // Only for the model: the answer that counts comes after the check.
         messages.push({ role: 'assistant', content: res.content || '(no text)' }, { role: 'user', content: reminder });
         deps.bus.emit({ type: 'finish.check', runId: run.runId, data: { ...run.toolCtx.code?.work.summary() } });
@@ -188,9 +193,12 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
     newMessages.push(assistant);
     if (res.content.trim()) deps.bus.emit({ type: 'thought', runId: run.runId, data: { text: res.content } });
 
-    for (const batch of inBatches(deps, run, res.toolCalls)) {
+    const onDemand = offer.active(res.modelId);
+    const calls = res.toolCalls.map((c) => meant(deps, offer, c));
+    if (looks < FREE_LOOKS && calls.every((c) => isLook(deps, c))) looks++;
+    for (const batch of inBatches(deps, run, calls)) {
       if (run.signal.aborted) throw new RunStoppedError();
-      for (const { call, args, ex, instead } of await Promise.all(batch.map((c) => perform(deps, run, c)))) {
+      for (const { call, args, ex, instead, found } of await Promise.all(batch.map((c) => perform(deps, run, c, offer)))) {
         const toolMsg: ChatMessage = { role: 'tool', toolCallId: call.id, name: call.name, content: instead ?? '' };
         if (call.incomplete && !instead) {
           // Half of the arguments is not a call: a file would be written with half of its text, or empty.
@@ -206,10 +214,12 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
           if (call.name === 'skill_view' && typeof args.name === 'string') run.skillsUsed.add(args.name);
           if (ex.ok) captureMedia(ex.result?.data, producedMedia);
           code?.work.note(call.name, args, ex.result);
-          toolMsg.content = ex.modelContent;
+          toolMsg.content = ex.modelContent + (onDemand && ex.notRun ? offer.hint(call.name, ex.notRun) : '');
           toolMsg.untrusted = ex.modelContent.includes('<untrusted_content');
+        }
+        if (ex || found) {
           // The mark around text from outside has a new number each time, which is no new result.
-          const thisCall = `${call.name} ${JSON.stringify(args)} ${ex.modelContent.replace(/UNTRUSTED_[0-9A-F]{8}/g, '')}`;
+          const thisCall = `${call.name} ${JSON.stringify(args)} ${toolMsg.content.replace(/UNTRUSTED_[0-9A-F]{8}/g, '')}`;
           sameInARow = thisCall === lastCall && !POLLING.has(call.name) ? sameInARow + 1 : 1;
           lastCall = thisCall;
           if (sameInARow >= SAME_CALL_NOTE) toolMsg.content += `\n\n[Mercury: this call has now given exactly this result ${sameInARow} times in a row. Repeating it will not change it. Try something else, or say what is missing.]`;
@@ -221,7 +231,7 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
     }
 
     // A limit that is too small for any call would repeat this until the step limit, at full price.
-    cutInARow = run.cutOff && res.toolCalls.every((c) => c.incomplete) ? cutInARow + 1 : 0;
+    cutInARow = run.cutOff && calls.every((c) => c.incomplete) ? cutInARow + 1 : 0;
     if (run.cutOff && cutInARow === MAX_CUT_CALLS) {
       run.cutOff = { ...run.cutOff, empty: true }; // the explanation is the whole answer
       const output = reconcileMedia(emptyCutOffText(run.cutOff), producedMedia);
@@ -238,7 +248,7 @@ export async function runToolLoop(deps: LoopDeps, run: RunState, input: ChatMess
       ? `You repeated the same call ${SAME_CALL_STOP} times with the same result, so Mercury stops here. Give your best final answer now: what is done, what you could not do and why, and what you need to go on.`
       : `You cannot take another step, because ${limitText(run.limit)}. Give your best final answer now based on the information gathered, and say what remains undone. If work remains, tell the user that a message such as "continue" lets you go on from here.`,
   };
-  messages = await maybeCompress(deps, run, messages, []);
+  messages = await maybeCompress(deps, run, messages);
   const res = await deps.llm.chat({ principal: run.principal, messages: [...messages, closing], model: run.model, onDelta: run.onDelta, signal: run.signal, runId: run.runId, sessionId: run.sessionId });
   run.addUsage(res);
   const output = reconcileMedia(res.content, producedMedia) || (run.cutOff ? emptyCutOffText(run.cutOff) : '');
@@ -252,15 +262,40 @@ interface Performed {
   ex?: ExecutedTool;
   /** The answer to a call that was not carried out. */
   instead?: string;
+  /** `instead` is what `find_tools` answered. */
+  found?: boolean;
+}
+
+/** The tools of the run as they are now. A tool of a plugin or MCP server may already have one of the two names. */
+function offerTools(deps: LoopDeps, run: RunState, mode: CodeMode | undefined, wanted: boolean): ToolOffer {
+  const tools = wanted ? deps.tools.usable(run.platform, run.allowedToolsets, mode ? (t) => isCodeTool(t, mode, deps.config) : isChatTool) : [];
+  return new ToolOffer(tools, deps.config, mode ? isCodeCore : (name) => CORE_TOOLS.includes(name), (model) => modelSuits(deps.llm.registry, model), namesTaken(deps));
+}
+
+const namesTaken = (deps: LoopDeps): boolean => !!(deps.tools.get(FIND_TOOLS) ?? deps.tools.get(USE_TOOL));
+
+/** Whether a call only looks for a tool. Mercury answers it itself: nothing runs, so there is nothing to allow. */
+const isLook = (deps: LoopDeps, call: ToolCall): boolean => call.name === FIND_TOOLS && !namesTaken(deps);
+
+/** The tool a call is about. `use_tool` also works with all tools loaded: the conversation may have begun without. */
+function meant(deps: LoopDeps, offer: ToolOffer, call: ToolCall): ToolCall {
+  if (namesTaken(deps)) return call;
+  const real = realCall(call);
+  return real === call ? call : { ...real, name: offer.nameOf(real.name) };
 }
 
 /** One call, with the chance to stop, change or skip it in the debugger. */
-async function perform(deps: LoopDeps, run: RunState, call: ToolCall): Promise<Performed> {
+async function perform(deps: LoopDeps, run: RunState, call: ToolCall, offer: ToolOffer): Promise<Performed> {
   const step = await deps.debug.checkpoint(run.runId, 'tool', { tool: call.name, args: call.arguments }, run.signal);
   if (step.action === 'abort') throw new RunStoppedError();
   if (step.action === 'skip') return { call, args: call.arguments, instead: 'Skipped by the operator (debug mode).' };
   if (call.incomplete) return { call, args: call.arguments };
   const args = (step.payload?.args as Record<string, unknown> | undefined) ?? call.arguments;
+  if (isLook(deps, call)) {
+    const { text, names } = offer.find(args);
+    deps.bus.emit({ type: 'tools.found', runId: run.runId, sessionId: run.sessionId, data: { id: call.id, query: typeof args.query === 'string' ? args.query.slice(0, 200) : undefined, names } });
+    return { call, args, instead: text, found: true };
+  }
   return { call, args, ex: await deps.executor.execute({ ...call, arguments: args }, run.toolCtx, run.security) };
 }
 
@@ -301,14 +336,14 @@ const ROOM = 0.8;
 /** A summary costs a model call: it is only made when it frees at least this part of the limit. */
 const WORTH_A_SUMMARY = 0.15;
 
-async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessage[], tools: ToolSpec[]): Promise<ChatMessage[]> {
+async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessage[], offer?: ToolOffer): Promise<ChatMessage[]> {
   const { threshold, keepLast } = deps.config.agent.compression;
   const { registry } = deps.llm;
-  const toolTokens = tools.length ? estimateTokens(JSON.stringify(tools)) : 0;
+  const toolTokens = (model: string): number => offer?.tokens(model) ?? 0;
   const limitOf = (model: string) => {
     const window = registry.capabilities(model).contextWindow;
     // The descriptions of all tools can fill a small window on their own: then something has to be left for the conversation.
-    return Math.max(compressionLimit(window, threshold, generationSettings(registry.profile(model)).maxOutputTokens) - toolTokens, window / 8);
+    return Math.max(compressionLimit(window, threshold, generationSettings(registry.profile(model)).maxOutputTokens) - toolTokens(model), window / 8);
   };
   const tooLong = (model: string) => countTokens(messages) > limitOf(model);
   let model = run.lastModel ?? run.model;
@@ -317,13 +352,13 @@ async function maybeCompress(deps: LoopDeps, run: RunState, messages: ChatMessag
     // conversation is too long for one of the models it can choose from.
     const possible = registry.profilesList().filter((p) => p.enabled && registry.get(p.id.split('/')[0]!));
     if (possible.length && !possible.some((p) => tooLong(p.id))) return messages;
-    model = await deps.llm.modelFor({ principal: run.principal, messages, model, tools, runId: run.runId });
+    model = await deps.llm.modelFor({ principal: run.principal, messages, model, tools: offer?.all, runId: run.runId });
     if (!registry.get(model.split('/')[0]!)) return messages; // the call itself reports it, or falls back
   }
   if (registry.get(model.split('/')[0]!)?.type === 'ollama') {
     await registry.learnWindow(model);
     const window = registry.capabilities(model).contextWindow;
-    const needed = countTokens(messages.filter((m) => m.role === 'system')) + toolTokens;
+    const needed = countTokens(messages.filter((m) => m.role === 'system')) + toolTokens(model);
     if (needed > window * 0.9) throw new MercuryError(`Ollama lets ${model} read only ${window} tokens, and the instructions and tools of this conversation alone need about ${needed}. Start Ollama with OLLAMA_CONTEXT_LENGTH=32768 (or more), or choose another model.`, 'context_window', 'models', 400);
   }
   if (!tooLong(model)) return messages;

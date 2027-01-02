@@ -194,6 +194,10 @@ export function attachAgentStatus(bus: EventBus, opts: AttachAgentStatusOptions 
         emit(e, 'calling-tool', friendlyToolMessage(name, d.args), { tool: name, ...(eta ? { etaMs: eta } : {}) });
         break;
       }
+      case 'tools.found': {
+        emit(e, 'thinking', typeof d.query === 'string' && d.query ? `Looking for a tool: ${d.query.slice(0, 60)}` : 'Looking for a tool');
+        break;
+      }
       case 'tool.result':
       case 'tool.denied': {
         const name = String(d.name ?? 'tool');

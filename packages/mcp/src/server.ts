@@ -37,7 +37,7 @@ export interface McpBackend {
   skills(): Array<{ name: string; description: string }>;
   skillBody(name: string): string;
   scheduleList(principal: Principal): Array<Record<string, unknown>>;
-  scheduleCreate(principal: Principal, when: string, task: string): Promise<Record<string, unknown>> | Record<string, unknown>;
+  scheduleCreate(principal: Principal, when: string, task: string, timezone?: string): Promise<Record<string, unknown>> | Record<string, unknown>;
 }
 
 export function hasScope(p: Principal, scope: string): boolean {
@@ -134,9 +134,9 @@ const META_TOOLS: MetaTool[] = [
     name: 'schedule_create',
     description: 'Create a scheduled Mercury job ("every weekday at 9am", cron, "in 10 minutes").',
     scope: 'schedule',
-    inputSchema: obj({ when: s('When'), task: s('Prompt to run') }, ['when', 'task']),
+    inputSchema: obj({ when: s('When'), task: s('Prompt to run'), timezone: s('IANA time zone for the times in "when", e.g. Europe/Berlin; without it that of the scheduler') }, ['when', 'task']),
     async run(b, p, a) {
-      return JSON.stringify(await b.scheduleCreate(p, String(a.when), String(a.task)));
+      return JSON.stringify(await b.scheduleCreate(p, String(a.when), String(a.task), typeof a.timezone === 'string' ? a.timezone : undefined));
     },
   },
 ];

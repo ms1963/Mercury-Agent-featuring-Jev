@@ -8,8 +8,8 @@ import type { Db } from '../db/db.js';
 import { fromJson, toJson } from '../db/db.js';
 import type { EventBus } from '../events/bus.js';
 import { errorMessage, MercuryError, newId, NotFoundError, nowIso } from '../types/common.js';
-import { nextCronRun } from './cron.js';
-import { parseSchedule, type ScheduleKind } from './natural.js';
+import { isValidTimeZone, nextCronRun, zonedParts, zonedWallToUtc } from './cron.js';
+import { parseSchedule, splitTimeZone, type ScheduleKind, type ScheduleSpec } from './natural.js';
 
 export interface Delivery {
   platform: string;
@@ -23,6 +23,8 @@ export interface Schedule {
   kind: ScheduleKind;
   spec: string;
   nl?: string;
+  /** IANA time zone of this job ("Europe/Berlin"); without one that of the scheduler counts. */
+  timezone?: string;
   task: string;
   delivery?: Delivery;
   status: 'active' | 'paused' | 'done';
@@ -49,6 +51,8 @@ export interface CreateScheduleInput {
   name?: string;
   /** Natural language ("every weekday at 9am") or cron expression. */
   when: string;
+  /** IANA time zone for the times in `when`; empty or null goes back to that of the scheduler. */
+  timezone?: string | null;
   task: string;
   delivery?: Delivery;
   maxRetries?: number;
@@ -69,6 +73,7 @@ function toSchedule(r: Row): Schedule {
     kind: r.kind as ScheduleKind,
     spec: String(r.spec),
     nl: (r.nl as string) ?? undefined,
+    timezone: (r.timezone as string) ?? undefined,
     task: String(r.task),
     delivery: fromJson<Delivery | undefined>(r.delivery, undefined) ?? undefined,
     status: r.status as Schedule['status'],
@@ -79,6 +84,32 @@ function toSchedule(r: Row): Schedule {
     runCount: Number(r.run_count),
     createdAt: String(r.created_at),
   };
+}
+
+/** The time zone somebody gave: a name, undefined for none. */
+function zoneFrom(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (!isValidTimeZone(name)) throw new MercuryError(`Unknown time zone ${JSON.stringify(value)}. Use an IANA name like Europe/Berlin or America/New_York.`, 'bad_timezone', 'scheduler');
+  return name;
+}
+
+function parseWhen(when: string, tz?: string): ScheduleSpec {
+  const parsed = parseSchedule(when, new Date(), tz);
+  if (!parsed) throw new MercuryError(`Could not understand schedule "${when}". Try "every weekday at 9am", "every 2 hours", "in 10 minutes" or a cron expression.`, 'bad_schedule', 'scheduler');
+  return parsed;
+}
+
+/** The instant that shows the same time of day in `to` as this one does in `from`. */
+function sameClock(iso: string, from: string, to: string): string {
+  const { y, mo, d, h, mi } = zonedParts(new Date(iso), from);
+  return zonedWallToUtc(y, mo, d, h, mi, to).toISOString();
+}
+
+/** Whether a phrase names a time of day or a date, not only a duration ("in 10 minutes"). */
+function namesClock(when: string): boolean {
+  const now = new Date();
+  return parseSchedule(when, now, 'UTC')?.spec !== parseSchedule(when, now, 'Asia/Tokyo')?.spec;
 }
 
 /** Compute the next run time after `from` (undefined = never again). */
@@ -129,13 +160,13 @@ export class Scheduler {
   }
 
   /**
-   * Change the zone used for cron evaluation and recompute every active cron job's next run.
+   * Change the zone used for cron evaluation and recompute the next run of every active cron job without a zone of its own.
    * Pass undefined/empty to clear the override and follow the host computer's zone.
    * Returns the number of schedules whose next run was recomputed.
    */
   setTimezone(tz?: string): number {
     this.timezone = tz || undefined;
-    const rows = this.db.all("SELECT * FROM schedules WHERE status = 'active' AND kind = 'cron'").map(toSchedule);
+    const rows = this.db.all("SELECT * FROM schedules WHERE status = 'active' AND kind = 'cron' AND timezone IS NULL").map(toSchedule);
     for (const s of rows) {
       const next = computeNextRun(s.kind, s.spec, new Date(), undefined, this.timezone);
       this.db.run('UPDATE schedules SET next_run = ? WHERE id = ?', next ?? null, s.id);
@@ -160,14 +191,16 @@ export class Scheduler {
   }
 
   create(userId: string, input: CreateScheduleInput): Schedule {
-    const parsed = parseSchedule(input.when);
-    if (!parsed) throw new MercuryError(`Could not understand schedule "${input.when}". Try "every weekday at 9am", "every 2 hours", "in 10 minutes" or a cron expression.`, 'bad_schedule', 'scheduler');
+    const { when, timezone: named } = splitTimeZone(input.when);
+    const timezone = zoneFrom(input.timezone) ?? named;
+    const zone = timezone ?? this.timezone;
+    const parsed = parseWhen(when, zone);
     const id = newId('sch');
-    const next = computeNextRun(parsed.kind, parsed.spec, new Date(), undefined, this.timezone);
+    const next = computeNextRun(parsed.kind, parsed.spec, new Date(), undefined, zone);
     this.db.run(
-      `INSERT INTO schedules (id, user_id, name, kind, spec, nl, task, delivery, status, next_run, max_retries, budget, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
-      id, userId, input.name ?? input.task.slice(0, 40), parsed.kind, parsed.spec, input.when, input.task,
+      `INSERT INTO schedules (id, user_id, name, kind, spec, nl, timezone, task, delivery, status, next_run, max_retries, budget, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+      id, userId, input.name ?? input.task.slice(0, 40), parsed.kind, parsed.spec, when, timezone ?? null, input.task,
       input.delivery ? toJson(input.delivery) : null, next, input.maxRetries ?? this.opts.defaultRetries ?? 2,
       input.budget ? toJson(input.budget) : null, nowIso(),
     );
@@ -195,17 +228,28 @@ export class Scheduler {
   /** Edit a job. `userId` restricts to the owner (omit for admins). */
   update(id: string, patch: Partial<CreateScheduleInput>, userId?: string): Schedule {
     const s = this.mustGet(id, userId);
-    let { kind, spec, nl, nextRun } = s;
+    let { kind, spec, nl, nextRun, timezone } = s;
+    if (patch.timezone !== undefined) timezone = zoneFrom(patch.timezone);
     if (patch.when) {
-      const parsed = parseSchedule(patch.when);
-      if (!parsed) throw new MercuryError(`Could not understand schedule "${patch.when}"`, 'bad_schedule', 'scheduler');
-      ({ kind, spec } = parsed);
-      nl = patch.when;
-      nextRun = computeNextRun(kind, spec, new Date(), undefined, this.timezone);
+      const { when, timezone: named } = splitTimeZone(patch.when);
+      if (!patch.timezone && named) timezone = named;
+      const zone = timezone ?? this.timezone;
+      ({ kind, spec } = parseWhen(when, zone));
+      nl = when;
+      nextRun = computeNextRun(kind, spec, new Date(), undefined, zone);
+    } else if (timezone !== s.timezone) {
+      // The time of day stays what it was, on the clock of the new zone.
+      const [from, to] = [s.timezone ?? this.effectiveTimezone, timezone ?? this.effectiveTimezone];
+      const clock = kind === 'cron' || (!!nl && namesClock(nl));
+      if (clock && kind !== 'cron') {
+        const at = spec.indexOf('@') + 1; // 0 for a single time
+        spec = spec.slice(0, at) + sameClock(spec.slice(at), from, to);
+      }
+      if (clock && nextRun) nextRun = computeNextRun(kind, spec, new Date(), undefined, timezone ?? this.timezone);
     }
     this.db.run(
-      'UPDATE schedules SET name = ?, kind = ?, spec = ?, nl = ?, task = ?, delivery = ?, max_retries = ?, budget = ?, next_run = ? WHERE id = ?',
-      patch.name ?? s.name, kind, spec, nl ?? null, patch.task ?? s.task,
+      'UPDATE schedules SET name = ?, kind = ?, spec = ?, nl = ?, timezone = ?, task = ?, delivery = ?, max_retries = ?, budget = ?, next_run = ? WHERE id = ?',
+      patch.name ?? s.name, kind, spec, nl ?? null, timezone ?? null, patch.task ?? s.task,
       toJson(patch.delivery ?? s.delivery ?? null), patch.maxRetries ?? s.maxRetries, toJson(patch.budget ?? s.budget ?? null), nextRun ?? null, id,
     );
     return this.get(id)!;
@@ -219,7 +263,7 @@ export class Scheduler {
 
   resume(id: string, userId?: string): Schedule {
     const s = this.mustGet(id, userId);
-    const next = computeNextRun(s.kind, s.spec, new Date(), s.kind === 'once' ? undefined : s.lastRun, this.timezone);
+    const next = computeNextRun(s.kind, s.spec, new Date(), s.kind === 'once' ? undefined : s.lastRun, s.timezone ?? this.timezone);
     this.db.run("UPDATE schedules SET status = 'active', next_run = ? WHERE id = ?", next ?? null, id);
     return this.get(id)!;
   }
@@ -266,7 +310,7 @@ export class Scheduler {
     this.running.set(s.id, controller);
     // Advance next_run first so a crash mid-run doesn't re-fire the job forever.
     if (advance) {
-      const next = computeNextRun(s.kind, s.spec, now, now.toISOString(), this.timezone);
+      const next = computeNextRun(s.kind, s.spec, now, now.toISOString(), s.timezone ?? this.timezone);
       this.db.run(
         'UPDATE schedules SET next_run = ?, status = ? WHERE id = ?',
         next ?? null, next ? s.status : 'done', s.id,

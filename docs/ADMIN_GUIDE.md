@@ -78,6 +78,8 @@ Schedules such as "every day at 8" need the right time zone:
 mercury timezone set Europe/Berlin
 ```
 
+It holds for every schedule without a [time zone of its own](help/scheduler.md).
+
 ## Configuration
 
 ### Where a setting comes from
@@ -254,7 +256,7 @@ Days and months are counted in UTC. Costs are only as right as the prices of the
 
 **Who costs what:** `mercury insights --by model --since 30d`, or by `day`, `agent` (user) and `session`. See [insights](help/insights.md).
 
-**Spend less.** Mercury can take a cheap model for easy tasks and a strong one for hard ones: `router.enabled` and `router.economics`, explained in the [configuration reference](reference/CONFIGURATION.md). Fixed rules, such as another model for code, are in the topic [route](help/route.md).
+**Spend less.** Mercury can take a cheap model for easy tasks and a strong one for hard ones: `router.enabled` and `router.economics`, explained in the [configuration reference](reference/CONFIGURATION.md). Fixed rules, such as another model for code, are in the topic [route](help/route.md). With many tools, `mercury tools loading auto` lets the model look up the rare ones instead of getting every description with every step: [how tools are loaded](help/tools.md#how-tools-are-loaded).
 
 ## Decision engine
 

@@ -84,6 +84,7 @@ tool.green.override: A call ran because the light of the tool is green, although
 tool.miss: The model called a tool that does not exist.
 tool.result: A tool returned.
 tool.runaway: A tool did not end after its time limit.
+tools.found: The model looked for a tool that is loaded on demand.
 verification.escalated: A result was handed to a person.
 verification.result: A result was checked.
 workflow.end: A workflow ended.

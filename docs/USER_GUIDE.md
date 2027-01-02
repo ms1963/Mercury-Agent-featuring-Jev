@@ -313,6 +313,7 @@ mercury schedule pause <id>
 | a repetition from a time | `every hour starting with 11:00` |
 | once | `once tomorrow at 9am`, `at 2026-12-31 10:00` |
 | cron | `0 */6 * * *` |
+| in another time zone | `every day at 9am Asia/Tokyo` |
 
 You can also simply ask in a conversation: "Every Monday at 9, send me …". The result comes back where you made the schedule, or to another place with `--deliver telegram:<chat>`.
 

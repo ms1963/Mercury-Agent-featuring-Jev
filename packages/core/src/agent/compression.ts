@@ -11,6 +11,7 @@
  * `/compress` forces step 2.
  */
 import type { ChatMessage } from '../types/messages.js';
+import { realCall } from '../tools/on-demand.js';
 import { errorMessage, estimateTokens, headAndTail } from '../types/common.js';
 
 export type SummarizeFn = (transcript: string) => Promise<string>;
@@ -80,7 +81,7 @@ const CAPS = [8000, 4000, 2000, 1000, 500, 200];
 const isSummary = (m: ChatMessage): boolean => m.role === 'system' && m.content.startsWith(SUMMARY_MARK);
 
 function line(m: ChatMessage, cap: number): string {
-  const calls = m.toolCalls?.length ? ` [called ${m.toolCalls.map((t) => `${t.name}(${headAndTail(JSON.stringify(t.arguments ?? {}), Math.min(cap, 600))})`).join(', ')}]` : '';
+  const calls = m.toolCalls?.length ? ` [called ${m.toolCalls.map(realCall).map((t) => `${t.name}(${headAndTail(JSON.stringify(t.arguments ?? {}), Math.min(cap, 600))})`).join(', ')}]` : '';
   return `${m.role.toUpperCase()}${m.name ? `(${m.name})` : ''}: ${isSummary(m) ? m.content : headAndTail(m.content, cap)}${calls}`;
 }
 
@@ -118,7 +119,7 @@ export function changedFiles(messages: ChatMessage[]): string[] {
       const at = m.content.lastIndexOf(FILES_LINE);
       if (at >= 0) for (const f of m.content.slice(at + FILES_LINE.length).split('\n')[0]!.split(', ')) if (f) files.add(f);
     }
-    for (const c of m.toolCalls ?? []) {
+    for (const c of (m.toolCalls ?? []).map(realCall)) {
       if (!CHANGES_FILE.test(c.name)) continue;
       const a = (c.arguments ?? {}) as Record<string, unknown>;
       for (const key of ['path', 'file', 'file_path', 'from', 'to']) if (typeof a[key] === 'string' && a[key].length < 300) files.add(a[key]);
@@ -133,7 +134,7 @@ function plainSummary(old: ChatMessage[], why: string): string {
   const before = old.filter(isSummary).map((m) => m.content.slice(SUMMARY_MARK.length).trim());
   const asked = old.filter((m) => m.role === 'user').map((m) => `- ${headAndTail(m.content, 1000)}`);
   const said = old.filter((m) => m.role === 'assistant' && m.content.trim()).slice(-3).map((m) => `- ${headAndTail(m.content, 1000)}`);
-  const used = [...new Set(old.flatMap((m) => m.toolCalls?.map((c) => c.name) ?? []))];
+  const used = [...new Set(old.flatMap((m) => m.toolCalls?.map((c) => realCall(c).name) ?? []))];
   return [
     `No model could summarise this part (${why}), so only this is known of it.`,
     ...before,

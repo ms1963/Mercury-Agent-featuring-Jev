@@ -4,7 +4,7 @@ import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'no
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, bundledPluginsDir, listBundled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, setMcpServer, removeMcpServer, defaultConfigFile, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, MERCURY_VERSION, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, ReceiptService, formatMoney, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
+import { changeLoading, loadingReport, toolText, type LoadingReport, ACP_PROTOCOL_VERSION, LSP_PROTOCOL, LSP_COMMANDS, auditCoordinates, errorMessage, buildArchive, buildSessionExport, checkArchiveCompat, collectDataDir, exitCodeFor, extractNpmCoordinates, fetchHttpClient, filterSessions, findSession, activeProjectName, createProject, getPath, buildInsights, resolveInsightsRange, formatTokens, formatCost, type InsightsGroupBy, type InsightsReport, buildMemGraphFromDb, memGraphToDot, buildJourney, resolveJourneyRange, type MemGraph, type JourneyTimeline, type JourneyEventKind, generateCompletion, COMPLETION_SHELLS, type CompletionShell, queryOperatorLogs, formatOperatorLogs, resolveOperatorLogRange, computePromptSize, formatPromptSize, readMigrationStatus, applyPendingMigrations, operatorBanner, INSTRUCTION_HIERARCHY, parseHookDefs, validateHookDef, buildHookPlan, runHookPlan, defaultHookRunner, formatHookList, formatHookResult, HOOKS_EVENTS, type HookConfigEntry, type HooksEventName, installPlugin, installSkills, listInstalled, bundledPluginsDir, listBundled, listProjects, loadOrCreateAuditKey, mcpServerCoordinates, mercuryHome, periodStart, planRestore, runMoa, type MoaStrategy, type MoaResult, pluginCoordinates, projectDataDirEntryCount, readArchiveFile, removePlugin, removeProject, renderSessionMarkdown, resolveVoicePreset, restoreArchive, runEvalSuite, scaffold, scaffoldAddin, selectEvals, selectPrune, setConfigValue, setMcpServer, removeMcpServer, defaultConfigFile, showProject, updatePlugin, useProject, verifyArchive, verifyArchiveIntegrity, voicePresets, workingDirOf, writeArchiveFile, secretResolverFromConfig, scanSecretRefs, unwrapSecretRef, maskSecret, defaultSecretRunner, activeProfileName, createProfile, listProfiles, profileHomeEntryCount, profileRegistryDir, removeProfile, showProfile, useProfile, DEFAULT_PROFILE_NAME, MERCURY_VERSION, PROFILE_ENV_VAR, effectiveToolState, defaultToolState, ReceiptService, formatMoney, type ToolTrafficState, type BackupArchive, type BudgetRule, type Coordinate, type EvalObservation, type FallbackEntry, type RoutingEntry, type ExtensionKind, type PackageJsonLike, type PluginPkg, type ProfileListEntry, type ProjectListEntry, type SecretResolver, type Session, type VoiceKind } from '@mercury/core';
 import { effectiveExecution, probeDocker, type EffectiveBackend, type Mercury } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { flag, isOn, type Args } from './args.js';
@@ -82,6 +82,24 @@ export async function auditCmd(m: Mercury, a: Args): Promise<void> {
   return out(`${lines.join('\n') || '(no matching entries)'}\n\n${entries.length} of ${total} shown`);
 }
 
+/** `mercury tools loading`: the setting, what it costs in every step, and what it means for the model in use. */
+function loadingText(r: LoadingReport): string {
+  const size = (x: LoadingReport['all']): string => `${x.tools} tools, about ${x.tokens.toLocaleString('en-US')} tokens with every step`;
+  const now = !r.model ? 'the router picks a model for every message; models that suit it get their tools on demand'
+    : r.active ? `${r.model} gets its tools on demand`
+      : `${r.model} gets all tools${r.loading === 'all' ? '' : r.suits ? ' (the others are too small for a saving)' : ' (it does better with all of them in front of it)'}`;
+  return [
+    `loading        ${r.loading}`,
+    `all            ${size(r.all)}`,
+    `on demand      ${size(r.onDemand)}`,
+    `auto           on demand from ${r.autoFrom.toLocaleString('en-US')} tokens on that are left out (here ${r.leftOut.toLocaleString('en-US')}), with models that suit it`,
+    `now            ${r.loading === 'all' && !r.model ? 'every model gets all tools' : now}`,
+    ...(r.loading === 'on-demand' && r.suits === false ? ['warning        this model often does not look for a tool; "auto" gives it all of them'] : []),
+    `always loaded  ${r.core.join(', ')}`,
+    `your own list  ${r.alwaysLoaded.join(', ') || '(empty; add one with: mercury tools keep <tool|toolset>)'}`,
+  ].join('\n');
+}
+
 export async function toolsCmd(m: Mercury, a: Args): Promise<void> {
   const [, sub = 'list', name, stateArg] = a._;
   // `state <tool> <green|yellow|red>` sets the per-tool traffic-light approval state (v5.6.1):
@@ -118,6 +136,16 @@ export async function toolsCmd(m: Mercury, a: Args): Promise<void> {
     setConfigValue(`tools.toolsets.${target}`, sub === 'enable', m.configFile);
     m.tools.setToolsetEnabled(target, sub === 'enable');
     return out(`toolset ${target} ${sub}d (saved to config)`);
+  }
+  if (sub === 'loading' || sub === 'keep' || sub === 'unkeep') {
+    const deps = { config: m.config, tools: m.tools, providers: m.llm.registry };
+    const own = m.config.tools.alwaysLoaded;
+    const change = sub === 'loading' ? { loading: name } : { alwaysLoaded: sub === 'keep' ? [...own, need(name, 'mercury tools keep <tool|toolset>')] : own.filter((n) => n !== need(name, 'mercury tools unkeep <tool|toolset>')) };
+    if (sub === 'unkeep' && !own.includes(name!)) throw new Error(`"${name}" is not in your list: ${own.join(', ') || '(empty)'}`);
+    for (const [key, value] of changeLoading(deps, change)) setConfigValue(key, value, m.configFile);
+    const r = loadingReport(deps, m.agent.modelInUse(undefined, false, m.principalFor(flag(a, 'user')).userId), 'cli');
+    if (a.flags.json) return out(r, true);
+    return out(loadingText(r));
   }
   if (sub === 'toolsets') return out(m.tools.toolsets().map((t) => `${t.name.padEnd(14)} ${t.enabled ? 'on ' : 'off'} ${t.tools.length} tools`).join('\n'));
   // `list` (default) groups tools by category/toolset so per-tool state is readable at a glance.
@@ -210,25 +238,27 @@ export async function scheduleCmd(m: Mercury, a: Args): Promise<void> {
   const p = m.principalFor(flag(a, 'user'));
   switch (sub) {
     case 'add': {
-      const when = need(flag(a, 'when'), 'mercury schedule add --when "every day at 9am" <task...> [--deliver telegram:123]');
+      const when = need(flag(a, 'when'), 'mercury schedule add --when "every day at 9am" <task...> [--timezone Europe/Berlin] [--deliver telegram:123]');
       const deliver = flag(a, 'deliver')?.split(':');
-      const s = m.scheduler.create(p.userId, { when, task: need(rest.join(' '), 'task text'), delivery: deliver ? { platform: deliver[0]!, target: deliver.slice(1).join(':') } : undefined });
-      return out(`created ${s.id}: ${s.kind} ${s.spec} → next ${s.nextRun}`);
+      const s = m.scheduler.create(p.userId, { when, timezone: flag(a, 'timezone'), task: need(rest.join(' '), 'task text'), delivery: deliver ? { platform: deliver[0]!, target: deliver.slice(1).join(':') } : undefined });
+      return out(`created ${s.id}: ${s.kind} ${s.spec}${s.timezone ? ` (${s.timezone})` : ''} → next ${s.nextRun}`);
     }
     case 'edit':
     case 'update': {
-      const id = need(rest[0], 'mercury schedule edit <id> [--when "..."] [--name "..."] [--task "..."] [--deliver platform:target] [--max-retries N]');
+      const id = need(rest[0], 'mercury schedule edit <id> [--when "..."] [--timezone <zone>|default] [--name "..."] [--task "..."] [--deliver platform:target] [--max-retries N]');
       const patch: Record<string, unknown> = {};
       if (flag(a, 'when')) patch.when = flag(a, 'when');
+      const zone = flag(a, 'timezone');
+      if (zone !== undefined) patch.timezone = zone === 'default' ? null : zone;
       if (flag(a, 'name')) patch.name = flag(a, 'name');
       // Task text may be given via --task or as trailing words after the id.
       const taskText = flag(a, 'task') ?? (rest.length > 1 ? rest.slice(1).join(' ') : undefined);
       if (taskText) patch.task = taskText;
       if (flag(a, 'deliver')) { const d = flag(a, 'deliver')!.split(':'); patch.delivery = { platform: d[0]!, target: d.slice(1).join(':') }; }
       if (flag(a, 'max-retries')) patch.maxRetries = Number(flag(a, 'max-retries'));
-      if (!Object.keys(patch).length) throw new Error('nothing to change — pass at least one of --when, --name, --task, --deliver, --max-retries');
+      if (!Object.keys(patch).length) throw new Error('nothing to change — pass at least one of --when, --timezone, --name, --task, --deliver, --max-retries');
       const s = m.scheduler.update(id, patch, p.userId);
-      return out(`updated ${s.id}: ${s.kind} ${s.spec} → next ${s.nextRun}`);
+      return out(`updated ${s.id}: ${s.kind} ${s.spec}${s.timezone ? ` (${s.timezone})` : ''} → next ${s.nextRun}`);
     }
     case 'pause':
       return out(m.scheduler.pause(need(rest[0], 'id'), p.userId), true);
@@ -239,7 +269,7 @@ export async function scheduleCmd(m: Mercury, a: Args): Promise<void> {
     case 'run':
       return out(await m.scheduler.runNow(need(rest[0], 'id'), p.userId), true);
     default:
-      return out(m.scheduler.list(p.userId).map((s) => `${s.id}  ${s.status.padEnd(6)} ${s.spec.padEnd(18)} next=${s.nextRun ?? '-'}  ${s.task.slice(0, 50)}`).join('\n') || '(no schedules)');
+      return out(m.scheduler.list(p.userId).map((s) => `${s.id}  ${s.status.padEnd(6)} ${s.spec.padEnd(18)} next=${s.nextRun ?? '-'}${s.timezone ? `  ${s.timezone}` : ''}  ${s.task.slice(0, 50)}`).join('\n') || '(no schedules)');
   }
 }
 
@@ -3187,8 +3217,8 @@ export function logsCmd(m: Mercury, a: Args): void {
 export const PROMPT_SIZE_HELP = `mercury prompt-size — estimate the size of the assembled system prompt/context
 
 Measures the real, offline-available components of the system prompt the agent assembles (persona, the
-security instruction hierarchy, and the skills/tools index) and reports characters plus an approximate
-token count per component.
+security instruction hierarchy, the skills/tools index, and the descriptions of the tools) and reports
+characters plus an approximate token count per component. "mercury tools loading" makes the last part smaller.
 
 Usage:
   mercury prompt-size [--json]
@@ -3207,6 +3237,7 @@ export function promptSizeCmd(m: Mercury, a: Args): void {
     { name: 'system prompt (persona)', text: persona },
     { name: 'instruction hierarchy', text: INSTRUCTION_HIERARCHY },
     { name: 'skills/tools index', text: skillsIndex },
+    { name: 'tool descriptions', text: toolText({ config: m.config, tools: m.tools, providers: m.llm.registry }, m.agent.modelInUse(undefined, false, m.principalFor(flag(a, 'user')).userId)) },
     { name: 'memory/context (live only)', text: '' },
   ]);
   if (json) return out(report, true);

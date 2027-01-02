@@ -37,6 +37,52 @@ schlägt immer `enabled`.
 Button und einer Zählung „N/M an". Klappen Sie sie auf, um jedes Tool zu sehen — jeweils mit eigenem
 Button und einem `tool-on`/`tool-off`-Abzeichen, das eine Übersteuerung pro Tool anzeigt.
 
+## Wie Tools geladen werden
+
+Ein Modell kann ein Tool nur benutzen, wenn es dessen Beschreibung hat. Die Beschreibungen gehen bei jedem Schritt an
+das Modell und zählen als Eingabe-Token: etwa 16.000 für die eingebauten Tools, 100.000 und mehr mit einem großen
+MCP-Server. `tools.loading` legt fest, was gesendet wird:
+
+| Wert | Was das Modell bekommt |
+|---|---|
+| `all` (Standard) | jede Beschreibung |
+| `auto` | die Tools für den Alltag, wenn dadurch mindestens 5.000 Token wegfallen und das Modell damit umgehen kann. Sonst jede Beschreibung |
+| `on-demand` | die Tools für den Alltag, bei jedem Modell |
+
+Zum Alltag gehören die Tools für Dateien, Terminal, Web, Code, Gedächtnis, die Liste der Schritte und Fragen an Sie.
+Von allen anderen sieht das Modell nur die Namen. Braucht es eines, liest es die Beschreibung mit `find_tools` und ruft
+das Tool mit `use_tool` auf. Im Chat sehen Sie den Schritt **Werkzeug gesucht** und danach das Tool selbst.
+
+**Sonst ändert sich nichts.** Ampel, Grenzen, Regeln, Beleg, Ablauf und Audit-Log sehen das echte Tool. Ein
+abgeschaltetes oder verbotenes Tool lässt sich nicht finden.
+
+**Umschalten:** Web-UI → **Werkzeuge & MCP** → **Wie Werkzeuge geladen werden**. Die Karte zeigt die Token jeder
+Möglichkeit für Ihre Installation; die Änderung gilt ab der nächsten Nachricht. Im Terminal:
+
+```
+mercury tools loading                # was eingestellt ist, und die Token jeder Möglichkeit
+mercury tools loading auto
+mercury tools keep rss_read          # dieses Tool immer laden, oder ein ganzes Toolset wie git
+mercury tools unkeep rss_read
+```
+
+Ein laufender Server übernimmt eine Änderung aus dem Terminal nach einem Neustart. Die Liste von `keep` steht als
+`tools.alwaysLoaded` in der Konfiguration. Tragen Sie dort die Tools ein, die Sie täglich brauchen; die Karte schlägt
+einige vor.
+
+**Welcher Wert?**
+
+- Große MCP-Server, oder Sie bezahlen Token: `auto`.
+- Ein kleines Modell auf dem eigenen Rechner: `all`. Kleine Modelle kommen besser zurecht, wenn sie alle Tools vor sich
+  haben. `auto` weiß das und gibt ihnen alle Tools, ebenso einigen größeren Modellen, die oft nicht nach einem Tool suchen.
+- Wenige Tools eingeschaltet: Es macht keinen Unterschied.
+
+Das Nachschlagen ist ein zusätzlicher Schritt des Modells. Eine Antwort, die ein seltenes Tool braucht, kann einige
+Sekunden länger dauern.
+
+Im [Code-Modus](code-mode.md) sind die Tools zum Programmieren immer geladen. Nachgeschlagen werden nur Tools aus
+`tools.codeMode.extraTools`.
+
 ## Einen MCP-Server mit Zugangsdaten verbinden (Web-UI)
 
 **Web-UI → Tools & MCP → Verbindungsformular.** Neben einem Servernamen, dem Transport

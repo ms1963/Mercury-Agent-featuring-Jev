@@ -52,10 +52,12 @@ Usage: mercury <command> [options]
                             add --user <id|*> --model <glob|*> --period daily|monthly [--max-tokens N]
                             [--max-cost USD]; remove <id> --force; usage [--user id] [--days N]  (--json)
   tools [list|toolsets|enable|disable <name>]
+                            loading [all|auto|on-demand] = send all tool descriptions with every step, or let
+                            the model look them up; keep|unkeep <tool|toolset> = your own always-loaded tools
   skills [list|view <name>|install <src>|edit <name>|remove <name>|distilled [list|edit|delete]|distill [status|on|off]]
                             distill on = enable self-distilling skills (learns reusable skills from winning runs)
   learn [stats [bucket]|hints <task>|playbooks]   What the agent learned from its runs (routing, hints, playbooks)
-  schedule [list|add|pause|resume|delete|run]   e.g. schedule add --when "every day at 9am" Summarise news
+  schedule [list|add|edit|pause|resume|delete|run]   e.g. schedule add --when "every day at 9am" Summarise news
   workflow [list|run <name> <input>|edit <name> --description d|delete <name>]
   wiki [init|status|ingest <path|->|query "<q>"|lint [--delta] [--no-llm]] [--user <name>]
   addin [list|scaffold <name>]   Manage declarative add-ins (tools/personalities/permissions)

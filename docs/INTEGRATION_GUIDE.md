@@ -254,6 +254,8 @@ The file is a list of appointments, or an object with the list under `events`. T
 
 MCP (Model Context Protocol) is a standard for tools. Every tool of a connected server becomes a tool of Mercury, with the name `mcp_<server>_<tool>`.
 
+**Servers with many tools.** The descriptions of all tools go to the model with every step; a server with 300 tools adds 90,000 tokens and more. Choose **Automatic** in the panel **Tools & MCP**, then a suitable model looks up what it needs: [how tools are loaded](help/tools.md#how-tools-are-loaded). Or take only the tools you want with `include` ([settings](#any-other-server)).
+
 ### Ready-made entries
 
 Mercury brings 19 finished entries. None is active until you switch it on.

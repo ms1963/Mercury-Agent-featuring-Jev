@@ -8,7 +8,7 @@ mercury-text.woff2, mercury-text-ext.woff2
     Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter). SIL Open Font License 1.1, below.
 
 mercury-emoji.woff2
-    15 pictures from the font of the package twemoji-colr-font 15.0.3 (font: SIL Open Font License 1.1).
+    24 pictures from the font of the package twemoji-colr-font 15.0.3 (font: SIL Open Font License 1.1).
     Graphics: Twemoji, copyright Twitter, Inc and other contributors, Creative Commons Attribution 4.0
     (https://creativecommons.org/licenses/by/4.0/). Reduced to these pictures; the handle
     of the microphone is lighter.

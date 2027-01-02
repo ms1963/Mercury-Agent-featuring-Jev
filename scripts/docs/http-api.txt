@@ -182,6 +182,12 @@ Stop the bot and forget its token. Linked accounts stay linked.
 GET /api/tools
 All tools with toolset, risk level, effect and state, and the toolsets with their switch. `unavailable` names the tools that are left out and the programs they need.
 
+GET /api/tools/loading
+How tools are loaded: `loading`, `alwaysLoaded`, `core` (the tools of everyday work), tools and tokens with `all` and `onDemand`, and for the usual model `model`, whether it `suits` and whether it gets its tools on demand now (`active`). Administrators also get `often`, the tools used most in the last 30 days.
+
+POST /api/tools/loading
+Change it. Body: `loading` (`all`, `auto`, `on-demand`), `alwaysLoaded` (names of tools and toolsets), one or both. Counts from the next message on and is saved.
+
 POST /api/tools/state
 Set the permission light of a tool. Body: `tool`, `state` (`green` runs, `yellow` asks, `red` never runs).
 
@@ -302,13 +308,13 @@ Run a workflow. Body: `input`. Answer: server-sent events `event`, then `done` o
 
 ## Schedules
 GET /api/schedules
-Own schedules; administrators see all.
+Own schedules; administrators see all. `timezone` is the time zone of the scheduler, `schedules[].timezone` that of a task with its own.
 
 POST /api/schedules
-Create a schedule. Body: `when` (cron, `every 2h`, a date, or words such as `every weekday at 9`), `task`, `name` and the options of `mercury schedule add`. Names of the form `__name__` are reserved.
+Create a schedule. Body: `when` (cron, `every 2h`, a date, or words such as `every weekday at 9`), `task`, `name`, `timezone` and the options of `mercury schedule add`. Names of the form `__name__` are reserved.
 
 PATCH /api/schedules/:id
-Change a schedule.
+Change a schedule. An empty `timezone` takes its own time zone away.
 
 DELETE /api/schedules/:id
 Delete a schedule.

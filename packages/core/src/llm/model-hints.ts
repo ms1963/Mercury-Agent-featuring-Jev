@@ -19,12 +19,13 @@ export const UNRATED_QUALITY = 0.5;
 
 /** Coarse quality tier (0..1) from the model family in the name, or undefined for an unknown family. */
 export function guessQuality(model: string): number | undefined {
-  const m = model.slice(0, 200).toLowerCase();
+  // "qwen4-35b-a3b" has 35 billion parameters; the 3 are those that work at the same time.
+  const m = model.slice(0, 200).toLowerCase().replace(/-a\d+(\.\d+)?b\b/, '');
   // Small models first: "gpt-5-nano" must not be read as "gpt-5".
   if (/nano|tiny|(^|[^\d.])[1-9](\.\d)?b\b|phi-?[234]|gemma|flash-lite|embed/.test(m)) return 0.55;
-  if (/gpt-4o-mini|gpt-4\.1-mini|haiku|flash|mistral-(small|medium|nemo)|ministral|llama.*(70b|scout)|qwen.*(14b|30b|32b)|gpt-3\.5|gpt-oss-20b/.test(m)) return 0.72;
-  if (/gpt-5.*mini|(^|\/)o[134]-mini|gpt-4o|gpt-4\.1|gpt-4-turbo|gemini.*pro-1\.5|gemini-1\.5-pro|deepseek|llama.*(405b|maverick)|qwen|mistral-large|kimi|glm-|minimax|gpt-oss-120b|command-r-plus|grok-[23]|route-llm/.test(m)) return 0.85;
-  if (/gpt-5|(^|\/)o[134]\b|claude|sonnet|opus|gemini.*pro|grok/.test(m)) return 0.92;
+  if (/gpt-4o-mini|gpt-4\.1-mini|haiku|flash|muse-(glimmer|ember)|nemotron.*lightning|inkling.*(mini|small)|nova.*lite|seed.*(lite|mini|turbo)|mistral-(small|medium|nemo)|ministral|llama.*(70b|scout)|qwen.*(14b|30b|32b)|gpt-3\.5|gpt-oss-20b/.test(m)) return 0.72;
+  if (/gpt-[5-9].*(mini|luna)|(^|\/)o[134]-mini|gpt-4o|gpt-4\.1|gpt-4-turbo|gemini.*pro-1\.5|gemini-1\.5-pro|deepseek|llama.*(405b|maverick)|qwen|mistral-large|kimi|glm-|minimax|gpt-oss-120b|command-r-plus|grok-[23]|route-llm|muse|nemotron|inkling|(^|\/)(hy|step-)\d|mimo|ernie|command-a|nova|seed-/.test(m)) return 0.85;
+  if (/gpt-[5-9]|(^|\/)o[134]\b|claude|sonnet|opus|gemini.*pro|gemini-[4-9]|grok/.test(m)) return 0.92;
   return undefined;
 }
 

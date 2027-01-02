@@ -10,6 +10,10 @@ export const renderScheduler = (view) => panel(view, t('scheduler.title'), async
   const r = await api('/api/schedules');
   const whenIn = field(t('scheduler.when'), { className: 'grow' });
   const task = field(t('scheduler.task'), { className: 'grow' });
+  // Times count in the scheduler's time zone; a task can have its own. Typing shows the known names.
+  const zones = h('datalist', { id: 'time-zones' }, ...(Intl.supportedValuesOf?.('timeZone') ?? []).map((z) => h('option', { value: z })));
+  const zoneField = (value = '') => field(fill(t('scheduler.zone', 'Zone: {zone}'), { zone: r.timezone }), { value, list: 'time-zones', autocomplete: 'off', 'aria-label': t('scheduler.zoneName', 'Time zone') });
+  const zoneIn = zoneField();
   const history = h('div');
   const editor = h('div');
   const act = (s, a) => safe(async () => (await api(`/api/schedules/${s.id}/${a}`, { body: {} }), reload()));
@@ -18,19 +22,25 @@ export const renderScheduler = (view) => panel(view, t('scheduler.title'), async
   // Inline editor: change name, schedule (when) and task of an existing schedule.
   const showEditor = (s) => {
     const nameIn = field(t('common.name'), { value: s.name, className: 'grow' });
-    const whenEdit = field(t('scheduler.when'), { value: s.nl || s.spec, className: 'grow' });
+    const before = s.nl || s.spec;
+    const whenEdit = field(t('scheduler.when'), { value: before, className: 'grow' });
+    const zoneEdit = zoneField(s.timezone);
     // Multi-line editor for the task description, pre-filled with the current task, so longer
     // instructions are comfortable to read and edit (not a cramped single-line field).
     const taskEdit = h('textarea', { className: 'grow', rows: '5', placeholder: t('scheduler.task'), style: 'width:100%;resize:vertical;min-height:6em' }, s.task || '');
     taskEdit.value = s.task || '';
     const save = safe(async () => {
-      await api(`/api/schedules/${s.id}`, { method: 'PATCH', body: { name: nameIn.value, when: whenEdit.value, task: taskEdit.value } });
+      await api(`/api/schedules/${s.id}`, { method: 'PATCH', body: {
+        name: nameIn.value, task: taskEdit.value, timezone: zoneEdit.value.trim(),
+        // "tomorrow at 8" means another day when it is read again, so only a changed time is sent.
+        ...(whenEdit.value === before ? {} : { when: whenEdit.value }),
+      } });
       editor.replaceChildren();
       toast(t('common.saved'));
       await reload();
     });
     editor.replaceChildren(card(`${t('common.edit', 'Edit')}: ${s.name}`,
-      h('div.row', {}, nameIn, whenEdit),
+      h('div.row', {}, nameIn, whenEdit, zoneEdit),
       h('div', { style: 'margin-top:.5em' }, h('label.small.muted', {}, t('scheduler.task')), taskEdit),
       h('div.row', { style: 'margin-top:.5em' }, h('button.primary', { onclick: save }, t('common.save', 'Save')),
         h('button', { onclick: safe(() => editor.replaceChildren()) }, t('common.cancel', 'Cancel')))));
@@ -45,7 +55,7 @@ export const renderScheduler = (view) => panel(view, t('scheduler.title'), async
   });
   return [
     card(null, table(r.schedules, [
-      [t('common.name'), (s) => s.name], ['When', (s) => s.nl || s.spec], [t('scheduler.task'), (s) => h('span.small', {}, s.task)],
+      [t('common.name'), (s) => s.name], ['When', (s) => h('span', {}, s.nl || s.spec, s.timezone ? h('div.small.muted', {}, s.timezone) : null)], [t('scheduler.task'), (s) => h('span.small', {}, s.task)],
       [t('common.status'), (s) => badge(s.status === 'active', s.status, s.status)], [t('scheduler.next'), (s) => when(s.nextRun)],
       [t('common.actions'), (s) => h('span', {},
         s.status === 'active' ? h('button', { onclick: act(s, 'pause') }, t('common.pause')) : h('button', { onclick: act(s, 'resume') }, t('common.resume')),
@@ -54,9 +64,10 @@ export const renderScheduler = (view) => panel(view, t('scheduler.title'), async
         h('button', { onclick: safe(() => showHistory(s)) }, t('scheduler.history')),
         h('button.danger', { onclick: safe(async () => { if (await confirmDialog(t('common.confirmDelete'), { danger: true })) (await api(`/api/schedules/${s.id}`, { method: 'DELETE' }), reload()); }) }, '×'))],
     ])),
-    card(t('common.create'), h('div.row', {}, whenIn, task, h('button.primary', { onclick: safe(async () => (await api('/api/schedules', { body: { when: whenIn.value, task: task.value, delivery: { platform: 'web' } } }), reload())) }, t('common.create')))),
+    card(t('common.create'), h('div.row', {}, whenIn, zoneIn, task, h('button.primary', { onclick: safe(async () => (await api('/api/schedules', { body: { when: whenIn.value, task: task.value, timezone: zoneIn.value.trim(), delivery: { platform: 'web' } } }), reload())) }, t('common.create')))),
     editor,
     history,
+    zones,
   ];
 });
 

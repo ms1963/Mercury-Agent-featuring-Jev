@@ -202,6 +202,8 @@ What an agent may use and when it must ask. See the help topics `tools` and `sec
 tools.disabled: Tools that are off, by name. Counts more than everything else.
 tools.enabled: Tools that are on although their toolset is off.
 tools.toolsets: Toolsets on or off, for example `browser: false`.
+tools.loading: What the model gets with every step: `all` descriptions, only those of everyday work with `on-demand` (it looks up the others), or `auto`: on demand when that leaves out at least 5,000 tokens and the model can work with it. See [tools](../help/tools.md#how-tools-are-loaded). Command: `mercury tools loading`.
+tools.alwaysLoaded: Tools or toolsets that are never left out, in addition to those of everyday work, for example `["rss_read", "git"]`. Command: `mercury tools keep`.
 tools.platforms: Settings for single platforms, by name (`telegram`, `web`, `cli` …).
 tools.platforms.<name>.disabledToolsets: Toolsets that are off on this platform.
 tools.approvals.mode: Who decides about calls that need approval: `manual` asks the person, `smart` lets the decision policy pass harmless ones, `auto` allows them, `deny` refuses them.
@@ -301,7 +303,7 @@ gateway.adapters: Settings of the adapters, each under its name. `enabled: true`
 scheduler.enabled: Run schedules.
 scheduler.tickMs: How often Mercury looks for work that is due, in ms.
 scheduler.maxRetries: Repetitions after a failed run.
-scheduler.timezone: Time zone of the schedules, for example `Europe/Berlin`. Unset: that of the computer. Command: `mercury timezone`.
+scheduler.timezone: Time zone of the schedules that have none of their own, for example `Europe/Berlin`. Unset: that of the computer. Command: `mercury timezone`.
 
 ## attachments
 attachments.maxBytes: Largest attachment in bytes. `server.maxBodyBytes` must be larger.

@@ -103,6 +103,13 @@ router:
   # chain tried on provider UNAVAILABILITY. Most users want `llm.fallback`.
   # fallback: [ollama/llama3.1]
 
+# --- Tools on demand (OPTIONAL) --------------------------------------------
+# Every tool description goes to the model with every step. With many tools, for example
+# from large MCP servers, let the model look up the rare ones. `mercury help tools` explains it.
+# tools:
+#   loading: auto              # all (default) | auto | on-demand
+#   alwaysLoaded: []           # tools or toolsets you need every day, e.g. [rss_read, git]
+
 # --- Project folders (OPTIONAL) --------------------------------------------
 # The folder a conversation works in: files, commands, checks and git share it.
 # `mercury help project-folders` explains it. The values below are the defaults.

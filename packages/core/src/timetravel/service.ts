@@ -179,7 +179,8 @@ export class TimeTravelService {
 
     const flushAssistant = () => {
       if (!pendingAssistant) return;
-      messages.push({ role: 'assistant', content: pendingAssistant.content, toolCalls: pendingAssistant.toolCalls.length ? pendingAssistant.toolCalls : undefined });
+      // A step that only looked for a tool (find_tools) leaves neither a call nor a text.
+      if (pendingAssistant.content || pendingAssistant.toolCalls.length) messages.push({ role: 'assistant', content: pendingAssistant.content, toolCalls: pendingAssistant.toolCalls.length ? pendingAssistant.toolCalls : undefined });
       pendingAssistant = undefined;
     };
 

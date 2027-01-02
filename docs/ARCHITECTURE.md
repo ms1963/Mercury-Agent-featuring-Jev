@@ -302,6 +302,11 @@ the tool (or an explicit caller) is used.
   hooks → redaction → **taint tracking** (`TaintTracker`), injection screening and spotlighting of
   untrusted output, errors included → audit (replayable via `buildTrace`). See 5.13 and [SECURITY.md](SECURITY.md).
 * Toolsets can be enabled/disabled globally and per platform (`cli`, `web`, `telegram`, …).
+* Loading on demand (`tools/on-demand.ts`, `tools.loading`): a `ToolOffer` belongs to one run and decides for each model what is sent,
+  all tools or `CORE_TOOLS`, `tools.alwaysLoaded` and the two tools `find_tools` and `use_tool`. The names of the others stand in the
+  system message. `find_tools` searches names and descriptions in memory, without a model. `use_tool` is taken apart before anything else
+  looks at the call (`realCall`), so executor, permissions, receipt, trace and events only know the real tool. The list of tools stays the same
+  during a run, so the prompt cache of a provider keeps working. `auto` asks `suitsOnDemand` whether the model can do it.
 * Polyglot tools: any executable with a `tool.json` manifest speaking JSON over stdio.
 * MCP client tools are namespaced `mcp_<server>_<tool>` and filtered per server.
 * **Gated web reader** (`web_read`, toolset `web`): fetches a page through the SSRF-guarded
@@ -343,7 +348,7 @@ pairing code, identities are linked to Mercury users, conversation continuity is
 platforms (configurable), optional Jev triage routes low-confidence items to a review queue.
 
 ### 5.9 Scheduler (`core/src/scheduler`)
-Persistent schedules (cron, natural language, intervals, one-shot) running agents or workflows
+Persistent schedules (cron, natural language, intervals, one-shot), each in the time zone of the scheduler or its own, running agents or workflows
 with attached skills, delivering to gateway targets; pause/resume/edit/run-now, history,
 retries, budgets.
 

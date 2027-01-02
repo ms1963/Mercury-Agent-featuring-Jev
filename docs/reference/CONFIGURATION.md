@@ -2,7 +2,7 @@
 
 <!-- Written by scripts/gen-reference.mjs from packages/core/src/config/schema.ts and scripts/docs/settings.txt. Change it there, not here. -->
 
-All 445 settings with their values and defaults. How to work with the configuration (files, order, profiles, secrets) is in the [administration guide](../ADMIN_GUIDE.md#configuration).
+All 447 settings with their values and defaults. How to work with the configuration (files, order, profiles, secrets) is in the [administration guide](../ADMIN_GUIDE.md#configuration).
 
 A setting is written in `config.yaml` in the levels its name shows: `server.port` is `port` below `server`. `<name>` stands for a name you choose, `[]` for the entries of a list. A default of — means: not set.
 
@@ -265,6 +265,8 @@ What an agent may use and when it must ask. See the help topics `tools` and `sec
 | `tools.disabled` | list of text | empty list | Tools that are off, by name. Counts more than everything else. |
 | `tools.enabled` | list of text | empty list | Tools that are on although their toolset is off. |
 | `tools.toolsets` | names with `true`, `false` | empty | Toolsets on or off, for example `browser: false`. |
+| `tools.loading` | `all`, `auto`, `on-demand` | `all` | What the model gets with every step: `all` descriptions, only those of everyday work with `on-demand` (it looks up the others), or `auto`: on demand when that leaves out at least 5,000 tokens and the model can work with it. See [tools](../help/tools.md#how-tools-are-loaded). Command: `mercury tools loading`. |
+| `tools.alwaysLoaded` | list of text | empty list | Tools or toolsets that are never left out, in addition to those of everyday work, for example `["rss_read", "git"]`. Command: `mercury tools keep`. |
 | `tools.platforms` | names with entries | empty | Settings for single platforms, by name (`telegram`, `web`, `cli` …). |
 | `tools.platforms.<name>.disabledToolsets` | list of text | empty list | Toolsets that are off on this platform. |
 | `tools.approvals.mode` | `manual`, `auto`, `smart`, `deny` | `manual` | Who decides about calls that need approval: `manual` asks the person, `smart` lets the decision policy pass harmless ones, `auto` allows them, `deny` refuses them. |
@@ -375,7 +377,7 @@ Chat platforms, mail, SMS and webhooks. The integration guide describes each ada
 | `scheduler.enabled` | `true`, `false` | `true` | Run schedules. |
 | `scheduler.tickMs` | number | `30000` | How often Mercury looks for work that is due, in ms. |
 | `scheduler.maxRetries` | number | `2` | Repetitions after a failed run. |
-| `scheduler.timezone` | text | — | Time zone of the schedules, for example `Europe/Berlin`. Unset: that of the computer. Command: `mercury timezone`. |
+| `scheduler.timezone` | text | — | Time zone of the schedules that have none of their own, for example `Europe/Berlin`. Unset: that of the computer. Command: `mercury timezone`. |
 
 ## attachments
 

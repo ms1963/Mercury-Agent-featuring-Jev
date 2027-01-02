@@ -22,6 +22,7 @@ import { backoffDelay } from './backoff.js';
 import { CircuitBreaker, CircuitOpenError } from '../reliability/index.js';
 import { parseTextReact, textReactInstructions } from './text-react.js';
 import type { HookManager } from '../plugins/hooks.js';
+import { realCall, withToolNote, type ToolsForModel } from '../tools/on-demand.js';
 
 export interface ChatCall {
   principal: Principal;
@@ -29,6 +30,8 @@ export interface ChatCall {
   /** Concrete "<provider>/<model>" or "auto"/undefined for routing. */
   model?: string;
   tools?: ToolSpec[];
+  /** What a model gets instead of `tools`. Asked per model, because the router or a fallback may choose another one (v6.10.0). */
+  toolsFor?: (modelId: string) => ToolsForModel;
   temperature?: number;
   maxTokens?: number;
   responseFormat?: 'text' | 'json';
@@ -198,7 +201,9 @@ export class LLMService {
     }
     // The limit of the model holds for every call; a call that needs less asks for less.
     const maxTokens = lowerLimit(call.maxTokens, generation.maxOutputTokens);
-    const estimate = call.messages.reduce((n, m) => n + estimateTokens(m.content), 0) + (lowerLimit(call.maxTokens ?? 512, generation.maxOutputTokens) ?? 512);
+    const { tools, note } = (call.tools?.length && call.toolsFor?.(modelId)) || { tools: call.tools, note: undefined };
+    const given = withToolNote(call.messages, note);
+    const estimate = given.reduce((n, m) => n + estimateTokens(m.content), 0) + (lowerLimit(call.maxTokens ?? 512, generation.maxOutputTokens) ?? 512);
     // An auxiliary (system) call made on behalf of a user is checked against and charged to that
     // user's budget. Security decisions (kind 'decision') stay exempt so a spent budget can never
     // disable the approval gate (they remain capped by an explicit 'system' rule).
@@ -209,12 +214,12 @@ export class LLMService {
     const estimatedCost = costOf(profile, { inputTokens: estimate, outputTokens: 0 });
     this.taskBudgets?.check(call.runId, estimatedCost, estimate, call.budgetOverride);
 
-    const textMode = !!call.tools?.length && !caps.tools && this.config.agent.textReactFallback;
-    let messages = textMode ? toTextReact(call.messages, call.tools!) : call.messages;
+    const textMode = !!tools?.length && !caps.tools && this.config.agent.textReactFallback;
+    let messages = textMode ? toTextReact(given, tools) : given;
     const before = await this.hooks?.run('before_llm_call', { model: modelId, messages, runId: call.runId });
     if (before?.messages) messages = before.messages as ChatMessage[];
 
-    this.bus.emit({ type: 'llm.request', runId: call.runId, sessionId: call.sessionId, userId: call.principal.userId, data: { model: modelId, messages: messages.length, tools: call.tools?.length ?? 0, textMode } });
+    this.bus.emit({ type: 'llm.request', runId: call.runId, sessionId: call.sessionId, userId: call.principal.userId, data: { model: modelId, messages: messages.length, tools: tools?.length ?? 0, ...(note ? { onDemand: true } : {}), textMode } });
     const started = Date.now();
     // The provider call + bounded retry loop (built on the shared backoffDelay).
     const runWithRetries = async (): Promise<LLMResponse> => {
@@ -224,7 +229,7 @@ export class LLMService {
             {
               model,
               messages,
-              tools: textMode ? undefined : call.tools,
+              tools: textMode ? undefined : tools,
               // The call itself, then the model, then the general setting. `null` on the model: send none.
               temperature: generation.temperature === null ? undefined : (call.temperature ?? generation.temperature ?? this.config.agent.temperature),
               maxTokens,
@@ -282,7 +287,7 @@ export class LLMService {
       runId: call.runId,
       sessionId: call.sessionId,
       userId: call.principal.userId,
-      data: { model: modelId, inputTokens: res.usage.inputTokens, outputTokens: res.usage.outputTokens, ...(res.usage.cachedTokens ? { cachedTokens: res.usage.cachedTokens } : {}), cost, durationMs, toolCalls: res.toolCalls.map((t) => t.name), content: res.content.slice(0, 2000), ...(res.cutOff ? { cutOff: true, maxTokens } : {}) },
+      data: { model: modelId, inputTokens: res.usage.inputTokens, outputTokens: res.usage.outputTokens, ...(res.usage.cachedTokens ? { cachedTokens: res.usage.cachedTokens } : {}), cost, durationMs, toolCalls: res.toolCalls.map((t) => realCall(t).name), content: res.content.slice(0, 2000), ...(res.cutOff ? { cutOff: true, maxTokens } : {}) },
     });
     await this.hooks?.run('after_llm_call', { model: modelId, response: res, runId: call.runId });
     return { ...res, modelId, cost, durationMs, textMode, ...(maxTokens !== undefined ? { maxTokens } : {}) };

@@ -2,10 +2,12 @@
 import { readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import {
+  FIND_TOOLS,
   checkLine,
   isCodeMode,
   localRunFolder,
   newId,
+  realCall,
   runPlace,
   safeJsonParse,
   type AcpAgent,
@@ -79,7 +81,7 @@ export function createBackend(m: Mercury): McpBackend {
     skills: () => m.skills.list().map((s) => ({ name: s.meta.name, description: s.meta.description })),
     skillBody: (name) => m.skills.view(name),
     scheduleList: (principal) => m.scheduler.list(principal.userId) as unknown as Array<Record<string, unknown>>,
-    scheduleCreate: (principal, when, task) => m.scheduler.create(principal.userId, { when, task }) as unknown as Record<string, unknown>,
+    scheduleCreate: (principal, when, task, timezone) => m.scheduler.create(principal.userId, { when, task, timezone }) as unknown as Record<string, unknown>,
   };
 }
 
@@ -225,7 +227,7 @@ function saidBefore(msg: ChatMessage): AcpSessionUpdate[] {
   const text = msg.content.trim();
   return [
     ...(text ? [{ sessionUpdate: msg.role === 'user' ? ('user_message_chunk' as const) : ('agent_message_chunk' as const), content: { type: 'text' as const, text } }] : []),
-    ...(msg.toolCalls ?? []).map((c) => {
+    ...(msg.toolCalls ?? []).map(realCall).filter((c) => c.name !== FIND_TOOLS).map((c) => {
       const { title, kind } = acpCall(c.name, c.arguments);
       return { sessionUpdate: 'tool_call' as const, toolCallId: c.id, title, kind, status: 'completed' };
     }),

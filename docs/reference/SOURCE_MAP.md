@@ -2,7 +2,7 @@
 
 <!-- Written by scripts/gen-reference.mjs from the comment at the top of each source file. Change it there, not here. -->
 
-Which file does what: 366 files with about 71,000 lines of TypeScript in 7 packages. How the parts work together is in the [developer guide](../DEVELOPER_GUIDE.md).
+Which file does what: 368 files with about 72,000 lines of TypeScript in 7 packages. How the parts work together is in the [developer guide](../DEVELOPER_GUIDE.md).
 
 ## packages/cli/src
 
@@ -481,6 +481,8 @@ Which file does what: 366 files with about 71,000 lines of TypeScript in 7 packa
 | [approvals.ts](../../packages/core/src/tools/approvals.ts) | Approval service: the human-in-the-loop control point for risky actions. |
 | [executor.ts](../../packages/core/src/tools/executor.ts) | ToolExecutor — the guarded pipeline every tool call passes through. |
 | [failure-facts.ts](../../packages/core/src/tools/failure-facts.ts) | What may still be said about a failed tool call when its error text is withheld (see ToolExecutor). |
+| [loading.ts](../../packages/core/src/tools/loading.ts) | What `tools.loading` means on this installation: how many descriptions go out with every step, with all tools and on demand, and for which model. |
+| [on-demand.ts](../../packages/core/src/tools/on-demand.ts) | Tools on demand. |
 | [registry.ts](../../packages/core/src/tools/registry.ts) | Tool registry with toolsets. Toolsets can be enabled/disabled globally (`tools.toolsets`) and per platform (`tools.platforms.<platform>.disabledToolsets`). |
 | [services.ts](../../packages/core/src/tools/services.ts) | Services available to tools through `ToolContext.services`. The runtime fills this bag; tools only depend on these interfaces, never on the runtime itself. |
 | [tool-state.ts](../../packages/core/src/tools/tool-state.ts) | Per-tool traffic-light approval state. |

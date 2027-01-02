@@ -87,6 +87,8 @@ export interface ExecutedTool {
   modelContent: string;
   ok: boolean;
   durationMs: number;
+  /** It did not run because there is no such tool, or because its arguments do not fit. */
+  notRun?: 'unknown' | 'arguments';
 }
 
 /** A failure that the executor itself caused and worded (timeout, stopped run). */
@@ -282,7 +284,7 @@ export class ToolExecutor {
       // decide, after a threshold of repeats, whether to offer to synthesize a tool. Emitting the
       // event is side-effect-free here — nothing is synthesized or run from inside the executor.
       this.bus.emit({ type: 'tool.miss', runId: ctx.runId, data: { id: call.id, name: call.name } });
-      return fail(`Unknown tool "${call.name}". Available tools are listed in your tool definitions.`);
+      return { ...fail(`Unknown tool "${call.name}". Available tools are listed in your tool definitions.`), notRun: 'unknown' };
     }
     trace.tool = tool;
     trace.args = call.arguments ?? {};
@@ -315,7 +317,7 @@ export class ToolExecutor {
       return { args: input };
     };
     const first = validate(call.arguments ?? {});
-    if ('error' in first) return fail(first.error);
+    if ('error' in first) return { ...fail(first.error), notRun: 'arguments' };
     let args = first.args;
     trace.args = args;
 

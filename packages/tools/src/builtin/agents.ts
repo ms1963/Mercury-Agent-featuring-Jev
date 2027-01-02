@@ -242,20 +242,29 @@ export const listWorkflows = defineTool<Record<string, never>>({
   },
 });
 
-export const scheduleCreate = defineTool<{ when: string; task: string; name?: string; deliver_to?: string }>({
+type Scheduler = NonNullable<ToolContext['services']['scheduler']>;
+
+/** "Wednesday, 6 January 2027 at 09:00 (Europe/Berlin), 2027-01-06T08:00:00.000Z" */
+function nextRunText(s: Scheduler, job: { nextRun?: string; timezone?: string }): string {
+  if (!job.nextRun) return 'n/a';
+  const timeZone = job.timezone ?? s.effectiveTimezone;
+  return `${new Date(job.nextRun).toLocaleString('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short' })} (${timeZone}), ${job.nextRun}`;
+}
+
+export const scheduleCreate = defineTool<{ when: string; task: string; name?: string; deliver_to?: string; timezone?: string }>({
   name: 'schedule_create',
   description:
-    'Schedule a recurring or one-time task. when: natural language ("every weekday at 9am", "every 2 hours", "in 10 minutes", "tomorrow at 8") or cron. deliver_to: "platform:target" (e.g. "telegram:12345"); defaults to the current chat.',
+    'Schedule a recurring or one-time task. when: natural language ("every weekday at 9am", "every 2 hours", "in 10 minutes", "tomorrow at 8") or cron. Times count in the time zone of the scheduler; pass timezone when the user means another one. deliver_to: "platform:target" (e.g. "telegram:12345"); defaults to the current chat.',
   toolset: 'schedule',
   risk: 'moderate',
-  parameters: params({ when: str('When to run'), task: str('Prompt to run (may reference a skill: "use skill X to ...")'), name: str('Short name'), deliver_to: str('platform:target') }, ['when', 'task']),
+  parameters: params({ when: str('When to run'), task: str('Prompt to run (may reference a skill: "use skill X to ...")'), name: str('Short name'), deliver_to: str('platform:target'), timezone: str('IANA time zone for the times in "when", e.g. Europe/Berlin') }, ['when', 'task']),
   async execute(a, ctx) {
     const s = ctx.services.scheduler;
     if (!s) return { content: 'Scheduler is disabled.', isError: true };
     const target = a.deliver_to ?? (ctx.chatId ? `${ctx.platform}:${ctx.chatId}` : undefined);
     const delivery = target?.includes(':') ? { platform: target.split(':')[0]!, target: target.split(':').slice(1).join(':') } : undefined;
-    const job = s.create(ctx.principal.userId, { when: a.when, task: a.task, name: a.name, delivery });
-    return `Scheduled "${job.name}" (${job.id}), kind=${job.kind} ${job.spec}; next run ${job.nextRun ?? 'n/a'}${delivery ? `, delivering to ${delivery.platform}` : ''}.`;
+    const job = s.create(ctx.principal.userId, { when: a.when, task: a.task, name: a.name, delivery, timezone: a.timezone });
+    return `Scheduled "${job.name}" (${job.id}), kind=${job.kind} ${job.spec}; next run ${nextRunText(s, job)}${delivery ? `, delivering to ${delivery.platform}` : ''}.`;
   },
 });
 
@@ -267,16 +276,16 @@ export const scheduleList = defineTool<Record<string, never>>({
   parameters: params({}),
   async execute(_a, ctx) {
     const jobs = ctx.services.scheduler?.list(ctx.principal.userId) ?? [];
-    return jobs.map((j) => `- ${j.id} [${j.status}] "${j.name}" ${j.nl ?? j.spec} → next ${j.nextRun ?? '-'} (runs: ${j.runCount})`).join('\n') || 'No scheduled jobs.';
+    return jobs.map((j) => `- ${j.id} [${j.status}] "${j.name}" ${j.nl ?? j.spec}${j.timezone ? ` (${j.timezone})` : ''} → next ${j.nextRun ?? '-'} (runs: ${j.runCount})`).join('\n') || 'No scheduled jobs.';
   },
 });
 
-export const scheduleManage = defineTool<{ id: string; action: 'pause' | 'resume' | 'delete' | 'run_now' | 'edit'; when?: string; task?: string }>({
+export const scheduleManage = defineTool<{ id: string; action: 'pause' | 'resume' | 'delete' | 'run_now' | 'edit'; when?: string; task?: string; timezone?: string }>({
   name: 'schedule_manage',
-  description: 'Pause, resume, delete, edit (when/task) or immediately run a scheduled job.',
+  description: 'Pause, resume, delete, edit (when/task/timezone) or immediately run a scheduled job.',
   toolset: 'schedule',
   risk: 'moderate',
-  parameters: params({ id: str('Job id'), action: strEnum(['pause', 'resume', 'delete', 'run_now', 'edit'], 'Action'), when: str('New schedule (edit)'), task: str('New task (edit)') }, ['id', 'action']),
+  parameters: params({ id: str('Job id'), action: strEnum(['pause', 'resume', 'delete', 'run_now', 'edit'], 'Action'), when: str('New schedule (edit)'), task: str('New task (edit)'), timezone: str('New IANA time zone (edit); "default" = that of the scheduler') }, ['id', 'action']),
   async execute(a, ctx) {
     const s = ctx.services.scheduler;
     if (!s) return { content: 'Scheduler is disabled.', isError: true };
@@ -290,7 +299,7 @@ export const scheduleManage = defineTool<{ id: string; action: 'pause' | 'resume
         s.delete(a.id, owner);
         return `Deleted ${a.id}.`;
       case 'edit':
-        return `Updated: next run ${s.update(a.id, { when: a.when, task: a.task }, owner).nextRun ?? '-'}.`;
+        return `Updated: next run ${nextRunText(s, s.update(a.id, { when: a.when, task: a.task, timezone: a.timezone === 'default' ? null : a.timezone || undefined }, owner))}.`;
       default: {
         const run = await s.runNow(a.id, owner);
         return `Run ${run.status}: ${(run.output ?? run.error ?? '').slice(0, 2000)}`;

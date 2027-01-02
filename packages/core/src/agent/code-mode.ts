@@ -94,6 +94,9 @@ interface ToolInfo {
   defaultState?: 'green' | 'yellow' | 'red';
 }
 
+/** Whether a tool belongs to work on code, and not to `tools.codeMode.extraTools`. */
+export const isCodeCore = (name: string): boolean => TOOLS.has(name);
+
 /** Whether a tool is offered in a conversation that is not in code mode. */
 export const isChatTool = (tool: { name: string }): boolean => !ONLY_CODE.has(tool.name);
 

@@ -1,6 +1,6 @@
 {
   "name": "@mercury/gateway",
-  "version": "6.9.3",
+  "version": "6.10.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -11,6 +11,6 @@
     }
   },
   "dependencies": {
-    "@mercury/core": "^6.9.3"
+    "@mercury/core": "^6.10.0"
   }
 }

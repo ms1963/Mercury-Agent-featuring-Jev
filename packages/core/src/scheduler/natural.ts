@@ -5,7 +5,7 @@
  * into a ScheduleSpec. Anything that already looks like cron is passed through.
  * Deterministic and offline; the agent can still use the LLM to rephrase input.
  */
-import { isValidCron } from './cron.js';
+import { isValidCron, isValidTimeZone, zonedParts, zonedWallToUtc } from './cron.js';
 
 export type ScheduleKind = 'cron' | 'interval' | 'once';
 
@@ -43,8 +43,39 @@ export function parseTimeOfDay(text: string): [number, number] | undefined {
 
 const unitMs = (u: string) => UNIT_MS[u.replace(/s$/, '')] ?? UNIT_MS[u];
 
-/** Returns undefined when the phrase is not understood. */
-export function parseSchedule(input: string, now = new Date()): ScheduleSpec | undefined {
+/** Today (or `days` later) at this time of day, on the clock of `tz`; without one on the clock of this computer. */
+function dayAt(now: Date, [h, min]: [number, number], days = 0, tz?: string): Date {
+  if (!tz) {
+    const at = new Date(now);
+    at.setDate(at.getDate() + days);
+    at.setHours(h, min, 0, 0);
+    return at;
+  }
+  const today = zonedParts(now, tz);
+  const day = new Date(Date.UTC(today.y, today.mo - 1, today.d + days));
+  return zonedWallToUtc(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), h, min, tz);
+}
+
+/** "2026-12-01", "2026-12-01 10:00": on the clock of `tz`, unless the text names its own offset ("...10:00+02:00"). */
+function absoluteDate(text: string, tz?: string): Date | undefined {
+  const iso = text.trim().replace(/^at /, '').replace(' ', 'T').toUpperCase();
+  const date = new Date(iso);
+  if (!/^\d{4}-\d{2}-\d{2}/.test(iso) || Number.isNaN(date.getTime())) return undefined;
+  const wall = tz && /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?$/.exec(iso)?.slice(1).map((n) => Number(n ?? 0));
+  return wall ? zonedWallToUtc(wall[0]!, wall[1]!, wall[2]!, wall[3]!, wall[4]!, tz) : date;
+}
+
+/** "every day at 9am Europe/Berlin", "tomorrow at 8 (America/New_York time)": the phrase and its time zone. */
+export function splitTimeZone(input: string): { when: string; timezone?: string } {
+  const m = input.length > 200 ? null : /^(.*?\S)\s+(?:in\s+)?\(?([A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){1,2}|UTC|GMT)(?:\s+time(?:\s?zone)?)?\)?$/.exec(input.trim());
+  return m && isValidTimeZone(m[2]!) ? { when: m[1]!.replace(/,$/, ''), timezone: m[2] } : { when: input };
+}
+
+/**
+ * Returns undefined when the phrase is not understood.
+ * @param tz  time zone for times of day and dates; without one that of this computer
+ */
+export function parseSchedule(input: string, now = new Date(), tz?: string): ScheduleSpec | undefined {
   if (input.length > 200) return undefined;
   const text = input.trim().toLowerCase().replace(/\s+/g, ' ');
   if (isValidCron(text)) return { kind: 'cron', spec: text, description: `cron "${text}"` };
@@ -53,13 +84,12 @@ export function parseSchedule(input: string, now = new Date()): ScheduleSpec | u
   // Strip the "once" keyword and resolve the remainder to a single point in time.
   if (text.startsWith('once ')) {
     const rest = text.slice(5).trim();
-    const sub = parseSchedule(rest, now);
+    const sub = parseSchedule(rest, now, tz);
     if (sub && sub.kind === 'once') return sub;
     const tod = parseTimeOfDay(rest.replace(/^at /, ''));
     if (tod) {
-      const at = new Date(now);
-      at.setHours(tod[0], tod[1], 0, 0);
-      if (at <= now) at.setDate(at.getDate() + 1);
+      const today = dayAt(now, tod, 0, tz);
+      const at = today <= now ? dayAt(now, tod, 1, tz) : today;
       return { kind: 'once', spec: at.toISOString(), description: `once at ${at.toISOString()}` };
     }
     return undefined;
@@ -77,18 +107,10 @@ export function parseSchedule(input: string, now = new Date()): ScheduleSpec | u
   m = /^every (\d+)? ?([a-z]+) (?:starting|start|beginning|begin|from) (?:with |at |on )?(.+)$/.exec(text);
   if (m && unitMs(m[2]!) && !DAYS[m[2]!] && m[2] !== 'weekday') {
     const ms = Number(m[1] ?? 1) * unitMs(m[2]!)!;
-    let anchor: Date | undefined;
     const tod = parseTimeOfDay(m[3]!.trim());
-    if (tod) {
-      // Anchor is a phase origin, not a first-run time, so keep today's time even if it
-      // already passed — computeNextRun aligns the next tick to it (e.g. 11:00 -> 15:00).
-      anchor = new Date(now);
-      anchor.setHours(tod[0], tod[1], 0, 0);
-    } else {
-      const isoA = m[3]!.trim().replace(/^at /, '').replace(' ', 'T');
-      const d = new Date(isoA);
-      if (/^\d{4}-\d{2}-\d{2}/.test(isoA) && !Number.isNaN(d.getTime())) anchor = d;
-    }
+    // Anchor is a phase origin, not a first-run time, so keep today's time even if it
+    // already passed — computeNextRun aligns the next tick to it (e.g. 11:00 -> 15:00).
+    const anchor = tod ? dayAt(now, tod, 0, tz) : absoluteDate(m[3]!, tz);
     if (anchor) {
       return { kind: 'interval', spec: `${ms}@${anchor.toISOString()}`, description: `every ${m[1] ?? 1} ${m[2]} starting ${anchor.toISOString()}` };
     }
@@ -130,21 +152,15 @@ export function parseSchedule(input: string, now = new Date()): ScheduleSpec | u
   if (m) {
     const tod = parseTimeOfDay(m[2]!);
     if (tod) {
-      const at = new Date(now);
-      at.setHours(tod[0], tod[1], 0, 0);
-      if (m[1] === 'tomorrow') at.setDate(at.getDate() + 1);
-      else if (at <= now) at.setDate(at.getDate() + 1);
+      const today = dayAt(now, tod, 0, tz);
+      const at = m[1] === 'tomorrow' || today <= now ? dayAt(now, tod, 1, tz) : today;
       return { kind: 'once', spec: at.toISOString(), description: `once at ${at.toISOString()}` };
     }
   }
 
   // Absolute date: "at 2026-12-01 10:00" / "2026-12-01T10:00"
-  const iso = text.replace(/^at /, '').replace(' ', 'T');
-  const date = new Date(iso);
-  if (/^\d{4}-\d{2}-\d{2}/.test(iso) && !Number.isNaN(date.getTime())) {
-    return { kind: 'once', spec: date.toISOString(), description: `once at ${date.toISOString()}` };
-  }
-  return undefined;
+  const date = absoluteDate(text, tz);
+  return date && { kind: 'once', spec: date.toISOString(), description: `once at ${date.toISOString()}` };
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

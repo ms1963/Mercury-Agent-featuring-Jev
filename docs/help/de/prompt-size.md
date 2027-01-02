@@ -16,6 +16,7 @@ Der Befehl misst die realen, offline verfügbaren Komponenten des System-Prompts
 - **System-Prompt (Persona)** — der Prompt der aktiven Persönlichkeit.
 - **Instruktionshierarchie** — der in jeden Prompt eingefügte Sicherheits-/Instruktionshierarchie-Block.
 - **Skills-/Tools-Index** — der Katalog der dem Modell angebotenen Skills/Tools.
+- **Tool-Beschreibungen** — was Ihr übliches Modell über seine Tools bekommt. `tools.loading` verkleinert es, siehe `/help tools`.
 - **Speicher/Kontext** — hier als `0` ausgewiesen (siehe Näherungs-Hinweis).
 
 ## Näherung

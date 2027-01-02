@@ -22,6 +22,18 @@ Ergebnisse werden an die ursprüngliche Plattform geliefert (CLI-Log, Web, Teleg
 `mercury schedule list|edit|pause|resume|delete|run` oder dem Planer-Panel. Wenn eine Planung nicht
 geparst werden kann, verwenden Sie einen Cron-Ausdruck mit 5 Feldern.
 
+**Zeitzone.** Uhrzeiten und Daten zählen in der Zeitzone des Planers (`mercury timezone`). Eine Aufgabe kann ihre eigene
+haben: Schreiben Sie sie hinter die Zeit, oder nehmen Sie `--timezone`. Namen haben die Form `Europe/Berlin`.
+
+```
+mercury schedule add --when "every day at 9am Asia/Tokyo" Weather in Tokyo
+mercury schedule edit <id> --timezone America/New_York
+mercury schedule edit <id> --timezone default      # zurück zur Zeitzone des Planers
+```
+
+Neun Uhr bleibt neun Uhr: Eine neue Zeitzone behält die Uhrzeit, und die Sommerzeit wird berücksichtigt. Im Gespräch
+sagen Sie es einfach: „jeden Tag um 9 Uhr Tokioter Zeit".
+
 **Eine bestehende Planung bearbeiten** — Aufgabe, Zeitpunkt, Name, Zustellung oder Wiederholungslimit
 ändern, ohne sie neu anzulegen. Geben Sie eine beliebige Teilmenge der Felder an (mindestens eines ist
 erforderlich); eine Änderung von `--when` berechnet den nächsten Lauf neu:
@@ -32,4 +44,4 @@ mercury schedule edit <id> --deliver telegram:123456 --max-retries 5
 ```
 
 Klicken Sie im Planer-Panel bei einer Zeile auf **Edit**, um einen Inline-Editor zu öffnen
-(Name / When / Task vorausgefüllt), ändern Sie das Gewünschte und drücken Sie **Save**.
+(Name / Wann / Zeitzone / Aufgabe vorausgefüllt), ändern Sie das Gewünschte und drücken Sie **Save**.

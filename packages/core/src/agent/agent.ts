@@ -21,6 +21,7 @@ import type { PathJail } from '../security/paths.js';
 import type { SkillRegistry } from '../skills/registry.js';
 import type { ApprovalService } from '../tools/approvals.js';
 import type { ToolExecutor } from '../tools/executor.js';
+import { realCall } from '../tools/on-demand.js';
 import type { ToolRegistry } from '../tools/registry.js';
 import type { ToolServices } from '../tools/services.js';
 import type { RootRun, ToolContext } from '../tools/types.js';
@@ -676,7 +677,7 @@ function answered(messages: ChatMessage[]): ChatMessage[] {
     for (const c of call?.toolCalls ?? []) {
       if (have.has(c.id)) continue;
       have.add(c.id);
-      out.push({ role: 'tool', toolCallId: c.id, name: c.name, content: 'Not finished: the run was stopped before this call gave a result.' });
+      out.push({ role: 'tool', toolCallId: c.id, name: realCall(c).name, content: 'Not finished: the run was stopped before this call gave a result.' });
     }
   }
   return out;

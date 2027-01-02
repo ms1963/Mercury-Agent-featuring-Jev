@@ -131,6 +131,8 @@ export * from './skills/registry.js';
 export * from './text/markup.js';
 export * from './tools/approvals.js';
 export * from './tools/executor.js';
+export * from './tools/loading.js';
+export * from './tools/on-demand.js';
 export * from './tools/registry.js';
 export * from './tools/services.js';
 export * from './tools/tool-state.js';

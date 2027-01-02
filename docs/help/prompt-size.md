@@ -16,6 +16,7 @@ The command measures the real, offline-available components of the system prompt
 - **system prompt (persona)** — the active personality's prompt.
 - **instruction hierarchy** — the security/instruction-hierarchy block injected into every prompt.
 - **skills/tools index** — the catalogue of skills/tools advertised to the model.
+- **tool descriptions** — what goes to your usual model about its tools. `tools.loading` makes it smaller, see `/help tools`.
 - **memory/context** — reported as `0` here (see the approximation note).
 
 ## Approximation

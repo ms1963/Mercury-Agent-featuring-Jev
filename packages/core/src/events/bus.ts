@@ -19,6 +19,7 @@ export type EventType =
   | 'tool.denied'
   | 'tool.runaway'
   | 'tool.miss'
+  | 'tools.found'
   | 'gap.found'
   | 'gap.built'
   | 'gap.draft'

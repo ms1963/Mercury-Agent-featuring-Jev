@@ -7,6 +7,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.10.0] - 2027-01-02
+
+Tools on demand: the model gets the tools of everyday work and looks up the others. A schedule can have its own time zone.
+
+### Added
+- `tools.loading` with `all` (default), `auto` and `on-demand`. With many tools this takes away most of the input tokens: measured 51 to 78 percent with the
+  built-in tools, 88 to 96 percent with a large MCP server. See [how tools are loaded](docs/help/tools.md#how-tools-are-loaded).
+- The card **How tools are loaded** in the panel **Tools & MCP**, with the tokens of each choice and a list of tools that are always loaded.
+- `mercury tools loading`, `mercury tools keep` and `mercury tools unkeep`.
+- `GET` and `POST /api/tools/loading`, the event `tools.found`.
+- A time zone for each schedule: behind the time (`every day at 9am Asia/Tokyo`), with `--timezone`, in the panel **Scheduler**, in the HTTP API, over MCP and in a
+  conversation.
+
+### Changed
+- `mercury prompt-size` also counts the descriptions of the tools.
+- The model router knows newer families of models, among them GPT-6, Gemini 4, Muse, Nemotron, Hunyuan 4, Step 5, MiMo and Seed. A model with `a3b` in
+  its name is no longer taken for a tiny one. Automatic choice can therefore prefer another model than before.
+
+### Fixed
+- `schedule_create` refused a time zone that the model named.
+- A date such as `tomorrow at 8` was worked out in the time zone of the computer and not in that of the scheduler.
+
 ## [6.9.3] - 2027-01-01
 
 New tools, skills and MCP servers count while Mercury runs, without a restart.

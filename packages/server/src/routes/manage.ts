@@ -6,7 +6,7 @@
 import { join, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { assertBundleShape, installSkills, insights, redactDeep, redactSecrets, setConfigValue, setMcpServer, removeMcpServer, McpServerSchema, type McpServerConfig, listInstalled, smallModelText, errorMessage, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, isLookupWithoutResult, isPrototypeKey, readableTitle, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
+import { assertBundleShape, changeLoading, loadingReport, oftenUsed, installSkills, insights, redactDeep, redactSecrets, setConfigValue, setMcpServer, removeMcpServer, McpServerSchema, type McpServerConfig, listInstalled, smallModelText, errorMessage, buildTrace, getFallbackChain, loadProactiveSkills, effectiveToolState, defaultToolState, isLookupWithoutResult, isPrototypeKey, readableTitle, type Bundle, type MercuryEvent, type ToolTrafficState } from '@mercury/core';
 import { directToolContext } from '@mercury/runtime';
 import { enablePresetConfig, mcpPreset, mcpPresets } from '@mercury/mcp';
 import { HttpError, publicError, type Ctx } from '../http.js';
@@ -44,6 +44,23 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
       // Installed tools that are left out because a program they need is not on this computer.
       unavailable: m.unavailableTools.map((u) => ({ name: u.name, missing: u.missing })),
     };
+  });
+  // How the descriptions of the tools reach the model (`tools.loading`, v6.10.0), with the numbers of this installation.
+  const toolLoading = (userId: string, admin: boolean) => ({
+    ...loadingReport({ config: m.config, tools: m.tools, providers: m.llm.registry }, m.agent.modelInUse(undefined, false, userId)),
+    ...(admin ? { often: oftenUsed(m.db, { config: m.config, tools: m.tools }) } : {}),
+  });
+  app.get('/api/tools/loading', async (req) => {
+    const p = auth(req);
+    return toolLoading(p.userId, p.role === 'admin');
+  });
+  app.post('/api/tools/loading', async (req) => {
+    const p = auth(req, 'tools.manage');
+    const { loading, alwaysLoaded } = (req.body ?? {}) as Body;
+    const saved = changeLoading({ config: m.config, tools: m.tools }, { loading, alwaysLoaded });
+    for (const [key, value] of saved) setConfigValue(key, value, m.configFile);
+    if (saved.length) m.audit.record(p.userId, 'tools.loading', undefined, Object.fromEntries(saved));
+    return toolLoading(p.userId, p.role === 'admin');
   });
   app.post('/api/tools/state', async (req) => {
     auth(req, 'tools.manage');
@@ -496,7 +513,7 @@ export function registerManageRoutes(app: FastifyInstance, { m, auth, sse }: Ctx
     const p = auth(req, 'schedule.manage');
     return { p, owner: p.role === 'admin' ? undefined : p.userId };
   };
-  app.get('/api/schedules', async (req) => ({ schedules: m.scheduler.list(sched(req).owner) }));
+  app.get('/api/schedules', async (req) => ({ schedules: m.scheduler.list(sched(req).owner), timezone: m.scheduler.effectiveTimezone }));
   app.post('/api/schedules', async (req) => {
     const { p } = sched(req);
     const b = (req.body ?? {}) as Body;

@@ -118,7 +118,7 @@ export function isValidTimeZone(tz: string): boolean {
 }
 
 /** Wall-clock components of an instant as seen in a given IANA time zone. */
-function zonedParts(instant: Date, tz: string): { y: number; mo: number; d: number; h: number; mi: number } {
+export function zonedParts(instant: Date, tz: string): { y: number; mo: number; d: number; h: number; mi: number } {
   const f = new Intl.DateTimeFormat('en-US', {
     timeZone: tz,
     hourCycle: 'h23',
@@ -141,7 +141,7 @@ function zoneOffsetMs(instant: Date, tz: string): number {
 }
 
 /** Convert a wall clock in `tz` to the matching UTC instant (DST-safe; minute resolution). */
-function zonedWallToUtc(y: number, mo: number, d: number, h: number, mi: number, tz: string): Date {
+export function zonedWallToUtc(y: number, mo: number, d: number, h: number, mi: number, tz: string): Date {
   const guess = Date.UTC(y, mo - 1, d, h, mi);
   let off = zoneOffsetMs(new Date(guess), tz);
   const inst = guess - off;

@@ -4,6 +4,7 @@ import { confirmDialog, promptDialog, dangerConfirm, runToolForm, modal } from '
 import { openSession } from './chat.js';
 import { isAdmin } from './panels-common.js';
 import { filePicker } from './file-picker.js';
+import { loadingCard } from './tool-loading.js';
 
 const field = (placeholder, attrs = {}) => h('input', { placeholder, ...attrs });
 const refreshBtn = (fn) => h('button', { onclick: safe(fn) }, t('common.refresh'));
@@ -451,7 +452,7 @@ export async function renderTools(view) {
     const openCats = new Set([...body.querySelectorAll('details.tool-cat[open]')].map((d) => d.dataset.cat));
     const prevScroll = (document.scrollingElement || document.documentElement).scrollTop;
     // Not from the cache: tool folders and MCP servers come and go without the browser.
-    const [r, mcp] = await Promise.all([api('/api/tools'), api('/api/mcp')]);
+    const [r, mcp, loading] = await Promise.all([api('/api/tools'), api('/api/mcp'), api('/api/tools/loading')]);
     const toggle = (payload) => safe(async () => (await api('/api/tools/toggle', { body: payload }), load()));
     const admin = isAdmin();
     // Set one tool's traffic-light approval state (green/yellow/red), then reload the panel.
@@ -655,7 +656,7 @@ export async function renderTools(view) {
           }) }, t('common.delete'))],
         ]));
     }
-    body.replaceChildren(head, legend, catsCard, mcpCard, ...(pluginsCard ? [pluginsCard] : []));
+    body.replaceChildren(head, loadingCard(loading, r.tools, load), legend, catsCard, mcpCard, ...(pluginsCard ? [pluginsCard] : []));
     // Restore scroll so marking a tool deep in a long list doesn't jump the view to the top.
     if (prevScroll) (document.scrollingElement || document.documentElement).scrollTop = prevScroll;
   };

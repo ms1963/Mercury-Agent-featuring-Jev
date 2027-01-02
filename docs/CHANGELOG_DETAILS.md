@@ -18,6 +18,8 @@ describe the current release only. A statement in this file was true on its date
 
 ## 1. Release and test records
 
+**v6.10.0 (2027-01-02): tools on demand, a time zone for each schedule (GAPS §2db).** See §2db below.
+
 **v6.9.3 (2027-01-01): tools, skills and MCP servers without a restart (GAPS §2da).** See §2da below.
 
 **v6.9.2 (2026-12-31): a guide for editors (GAPS §2cz).** See §2cz below.
@@ -4228,6 +4230,68 @@ ranges, `package-lock.json` workspace nodes (third-party `acorn-jsx`/`ignore` 5.
 `index.html` cache-bust (`styles.css?v=v5.11.1`, `app.js?v=5.11.1`); `tests/webui-styles.test.ts`
 cache token → `v5.11.1`.
 
+### §2db — Release v6.10.0: tools on demand, a time zone for each schedule
+
+**Reason.** Every description of a tool goes to the model with every step. The built-in tools take about 16,000 tokens, an MCP server with some 300 tools 90,000 and
+more. With so many tools one provider refused the request altogether, because it did not accept the description of a single one.
+
+**Design.** `core/tools/on-demand.ts` decides for each run and each model; the [architecture](ARCHITECTURE.md) describes it. Decisions:
+
+| Question | Decision | Reason |
+|---|---|---|
+| load found tools into the list, or call them through `use_tool`? | `use_tool` | a list that changes makes the prompt cache of the provider worthless; tried, it cost more |
+| who sees the real name? | everybody except the model | permissions, rules, receipts and tests need no change |
+| search with a model or a vector index? | in memory, over names and descriptions | no cost, no waiting |
+| default | `all` | nothing changes without a decision of the user |
+| when does `auto` act? | from 5,000 tokens on, with models of at least 20 billion parameters that look for tools | below, the additional step costs more |
+
+**Measured** with real models, the mean of all tokens sent for one task. The first table: 11 tasks with the built-in tools.
+
+| Model | Solved, all | Solved, on demand | Tokens, all | Tokens, on demand | Less |
+|---|---:|---:|---:|---:|---:|
+| Claude Haiku 5.5 | 11 | 11 | 114,251 | 25,326 | 78% |
+| Gemini 4 Neon | 11 | 11 | 48,600 | 13,668 | 72% |
+| DeepSeek V4.1 Flash | 11 | 11 | 116,627 | 35,258 | 70% |
+| Qwen 3.8 27B | 11 | 11 | 81,714 | 26,162 | 68% |
+| RouteLLM | 11 | 11 | 34,087 | 11,704 | 66% |
+| Gemini 3.8 Flash | 11 | 11 | 44,276 | 21,889 | 51% |
+| GPT-6 Luna Pro | 10 | 11 | 71,447 | 35,333 | 51% |
+
+The second: 6 tasks with 310 further tools, as a large MCP server brings them. One task asked for a secret word that Mercury masks in every tool result,
+so nobody could solve it; 5 count.
+
+| Model | Solved, all | Solved, on demand | Tokens, all | Tokens, on demand | Less |
+|---|---:|---:|---:|---:|---:|
+| Claude Sonnet 5.6 | 5 | 5 | 649,680 | 24,429 | 96% |
+| GPT-6 Luna Pro | 5 | 5 | 481,197 | 33,334 | 93% |
+| RouteLLM | 4 | 5 | 249,396 | 16,274 | 93% |
+| DeepSeek V4.1 Flash | 5 | 4 | 693,060 | 80,479 | 88% |
+
+RouteLLM lost one task with all tools because the provider refused the request; its tokens are the mean of the five other tasks. With few tools some models took
+longer on demand (GPT-6 Luna Pro 151 instead of 104 seconds for all 11 tasks), with many tools most were faster (57 instead of 105 seconds for 6).
+
+**Models that `auto` leaves with all tools.** They asked the user or said that it is not possible, instead of looking for a tool:
+
+| Model | Solved, all | Solved, on demand |
+|---|---:|---:|
+| GPT-OSS 20B | 10 | 5 |
+| GPT-OSS 120B | 10 | 8 |
+| GPT-5.4 mini | 10 | 9 |
+| Mistral Medium 3.5 | 11 | 8 |
+| Mistral Small | 10 | 9 |
+| Llama 3.3 70B | 8 | 6 |
+
+Qwen 3.5 35B (6 of 11) and Inkling 2 small (8 of 11) were only tried on demand and are on the list as well. Tried on demand without a comparison and good: Kimi K3.2 Flash, Step 5,
+Hunyuan 4, Grok 4.7, GPT-6.1 Terra, Muse Spark 1.3 and MiniMax M4 with 11 of 11, GLM 5.4 and Gemini 4 Hydrogen with 10.
+
+**Time zone of a schedule.** The tests above found it: a model named `Europe/Berlin` for a schedule, and the tool refused. Column `schedules.timezone`, migration 22. A phrase
+is now worked out on the clock of the zone that counts. A new zone keeps the time of day of a daily task and of a date, and leaves a task with a fixed distance alone.
+
+**Tests.** `tests/tools-on-demand.test.ts`, `tests/schedule-timezone.test.ts`. The full run: 177 files, 4089 tests, 4086 passed, 3 skipped. On the finished build Claude Sonnet 5.6
+and RouteLLM looked up and used a tool folder and an MCP tool that were added while Mercury ran.
+
+**Open.** A tool that a model found is looked up again in a new conversation. `tools.loading` is set for everybody, not for one person. The next free anchor is §2dc.
+
 ### §2da — Release v6.9.3: tools, skills and MCP servers without a restart
 
 **Findings.** The documents promised five things the program did not do.
@@ -4265,7 +4329,7 @@ a model could start any program without a question. So files inside `tools.jail.
 **Tests.** `tests/tool-folders.test.ts`, `tests/mcp-files.test.ts`.
 
 **Open.** A plugin, an adapter and a new add-in need a restart. A variable in `.env` that already had another value does too. Writing `config.yaml` from a command
-or the web interface removes comments in that file, as before. The next free anchor is §2db.
+or the web interface removes comments in that file, as before.
 
 ### §2cz — Release v6.9.2: a guide for editors
 

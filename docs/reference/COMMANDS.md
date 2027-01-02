@@ -83,7 +83,7 @@ Options of `serve`: `--port <n>`, `--host <address>`. Options of `update`: `--ch
 | `mercury budget remove <id> --force` | remove a limit; limits from the configuration file are changed there |
 | `mercury budget usage` | use by day and model; `--user <id>`, `--days <n>` |
 | `mercury insights` | use and costs; `--by day\|model\|agent\|session`, `--since <time>`, `--until <time>`, `--top <n>`, `--limit <n>` |
-| `mercury prompt-size` | how much of the context the instructions take |
+| `mercury prompt-size` | how much of the context the instructions and the tools take |
 | `mercury decisions [status\|check]` | the decision engine: its state, or a real test; `check` ends with 1 when it fails |
 
 All of them except `model` and `setup` take `--json`.
@@ -96,6 +96,9 @@ All of them except `model` and `setup` take `--json`.
 | `mercury tools toolsets` | groups of tools |
 | `mercury tools enable <tool\|toolset>` | switch on |
 | `mercury tools disable <tool\|toolset>` | switch off |
+| `mercury tools loading [all\|auto\|on-demand]` | send every tool description, or let the model look up the rare ones; without a value: what is set and its tokens, `--json` |
+| `mercury tools keep <tool\|toolset>` | always load it |
+| `mercury tools unkeep <tool\|toolset>` | take it off that list |
 | `mercury tools state <tool> [green\|yellow\|red]` | show or set the light of a tool |
 | `mercury skills [list]` | skills |
 | `mercury skills view <name>` | text of a skill |
@@ -165,8 +168,8 @@ The commands under `memory` take `--ns <area>`, `--user <name>` and `--json`, th
 | Command | What it does |
 |---|---|
 | `mercury schedule [list]` | timed tasks |
-| `mercury schedule add --when "<time>" <task>` | add one, for example `--when "every day at 9am"`; `--deliver <platform:target>` |
-| `mercury schedule edit <id>` | change it: `--when <time>`, `--name <text>`, `--task <text>`, `--deliver <platform:target>`, `--max-retries <n>` |
+| `mercury schedule add --when "<time>" <task>` | add one, for example `--when "every day at 9am"`; `--timezone <zone>`, `--deliver <platform:target>` |
+| `mercury schedule edit <id>` | change it: `--when <time>`, `--timezone <zone\|default>`, `--name <text>`, `--task <text>`, `--deliver <platform:target>`, `--max-retries <n>` |
 | `mercury schedule pause <id>` | stop it for now |
 | `mercury schedule resume <id>` | continue |
 | `mercury schedule run <id>` | run it now |

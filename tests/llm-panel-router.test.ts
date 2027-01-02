@@ -238,6 +238,10 @@ describe('router (auto)', () => {
     expect(routingQuality(p('openrouter/openai/gpt-4o-mini', { quality: 0.9 }))).toEqual({ quality: 0.9, estimated: false });
     expect(guessQuality('gpt-5-nano')!).toBeLessThan(guessQuality('gpt-5')!);
     expect(guessQuality('something-else')).toBeUndefined();
+    // Newer families; "a3b" is the part that works at a time, not the size of the model.
+    for (const id of ['openai/gpt-6.1-terra', 'google/gemini-4-hydrogen', 'qwen/qwen4-35b-a3b', 'meta/muse-spark-1.3', 'stepfun/step-5', 'tencent/hy4']) expect(guessQuality(id)!, id).toBeGreaterThanOrEqual(0.8);
+    expect(guessQuality('qwen/qwen4-35b-a3b')).toBe(guessQuality('qwen/qwen4-35b'));
+    expect(guessQuality('openai/gpt-6-luna')!).toBeLessThan(guessQuality('openai/gpt-6')!);
   });
 
   it('does not take an unknown cloud price for "free"', () => {

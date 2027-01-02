@@ -37,6 +37,50 @@ default. An explicit per-tool setting always beats the category, and `disabled` 
 "N/M on" count. Expand it to see every tool, each with its own enable/disable button and a
 `tool-on`/`tool-off` badge showing any per-tool override.
 
+## How tools are loaded
+
+A model can use a tool only when it has the description of it. The descriptions go to the model with every step,
+and they count as input tokens: about 16,000 for the built-in tools, 100,000 and more with a large MCP server.
+`tools.loading` decides what is sent:
+
+| Value | What the model gets |
+|---|---|
+| `all` (default) | every description |
+| `auto` | the tools of everyday work, if that leaves out at least 5,000 tokens and the model can work with it. Otherwise every description |
+| `on-demand` | the tools of everyday work, with every model |
+
+The tools of everyday work are those for files, the terminal, the web, code, memory, the list of steps and questions
+to you. Of all others the model sees only the names. When it needs one, it reads the description with `find_tools` and
+runs the tool with `use_tool`. In the chat you see the step **Look for a tool** and then the tool itself.
+
+**Nothing else changes.** Traffic light, limits, rules, receipt, trace and audit log see the real tool. A tool that is
+switched off or forbidden cannot be found.
+
+**Switch it:** Web UI → **Tools & MCP** → **How tools are loaded**. The card shows the tokens of each choice on your
+installation, and the change counts from the next message on. In a terminal:
+
+```
+mercury tools loading                # what is set, and the tokens of each choice
+mercury tools loading auto
+mercury tools keep rss_read          # always load this tool, or a whole toolset such as git
+mercury tools unkeep rss_read
+```
+
+A server that is already running takes a change from the terminal after a restart. The list of `keep` is
+`tools.alwaysLoaded` in the configuration. Put the tools there that you use every day; the card suggests some.
+
+**Which value?**
+
+- Large MCP servers, or you pay for tokens: `auto`.
+- A small model on your own computer: `all`. Small models do better with every tool in front of them. `auto` knows
+  that and gives them all tools, as well as some larger models that often do not look for a tool.
+- Few tools switched on: it makes no difference.
+
+Looking up a tool is one more step of the model. An answer that needs a rare tool can take some seconds longer.
+
+In [code mode](code-mode.md) the tools for programming are always loaded. Only tools from `tools.codeMode.extraTools`
+are looked up.
+
 ## Connecting an MCP server with credentials (Web UI)
 
 **Web UI → Tools & MCP → connect form.** Besides a server name, transport (`stdio` / `http` / `sse`)
